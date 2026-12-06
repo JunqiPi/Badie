@@ -1,0 +1,90 @@
+name: Promo screen clips
+
+# 给宣传片用的 App 录屏素材：在 iPhone 模拟器里用示例数据（DEBUG 的 -BBDemoScreen）逐页打开，每页单独录一段，再录一段连起来的。
+# 示例数据里都是示例球友，不是真实用户。
+on:
+  # 在开发分支上改了这个文件也会跑一次
+  push:
+    branches: [ "claude/**" ]
+    paths: [ ".github/workflows/promo-clips.yml" ]
+  workflow_dispatch:
+    inputs:
+      language:
+        description: 界面语言（en、zh-Hans……）
+        default: en
+      screens:
+        description: 要录的演示页面，空格分开
+        default: home dayCards nearbyInvite playerProfile groups groupDetail groupChat games matchSetup matchFound levelCard
+
+jobs:
+  record:
+    runs-on: macos-26
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: Badie-iOS
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick simulator
+        id: sim
+        run: echo "udid=$(python3 scripts/pick_simulator.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Build app
+        timeout-minutes: 25
+        run: |
+          xcodebuild build -project Badie.xcodeproj -scheme Badie -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -50; exit 1; }
+
+      - name: Record
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          LANGUAGE: ${{ inputs.language || 'en' }}
+          SCREENS: ${{ inputs.screens || 'home dayCards nearbyInvite playerProfile groups groupDetail groupChat games matchSetup matchFound levelCard' }}
+        run: |
+          BUNDLE=com.badie.app
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl location "$UDID" set 34.0686,-118.0276 || true
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Badie.app
+          xcrun simctl privacy "$UDID" grant location "$BUNDLE" || true
+          # 预热：第一次打开发现页时卡片还没画出来
+          for warm in welcome dayCards; do
+            xcrun simctl launch "$UDID" "$BUNDLE" -BBDemoScreen "$warm" -AppleLanguages "($LANGUAGE)" >/dev/null; sleep 8
+            xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          done
+          mkdir -p clips
+          open_screen() {
+            xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
+            SIMCTL_CHILD_TZ="America/Los_Angeles" xcrun simctl launch "$UDID" "$BUNDLE" \
+              -BBDemoScreen "$1" -AppleLanguages "($LANGUAGE)" >/dev/null
+          }
+          # 每页一段：先打开、等画好，再开始录，录 6 秒（不录启动的白屏）
+          n=0
+          for screen in $SCREENS; do
+            n=$((n+1))
+            open_screen "$screen"
+            sleep 5
+            [ "$screen" = "matchFound" ] && sleep 4
+            file="clips/$(printf '%02d' "$n")-$screen.mp4"
+            xcrun simctl io "$UDID" recordVideo --codec h264 --force "$file" &
+            recorder=$!
+            sleep 6
+            kill -INT "$recorder"; wait "$recorder" || true
+            echo "recorded $file"
+          done
+          # 连起来的一段（中间有切换页面的闪烁，只给对方看个大概）
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force clips/00-all.mp4 &
+          recorder=$!
+          sleep 2
+          for screen in $SCREENS; do open_screen "$screen"; sleep 5; done
+          kill -INT "$recorder"; wait "$recorder" || true
+          ls -la clips
+
+      - name: Upload clips
+        uses: actions/upload-artifact@v4
+        with:
+          name: promo-clips
+          path: Badie-iOS/clips
+          retention-days: 30
