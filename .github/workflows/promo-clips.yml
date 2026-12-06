@@ -1,6 +1,6 @@
 name: Promo screen clips
 
-# 给宣传片用的 App 录屏素材：在 iPhone 模拟器里用示例数据（DEBUG 的 -BBDemoScreen）逐页打开，每页单独录一段，再录一段连起来的。
+# 给宣传片用的 App 录屏素材：在 iPhone 模拟器里用示例数据（DEBUG 的 -BBDemoScreen）逐页打开，每页截一张图，再录一段连起来的。
 # 示例数据里都是示例球友，不是真实用户。
 on:
   # 在开发分支上改了这个文件也会跑一次
@@ -14,7 +14,7 @@ on:
         default: en
       screens:
         description: 要录的演示页面，空格分开
-        default: home dayCards nearbyInvite playerProfile groups groupDetail groupChat games matchSetup matchFound levelCard
+        default: home dayCards nearbyInvite groups groupDetail games matchSetup matchFound levelCard
 
 jobs:
   record:
@@ -40,7 +40,7 @@ jobs:
         env:
           UDID: ${{ steps.sim.outputs.udid }}
           LANGUAGE: ${{ inputs.language || 'en' }}
-          SCREENS: ${{ inputs.screens || 'home dayCards nearbyInvite playerProfile groups groupDetail groupChat games matchSetup matchFound levelCard' }}
+          SCREENS: ${{ inputs.screens || 'home dayCards nearbyInvite groups groupDetail games matchSetup matchFound levelCard' }}
         run: |
           BUNDLE=com.badie.app
           xcrun simctl boot "$UDID" 2>/dev/null || true
@@ -60,19 +60,15 @@ jobs:
             SIMCTL_CHILD_TZ="America/Los_Angeles" xcrun simctl launch "$UDID" "$BUNDLE" \
               -BBDemoScreen "$1" -AppleLanguages "($LANGUAGE)" >/dev/null
           }
-          # 每页一段：先打开、等画好，再开始录，录 6 秒（不录启动的白屏）
+          # 每页一张截图（模拟器录屏只在画面变化时出帧，静止页面单独录几乎是空的）
           n=0
           for screen in $SCREENS; do
             n=$((n+1))
             open_screen "$screen"
-            sleep 5
-            [ "$screen" = "matchFound" ] && sleep 4
-            file="clips/$(printf '%02d' "$n")-$screen.mp4"
-            xcrun simctl io "$UDID" recordVideo --codec h264 --force "$file" &
-            recorder=$!
             sleep 6
-            kill -INT "$recorder"; wait "$recorder" || true
-            echo "recorded $file"
+            [ "$screen" = "matchFound" ] && sleep 4
+            xcrun simctl io "$UDID" screenshot "clips/$(printf '%02d' "$n")-$screen.png" >/dev/null
+            echo "captured $screen"
           done
           # 连起来的一段（中间有切换页面的闪烁，只给对方看个大概）
           xcrun simctl io "$UDID" recordVideo --codec h264 --force clips/00-all.mp4 &
