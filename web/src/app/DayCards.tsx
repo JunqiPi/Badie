@@ -11,6 +11,7 @@ import { AreaPrompt } from './Home';
 import { currentLocale, t } from './i18n';
 import { Icon, type IconName } from './icons';
 import { Avatar, Empty, IconButton, IconTile } from './kit';
+import { Tip, tipDone } from './tips';
 import { DayCard, type CardPerson } from './PlayerCard';
 import { Link, navigate } from './router';
 import { problem, supabase, type DayCandidate, type InviteUser, type NearbyPlayer, type Profile } from './supabase';
@@ -223,6 +224,7 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
   }
 
   function skip(item: Item) {
+    tipDone('discoverSwipe');
     next(item, 'left');
     if (item.kind === 'day') void supabase!.rpc('skip_candidate', { p_ticket: item.card.ticket });
     else void supabase!.rpc('skip_nearby', { p_user: item.card.user.id });
@@ -230,6 +232,7 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
 
   function like(item: Item) {
     if (leaving) return;
+    tipDone('discoverSwipe');
     if (item.kind === 'day') void invite(item.card);
     else compose({ card: item.card });
   }
@@ -379,7 +382,8 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
   // 这天的卡片刷完了、第一次看到附近的人：上面一条虚线框
   const divider = !lobby && inNearby && nearbySeen === 0 && !deck?.some((item) => item.kind === 'day');
   const second = deck?.[1];
-  const actions = { onSlot: (card: NearbyPlayer, slot: UsualTime) => compose({ card, slot }) };
+  // 点空闲时间也是约 TA：滑动那条也不用再教
+  const actions = { onSlot: (card: NearbyPlayer, slot: UsualTime) => { tipDone('discoverTime'); tipDone('discoverSwipe'); compose({ card, slot }); } };
   const friend = top ? friendOf(top) : undefined;
   // 这天有过请求（滑过的也算）：刷完了说“都看完了”，一个都没有说“这天还没人约”
   const dayHadCards = (cards?.length ?? 0) > 0 || [...seen.current].some((key) => !key.startsWith('n:'));
@@ -394,6 +398,7 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
         <IconButton icon="building" label={t('Courts')} to="/courts/" />
         <IconButton icon="filter" label={filters ? t('Filters · {n}', { n: filters }) : t('Filters')} badge={filters} onClick={() => setEditing(true)} />
       </header>
+      <Tip id="discoverDay" after="discoverTime">{t('Pick a day to see who’s looking for a game then.')}</Tip>
 
       {deck && deck.length > 0 && <People items={deck} onPick={(key) => !leaving && setFront(key)} />}
 
@@ -415,6 +420,12 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
         </div>
       )}
 
+      {top && <Tip id="discoverSwipe">{t('Swipe right to invite, left to skip. It’s a game once they say yes.')}</Tip>}
+      {/* 一直挂着（after 按打开页面时算），只在这张卡片有空闲时间时显示 */}
+      <div hidden={top?.kind !== 'nearby' || !top.card.user.usual_times?.length}>
+        <Tip id="discoverTime" after="discoverSwipe">{t('Tap a time they’re free to invite them for then.')}</Tip>
+      </div>
+
       <div className="relative flex min-h-[24rem] flex-1 flex-col">
         {!area ? (
           <div className="grid flex-1 content-center"><AreaPrompt /></div>
@@ -428,7 +439,10 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
           // 都看完了 / 这天还没人约：发个约球请求，或者扩大范围
           <div className="sticker grid flex-1 content-center justify-items-center gap-3 p-6 text-center">
             <IconTile icon="users" tint="sky" size="xl" className="-rotate-6" />
-            <p className="text-title3">{date && !dayHadCards ? t('No one’s posted for this day yet') : t('You’ve seen everyone nearby')}</p>
+            <p className="text-title3">
+              {date && !dayHadCards ? t('No one’s posted for this day yet') : seen.current.size ? t('You’ve seen everyone nearby') : t('No one nearby yet')}
+            </p>
+            <p className="max-w-sm text-subhead text-ink-secondary">{t('Send a match request and we’ll let you know when someone fits.')}</p>
             <div className="mt-1 flex flex-wrap justify-center gap-2">
               <Link to={date ? `/play/?date=${date}` : '/play/'} className="button">{t('Send a match request')}</Link>
               <button type="button" onClick={() => setRanging(true)} className="button button-quiet">{t('Widen search')}</button>

@@ -301,7 +301,7 @@ private fun NearbyGroupsList(modifier: Modifier = Modifier) {
         ) {
             if (groups.isEmpty()) {
                 EmptyStateView(
-                    Sym.person3, tr("附近还没有球群"), Modifier.card(), tint = AppTheme.colors.lavender, actionTitle = tr("建群"),
+                    Sym.person3, tr("附近还没有球群"), Modifier.card(), message = tr("在你常打的球馆建一个。"), tint = AppTheme.colors.lavender, actionTitle = tr("建群"),
                 ) { env.router.open(Route.CreateGroup()) }
             } else {
                 groups.forEach { group ->

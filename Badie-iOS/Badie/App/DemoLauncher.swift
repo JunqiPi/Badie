@@ -11,6 +11,8 @@ enum DemoLauncher {
         backend.latencyEnabled = false
         backend.simulationEnabled = false
         Haptics.isEnabled = false
+        // 截图里不出第一次用的提示
+        Tip.allCases.forEach { $0.done() }
 
         let environment: AppEnvironment
         if ["welcome", "login", "levelQuiz", "levelResult"].contains(screen) {

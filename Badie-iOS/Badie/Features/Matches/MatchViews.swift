@@ -53,6 +53,10 @@ struct MatchPanel: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xl) {
             if let state {
                 header(state)
+                // 右上角的二维码
+                if state.isOrganizer && state.isLive {
+                    TipBanner(.tournamentQR, String(localized: "让大家扫码，在自己手机上看下一场、报比分。"))
+                }
                 if state.isLive {
                     liveContent(state)
                 } else {
@@ -163,7 +167,10 @@ struct MatchPanel: View {
                     .foregroundStyle(AppTheme.Colors.inkSecondary)
             }
             Spacer(minLength: 0)
-            IconButton(systemName: "qrcode", accessibilityLabel: String(localized: "二维码和链接")) { showsBoard = true }
+            IconButton(systemName: "qrcode", accessibilityLabel: String(localized: "二维码和链接")) {
+                if state.isOrganizer { Tip.tournamentQR.done() }
+                showsBoard = true
+            }
             if state.canManage && (state.isLive || state.isOrganizer) {
                 Menu {
                     menuItems(state)
@@ -763,6 +770,10 @@ struct MatchScoreSheet: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
             byLine
+            // 组织者、帮手随时能改，只有选手要知道这个
+            if !match.canManage {
+                TipBanner(.tournamentScore, String(localized: "比分只能报一次，报错了告诉组织者。"))
+            }
             if match.bestOf == 3 {
                 SegmentedSticker(options: [0, 1, 2], selection: $setIndex, title: { String(localized: "第 \($0 + 1) 局") })
             }
@@ -923,6 +934,7 @@ struct MatchScoreSheet: View {
             defer { saving = false }
             do {
                 try await call()
+                if !match.canManage { Tip.tournamentScore.done() }
                 Haptics.success()
                 await onDone()
                 dismiss()
@@ -1245,7 +1257,8 @@ struct MyMatchesView: View {
         VStack(spacing: 0) {
             ScreenHeader(title: String(localized: "比赛"))
             if loaded && matches.isEmpty {
-                EmptyStateView(icon: "trophy", title: String(localized: "还没有比赛"), tint: AppTheme.Colors.butter,
+                EmptyStateView(icon: "trophy", title: String(localized: "还没有比赛"), message: String(localized: "你办的、参加的比赛都会在这里。"),
+                               tint: AppTheme.Colors.butter,
                                actionTitle: String(localized: "建一场")) {
                     router.open(.createMatch(sessionId: nil))
                 }

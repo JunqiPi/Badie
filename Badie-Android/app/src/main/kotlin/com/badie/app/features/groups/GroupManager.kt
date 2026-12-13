@@ -275,7 +275,12 @@ class GroupManager(
     }
 
     suspend fun approve(userId: String, groupId: String) {
-        api.approve(userId, groupId)
+        api.respondJoin(userId, groupId, accept = true)
+        loadGroup(groupId)
+    }
+
+    suspend fun decline(userId: String, groupId: String) {
+        api.respondJoin(userId, groupId, accept = false)
         loadGroup(groupId)
     }
 

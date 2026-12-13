@@ -50,6 +50,8 @@ struct DayCandidatesView: View {
     /// 筛选里换了哪天：筛选收起后再换（换一天整叠卡会重建）
     @State private var pickedDay: Date?
     @State private var dayChanged = false
+    /// 打开这叠卡之前就看过左右滑的提示：这次才教点空闲时间（滑了一张不马上接着出下一条）
+    @State private var swipeTipSeen = Tip.discoverSwipe.isDone
 
     private struct ComposeTarget: Identifiable {
         let player: MockBackend.NearbyPlayer
@@ -128,6 +130,7 @@ struct DayCandidatesView: View {
                 Spacer()
             } else if let card = currentCard {
                 peopleRow(current: card)
+                deckTip(card)
                 ZStack {
                     if let behind = nextCard {
                         cardView(behind).scaleEffect(0.96).offset(y: 10).allowsHitTesting(false).accessibilityHidden(true)
@@ -248,6 +251,17 @@ struct DayCandidatesView: View {
         }
     }
 
+    /// 第一次看卡片：先教左右滑；这张有空闲时间才教点空闲时间
+    @ViewBuilder
+    private func deckTip(_ card: DeckCard) -> some View {
+        TipBanner(.discoverSwipe, String(localized: "右滑约 TA，左滑跳过。对方答应才算约上。"))
+            .padding(.horizontal, AppTheme.Spacing.screen)
+        if swipeTipSeen, case .nearby(let player) = card, !player.usualTimes.isEmpty {
+            TipBanner(.discoverTime, String(localized: "点 TA 的空闲时间，直接按这个时间约。"))
+                .padding(.horizontal, AppTheme.Spacing.screen)
+        }
+    }
+
     private func jump(to card: DeckCard) {
         guard !leaving, card.id != currentCard?.id else { return }
         Haptics.selection()
@@ -267,6 +281,7 @@ struct DayCandidatesView: View {
     private func pick(_ newDay: Date?) {
         withAnimation(AppTheme.Motion.standard) { appState.discoverDay = newDay }
         guard let newDay else { return }
+        Tip.discoverDay.done()
         matchManager.draft.day = newDay
         if !matchManager.draft.validation.isValid, Calendar.current.isDateInToday(newDay) {
             matchManager.draft.apply(TimeSlot.suggestedDefault())
@@ -286,7 +301,7 @@ struct DayCandidatesView: View {
         let widenButton = Button(String(localized: "扩大范围")) { showsRadius = true }
             .buttonStyle(.brutal(.secondary, size: .small, fullWidth: false))
         return VStack(spacing: AppTheme.Spacing.lg) {
-            EmptyStateView(icon: "person.2", title: title)
+            EmptyStateView(icon: "person.2", title: title, message: String(localized: "发个约球请求，有人对得上会通知你。"))
             // 字长的语言放不下一行就上下排
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppTheme.Spacing.sm) {
@@ -348,7 +363,11 @@ struct DayCandidatesView: View {
             NearbyCardView(user: friendManager.user(id: player.userId), card: player,
                            venue: player.venues.first { filter.venueIds.contains($0.id) },
                            onProfile: { appState.showPlayer(player.userId) },
-                           onInvite: { slot in invite(player, slot: slot) })
+                           onInvite: { slot in
+                               Tip.discoverSwipe.done()
+                               Tip.discoverTime.done()
+                               invite(player, slot: slot)
+                           })
         }
     }
 
@@ -501,6 +520,7 @@ struct DayCandidatesView: View {
     }
 
     private func skip(_ card: DeckCard) {
+        Tip.discoverSwipe.done()
         switch card {
         case .day(let candidate): skip(candidate)
         case .nearby(let player): skip(player)
@@ -508,6 +528,7 @@ struct DayCandidatesView: View {
     }
 
     private func like(_ card: DeckCard) {
+        Tip.discoverSwipe.done()
         switch card {
         case .day(let candidate): like(candidate)
         case .nearby(let player): invite(player, slot: nil)

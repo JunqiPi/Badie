@@ -61,6 +61,9 @@ import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
 import com.badie.app.design.TagPill
 import com.badie.app.design.TextAction
+import com.badie.app.design.Tip
+import com.badie.app.design.TipBanner
+import com.badie.app.design.Tips
 import com.badie.app.design.Toast
 import com.badie.app.design.card
 import com.badie.app.design.pressable
@@ -175,10 +178,17 @@ fun MatchPanel(matchId: String, embedded: Boolean = false) {
                         Text(current.name, style = AppTheme.Typography.title2, color = colors.ink, modifier = Modifier.semantics { heading() })
                         Text(subtitle(current), style = AppTheme.Typography.footnoteBold, color = colors.inkSecondary)
                     }
-                    IconButton(Sym.qrcode, tr("二维码和链接")) { sheet = MatchSheet.Board }
+                    IconButton(Sym.qrcode, tr("二维码和链接")) {
+                        if (current.isOrganizer) Tips.done(Tip.TournamentQR)
+                        sheet = MatchSheet.Board
+                    }
                     if (current.canManage && (current.isLive || current.isOrganizer)) {
                         IconButton(Sym.ellipsis, tr("管理比赛")) { sheet = MatchSheet.Menu }
                     }
+                }
+                // 右上角的二维码
+                if (current.isOrganizer && current.isLive) {
+                    TipBanner(Tip.TournamentQR, tr("让大家扫码，在自己手机上看下一场、报比分。"))
                 }
                 if (current.isLive) {
                     if (current.tieAtCut == true && current.isOrganizer) {
@@ -543,6 +553,7 @@ fun MatchScoreSheet(match: MatchState, game: MatchState.Game, onDismiss: () -> U
         scope.launch {
             try {
                 call()
+                if (!match.canManage) Tips.done(Tip.TournamentScore)
                 haptics.success()
                 onDone()
                 onDismiss()
@@ -578,6 +589,8 @@ fun MatchScoreSheet(match: MatchState, game: MatchState.Game, onDismiss: () -> U
                 game.editedBy != null -> Text(tr("%@ 改的", game.editedBy), style = AppTheme.Typography.footnoteBold, color = colors.inkSecondary)
                 game.scoredBy != null && game.status == "done" -> Text(tr("%@ 填的", game.scoredBy), style = AppTheme.Typography.footnoteBold, color = colors.inkSecondary)
             }
+            // 组织者、帮手随时能改，只有选手要知道这个
+            if (!match.canManage) TipBanner(Tip.TournamentScore, tr("比分只能报一次，报错了告诉组织者。"))
             if (match.bestOf == 3) SegmentedSticker(listOf(0, 1, 2), setIndex, { setIndex = it }) { tr("第 %lld 局", it + 1) }
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.md)) {
                 listOf(0, 1).forEach { side ->
@@ -834,7 +847,7 @@ fun MyMatchesScreen() {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(tr("比赛"), onBack = { env.router.pop() })
         if (loaded && matches.isEmpty()) {
-            EmptyStateView(Sym.trophy, tr("还没有比赛"), tint = colors.butter, actionTitle = tr("建一场")) { env.router.open(Route.CreateMatch()) }
+            EmptyStateView(Sym.trophy, tr("还没有比赛"), message = tr("你办的、参加的比赛都会在这里。"), tint = colors.butter, actionTitle = tr("建一场")) { env.router.open(Route.CreateMatch()) }
         } else {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AppTheme.Spacing.screen).padding(bottom = AppTheme.Spacing.xxl),

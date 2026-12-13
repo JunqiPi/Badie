@@ -168,8 +168,9 @@ class GroupsApi(private val remote: SupabaseClient) {
 
     suspend fun leave(groupId: String) = remote.call("leave_group", json("p_group" to groupId))
 
-    suspend fun approve(userId: String, groupId: String) =
-        remote.call("respond_join_request", json("p_group" to groupId, "p_user" to userId, "p_accept" to true))
+    /** 组织者回复加入申请：accept 为 false 是婉拒（对方不会收到通知） */
+    suspend fun respondJoin(userId: String, groupId: String, accept: Boolean) =
+        remote.call("respond_join_request", json("p_group" to groupId, "p_user" to userId, "p_accept" to accept))
 
     suspend fun signUp(sessionId: String) = remote.call("sign_up_session", json("p_session" to sessionId))
 

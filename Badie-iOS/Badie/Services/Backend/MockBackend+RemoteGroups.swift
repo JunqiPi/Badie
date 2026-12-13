@@ -254,8 +254,9 @@ extension MockBackend {
         try await refreshRemoteSocial()
     }
 
-    func remoteApprove(_ userId: String, groupId: String) async throws {
-        try await requireRemote().call("respond_join_request", ["p_group": groupId, "p_user": userId, "p_accept": true])
+    /// 组织者回复加入申请：accept 为 false 是婉拒（对方不会收到通知）
+    func remoteRespondJoin(_ userId: String, groupId: String, accept: Bool) async throws {
+        try await requireRemote().call("respond_join_request", ["p_group": groupId, "p_user": userId, "p_accept": accept])
         try await loadRemoteGroup(groupId)
     }
 

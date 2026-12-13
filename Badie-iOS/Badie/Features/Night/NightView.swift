@@ -482,6 +482,7 @@ struct NightView: View {
     @ViewBuilder
     private func paySection(_ state: NightState) -> some View {
         if let pay {
+            TipBanner(.nightPay, String(localized: "大家用 Venmo 等直接付给你，Badie 不经手钱。"))
             feeRow(pay)
             summaryCard(pay)
             if pay.hasHandles == false && pay.payeeIsMe != false {

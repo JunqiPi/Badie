@@ -204,6 +204,17 @@ extension MockBackend {
         emit(.threadsChanged)
     }
 
+    /// 组织者婉拒加入申请（和正式后端一样，对方不会收到通知）
+    func declineMember(_ userId: String, groupId: String) throws {
+        guard var group = db.groups[groupId] else { throw BackendError.groupNotFound }
+        guard group.isOrganizer(currentUserId ?? "") else { throw BackendError.notRoomOwner }
+        guard group.pendingIds.contains(userId) else { return }
+        group.pendingIds.removeAll { $0 == userId }
+        db.groups[groupId] = group
+        scheduleSave()
+        emit(.groupsChanged)
+    }
+
     /// 群主编辑球群（演示环境：直接改，以后的场次按新的每周安排生成）。
     /// venueIds 为 nil 时球馆不变；删掉的球馆上的场次回到主球馆
     func updateGroup(id: String, name: String, schedules: [GroupSchedule], levelRange: ClosedRange<Int>,

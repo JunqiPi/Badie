@@ -104,7 +104,7 @@ fun UsualTimeChips(slots: List<RecurringTimeSlot>, onTap: ((RecurringTimeSlot) -
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (slot in sorted.take(2)) {
             val text = UsualTimeText.chip(slot)
-            val label = tr("约 %@", text)
+            val label = tr("按 %@ 约 TA", text)
             Text(
                 text, style = AppTheme.Typography.footnoteBold, color = colors.onAccent, maxLines = 1,
                 modifier = Modifier

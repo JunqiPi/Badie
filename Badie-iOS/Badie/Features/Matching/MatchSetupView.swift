@@ -39,6 +39,8 @@ struct MatchSetupView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.xxl) {
+                        TipBanner(.matchSetup, String(localized: "选好时间和球馆，Badie 帮你找人，大家都确认才成局。"))
+                            .padding(.horizontal, AppTheme.Spacing.screen)
                         if matchManager.draft.replacingTicketId != nil {
                             editingTag
                                 .padding(.horizontal, AppTheme.Spacing.screen)
@@ -444,6 +446,7 @@ struct MatchSetupView: View {
 
     private func start() {
         guard let user = appState.currentUser else { return }
+        Tip.matchSetup.done()
         router.isMatchSetupPresented = false
         let coordinate = locationManager.coordinate
         let courts = locationManager.courts(ids: matchManager.draft.courtIds)

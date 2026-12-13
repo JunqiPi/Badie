@@ -530,7 +530,12 @@ final class GroupManager: ObservableObject {
     }
 
     func approve(_ userId: String, in groupId: String) async throws {
-        if backend.isRemote { try await backend.remoteApprove(userId, groupId: groupId) } else { try backend.approveMember(userId, groupId: groupId) }
+        if backend.isRemote { try await backend.remoteRespondJoin(userId, groupId: groupId, accept: true) } else { try backend.approveMember(userId, groupId: groupId) }
+        reload()
+    }
+
+    func decline(_ userId: String, in groupId: String) async throws {
+        if backend.isRemote { try await backend.remoteRespondJoin(userId, groupId: groupId, accept: false) } else { try backend.declineMember(userId, groupId: groupId) }
         reload()
     }
 

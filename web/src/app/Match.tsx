@@ -15,6 +15,7 @@ import { problem, supabase, useLive, type Friend, type Profile } from './supabas
 import { renderStandings } from './standingsCard';
 import { makerKey, type Plan } from '../lib/tournament';
 import { day } from './time';
+import { Tip, tipDone } from './tips';
 import { Button, Field, Skeleton, toast } from './ui';
 
 // MARK: 小工具
@@ -81,7 +82,7 @@ export function MatchLive({ id, embedded = false }: { id: string; embedded?: boo
     manage ? g.status === 'playing' || g.status === 'done' : g.status === 'playing' && Boolean(m.me) && [...g.a, ...g.b].includes(m.me!);
   const buttons = (
     <>
-      <IconButton icon="share" label={t('QR code and link')} onClick={() => setQr(true)} />
+      <IconButton icon="share" label={t('QR code and link')} onClick={() => { tipDone('tournamentQR'); setQr(true); }} />
       {manage && <IconButton icon="dots" label={t('Match options')} onClick={() => setMenu(true)} />}
     </>
   );
@@ -101,6 +102,10 @@ export function MatchLive({ id, embedded = false }: { id: string; embedded?: boo
           <ScreenHeader title={live ? m.name : t('Final standings')} back={m.session_id && manage ? `/night/${m.session_id}/?tab=match` : '/matches/'}>{buttons}</ScreenHeader>
           <p className="text-center text-footnote font-bold text-ink-secondary lg:text-left">{subtitle}</p>
         </div>
+      )}
+
+      {live && m.role === 'organizer' && (
+        <Tip id="tournamentQR">{t('Have everyone scan this to see their next game and enter scores on their own phone.')}</Tip>
       )}
 
       {live && m.role === 'organizer' && m.tie_at_cut && !m.games.some((g) => g.stage !== 'pool' && g.status !== 'queued' && !g.bye) && (
@@ -349,6 +354,7 @@ function ScoreSheet({ m, game: g, onClose, onSaved }: { m: MatchState; game: Mat
     const { error } = await supabase!.rpc(fn, { p_game: g.id, p_scores: played, p_version: g.version ?? 0, ...args });
     setBusy(undefined);
     if (!error) {
+      tipDone('tournamentScore');
       await onSaved();
       return onClose();
     }
@@ -389,6 +395,7 @@ function ScoreSheet({ m, game: g, onClose, onSaved }: { m: MatchState; game: Mat
         </>
       ) : (
         <>
+          {!manage && <Tip id="tournamentScore">{t('A score can be entered once. If it’s wrong, let the organizer know.')}</Tip>}
           {m.best_of === 3 && (
             <Segmented label={t('Which game')} value={String(set)} onChange={(v) => setSet(Number(v))}
                        options={[0, 1, 2].map((i) => ({ value: String(i), label: t('Game {n}', { n: i + 1 }) }))} />
@@ -753,6 +760,7 @@ export function NewMatch({ profile }: { profile: Profile }) {
     });
     setBusy(false);
     if (error) return toast(error.message === 'invalid_player_count' ? (problemText ?? problem(error)) : clubProblem(error), 'error');
+    tipDone('tournamentFormat');
     navigate(session ? `/night/${session}/?tab=match` : `/matches/${data}/`, true);
   }
 
@@ -815,6 +823,7 @@ export function NewMatch({ profile }: { profile: Profile }) {
 
       <section aria-labelledby="format" className="grid gap-3">
         <h2 id="format" className="text-title3">{t('Match format')}</h2>
+        <Tip id="tournamentFormat">{t('Lots of players, no set partners: pick Doubles, rotating partners. Need one winner: pick Knockout.')}</Tip>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('Singles or doubles')}>
           {plays.map((p) => (
             <button key={p} type="button" aria-pressed={play === p} className="toggle min-h-12 whitespace-normal" onClick={() => setPlay(p)}>{playName(p)}</button>
@@ -924,7 +933,7 @@ export function MyMatches() {
       </ScreenHeader>
       {data === undefined ? <Skeleton className="h-60" /> : data.length === 0 ? (
         <Empty icon="trophy" tint="butter" title={t('No matches yet')} action={{ label: t('New match'), to: '/matches/new/' }}>
-          {t('Round robins you run or play in show up here.')}
+          {t('Matches you run or play in show up here.')}
         </Empty>
       ) : (
         <nav aria-label={t('Matches')} className="sticker grid px-4 py-1">

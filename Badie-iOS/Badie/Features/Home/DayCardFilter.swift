@@ -197,7 +197,10 @@ struct DayCardFilterSheet: View {
                             }
                         }
                     }
-                    section(String(localized: "日期")) { dayChips }
+                    section(String(localized: "日期")) {
+                        TipBanner(.discoverDay, String(localized: "选一天，看那天谁在找人打。"), after: .discoverTime)
+                        dayChips
+                    }
                     section(String(localized: "项目")) {
                         SegmentedSticker(options: DayCardFilter.Event.allCases, selection: $draft.event, title: { $0.title })
                     }

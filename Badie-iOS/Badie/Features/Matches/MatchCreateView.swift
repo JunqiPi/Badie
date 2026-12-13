@@ -255,6 +255,7 @@ struct MatchCreateView: View {
                 .font(AppTheme.Typography.headline)
                 .foregroundStyle(AppTheme.Colors.ink)
                 .accessibilityAddTraits(.isHeader)
+            TipBanner(.tournamentFormat, String(localized: "人多、搭档不固定，选双打轮换搭档；要决出冠军，选单淘汰。"))
             HStack(spacing: AppTheme.Spacing.sm) {
                 ForEach(MatchPlay.allCases) { option in
                     choiceButton(option.title, selected: option == play) {
@@ -482,6 +483,7 @@ struct MatchCreateView: View {
                     points: points, bestOf: bestOf, winByTwo: winByTwo, players: entries.map(\.payload),
                     rounds: rounds, pools: format == .groups ? pools : nil,
                     advance: format == .groups ? advance : nil, thirdPlace: format.hasKnockout && thirdPlace, sessionId: sessionId)
+                Tip.tournamentFormat.done()
                 Haptics.success()
                 router.pop()
                 // 从当晚开的：回到当晚页的“比赛”

@@ -77,7 +77,9 @@ struct TonightRunButton: View {
 
     var body: some View {
         if item.canRun == true {
+            TipBanner(.nightRun, String(localized: "开场时点这里，标出到场的人，Badie 会轮流安排上场。"))
             Button {
+                Tip.nightRun.done()
                 router.open(.night(sessionId: item.id, pay: false))
             } label: {
                 Label("排场", systemImage: "sportscourt.fill")

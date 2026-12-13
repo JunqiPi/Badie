@@ -74,6 +74,9 @@ import com.badie.app.design.Symbol
 import com.badie.app.design.SymbolId
 import com.badie.app.design.TagPill
 import com.badie.app.design.TextAction
+import com.badie.app.design.Tip
+import com.badie.app.design.TipBanner
+import com.badie.app.design.Tips
 import com.badie.app.design.Toast
 import com.badie.app.design.card
 import com.badie.app.design.pressable
@@ -168,6 +171,9 @@ fun GroupsScreen() {
         } catch (_: RemoteError) {
         }
     }
+    // 已经在球群里的人不用再讲球群是什么
+    val hasGroups = groupManager.myGroups.isNotEmpty()
+    LaunchedEffect(hasGroups) { if (hasGroups) Tips.done(Tip.GroupsWhat) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(tr("球群 · 固定局"), onBack = { env.router.pop() }) {
             Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -181,10 +187,18 @@ fun GroupsScreen() {
                 verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xl),
             ) {
                 val mine = groupManager.myGroups
-                if (mine.isNotEmpty()) GroupSection(tr("我加入的"), mine)
+                if (mine.isEmpty()) {
+                    TipBanner(Tip.GroupsWhat, tr("球群是每周固定时间、固定球馆的局。"))
+                    EmptyStateView(
+                        Sym.person3, tr("还没有球群"), message = tr("在附近找一个，输入别人分享的球群号，或者自己建一个。"),
+                        tint = AppTheme.colors.lavender, actionTitle = tr("建一个球群"),
+                    ) { env.router.open(Route.CreateGroup()) }
+                } else {
+                    GroupSection(tr("我加入的"), mine)
+                }
                 val nearby = groupManager.nearbyGroups().filter { group -> mine.none { it.id == group.id } }
                 if (nearby.isEmpty()) {
-                    EmptyStateView(Sym.person3, tr("附近还没有球群"), tint = AppTheme.colors.lavender, actionTitle = tr("建群")) {
+                    EmptyStateView(Sym.person3, tr("附近还没有球群"), message = tr("在你常打的球馆建一个。"), tint = AppTheme.colors.lavender, actionTitle = tr("建群")) {
                         env.router.open(Route.CreateGroup())
                     }
                 } else {
@@ -253,6 +267,8 @@ fun GroupScreen(id: String) {
         } catch (_: RemoteError) {
         }
     }
+    // 今天有“排场”按钮：只出排场那条提示，分享、候补的先不出（一屏一句话）
+    val runsTonight = tonight.any { it.canRun == true }
     val disbanded = tr("球群已解散，成员会收到通知")
     val left = tr("已退出，已报名的场次也一并取消")
 
@@ -260,7 +276,10 @@ fun GroupScreen(id: String) {
         ScreenHeader(group?.name ?: tr("球群"), onBack = { env.router.pop() }) {
             val venue = group?.let(groupManager::venue)
             if (group != null && venue != null) {
-                IconButton(Sym.squareAndArrowUp, tr("邀请（可以发到微信）")) { shareText(android, group.inviteText(venue.name)) }
+                IconButton(Sym.squareAndArrowUp, tr("邀请（可以发到微信）")) {
+                    Tips.done(Tip.GroupShare)
+                    shareText(android, group.inviteText(venue.name))
+                }
             }
         }
         when {
@@ -269,6 +288,10 @@ fun GroupScreen(id: String) {
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AppTheme.Spacing.screen).padding(bottom = AppTheme.Spacing.xxl),
                     verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xl),
                 ) {
+                    // 在右上角的分享按钮下面
+                    if (me != null && group.isOrganizer(me) && !runsTonight) {
+                        TipBanner(Tip.GroupShare, tr("把球群号或链接发到你们原来的群里，大家点一下就能加入。"))
+                    }
                     DuesCard(dues, showsGroup = false) {
                         scope.launch {
                             try {
@@ -279,7 +302,14 @@ fun GroupScreen(id: String) {
                         }
                     }
                     GroupHeader(group)
-                    if (me != null && group.isMember(me)) SessionsSection(group, tonight) { sessionDetail = it } else JoinCard(group)
+                    if (me != null && group.isMember(me)) {
+                        SessionsSection(group, tonight, runsTonight) { sessionDetail = it }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
+                            if (me != null && !group.isPending(me)) TipBanner(Tip.GroupJoin, tr("先加入，再报名每周的场次。"))
+                            JoinCard(group)
+                        }
+                    }
                     MembersSection(group)
                     if (me != null && group.isOrganizer(me) && group.pendingIds.isNotEmpty()) PendingSection(group)
                     if (me != null && group.isMember(me) && group.ownerId != me) {
@@ -421,6 +451,7 @@ private fun JoinCard(group: PlayGroup) {
                     scope.launch {
                         try {
                             val joined = env.groupManager.join(group.id)
+                            Tips.done(Tip.GroupJoin)
                             haptics.success()
                             env.appState.showToast(if (joined.isMember(me ?: "")) joinedText else requested, Toast.Style.Success)
                         } catch (error: RemoteError) {
@@ -444,7 +475,7 @@ private fun JoinCard(group: PlayGroup) {
 }
 
 @Composable
-private fun SessionsSection(group: PlayGroup, tonight: List<GroupTonight>, onOpen: (String) -> Unit) {
+private fun SessionsSection(group: PlayGroup, tonight: List<GroupTonight>, runsTonight: Boolean, onOpen: (String) -> Unit) {
     val env = LocalEnv.current
     val sessions = env.groupManager.sessions(group.id)
     val me = env.appState.currentUser?.id ?: ""
@@ -452,6 +483,10 @@ private fun SessionsSection(group: PlayGroup, tonight: List<GroupTonight>, onOpe
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xs)) {
             Text(tr("接下来的场次"), style = AppTheme.Typography.title3, color = AppTheme.colors.ink, modifier = Modifier.semantics { heading() })
             RulesButton(tr("报名和候补"), GroupRules.points())
+        }
+        if (sessions.isNotEmpty() && !runsTonight && sessions.none { it.status(me) != GroupSession.Status.None }) {
+            // 报过名的不用教；群主、组织者先看分享那条
+            TipBanner(Tip.GroupWaitlist, tr("满了会排候补，有人退出就按顺序补上，并通知你。"), after = if (group.isOrganizer(me)) Tip.GroupShare else null)
         }
         if (sessions.isEmpty()) Text(tr("未来两周没有场次"), style = AppTheme.Typography.footnote, color = AppTheme.colors.inkSecondary)
         // 已经结束、还在收款的场次
@@ -495,6 +530,14 @@ private fun PendingSection(group: PlayGroup) {
                     Text(user.nickname, style = AppTheme.Typography.bodyBold, color = colors.ink)
                     Text("${user.displayLevelText} · ${user.publicSummary}", style = AppTheme.Typography.caption, color = colors.inkSecondary)
                 }
+                BrutalButton(tr("婉拒"), {
+                    scope.launch {
+                        try {
+                            env.groupManager.decline(userId, group.id)
+                        } catch (_: RemoteError) {
+                        }
+                    }
+                }, kind = ButtonKind.Secondary, size = ButtonSize.Small, fullWidth = false)
                 BrutalButton(tr("同意"), {
                     scope.launch {
                         try {
@@ -520,11 +563,16 @@ fun SessionRow(session: GroupSession, userId: String, tonight: GroupTonight? = n
     val signedUpToast = tr("已报名：%@", session.slot.formattedFull())
     val lateToast = tr("已取消（开场前 2 小时内，计入临时取消）")
     val cancelledToast = tr("已取消，名额让给候补")
+    var confirmsCancel by remember { mutableStateOf(false) }
+    // 已报名的人开场前 2 小时内退出算临时取消（候补不算）
+    val lateCancel = status == GroupSession.Status.SignedUp && session.slot.startTime - System.currentTimeMillis() < GroupSession.LATE_CANCELLATION_WINDOW
 
     fun signUp() {
         scope.launch {
             try {
-                when (val result = env.groupManager.signUp(session.id)) {
+                val result = env.groupManager.signUp(session.id)
+                Tips.done(Tip.GroupWaitlist)
+                when (result) {
                     SignupResult.Confirmed -> {
                         haptics.success()
                         env.appState.showToast(signedUpToast, Toast.Style.Success)
@@ -540,7 +588,7 @@ fun SessionRow(session: GroupSession, userId: String, tonight: GroupTonight? = n
     }
 
     fun cancel() {
-        val late = session.slot.startTime - System.currentTimeMillis() < GroupSession.LATE_CANCELLATION_WINDOW
+        val late = lateCancel
         scope.launch {
             try {
                 env.groupManager.cancelSignup(session.id)
@@ -585,14 +633,18 @@ fun SessionRow(session: GroupSession, userId: String, tonight: GroupTonight? = n
             TonightPlayerButton(tonight, env.groupManager.group(session.groupId)?.name.orEmpty())
         } else {
             when (status) {
-                GroupSession.Status.SignedUp -> BrutalButton(tr("已报名 ✓"), ::cancel, kind = ButtonKind.Secondary, size = ButtonSize.Small, fullWidth = false)
+                GroupSession.Status.SignedUp -> BrutalButton(tr("已报名 ✓"), { confirmsCancel = true }, kind = ButtonKind.Secondary, size = ButtonSize.Small, fullWidth = false)
                 is GroupSession.Status.Waitlisted ->
-                    BrutalButton(tr("候补第 %lld", status.position), ::cancel, kind = ButtonKind.Secondary, size = ButtonSize.Small, fullWidth = false)
+                    BrutalButton(tr("候补第 %lld", status.position), { confirmsCancel = true }, kind = ButtonKind.Secondary, size = ButtonSize.Small, fullWidth = false)
                 GroupSession.Status.None -> BrutalButton(if (session.isFull) tr("候补") else tr("报名"), ::signUp, size = ButtonSize.Small, fullWidth = false)
             }
         }
     }
     tonight?.let { TonightRunButton(it) }
+    }
+    // 和网页一样，退出前先问一次
+    if (confirmsCancel) {
+        ConfirmDialog(tr("去不了了"), null, if (lateCancel) tr("取消报名（记为临时取消）") else tr("确定取消报名"), onDismiss = { confirmsCancel = false }, onConfirm = ::cancel)
     }
 }
 
@@ -779,6 +831,7 @@ private fun CopyGuestLinkButton(link: String, icon: SymbolId, size: ButtonSize, 
     val copied = tr("已复制报名链接")
     BrutalButton(onClick = {
         copyText(android, link)
+        Tips.done(Tip.GroupShare)
         env.appState.showToast(copied, Toast.Style.Success)
     }, modifier, kind = ButtonKind.Secondary, size = size) {
         Symbol(icon, size = 15)

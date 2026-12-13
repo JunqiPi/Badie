@@ -59,6 +59,9 @@ import com.badie.app.design.PersonBubble
 import com.badie.app.design.RoundActionLabel
 import com.badie.app.design.SheetScaffold
 import com.badie.app.design.Sym
+import com.badie.app.design.Tip
+import com.badie.app.design.TipBanner
+import com.badie.app.design.Tips
 import com.badie.app.design.Toast
 import com.badie.app.design.pressable
 import com.badie.app.design.rememberHaptics
@@ -180,6 +183,8 @@ fun DayCandidatesView(
     var showsRadius by remember { mutableStateOf(false) }
     val dragX = remember { Animatable(0f) }
     val dragY = remember { Animatable(0f) }
+    // 打开这叠卡之前就看过左右滑的提示：这次才教点空闲时间（滑了一张不马上接着出下一条）
+    val swipeTipSeen = remember { Tips.isDone(Tip.DiscoverSwipe) }
 
     val visible = cards.filter { filter.matches(it, manager.user(it.userId)) }
     val visibleNearby = nearby.filter { filter.matches(it, manager.user(it.userId)) }
@@ -319,6 +324,7 @@ fun DayCandidatesView(
 
     fun skip(card: DeckCard) {
         if (leaving) return
+        Tips.done(Tip.DiscoverSwipe)
         haptics.selection()
         when (card) {
             is DeckCard.Day -> {
@@ -335,6 +341,7 @@ fun DayCandidatesView(
     /** 右滑和点爱心一样：某天的卡直接约，不再让人选；附近的人打开“约<昵称>” */
     fun like(card: DeckCard) {
         if (leaving) return
+        Tips.done(Tip.DiscoverSwipe)
         val candidate = when (card) {
             is DeckCard.Nearby -> return invite(card.player, null)
             is DeckCard.Day -> card.card
@@ -404,6 +411,7 @@ fun DayCandidatesView(
                         focusId = card.id
                     }
                 }
+                DeckTip(currentCard, swipeTipSeen)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = AppTheme.Spacing.screen)) {
                     nextCard?.let { behind ->
                         CardFor(behind, filter, Modifier.fillMaxSize().graphicsLayer {
@@ -447,7 +455,13 @@ fun DayCandidatesView(
                         CardFor(
                             currentCard, filter, Modifier.fillMaxSize(),
                             onProfile = { appState.showPlayer(currentCard.userId) },
-                            onInvite = { slot -> (currentCard as? DeckCard.Nearby)?.let { invite(it.player, slot) } },
+                            onInvite = { slot ->
+                                (currentCard as? DeckCard.Nearby)?.let {
+                                    Tips.done(Tip.DiscoverSwipe)
+                                    Tips.done(Tip.DiscoverTime)
+                                    invite(it.player, slot)
+                                }
+                            },
                         )
                         if (abs(dragX.value) > stampAt) SwipeStamp(toRight = dragX.value > 0, Modifier.align(if (dragX.value > 0) Alignment.TopStart else Alignment.TopEnd))
                     }
@@ -487,7 +501,7 @@ fun DayCandidatesView(
                     if (seen.isEmpty()) tr("这天还没人约") else tr("这天的刷完了")
                 }
                 Column(Modifier.padding(horizontal = AppTheme.Spacing.screen), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.lg)) {
-                    EmptyStateView(Sym.person2, title)
+                    EmptyStateView(Sym.person2, title, message = tr("发个约球请求，有人对得上会通知你。"))
                     // 字长的语言放不下一行就上下排
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
@@ -520,6 +534,7 @@ fun DayCandidatesView(
                 onDay = { newDay ->
                     manager.discoverDay = newDay
                     if (newDay != null) {
+                        Tips.done(Tip.DiscoverDay)
                         var draft = manager.draft.copy(day = newDay)
                         if (!draft.validation().isValid && isSameDay(newDay, System.currentTimeMillis())) draft = draft.applying(TimeSlot.suggestedDefault())
                         manager.draft = draft
@@ -613,6 +628,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.Spinner() {
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Centered(content: @Composable () -> Unit) {
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
+}
+
+/** 第一次看卡片：先教左右滑；这张有空闲时间才教点空闲时间 */
+@Composable
+private fun DeckTip(card: DeckCard, swipeTipSeen: Boolean) {
+    val padded = Modifier.padding(horizontal = AppTheme.Spacing.screen)
+    TipBanner(Tip.DiscoverSwipe, tr("右滑约 TA，左滑跳过。对方答应才算约上。"), padded)
+    if (swipeTipSeen && card is DeckCard.Nearby && card.player.usualTimes.isNotEmpty()) {
+        TipBanner(Tip.DiscoverTime, tr("点 TA 的空闲时间，直接按这个时间约。"), padded)
+    }
 }
 
 /** 叠里的人，一人一个圆头像（同一个人有几张卡只放一个）；正在看的那个加一圈柠檬绿 */

@@ -8,6 +8,7 @@ import { enablePush, pushState, type PushState } from './push';
 import { Link } from './router';
 import { problem, supabase, useLive, type Mode, type Player, type Profile, type Ticket } from './supabase';
 import { clock, dateChip, dayName, moment, nextDays, relative, timeOf, wallClock, zoned } from './time';
+import { Tip, tipDone } from './tips';
 import { Button, PageHeader, Skeleton, toast } from './ui';
 
 /** 快速匹配（iOS 的 MatchSetupView + 请求状态）：桌面左边设置、右边我的请求 */
@@ -15,6 +16,10 @@ export function Play({ profile }: { profile: Profile }) {
   const { data: tickets, failed, refresh } = useLive<Ticket[]>('my_matchmaking');
   const open = tickets?.filter((ticket) => ['searching', 'offered', 'paused'].includes(ticket.status)) ?? [];
   const recent = tickets?.filter((ticket) => !open.includes(ticket)).slice(0, 5) ?? [];
+  // 发过请求的人不用再教怎么设置
+  useEffect(() => {
+    if (tickets?.length) tipDone('matchSetup');
+  }, [tickets?.length]);
   // 正在修改的请求：表单填好原来的条件，保存时换掉它
   const [editing, setEditing] = useState<Ticket>();
   const edit = (ticket: Ticket) => {
@@ -43,6 +48,7 @@ export function Play({ profile }: { profile: Profile }) {
             <Empty icon="bolt" tint="lime" title={t('No open requests')}>{t('Create one and Badie will look for players while you get on with your day.')}</Empty>
           )}
           {open.length > 0 && <PushPrompt emailOn={profile.email_alerts} />}
+          {open.some((ticket) => ticket.status === 'searching') && <Tip id="matchWaiting">{t('You can close the app for now.')}</Tip>}
           {open.map((ticket) => <TicketCard key={ticket.id} ticket={ticket} onChange={refresh} onEdit={edit} />)}
           {recent.length > 0 && (
             <>
@@ -360,6 +366,7 @@ function NewRequest({ profile, editing, onCreated, onCancelEdit }: { profile: Pr
     setBusy(false);
     if (error) return setError(problem(error));
     toast(editing ? t('Saved') : t('Request sent. Looking for players.'));
+    tipDone('matchSetup');
     onCreated();
   }
 
@@ -374,6 +381,8 @@ function NewRequest({ profile, editing, onCreated, onCancelEdit }: { profile: Pr
           {t('Editing your match request. Saving replaces the old one.')}
         </Notice>
       )}
+
+      {!editing && <Tip id="matchSetup">{t('Pick a time and venues. Badie finds players, and it’s a game once everyone confirms.')}</Tip>}
 
       <FormatPicker value={mode} onChange={setMode} />
 

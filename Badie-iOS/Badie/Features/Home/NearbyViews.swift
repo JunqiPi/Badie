@@ -59,7 +59,7 @@ struct UsualTimeChips: View {
                 }
                 .buttonStyle(PressableStyle())
                 .disabled(onTap == nil)
-                .accessibilityLabel(Text("约 \(UsualTimeText.chip(slot))"))
+                .accessibilityLabel(Text("按 \(UsualTimeText.chip(slot)) 约 TA"))
             }
             if sorted.count > 2 {
                 TagPill(text: "+\(sorted.count - 2)", fill: AppTheme.Colors.lime)

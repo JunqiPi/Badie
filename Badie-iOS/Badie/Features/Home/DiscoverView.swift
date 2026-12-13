@@ -270,7 +270,7 @@ private struct NearbyGroupsList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
                 if groups.isEmpty {
-                    EmptyStateView(icon: "person.3", title: String(localized: "附近还没有球群"),
+                    EmptyStateView(icon: "person.3", title: String(localized: "附近还没有球群"), message: String(localized: "在你常打的球馆建一个。"),
                                    tint: AppTheme.Colors.lavender, actionTitle: String(localized: "建群")) {
                         router.open(.createGroup(venueId: nil))
                     }
