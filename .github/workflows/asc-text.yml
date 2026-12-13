@@ -14,14 +14,14 @@ on:
         default: list
       version:
         description: 版本号
-        default: "1.0.7"
+        default: "1.0.8"
 
 permissions:
   contents: read
 
 env:
   MODE: ${{ inputs.mode || 'list' }}
-  VERSION: ${{ inputs.version || '1.0.7' }}
+  VERSION: ${{ inputs.version || '1.0.8' }}
 
 jobs:
   text:
