@@ -64309,7 +64309,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "여기까지예요. 다시 보려면 ‘나’에서 ‘둘러보기’를 누르세요."
+            "value" : "여기까지예요. 다시 보려면 ‘나’에서 ‘사용법 안내’를 누르세요."
           }
         },
         "ms" : {
@@ -93461,7 +93461,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "둘러보기"
+            "value" : "사용법 안내"
           }
         },
         "ms" : {
