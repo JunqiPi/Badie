@@ -38,8 +38,6 @@ import com.badie.app.design.ChoiceChip
 import com.badie.app.design.SegmentedSticker
 import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
 import com.badie.app.design.TextAction
 import com.badie.app.design.pressable
 import com.badie.app.design.rememberHaptics
@@ -243,7 +241,6 @@ fun DayCardFilterSheet(
                 }
             }
             Section(tr("日期"), Modifier) {
-                TipBanner(Tip.DiscoverDay, tr("选一天，看那天谁在找人打。"), padded, after = Tip.DiscoverTime)
                 DayChips(draftDay) { draftDay = it }
             }
             Section(tr("项目"), padded) {

@@ -116,9 +116,6 @@ struct GroupLedgerView: View {
                 }
             }
             if let ledger {
-                TipBanner(.nightPay, String(localized: "大家用 Venmo 等直接付给你，Badie 不经手钱。"))
-                    .padding(.horizontal, AppTheme.Spacing.screen)
-                    .padding(.bottom, AppTheme.Spacing.md)
                 if sessions.isEmpty {
                     EmptyStateView(icon: "dollarsign.circle", title: String(localized: "还没有开过的场次。"),
                                    message: String(localized: "每一场开始后会出现在这里。"))

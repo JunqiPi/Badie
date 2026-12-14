@@ -24482,64 +24482,6 @@
         }
       }
     },
-    "人多、搭档不固定，选双打轮换搭档；要决出冠军，选单淘汰。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lots of players, no set partners: pick Doubles, rotating partners. Need one winner: pick Knockout."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ज़्यादा खिलाड़ी और जोड़ी तय नहीं: \"डबल्स, बदलती जोड़ी\" चुनें। एक विजेता चाहिए: \"नॉकआउट\" चुनें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Banyak pemain tanpa pasangan tetap: pilih Ganda, pasangan bergilir. Perlu satu juara: pilih Sistem gugur."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "人数が多くペアが決まっていないなら「ダブルス・ペア交代」、優勝者を決めたいなら「トーナメント」を選びます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사람이 많고 파트너가 정해지지 않았다면 \"복식 파트너 교체\", 우승자를 가리려면 \"토너먼트\"를 고르세요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ramai pemain tanpa pasangan tetap: pilih Beregu, pasangan bergilir. Perlu seorang juara: pilih Kalah mati."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "คนเยอะและไม่มีคู่ประจำ เลือก \"คู่ สลับคู่\" ถ้าต้องการผู้ชนะคนเดียว เลือก \"น็อกเอาต์\""
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Đông người, không cố định cặp: chọn \"Đôi, đổi cặp\". Cần một nhà vô địch: chọn \"Loại trực tiếp\"."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "人多、搭檔不固定，選雙打輪換搭檔；要決出冠軍，選單淘汰。"
-          }
-        }
-      }
-    },
     "人常去" : {
       "localizations" : {
         "en" : {
@@ -34618,64 +34560,6 @@
         }
       }
     },
-    "先加入，再报名每周的场次。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Join first, then sign up for each week’s session."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पहले ग्रुप जॉइन करें, फिर हर हफ़्ते के सेशन के लिए साइन अप करें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gabung dulu, lalu daftar untuk sesi tiap minggu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まず参加して、毎週の回に申し込みます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "먼저 가입하고, 매주 모임에 신청해요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sertai dahulu, kemudian daftar untuk sesi setiap minggu."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เข้ากลุ่มก่อน แล้วค่อยลงชื่อรอบของแต่ละสัปดาห์"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tham gia nhóm trước, rồi đăng ký buổi chơi mỗi tuần."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先加入，再報名每週的場次。"
-          }
-        }
-      }
-    },
     "先加球友，才能带搭档发起双打挑战" : {
       "localizations" : {
         "en" : {
@@ -41407,60 +41291,60 @@
         }
       }
     },
-    "办一场比赛：选好赛制，对阵和积分榜自动排好。" : {
+    "办循环赛或淘汰赛。录完比分，积分榜和下一场自动更新。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Run a match: pick a format, and the pairings and standings are set up for you."
+            "value" : "Run a round robin or knockout. Enter scores, and the standings and next games update."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "मैच कराइए: फ़ॉर्मेट चुनिए, जोड़ियाँ और अंक तालिका अपने आप बन जाएँगी।"
+            "value" : "राउंड रॉबिन या नॉकआउट कराइए। स्कोर डालते ही अंक तालिका और अगले मैच अपडेट हो जाते हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adakan pertandingan: pilih formatnya, pasangan dan klasemen diatur otomatis."
+            "value" : "Adakan round robin atau sistem gugur. Masukkan skor, klasemen dan pertandingan berikutnya langsung diperbarui."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "試合を開く：形式を選べば、組み合わせと順位表は自動で作られます。"
+            "value" : "総当たりやトーナメントを開けます。スコアを入れると、順位表と次の試合が自動で更新されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시합 열기: 방식을 고르면 대진과 순위표가 자동으로 짜여요."
+            "value" : "리그전이나 토너먼트를 열 수 있어요. 점수를 입력하면 순위표와 다음 경기가 자동으로 바뀌어요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anjurkan perlawanan: pilih formatnya, pasangan dan kedudukan disusun secara automatik."
+            "value" : "Anjurkan round robin atau kalah mati. Masukkan skor, kedudukan dan perlawanan seterusnya dikemas kini sendiri."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "จัดการแข่งขัน: เลือกรูปแบบ แล้วคู่แข่งขันและตารางคะแนนจะจัดให้อัตโนมัติ"
+            "value" : "จัดแบบพบกันหมดหรือน็อกเอาต์ กรอกคะแนนแล้ว ตารางคะแนนและคู่ถัดไปจะอัปเดตเอง"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tổ chức giải: chọn thể thức, lịch đấu và bảng xếp hạng được xếp tự động."
+            "value" : "Tổ chức đấu vòng tròn hoặc loại trực tiếp. Nhập tỉ số là bảng xếp hạng và trận tiếp theo tự cập nhật."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "辦一場比賽：選好賽制，對陣和積分榜自動排好。"
+            "value" : "辦循環賽或淘汰賽。錄完比分，積分榜和下一場自動更新。"
           }
         }
       }
@@ -51355,64 +51239,6 @@
         }
       }
     },
-    "可以先关掉 App。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can close the app for now."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "आप अभी ऐप बंद कर सकते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kamu bisa menutup aplikasi dulu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アプリを閉じても大丈夫です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱을 닫아도 괜찮아요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anda boleh tutup aplikasi dahulu."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ปิดแอปไปก่อนได้"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bạn có thể đóng ứng dụng trước."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "可以先關掉 App。"
-          }
-        }
-      }
-    },
     "可以按昵称找到我" : {
       "localizations" : {
         "en" : {
@@ -51825,65 +51651,7 @@
         }
       }
     },
-    "右滑约 TA，左滑跳过。对方答应才算约上。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Swipe right to invite, left to skip. It’s a game once they say yes."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "बुलाने के लिए दाएँ, छोड़ने के लिए बाएँ स्वाइप करें। सामने वाले के हाँ कहने पर गेम पक्का होता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geser ke kanan untuk mengajak, ke kiri untuk melewati. Game jadi setelah dia setuju."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右にスワイプで誘う、左でスキップ。相手が承諾したら成立です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "오른쪽으로 밀면 초대, 왼쪽으로 밀면 건너뛰기예요. 상대가 수락하면 게임이 잡혀요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leret ke kanan untuk ajak, ke kiri untuk langkau. Permainan jadi selepas dia setuju."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ปัดขวาเพื่อชวน ปัดซ้ายเพื่อข้าม นัดจะสำเร็จเมื่ออีกฝ่ายตอบรับ"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vuốt phải để rủ chơi, vuốt trái để bỏ qua. Đối phương đồng ý là có trận."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右滑約 TA，左滑略過。對方答應才算約成。"
-          }
-        }
-      }
-    },
-    "右滑约 TA，左滑跳过。滑一下这张示例卡试试。" : {
+    "右滑约 TA，左滑跳过。试着滑一下这张示例卡。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -51906,7 +51674,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右にスワイプで誘う、左でスキップ。このサンプルカードで試してみてください。"
+            "value" : "右にスワイプで誘う、左でスキップ。このサンプルカードで試してください。"
           }
         },
         "ko" : {
@@ -51924,19 +51692,19 @@
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ปัดขวาเพื่อชวน ปัดซ้ายเพื่อข้าม ลองกับการ์ดตัวอย่างใบนี้ดู"
+            "value" : "ปัดขวาเพื่อชวน ปัดซ้ายเพื่อข้าม ลองกับการ์ดตัวอย่างใบนี้"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vuốt phải để rủ chơi, vuốt trái để bỏ qua. Thử với thẻ mẫu này nhé."
+            "value" : "Vuốt phải để rủ chơi, vuốt trái để bỏ qua. Thử với thẻ mẫu này."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右滑約 TA，左滑略過。滑一下這張示例卡試試。"
+            "value" : "右滑約 TA，左滑略過。試著滑一下這張示例卡。"
           }
         }
       }
@@ -59802,64 +59570,6 @@
         }
       }
     },
-    "大家用 Venmo 等直接付给你，Badie 不经手钱。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Players pay you directly, by Venmo or similar. Badie never handles the money."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "खिलाड़ी आपको सीधे Venmo जैसे ऐप से भुगतान करते हैं। Badie पैसे को हाथ नहीं लगाता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pemain membayar langsung ke kamu lewat Venmo atau sejenisnya. Badie tidak memegang uang."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "参加者は Venmo などであなたに直接支払います。Badie はお金を扱いません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "참가자가 Venmo 등으로 직접 보내요. Badie는 돈을 다루지 않아요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pemain bayar terus kepada anda melalui Venmo atau seumpamanya. Badie tidak mengendalikan wang."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ผู้เล่นจ่ายให้คุณโดยตรงผ่าน Venmo หรือแอปอื่น Badie ไม่ได้ถือเงิน"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mọi người trả thẳng cho bạn qua Venmo hoặc ứng dụng tương tự. Badie không giữ tiền."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大家用 Venmo 等直接付給你，Badie 不經手錢。"
-          }
-        }
-      }
-    },
     "大致相当于美国业余赛 %@" : {
       "localizations" : {
         "en" : {
@@ -60610,64 +60320,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "好"
-          }
-        }
-      }
-    },
-    "好了。想再看一遍，在“我的 › 新手引导”。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All set. To see this again, go to Me › Quick tour."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "हो गया। दोबारा देखना हो तो मैं › झटपट टूर में जाएँ।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Selesai. Untuk melihat lagi, buka Saya › Tur singkat."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以上です。もう一度見るときは「マイページ › 使い方ガイド」から。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끝났어요. 다시 보려면 ‘나 › 둘러보기’로 가세요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Siap. Untuk lihat lagi, pergi ke Saya › Lawatan ringkas."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เรียบร้อย อยากดูอีกครั้ง ไปที่ ฉัน › ทัวร์สั้นๆ"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xong rồi. Muốn xem lại, vào Tôi › Hướng dẫn nhanh."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "好了。想再看一遍，在「我的 › 新手導覽」。"
           }
         }
       }
@@ -64624,6 +64276,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "就是這裡，加入並選擇"
+          }
+        }
+      }
+    },
+    "就这些。以后想再看，在“我的”里找“新手引导”。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That’s it. To see this again, open Me and tap Quick tour."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "बस इतना ही। दोबारा देखना हो तो मैं में जाकर झटपट टूर पर टैप करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itu saja. Untuk melihat lagi, buka Saya lalu ketuk Tur singkat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以上です。もう一度見るときは「マイページ」の「使い方ガイド」から。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기까지예요. 다시 보려면 ‘나’에서 ‘둘러보기’를 누르세요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Itu sahaja. Untuk lihat lagi, buka Saya dan ketik Lawatan ringkas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เท่านี้ อยากดูอีกครั้ง ไปที่ ฉัน แล้วแตะ ทัวร์สั้นๆ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vậy là xong. Muốn xem lại, vào Tôi rồi chạm Hướng dẫn nhanh."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就這些。以後想再看，在「我的」裡找「新手導覽」。"
           }
         }
       }
@@ -72658,60 +72368,60 @@
         }
       }
     },
-    "带我走一遍" : {
+    "带你看一遍怎么用，大约半分钟。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show me around"
+            "value" : "Here’s a quick look at how Badie works. It takes about 30 seconds."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "दिखाइए"
+            "value" : "Badie कैसे काम करता है, एक बार देख लीजिए। लगभग 30 सेकंड लगेंगे।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tunjukkan"
+            "value" : "Lihat sekilas cara pakai Badie. Sekitar 30 detik."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "案内して"
+            "value" : "Badie の使い方を一通りご案内します。30秒ほどです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "둘러보기"
+            "value" : "Badie 사용법을 한 번 보여 드릴게요. 30초쯤 걸려요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tunjukkan"
+            "value" : "Lihat sekilas cara guna Badie. Lebih kurang 30 saat."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "พาดูเลย"
+            "value" : "ดูวิธีใช้ Badie สักรอบ ใช้เวลาราว 30 วินาที"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dẫn mình xem"
+            "value" : "Xem nhanh cách dùng Badie, mất khoảng 30 giây."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "帶我走一遍"
+            "value" : "帶你看一遍怎麼用，大約半分鐘。"
           }
         }
       }
@@ -75206,64 +74916,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "開場後才能提醒。"
-          }
-        }
-      }
-    },
-    "开场时点这里，标出到场的人，Badie 会轮流安排上场。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When play starts, tap here and mark who’s here. Badie rotates people onto courts."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "खेल शुरू होने पर यहाँ टैप करें और आए लोगों को मार्क करें। Badie बारी-बारी से लोगों को कोर्ट पर भेजेगा।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saat mulai, ketuk di sini dan tandai yang hadir. Badie menggilir pemain ke lapangan."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "始まったらここをタップして来た人をチェックすると、Badie が順番にコートを割り振ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시작할 때 여기를 눌러 온 사람을 체크하면 Badie가 돌아가며 코트를 배정해요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apabila bermula, ketik di sini dan tandakan yang hadir. Badie menggilirkan pemain ke gelanggang."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "พอเริ่มเล่น แตะที่นี่แล้วเช็กคนที่มาถึง Badie จะจัดคนลงคอร์ตสลับกันให้"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Khi bắt đầu, chạm vào đây và đánh dấu ai đã đến. Badie sẽ xếp mọi người lên sân lần lượt."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開場時點這裡，標出到場的人，Badie 會輪流安排上場。"
           }
         }
       }
@@ -82020,64 +81672,6 @@
         }
       }
     },
-    "截止前确认就行。这次不去也没关系，不算爽约。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm before the deadline. Passing on this one isn’t a no-show."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "समय-सीमा से पहले कन्फ़र्म करें। इस बार मना करना नो-शो नहीं गिना जाता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi sebelum batas waktu. Melewatkan yang ini tidak dihitung tidak hadir."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "締め切りまでに確定してください。今回見送ってもドタキャンにはなりません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "마감 전에 확정하면 돼요. 이번에 빠져도 노쇼가 아니에요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sahkan sebelum tarikh akhir. Menolak kali ini tidak dikira tidak hadir."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ยืนยันก่อนหมดเวลา ถ้าครั้งนี้ไม่ไปก็ไม่นับว่าเบี้ยวนัด"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xác nhận trước hạn là được. Lần này không đi cũng không tính là bùng kèo."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "截止前確認就行。這次不去也沒關係，不算爽約。"
-          }
-        }
-      }
-    },
     "房主" : {
       "localizations" : {
         "en" : {
@@ -87482,64 +87076,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "技術特點開始明顯：有自己的得分手段和打法"
-          }
-        }
-      }
-    },
-    "把球群号或链接发到你们原来的群里，大家点一下就能加入。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share the group code or link in your usual group chat. People can join in one tap."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ग्रुप कोड या लिंक अपनी पुरानी ग्रुप चैट में भेजें। लोग एक टैप में जुड़ सकते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bagikan kode grup atau tautannya di grup chat kalian. Orang bisa gabung dengan sekali ketuk."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "グループコードかリンクをいつものグループチャットに送れば、ワンタップで参加できます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "그룹 코드나 링크를 원래 쓰던 단톡방에 보내면 한 번 눌러서 가입할 수 있어요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kongsi kod kumpulan atau pautannya dalam sembang kumpulan anda. Orang boleh sertai dengan satu ketikan."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ส่งรหัสกลุ่มหรือลิงก์ไปในแชทกลุ่มเดิม ทุกคนแตะครั้งเดียวก็เข้ากลุ่มได้"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gửi mã nhóm hoặc đường link vào nhóm chat cũ, mọi người chạm một lần là vào được."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "把球群編號或連結發到你們原來的群組裡，大家點一下就能加入。"
           }
         }
       }
@@ -105577,6 +105113,64 @@
         }
       }
     },
+    "每周固定时间打的局，在这里建群。成员自己报名每一场，满了排候补。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For games at the same time every week. Members sign up for each session, and when it’s full they join the waitlist."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हर हफ़्ते एक ही समय के गेम के लिए यहाँ ग्रुप बनाइए। सदस्य हर सेशन के लिए खुद साइन अप करते हैं, भर जाने पर वेटलिस्ट में जाते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk game di jam yang sama tiap minggu, buat grup di sini. Anggota daftar sendiri tiap sesi, dan kalau penuh masuk daftar tunggu."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "毎週決まった時間のゲームは、ここでグループを作ります。メンバーは毎回自分で申し込み、満員ならキャンセル待ちになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "매주 같은 시간에 치는 게임은 여기서 그룹을 만들어요. 멤버가 회차마다 직접 신청하고, 다 차면 대기로 올라가요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untuk permainan pada masa yang sama setiap minggu, buat kumpulan di sini. Ahli daftar sendiri setiap sesi, dan jika penuh masuk senarai menunggu."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "นัดที่เล่นเวลาเดิมทุกสัปดาห์ ให้สร้างกลุ่มตรงนี้ สมาชิกลงชื่อเองทุกรอบ ถ้าเต็มจะเป็นสำรอง"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kèo chơi cùng giờ mỗi tuần thì lập nhóm ở đây. Thành viên tự đăng ký từng buổi, đủ người thì vào danh sách chờ."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每週固定時間打的局，在這裡建群。成員自己報名每一場，滿了排候補。"
+          }
+        }
+      }
+    },
     "每周固定的局" : {
       "localizations" : {
         "en" : {
@@ -105631,64 +105225,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每週固定的局"
-          }
-        }
-      }
-    },
-    "每周固定的局放这里。大家自己报名，有人退出，候补自动补上。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weekly games live here. People sign up themselves, and if someone drops out, the waitlist fills the spot."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "हर हफ़्ते के तय गेम यहाँ रहते हैं। लोग खुद साइन अप करते हैं, कोई हटे तो वेटलिस्ट वाला अपने आप जगह ले लेता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Game mingguan ada di sini. Semua daftar sendiri, dan kalau ada yang batal, daftar tunggu otomatis mengisi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "毎週決まったゲームはここに。参加は各自で申し込み、誰かが抜けたらキャンセル待ちの人が自動で入ります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "매주 고정 게임은 여기에 둬요. 각자 신청하고, 누가 빠지면 대기자가 자동으로 들어가요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permainan mingguan ada di sini. Semua daftar sendiri, dan jika ada yang tarik diri, senarai menunggu isi tempatnya secara automatik."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "นัดประจำทุกสัปดาห์อยู่ตรงนี้ ทุกคนลงชื่อเอง ถ้ามีคนถอนตัว คนในคิวสำรองจะได้ที่แทนอัตโนมัติ"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kèo cố định hằng tuần nằm ở đây. Mọi người tự đăng ký, ai rút thì người trong danh sách chờ tự động vào thay."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每週固定的局放這裡。大家自己報名，有人退出，候補自動補上。"
           }
         }
       }
@@ -107019,64 +106555,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "比分只能填數字，如 21:18 19:21。"
-          }
-        }
-      }
-    },
-    "比分只能报一次，报错了告诉组织者。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A score can be entered once. If it’s wrong, let the organizer know."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "स्कोर एक ही बार डाला जा सकता है। ग़लत हो तो आयोजक को बताएँ।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skor hanya bisa dimasukkan sekali. Kalau salah, beri tahu penyelenggara."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スコアの入力は 1 回だけです。間違えたら主催者に伝えてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "점수는 한 번만 입력할 수 있어요. 틀렸다면 주최자에게 알려 주세요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skor hanya boleh dimasukkan sekali. Jika salah, maklumkan kepada penganjur."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "กรอกคะแนนได้ครั้งเดียว ถ้าผิดให้บอกผู้จัด"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tỉ số chỉ nhập được một lần. Nếu sai, hãy báo người tổ chức."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "比分只能報一次，報錯了告訴主辦人。"
           }
         }
       }
@@ -113139,64 +112617,6 @@
         }
       }
     },
-    "满了会排候补，有人退出就按顺序补上，并通知你。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If it’s full, you join the waitlist and get the next open spot. We’ll let you know."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "भर जाने पर आप वेटलिस्ट में जाएँगे और जगह खाली होते ही क्रम से अंदर आएँगे। हम आपको बताएँगे।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kalau penuh, kamu masuk daftar tunggu dan dapat tempat berikutnya. Kami akan kabari."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "満員ならキャンセル待ちになり、空きが出たら順番に繰り上がります。通知でお知らせします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "꽉 차면 대기에 올라가고, 자리가 나면 순서대로 들어가요. 알림으로 알려 드려요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jika penuh, anda masuk senarai menunggu dan dapat tempat seterusnya. Kami akan maklumkan."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ถ้าเต็มจะได้เป็นสำรอง มีคนถอนเมื่อไรจะได้ขึ้นตามลำดับ และจะแจ้งให้ทราบ"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nếu đủ người, bạn vào danh sách chờ và được lên lần lượt khi có chỗ. Chúng tôi sẽ báo bạn."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "滿了會排候補，有人退出就按順序補上，並通知你。"
-          }
-        }
-      }
-    },
     "满员·可候补" : {
       "localizations" : {
         "en" : {
@@ -113719,64 +113139,6 @@
         }
       }
     },
-    "点 TA 的空闲时间，直接按这个时间约。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap a time they’re free to invite them for then."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "उनके खाली समय पर टैप करें, उसी समय के लिए बुलावा जाएगा।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ketuk waktu luangnya untuk langsung mengajak di jam itu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相手の空いている時間をタップすると、その時間で誘えます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "상대가 시간 되는 때를 누르면 그 시간으로 바로 초대해요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ketik waktu lapangnya untuk terus ajak pada masa itu."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "แตะเวลาว่างของเขาเพื่อชวนในเวลานั้นเลย"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chạm vào giờ rảnh của họ để rủ chơi đúng giờ đó."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "點 TA 的空閒時間，直接按這個時間約。"
-          }
-        }
-      }
-    },
     "点一下标到了，按住有更多选项。" : {
       "localizations" : {
         "en" : {
@@ -113835,24 +113197,24 @@
         }
       }
     },
-    "点亮着的那一项继续。" : {
+    "点亮起来的那一项继续。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap the highlighted item to continue."
+            "value" : "Tap the highlighted option to continue."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आगे बढ़ने के लिए हाइलाइट किए गए आइटम पर टैप करें।"
+            "value" : "आगे बढ़ने के लिए हाइलाइट किए गए विकल्प पर टैप करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ketuk item yang disorot untuk lanjut."
+            "value" : "Ketuk pilihan yang disorot untuk lanjut."
           }
         },
         "ja" : {
@@ -113870,13 +113232,13 @@
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ketik item yang diserlahkan untuk teruskan."
+            "value" : "Ketik pilihan yang diserlahkan untuk teruskan."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "แตะรายการที่ไฮไลต์อยู่เพื่อไปต่อ"
+            "value" : "แตะตัวเลือกที่ไฮไลต์อยู่เพื่อไปต่อ"
           }
         },
         "vi" : {
@@ -113888,7 +113250,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "點亮著的那一項繼續。"
+            "value" : "點亮起來的那一項繼續。"
           }
         }
       }
@@ -114005,6 +113367,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點任何球友頭像就能發起挑戰。"
+          }
+        }
+      }
+    },
+    "点加号继续。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap + to continue."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आगे बढ़ने के लिए + पर टैप करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ketuk + untuk lanjut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "＋をタップして次へ。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+를 눌러 계속하세요."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ketik + untuk teruskan."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แตะ + เพื่อไปต่อ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chạm + để tiếp tục."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點加號繼續。"
           }
         }
       }
@@ -117381,64 +116801,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "球群怎麼用"
-          }
-        }
-      }
-    },
-    "球群是每周固定时间、固定球馆的局。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A group plays at the same venue at the same time every week."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ग्रुप हर हफ़्ते एक ही समय पर एक ही वेन्यू पर खेलता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grup main di GOR yang sama pada jam yang sama setiap minggu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "グループは毎週同じ時間、同じ会場で集まる練習会です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "그룹은 매주 같은 시간, 같은 체육관에서 치는 모임이에요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kumpulan bermain di gelanggang yang sama pada masa yang sama setiap minggu."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "กลุ่มคือก๊วนที่เล่นสนามเดิม เวลาเดิม ทุกสัปดาห์"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nhóm là hội chơi cùng sân, cùng giờ mỗi tuần."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "球群是每週固定時間、固定球館的局。"
           }
         }
       }
@@ -122455,6 +121817,64 @@
         }
       }
     },
+    "示例" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sample"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नमूना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contoh"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サンプル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예시"
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contoh"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ตัวอย่าง"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mẫu"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "示例"
+          }
+        }
+      }
+    },
     "社区中心" : {
       "localizations" : {
         "en" : {
@@ -124737,64 +124157,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "第 %lld 輪"
-          }
-        }
-      }
-    },
-    "第一次来？花半分钟，带你点一遍。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New here? Take half a minute and we’ll show you around."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पहली बार आए हैं? आधा मिनट दीजिए, हम आपको सब दिखा देते हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Baru di sini? Luangkan setengah menit, kami tunjukkan caranya."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "はじめてですか？30秒で使い方をご案内します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "처음이세요? 30초면 한 번 둘러볼 수 있어요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Baru di sini? Luangkan setengah minit, kami tunjukkan caranya."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เพิ่งมาใช้ครั้งแรกใช่ไหม ใช้เวลาครึ่งนาที เราจะพาดูรอบหนึ่ง"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mới dùng lần đầu? Dành nửa phút, chúng mình dẫn bạn đi một vòng."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "第一次來？花半分鐘，帶你點一遍。"
           }
         }
       }
@@ -128129,60 +127491,60 @@
         }
       }
     },
-    "约球、球群、比赛，都从这里开始。点一下加号。" : {
+    "约球、建球群、办比赛，都从这里开始。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Games, groups and matches all start here. Tap the plus."
+            "value" : "Games, groups and matches all start here."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "गेम, ग्रुप और मैच, सब यहीं से शुरू होते हैं। प्लस पर टैप करें।"
+            "value" : "गेम तय करना, ग्रुप बनाना और मुकाबला कराना, सब यहीं से शुरू होता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Game, grup, dan pertandingan dimulai dari sini. Ketuk tanda plus."
+            "value" : "Ajak main, buat grup, dan adakan turnamen, semuanya mulai dari sini."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ゲーム、グループ、試合はここから始めます。プラスをタップしてください。"
+            "value" : "ゲームの募集、グループ作成、試合の開催はここから始めます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "게임, 그룹, 시합 모두 여기서 시작해요. 더하기 버튼을 눌러 보세요."
+            "value" : "게임 모집, 그룹 만들기, 대회 열기 모두 여기서 시작해요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permainan, kumpulan dan perlawanan semuanya bermula di sini. Ketik tanda tambah."
+            "value" : "Ajak main, buat kumpulan dan anjurkan kejohanan, semuanya bermula di sini."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "นัดเล่น กลุ่ม และการแข่งขัน เริ่มจากตรงนี้ทั้งหมด แตะปุ่มบวก"
+            "value" : "นัดเล่น สร้างกลุ่ม และจัดการแข่ง เริ่มจากตรงนี้ทั้งหมด"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hẹn chơi, nhóm và giải đấu đều bắt đầu ở đây. Chạm vào dấu cộng."
+            "value" : "Hẹn chơi, lập nhóm và tổ chức giải đều bắt đầu ở đây."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "約球、球群、比賽，都從這裡開始。點一下加號。"
+            "value" : "約球、建球群、辦比賽，都從這裡開始。"
           }
         }
       }
@@ -135119,64 +134481,6 @@
         }
       }
     },
-    "让大家扫码，在自己手机上看下一场、报比分。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Have everyone scan this to see their next game and enter scores on their own phone."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "सबसे इसे स्कैन करवाएँ, ताकि वे अपने फ़ोन पर अगला मैच देखें और स्कोर डालें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minta semua memindai ini untuk melihat game berikutnya dan memasukkan skor di ponsel masing-masing."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "みんなにこれを読み取ってもらうと、自分のスマホで次の試合を見てスコアを入力できます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "모두 이걸 스캔하면 자기 폰에서 다음 경기를 보고 점수를 입력할 수 있어요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minta semua imbas ini untuk lihat perlawanan seterusnya dan masukkan skor di telefon sendiri."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ให้ทุกคนสแกนตรงนี้ เพื่อดูแมตช์ถัดไปและกรอกคะแนนในมือถือของตัวเอง"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cho mọi người quét mã này để xem trận tới và nhập tỉ số trên điện thoại của mình."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "讓大家掃碼，在自己手機上看下一場、報比分。"
-          }
-        }
-      }
-    },
     "记不清 · 不计入" : {
       "localizations" : {
         "en" : {
@@ -137383,64 +136687,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "說點什麼，例如：三戰兩勝？"
-          }
-        }
-      }
-    },
-    "说好哪天、几点，有人对得上会通知你。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Say which day and time, and we’ll let you know when someone fits."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "दिन और समय बता दीजिए, कोई मेल खाने वाला मिलते ही हम बताएँगे।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tentukan hari dan jamnya, kami kabari kalau ada yang cocok."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日にちと時間を決めておけば、合う人が見つかったときにお知らせします。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜와 시간을 정해 두면 맞는 사람이 생겼을 때 알려 드려요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tetapkan hari dan masanya, kami beritahu bila ada yang sepadan."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "บอกวันและเวลาไว้ ถ้ามีคนที่ตรงกันเราจะแจ้งให้รู้"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chọn ngày và giờ, có người hợp là chúng mình báo bạn."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "說好哪天、幾點，有人對得上會通知你。"
           }
         }
       }
@@ -150049,64 +149295,6 @@
         }
       }
     },
-    "选一天，看那天谁在找人打。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick a day to see who’s looking for a game then."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "कोई दिन चुनें और देखें उस दिन कौन खेलने के लिए साथी ढूँढ रहा है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pilih hari untuk melihat siapa yang cari teman main hari itu."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "日付を選ぶと、その日に相手を探している人が見られます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜를 고르면 그날 같이 칠 사람을 찾는 사람이 보여요."
-          }
-        },
-        "ms" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pilih hari untuk lihat siapa yang cari kawan main pada hari itu."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "เลือกวันเพื่อดูว่าใครหาคนเล่นวันนั้น"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chọn một ngày để xem ai đang tìm người chơi hôm đó."
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選一天，看那天誰在找人打。"
-          }
-        }
-      }
-    },
     "选中后核对位置" : {
       "localizations" : {
         "en" : {
@@ -150513,60 +149701,60 @@
         }
       }
     },
-    "选好时间和球馆，Badie 帮你找人，大家都确认才成局。" : {
+    "选好哪天、几点和球馆，有人对得上会通知你。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a time and venues. Badie finds players, and it’s a game once everyone confirms."
+            "value" : "Pick a day, time and venue. You’ll get a notification when someone matches."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "समय और वेन्यू चुनें। Badie खिलाड़ी ढूँढेगा, सबके कन्फ़र्म करने पर गेम पक्का होगा।"
+            "value" : "दिन, समय और वेन्यू चुनिए। कोई मेल खाते ही आपको सूचना मिलेगी।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pilih waktu dan GOR. Badie mencarikan pemain, dan game jadi setelah semua konfirmasi."
+            "value" : "Pilih hari, jam, dan GOR. Kamu akan dapat notifikasi kalau ada yang cocok."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "時間と会場を選ぶと、Badie が相手を探します。全員が確定したら成立です。"
+            "value" : "日にち、時間、会場を選んでください。合う人が見つかると通知が届きます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시간과 체육관을 고르면 Badie가 사람을 찾아요. 모두 확정하면 게임이 잡혀요."
+            "value" : "날짜, 시간, 체육관을 고르세요. 맞는 사람이 생기면 알림이 와요."
           }
         },
         "ms" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pilih masa dan gelanggang. Badie carikan pemain, dan permainan jadi selepas semua sahkan."
+            "value" : "Pilih hari, masa dan gelanggang. Anda akan terima pemberitahuan apabila ada yang sepadan."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "เลือกเวลาและสนาม Badie จะหาคนให้ นัดจะสำเร็จเมื่อทุกคนยืนยัน"
+            "value" : "เลือกวัน เวลา และสนาม เมื่อมีคนที่ตรงกันจะมีการแจ้งเตือน"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chọn giờ và sân, Badie sẽ tìm người. Mọi người xác nhận là có trận."
+            "value" : "Chọn ngày, giờ và sân. Có người hợp là bạn nhận được thông báo."
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選好時間和球館，Badie 幫你找人，大家都確認才成局。"
+            "value" : "選好哪天、幾點和球館，有人對得上會通知你。"
           }
         }
       }

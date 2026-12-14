@@ -8,7 +8,6 @@ import { PaySheet, payNote } from './Pay';
 import { Link } from './router';
 import { problem, supabase, useLive } from './supabase';
 import { dayName, hours } from './time';
-import { Tip } from './tips';
 import { Button, toast } from './ui';
 
 /** 写了金额、还没付的由最上面的“你还没付”卡（DuesCard）收，场次行上不再重复 */
@@ -18,12 +17,7 @@ const payHere = (s: TonightSession) => s.pay !== null && (s.pay.paid || !(s.pay.
 export function TonightAction({ tonight: s, group, tz, onChange }: { tonight: TonightSession; group: string; tz: string | null; onChange: () => void }) {
   const [paying, setPaying] = useState(false);
   if (s.can_run) {
-    return (
-      <>
-        <Tip id="nightRun">{t('When play starts, tap here and mark who’s here. Badie rotates people onto courts.')}</Tip>
-        <Link to={`/night/${s.id}/`} className="button button-lg w-full"><Icon name="court" className="size-5" />{t('Run courts')}</Link>
-      </>
-    );
+    return <Link to={`/night/${s.id}/`} className="button button-lg w-full"><Icon name="court" className="size-5" />{t('Run courts')}</Link>;
   }
   if (s.pay && payHere(s)) {
     const pay = s.pay;

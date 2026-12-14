@@ -7,6 +7,7 @@ struct ProfileView: View {
     @EnvironmentObject private var matchManager: MatchManager
     @EnvironmentObject private var messageManager: MessageManager
     @EnvironmentObject private var locationManager: LocationManager
+    @EnvironmentObject private var tour: Tour
 
     @State private var showRadius = false
     @State private var showFriendLink = false
@@ -311,6 +312,11 @@ struct ProfileView: View {
         VStack(spacing: 0) {
             MenuRow(icon: "questionmark.bubble.fill", tint: AppTheme.Colors.mint, title: String(localized: "帮助与反馈")) {
                 showHelp = true
+            }
+            InsetDivider()
+            MenuRow(icon: "hand.tap.fill", tint: AppTheme.Colors.lime, title: String(localized: "新手引导")) {
+                router.showRoot(.home)
+                tour.replay()
             }
             if showsSupport {
                 InsetDivider()

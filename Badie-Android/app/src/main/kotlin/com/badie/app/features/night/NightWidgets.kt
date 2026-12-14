@@ -49,9 +49,6 @@ import com.badie.app.design.InsetDivider
 import com.badie.app.design.SheetScaffold
 import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
-import com.badie.app.design.Tips
 import com.badie.app.design.Toast
 import com.badie.app.design.pressable
 import com.badie.app.design.rounded
@@ -309,11 +306,7 @@ fun TonightPlayerButton(item: GroupTonight, groupName: String) {
 fun TonightRunButton(item: GroupTonight) {
     val router = LocalEnv.current.router
     if (item.canRun == true) {
-        TipBanner(Tip.NightRun, tr("开场时点这里，标出到场的人，Badie 会轮流安排上场。"))
-        BrutalButton({
-            Tips.done(Tip.NightRun)
-            router.open(Route.Night(item.id))
-        }, size = ButtonSize.Medium) {
+        BrutalButton({ router.open(Route.Night(item.id)) }, size = ButtonSize.Medium) {
             Symbol(Sym.sportscourtFill, size = 15)
             Spacer(Modifier.size(AppTheme.Spacing.sm))
             Text(tr("排场"))

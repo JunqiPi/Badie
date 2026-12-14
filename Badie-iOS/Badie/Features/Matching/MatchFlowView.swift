@@ -546,11 +546,9 @@ struct OfferView: View {
                     .accessibilityLabel("给 \(opponent.nickname) 发消息")
                 }
             } else if awaitsMe {
-                TipBanner(.matchOffer, String(localized: "截止前确认就行。这次不去也没关系，不算爽约。"))
                 HStack(spacing: AppTheme.Spacing.md) {
                     Button("这次不行") {
                         Haptics.tap()
-                        Tip.matchOffer.done()
                         Task { await matchManager.respond(accept: false) }
                     }
                     .buttonStyle(BrutalButtonStyle(kind: .secondary, size: .large, fullWidth: false))
@@ -559,7 +557,6 @@ struct OfferView: View {
                     .accessibilityHint("不扣分，会继续帮你找其他人")
 
                     Button {
-                        Tip.matchOffer.done()
                         Task { await matchManager.respond(accept: true) }
                     } label: {
                         HStack(spacing: AppTheme.Spacing.sm) {

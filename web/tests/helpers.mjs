@@ -51,11 +51,13 @@ export async function chooseMatchVenue(page, name = 'Los Angeles Badminton Club'
   await page.getByRole('option', { name: new RegExp(name) }).first().click();
 }
 
-/** 用邮箱 + 密码注册（输入邮件里的确认码）并建好资料，停在定级问卷 */
-export async function signUp(page, email, nickname, gender = 'Male') {
+/** 用邮箱 + 密码注册（输入邮件里的确认码）并建好资料，停在定级问卷。
+ *  新手引导默认记成看过（不然盖住发现页）；tour: true 时留着，测引导本身 */
+export async function signUp(page, email, nickname, gender = 'Male', { tour = false } = {}) {
   page.on('pageerror', (error) => {
     throw error;
   });
+  if (!tour) await page.addInitScript(() => localStorage.setItem('tour.done', '1'));
   await pwnedPasswords(page);
   await page.goto(`${base}/signin/?new`);
   await page.getByLabel('Email', { exact: true }).fill(email);

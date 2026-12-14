@@ -9,6 +9,7 @@ struct RootView: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var messageManager: MessageManager
     @EnvironmentObject private var friendManager: FriendManager
+    @EnvironmentObject private var tour: Tour
 
     var body: some View {
         ZStack {
@@ -43,7 +44,10 @@ struct RootView: View {
             case .main:
                 locationManager.start()
                 appState.refreshStrikes()
-            case .onboarding: router.reset()
+            case .onboarding:
+                router.reset()
+                // 退出登录：引导收起，没看完下次还会出
+                tour.stop()
             case .launching: break
             }
         }

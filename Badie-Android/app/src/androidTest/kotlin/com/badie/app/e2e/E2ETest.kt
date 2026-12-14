@@ -1,5 +1,6 @@
 package com.badie.app.e2e
 
+import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.compose.ui.semantics.Role
@@ -70,10 +71,19 @@ abstract class E2ETest {
     /** 带参数的句子里参数前面那段（按它找） */
     fun prefix(key: String) = t(key, "\u0000").substringBefore("\u0000")
 
-    fun launch(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java)
+    fun launch(): ActivityScenario<MainActivity> {
+        skipTour()
+        return ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    /** 新手引导会盖住发现页：测试里当看过 */
+    private fun skipTour() {
+        context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putBoolean("tour.done", true).commit()
+    }
 
     /** 从桌面图标打开（和用户点图标一样：已经开着就回到原来的页面） */
     fun openFromLauncher() {
+        skipTour()
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         context.startActivity(intent)

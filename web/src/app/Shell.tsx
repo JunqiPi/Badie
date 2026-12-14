@@ -5,6 +5,7 @@ import { InstallNudge } from './install';
 import { Avatar, CountBadge, IconTile, Wordmark, type Tint } from './kit';
 import { Link, navigate } from './router';
 import { supabase, type InboxCounts, type Profile } from './supabase';
+import { inMenu, Tour, tourTap, useTourStep, type TourStep } from './tour';
 import { Toasts } from './ui';
 
 /** 顶层的几个 tab：每个都是真正的页面。第一个是发现（登录后的首页，一叠卡片）。球馆只在桌面顶栏里 */
@@ -30,7 +31,10 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
   const messages = counts ? counts.messages + counts.requests : 0;
   const badge = (tab: (typeof tabs)[number]) => (tab.to === '/messages/' ? messages : 0);
   const name = (tab: (typeof tabs)[number]) => (badge(tab) ? t('{label}, {n} unread', { label: t(tab.label), n: badge(tab) }) : t(tab.label));
-  const openMenu = () => menu.current?.showModal();
+  const openMenu = () => {
+    menu.current?.showModal();
+    tourTap('plus');
+  };
   // 聊天页和 iOS 一样不显示底部标签栏，输入框贴着屏幕底边
   const chatting = /^\/messages\/(game|group|dm)\//.test(path);
 
@@ -84,7 +88,7 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
                   <Icon name="bell" className="size-5" />
                   <CountBadge count={counts?.updates ?? 0} className="absolute -top-0.5 -right-0.5 border-bar!" />
                 </Link>
-                <Link to="/me/" aria-label={t('My profile')} className="press hidden rounded-full lg:block">
+                <Link to="/me/" aria-label={t('My profile')} data-tour="finish" className="press hidden rounded-full lg:block">
                   <Avatar id={me.id} name={me.nickname} photo={me.avatar_path} size={38} className="border-on-bar!" />
                 </Link>
               </>
@@ -93,7 +97,7 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
                 {t('Sign in')}
               </Link>
             )}
-            <button type="button" onClick={openMenu} className="button button-sm hidden border-lime! whitespace-nowrap shadow-none! lg:inline-flex">
+            <button type="button" onClick={openMenu} data-tour="plus" className="button button-sm hidden border-lime! whitespace-nowrap shadow-none! lg:inline-flex">
               <Icon name="plus" className="size-4" />
               {t('Set up a game')}
             </button>
@@ -110,6 +114,8 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
 
       {!chatting && <TabBar current={current?.to} badge={badge} name={name} onCreate={openMenu} />}
       <CreateMenu dialog={menu} signedIn={Boolean(me)} />
+      {/* 新手引导：资料填完的登录用户，第一次到“发现”时出现 */}
+      {me?.gender && <Tour home={local === '/'} menu={menu} />}
       {/* 登录后的安卓浏览器：提一次可以添加到主屏幕（iPhone 的 Safari 有 App Store 横幅，见 layouts/App.astro） */}
       {me && !chatting && <InstallNudge />}
       <Toasts />
@@ -199,6 +205,7 @@ function TabBar({ current, badge, name, onCreate }: {
         to={tab.to}
         aria-current={current === tab.to ? 'page' : undefined}
         aria-label={name(tab)}
+        data-tour={tab.to === '/me/' ? 'finish' : undefined}
         // 标签不换行（“Messages”“Permainan”这样的长词不能断开），最窄的屏幕上字小一号
         className="press group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-bold whitespace-nowrap text-ink-tertiary aria-[current=page]:text-ink max-[359px]:text-[10px]"
       >
@@ -223,6 +230,7 @@ function TabBar({ current, badge, name, onCreate }: {
             type="button"
             onClick={onCreate}
             aria-label={t('Set up a game')}
+            data-tour="plus"
             className="-mt-9 grid size-[62px] place-items-center rounded-full border-2 border-stroke bg-lime text-on-accent shadow-dock transition-transform duration-[var(--dur-1)] active:scale-92"
           >
             <Icon name="plus" className="size-7" />
@@ -235,19 +243,26 @@ function TabBar({ current, badge, name, onCreate }: {
   );
 }
 
-const createOptions: { to: string; icon: IconName; tint: Tint; title: string; subtitle: string }[] = [
-  { to: '/play/', icon: 'bolt', tint: 'lime', title: 'Quick Match', subtitle: 'Finds buddies by level, time and distance' },
+const createOptions: { to: string; icon: IconName; tint: Tint; title: string; subtitle: string; tour?: TourStep }[] = [
+  { to: '/play/', icon: 'bolt', tint: 'lime', title: 'Quick Match', subtitle: 'Finds buddies by level, time and distance', tour: 'quickMatch' },
   { to: '/rooms/new/', icon: 'court', tint: 'peach', title: 'Start a game', subtitle: 'Fill a court you’ve booked, or play with friends' },
-  { to: '/groups/', icon: 'group', tint: 'sky', title: 'Groups', subtitle: 'Same time and venue weekly. One-tap sign-up, auto-waitlist' },
-  { to: '/matches/new/', icon: 'trophy', tint: 'butter', title: 'Match · round robin, knockout', subtitle: 'Scores, standings and the next game, worked out for you' },
+  { to: '/groups/', icon: 'group', tint: 'sky', title: 'Groups', subtitle: 'Same time and venue weekly. One-tap sign-up, auto-waitlist', tour: 'groups' },
+  { to: '/matches/new/', icon: 'trophy', tint: 'butter', title: 'Match · round robin, knockout', subtitle: 'Scores, standings and the next game, worked out for you', tour: 'match' },
   { to: '/join/', icon: 'hash', tint: 'lavender', title: 'Enter a room or group code', subtitle: '6-character room or group code from a friend' },
 ];
 
 /** “约一场”菜单：手机上是底部弹出的面板，桌面上是居中的对话框 */
 function CreateMenu({ dialog, signedIn }: { dialog: React.RefObject<HTMLDialogElement | null>; signedIn: boolean }) {
+  // 新手引导走到菜单里时，暗层由引导画（盖住整屏），菜单自己的遮罩透明
+  const touring = inMenu(useTourStep());
   const go = (to: string) => {
     dialog.current?.close();
     navigate(signedIn ? to : signInFirst(to));
+  };
+  // 引导亮着这一行时：点了只往下走，不跳转；最后一行（比赛）点完关掉菜单
+  const pick = (o: (typeof createOptions)[number]) => {
+    if (!o.tour || !tourTap(o.tour)) return go(o.to);
+    if (o.tour === 'match') dialog.current?.close();
   };
   return (
     <dialog
@@ -255,9 +270,10 @@ function CreateMenu({ dialog, signedIn }: { dialog: React.RefObject<HTMLDialogEl
       aria-labelledby="create-title"
       // 点到面板外面（遮罩）就关掉
       onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-      className="m-0 mt-auto w-full max-w-none bg-transparent p-0 text-ink open:animate-sheet lg:m-auto lg:max-w-lg lg:open:animate-pop"
+      // 对话框铺满整屏、本身不动，面板在里面滑上来：引导的遮罩放在对话框里才盖得住整屏
+      className={`m-0 size-full max-h-none max-w-none flex-col overflow-y-auto bg-transparent p-0 text-ink open:flex ${touring ? 'backdrop:bg-transparent' : ''}`}
     >
-      <div className="rounded-t-[28px] border-2 border-b-0 border-stroke bg-canvas px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:rounded-[28px] lg:border-b-2 lg:p-6 lg:shadow-card">
+      <div className="mt-auto w-full animate-sheet rounded-t-[28px] border-2 border-b-0 border-stroke bg-canvas px-5 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:m-auto lg:max-w-lg lg:animate-pop lg:rounded-[28px] lg:border-b-2 lg:p-6 lg:shadow-card">
         <div aria-hidden="true" className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-ink/20 lg:hidden" />
         <div className="mb-4 flex items-center justify-between">
           <h2 id="create-title" className="text-title">{t('Set up a game')}</h2>
@@ -270,7 +286,7 @@ function CreateMenu({ dialog, signedIn }: { dialog: React.RefObject<HTMLDialogEl
         <ul className="grid gap-3">
           {createOptions.map((o) => (
             <li key={o.to}>
-              <button type="button" onClick={() => go(o.to)} className="sticker lift flex w-full items-center gap-4 p-4 text-left">
+              <button type="button" onClick={() => pick(o)} data-tour={o.tour} className="sticker lift flex w-full items-center gap-4 p-4 text-left">
                 <IconTile icon={o.icon} tint={o.tint} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-headline">{t(o.title)}</span>

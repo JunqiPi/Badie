@@ -57,9 +57,6 @@ import com.badie.app.design.SheetScaffold
 import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
 import com.badie.app.design.TagPill
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
-import com.badie.app.design.Tips
 import com.badie.app.design.Toast
 import com.badie.app.design.pressable
 import com.badie.app.design.rememberHaptics
@@ -188,7 +185,6 @@ fun MatchCreateScreen(sessionId: String? = null) {
                     entries.map { it.payload }, rounds, if (format == MatchFormat.Groups) pools else null,
                     if (format == MatchFormat.Groups) advance else null, format.hasKnockout && thirdPlace, sessionId,
                 )
-                Tips.done(Tip.TournamentFormat)
                 haptics.success()
                 env.router.pop()
                 // 从当晚开的：回到当晚页的“比赛”
@@ -278,7 +274,6 @@ fun MatchCreateScreen(sessionId: String? = null) {
             // 赛制
             Column(verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
                 Text(tr("赛制"), style = AppTheme.Typography.headline, color = colors.ink, modifier = Modifier.semantics { heading() })
-                TipBanner(Tip.TournamentFormat, tr("人多、搭档不固定，选双打轮换搭档；要决出冠军，选单淘汰。"))
                 Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
                     MatchPlay.entries.forEach { option ->
                         ChoiceButton(option.title, option == play, Modifier.weight(1f)) {

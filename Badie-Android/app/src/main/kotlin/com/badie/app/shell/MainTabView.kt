@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -111,6 +112,13 @@ import com.badie.app.features.venues.AddVenueScreen
 import com.badie.app.features.venues.CourtsScreen
 import com.badie.app.features.venues.MatchVenuesScreen
 import com.badie.app.features.venues.VenueScreen
+import com.badie.app.features.tour.Tour
+import com.badie.app.features.tour.TourMenuLayer
+import com.badie.app.features.tour.TourOverlay
+import com.badie.app.features.tour.TourScrim
+import com.badie.app.features.tour.TourStep
+import com.badie.app.features.tour.tourTarget
+import com.badie.app.models.Gender
 import com.badie.app.l10n.tr
 import kotlinx.coroutines.launch
 
@@ -127,6 +135,10 @@ fun MainTabView() {
     val router = env.router
     val holder = rememberSaveableStateHolder()
     var pendingCreateAction by remember { mutableStateOf<CreateAction?>(null) }
+    val appState = env.appState
+    val onCleanHome = router.selectedTab == MainTab.Home && router.path(MainTab.Home).isEmpty() &&
+        !router.isCreateMenuPresented && !router.isMatchSetupPresented && !env.matchManager.isFlowPresented &&
+        appState.presentedPlayer == null && !appState.showsStrikes && appState.currentUser?.gender != Gender.Unspecified
 
     Box(Modifier.fillMaxSize()) {
         // 一次只画当前的标签页；别的标签页的页面状态（滚动位置等）存着，切回来还在
@@ -171,12 +183,26 @@ fun MainTabView() {
                         MainTab.Games to env.surveyManager.pendingCount,
                         MainTab.Messages to env.messageManager.unreadCount + env.friendManager.incomingRequestCount,
                     ),
-                ) { router.isCreateMenuPresented = true }
+                ) {
+                    router.isCreateMenuPresented = true
+                    if (Tour.step == TourStep.Plus) Tour.step = TourStep.QuickMatch
+                }
             }
         }
 
         // 匹配流程（全屏）：任何页面跳转都会把它关掉，不然新页面在它后面看不见
         MatchFlowOverlay()
+
+        // 新手引导：在发现页、上面没有别的弹层时才画
+        TourOverlay(onCleanHome)
+    }
+    // 没看过引导：第一次停在干净的发现页时问一次（老用户升级后也会看到）
+    LaunchedEffect(onCleanHome, Tour.isDone) {
+        if (onCleanHome && !Tour.isDone && Tour.step == null) Tour.step = TourStep.Welcome
+    }
+    // 菜单那三步时菜单被关掉：退回加号那一步
+    LaunchedEffect(router.isCreateMenuPresented) {
+        if (!router.isCreateMenuPresented && Tour.step?.inMenu == true) Tour.step = TourStep.Plus
     }
     LaunchedEffect(router.navigations) { env.matchManager.isFlowPresented = false }
     // 从网站下载安装的：看有没有新版本（一天最多查一次）
@@ -200,7 +226,8 @@ fun MainTabView() {
     }
 
     if (router.isCreateMenuPresented) {
-        BadieSheet(onDismiss = {
+        val touring = Tour.step?.inMenu == true
+        BadieSheet(scrim = if (touring) TourScrim else null, showsHandle = !touring, onDismiss = {
             router.isCreateMenuPresented = false
             // 菜单收起后才执行
             pendingCreateAction?.let { action ->
@@ -214,9 +241,17 @@ fun MainTabView() {
                 }
             }
         }) { dismiss ->
-            CreateMenuSheet { action ->
-                pendingCreateAction = action
+            CreateMenuSheet(onSkipTour = {
+                Tour.end()
                 dismiss()
+            }) { action ->
+                if (Tour.step?.inMenu == true) {
+                    // 引导中：只有亮着的那一行有反应，不跳转；最后一行关菜单
+                    if (Tour.tapMenu(action)) dismiss()
+                } else {
+                    pendingCreateAction = action
+                    dismiss()
+                }
             }
         }
     }
@@ -281,7 +316,13 @@ private fun RouteDestination(route: Route) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BadieSheet(onDismiss: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) {
+fun BadieSheet(
+    onDismiss: () -> Unit,
+    /** 空 = 默认的遮罩 */
+    scrim: Color? = null,
+    showsHandle: Boolean = true,
+    content: @Composable (dismiss: () -> Unit) -> Unit,
+) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val handle = AppTheme.colors.inkTertiary
@@ -291,12 +332,17 @@ fun BadieSheet(onDismiss: () -> Unit, content: @Composable (dismiss: () -> Unit)
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = AppTheme.colors.canvas,
         tonalElevation = 0.dp,
-        dragHandle = {
-            Spacer(
-                Modifier.padding(top = AppTheme.Spacing.sm).size(36.dp, 5.dp).drawBehind {
-                    drawRoundRect(handle.copy(alpha = 0.5f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                },
-            )
+        scrimColor = scrim ?: BottomSheetDefaults.ScrimColor,
+        dragHandle = if (showsHandle) {
+            {
+                Spacer(
+                    Modifier.padding(top = AppTheme.Spacing.sm).size(36.dp, 5.dp).drawBehind {
+                        drawRoundRect(handle.copy(alpha = 0.5f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                    },
+                )
+            }
+        } else {
+            null
         },
     ) {
         Box {
@@ -355,6 +401,7 @@ private fun RowScope.TabButton(tab: MainTab, badges: Map<MainTab, Int>) {
         Modifier
             .weight(1f)
             .defaultMinSize(minHeight = 56.dp)
+            .then(if (tab == MainTab.Profile) Modifier.tourTarget(TourStep.Finish) else Modifier)
             .pressable(scale = 0.9f, role = Role.Tab) {
                 haptics.selection()
                 router.select(tab)
@@ -388,6 +435,7 @@ private fun RowScope.CreateButton(onCreate: () -> Unit) {
             Modifier
                 .offset(y = (-18).dp)
                 .size(62.dp)
+                .tourTarget(TourStep.Plus)
                 .pressable(scale = 0.92f, onClickLabel = tr("快速匹配、发起球局或输入房间码")) {
                     haptics.impact()
                     onCreate()
@@ -409,26 +457,30 @@ private fun RowScope.CreateButton(onCreate: () -> Unit) {
 enum class CreateAction { QuickMatch, CreateRoom, Groups, Match, JoinRoom }
 
 @Composable
-fun CreateMenuSheet(onSelect: (CreateAction) -> Unit) {
+fun CreateMenuSheet(onSkipTour: () -> Unit = {}, onSelect: (CreateAction) -> Unit) {
     val colors = AppTheme.colors
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = AppTheme.Spacing.screen).padding(bottom = AppTheme.Spacing.xxl),
-        verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.md),
-    ) {
-        Text(tr("约一场"), style = AppTheme.Typography.title, color = colors.ink, modifier = Modifier.padding(top = AppTheme.Spacing.xl))
-        CreateOption(Sym.boltFill, colors.lime, tr("快速匹配")) { onSelect(CreateAction.QuickMatch) }
-        CreateOption(Sym.sportscourtFill, colors.peach, tr("发起球局")) { onSelect(CreateAction.CreateRoom) }
-        CreateOption(Sym.person3Fill, colors.sky, tr("固定局 · 球群")) { onSelect(CreateAction.Groups) }
-        CreateOption(Sym.trophyFill, colors.butter, tr("比赛 · 循环赛、淘汰赛")) { onSelect(CreateAction.Match) }
-        CreateOption(Sym.number, colors.lavender, tr("输入房间码 / 群号")) { onSelect(CreateAction.JoinRoom) }
+    Box {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = AppTheme.Spacing.screen).padding(bottom = AppTheme.Spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.md),
+        ) {
+            Text(tr("约一场"), style = AppTheme.Typography.title, color = colors.ink, modifier = Modifier.padding(top = AppTheme.Spacing.xl))
+            CreateOption(Sym.boltFill, colors.lime, tr("快速匹配"), Modifier.tourTarget(TourStep.QuickMatch)) { onSelect(CreateAction.QuickMatch) }
+            CreateOption(Sym.sportscourtFill, colors.peach, tr("发起球局")) { onSelect(CreateAction.CreateRoom) }
+            CreateOption(Sym.person3Fill, colors.sky, tr("固定局 · 球群"), Modifier.tourTarget(TourStep.Groups)) { onSelect(CreateAction.Groups) }
+            CreateOption(Sym.trophyFill, colors.butter, tr("比赛 · 循环赛、淘汰赛"), Modifier.tourTarget(TourStep.Match)) { onSelect(CreateAction.Match) }
+            CreateOption(Sym.number, colors.lavender, tr("输入房间码 / 群号")) { onSelect(CreateAction.JoinRoom) }
+        }
+        // 新手引导的菜单那三步
+        TourMenuLayer(onSkipTour)
     }
 }
 
 @Composable
-private fun CreateOption(icon: SymbolId, tint: Color, title: String, onClick: () -> Unit) {
+private fun CreateOption(icon: SymbolId, tint: Color, title: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .pressable {
                 haptics.tap()

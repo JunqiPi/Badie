@@ -27,6 +27,7 @@ struct BadieApp: App {
                 .environmentObject(environment.surveyManager)
                 .environmentObject(environment.inboxManager)
                 .environmentObject(environment.groupManager)
+                .environmentObject(environment.tour)
                 .environment(\.locale, Locale(identifier: host.language))
                 // 换了环境就从头建界面，不留旧环境的页面和状态
                 .id(host.generation)

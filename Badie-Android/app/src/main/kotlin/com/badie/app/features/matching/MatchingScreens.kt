@@ -50,9 +50,6 @@ import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
 import com.badie.app.design.TagPill
 import com.badie.app.design.TextAction
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
-import com.badie.app.design.Tips
 import com.badie.app.design.pressable
 import com.badie.app.design.rememberHaptics
 import com.badie.app.design.rounded
@@ -105,7 +102,6 @@ fun MatchSetupSheet(onDismiss: () -> Unit) {
             env.router.open(Route.MatchVenues(null))
         },
         onStart = {
-            Tips.done(Tip.MatchSetup)
             onDismiss()
             manager.startSearch(delayMillis = 450)
         },
@@ -138,7 +134,6 @@ fun MatchSetupContent(onClose: () -> Unit, onPickVenues: () -> Unit, onStart: ()
             verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xxl),
         ) {
             val padded = Modifier.padding(horizontal = AppTheme.Spacing.screen)
-            TipBanner(Tip.MatchSetup, tr("选好时间和球馆，Badie 帮你找人，大家都确认才成局。"), padded)
             if (draft.replacingTicketId != null) {
                 Row(padded.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TagPill(tr("修改中"), icon = Sym.pencil, fill = colors.butter)

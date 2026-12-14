@@ -11,6 +11,7 @@ struct MainTabView: View {
     @EnvironmentObject private var roomManager: RoomManager
     @EnvironmentObject private var locationManager: LocationManager
     @EnvironmentObject private var inboxManager: InboxManager
+    @EnvironmentObject private var tour: Tour
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var pendingCreateAction: CreateAction?
@@ -43,6 +44,21 @@ struct MainTabView: View {
         }
         .animation(AppTheme.Motion.standard, value: router.isTabBarVisible)
         .ignoresSafeArea(.keyboard, edges: .bottom)
+        // 新手引导：主界面上的几步（菜单里的三步在 CreateMenuSheet 里）
+        .overlayPreferenceValue(TourTargetKey.self) { targets in
+            TourOverlay(steps: [.welcome, .swipe, .plus, .finish], targets: targets)
+        }
+        .onChange(of: tourCanWelcome, initial: true) { _, ready in
+            if ready { tour.welcomeIfNeeded() }
+        }
+        // 点了加号、菜单打开：进菜单里的三步；菜单被划掉：退回加号
+        .onChange(of: router.isCreateMenuPresented) { _, shown in
+            if shown, tour.step == .plus {
+                tour.go(.quickMatch)
+            } else if !shown, tour.step?.isInMenu == true {
+                tour.go(.plus)
+            }
+        }
         .sheet(isPresented: $router.isCreateMenuPresented, onDismiss: runPendingCreateAction) {
             CreateMenuSheet { action in
                 pendingCreateAction = action
@@ -140,6 +156,14 @@ struct MainTabView: View {
         case .messages: MessagesView()
         case .profile: ProfileView()
         }
+    }
+
+    /// 欢迎卡：在发现页的根页面、上面没有别的弹窗时才出
+    private var tourCanWelcome: Bool {
+        router.selectedTab == .home && router.isTabBarVisible
+            && !router.isCreateMenuPresented && !router.isMatchSetupPresented && !matchManager.isFlowPresented
+            && urgentItems.isEmpty && !appState.showsStrikes && appState.presentedPlayer == nil
+            && !(appState.isRemote && appState.currentUser?.gender == .unspecified)
     }
 
     private var badges: [MainTab: Int] {
@@ -240,6 +264,8 @@ struct FloatingTabBar: View {
         .accessibilityLabel(tab.title)
         .accessibilityValue(badges[tab].map { $0 > 0 ? String(localized: "\($0) 条未处理") : "" } ?? "")
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+        // 新手引导最后一步亮出“我的”
+        .tourTarget(tab == .profile ? .finish : nil)
     }
 
     private var createButton: some View {
@@ -256,6 +282,7 @@ struct FloatingTabBar: View {
                 .background(Circle().fill(AppTheme.Colors.shadow).offset(y: 4))
         }
         .buttonStyle(PressableStyle(scale: 0.92))
+        .tourTarget(.plus)
         .offset(y: -18)
         .frame(maxWidth: .infinity)
         .accessibilityLabel("约球")
@@ -271,6 +298,9 @@ enum CreateAction {
 
 struct CreateMenuSheet: View {
     let onSelect: (CreateAction) -> Void
+
+    @EnvironmentObject private var tour: Tour
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -288,11 +318,20 @@ struct CreateMenuSheet: View {
         .padding(.horizontal, AppTheme.Spacing.screen)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppTheme.Colors.canvas.ignoresSafeArea())
+        // 新手引导：菜单是单独弹出的一层，这三步的遮罩挂在这里
+        .overlayPreferenceValue(TourTargetKey.self) { targets in
+            TourOverlay(steps: [.quickMatch, .groups, .match], targets: targets)
+        }
     }
 
     private func option(icon: String, tint: Color, title: String, action: CreateAction) -> some View {
         Button {
             Haptics.tap()
+            // 引导中点亮着的那一行：不跳转，只进下一步；最后一行点完关掉菜单
+            if tour.tapMenu(action) {
+                if tour.step == .finish { dismiss() }
+                return
+            }
             onSelect(action)
         } label: {
             HStack(spacing: AppTheme.Spacing.lg) {
@@ -311,5 +350,15 @@ struct CreateMenuSheet: View {
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .tourTarget(Self.tourStep(for: action))
+    }
+
+    private static func tourStep(for action: CreateAction) -> TourStep? {
+        switch action {
+        case .quickMatch: return .quickMatch
+        case .groups: return .groups
+        case .match: return .match
+        case .createRoom, .joinRoom: return nil
+        }
     }
 }

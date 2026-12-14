@@ -1,6 +1,6 @@
 // 当晚页（/night/<场次>/）：组织者和当晚的帮手用。顶部分段 排场 | 比赛 | 收款（帮手没有收款），三样共用同一份到场名单。
 // 数据都在服务器上（night_state，10 秒刷新），每个操作完都重新拿一次；两台手机同时改时服务器以先到的为准
-import { useEffect, useState, type ReactNode, type SubmitEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 import {
   clubProblem, money, QrSheet, sides, Stepper, Switch, teamName, UndoBar, Updated, useNow, useUpdatedAt,
   type Attendance, type NightPay, type NightPerson, type NightState,
@@ -13,7 +13,6 @@ import { Sheet } from './Nearby';
 import { Link, navigate } from './router';
 import { supabase, useLive } from './supabase';
 import { hours, timeOf } from './time';
-import { Tip, tipDone } from './tips';
 import { Button, Field, Skeleton, toast } from './ui';
 
 type Tab = 'courts' | 'match' | 'pay';
@@ -27,10 +26,6 @@ export function NightPage({ id }: { id: string }) {
     return asked === 'pay' || asked === 'match' ? asked : 'courts';
   });
   const [settings, setSettings] = useState(false);
-  // 点了“排场”进来的
-  useEffect(() => {
-    if (n) tipDone('nightRun');
-  }, [Boolean(n)]);
 
   async function act(fn: string, args: Record<string, unknown>, done?: string) {
     const { data, error } = await supabase!.rpc(fn, args);
@@ -528,7 +523,6 @@ export function Payments({ n }: { n: Pick<NightState, 'session_id' | 'tz' | 'sta
 
   return (
     <>
-      <Tip id="nightPay">{t('Players pay you directly, by Venmo or similar. Badie never handles the money.')}</Tip>
       <form onSubmit={saveAmount} className="sticker flex items-end gap-3 p-4">
         <div className="flex-1">
           <Field label={t('Each person pays')} hint={!pay.amount_set && pay.amount !== null && amount === undefined ? t('Same as last time.') : undefined}>

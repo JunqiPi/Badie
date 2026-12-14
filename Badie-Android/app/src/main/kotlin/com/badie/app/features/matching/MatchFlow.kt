@@ -88,9 +88,6 @@ import com.badie.app.design.Symbol
 import com.badie.app.design.SymbolId
 import com.badie.app.design.TagPill
 import com.badie.app.design.TextAction
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
-import com.badie.app.design.Tips
 import com.badie.app.design.markedText
 import com.badie.app.design.pressable
 import com.badie.app.design.reduceMotion
@@ -338,28 +335,21 @@ fun OfferView(ticket: MatchTicket, offer: MatchOffer) {
                             })
                         }
                     }
-                    awaitsMe -> {
-                        TipBanner(Tip.MatchOffer, tr("截止前确认就行。这次不去也没关系，不算爽约。"))
-                        Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.md)) {
-                            val scope = rememberCoroutineScope()
-                            BrutalButton(
-                                tr("这次不行"), {
-                                    haptics.tap()
-                                    Tips.done(Tip.MatchOffer)
-                                    scope.launch { manager.respond(false) }
-                                },
-                                Modifier.width(128.dp), kind = ButtonKind.Secondary, fullWidth = false, enabled = !manager.isResponding,
-                            )
-                            BrutalButton(onClick = {
-                                Tips.done(Tip.MatchOffer)
-                                scope.launch { manager.respond(true) }
-                            }, Modifier.weight(1f), enabled = !manager.isResponding) {
-                                if (manager.isResponding) {
-                                    LoadingDots()
-                                    Spacer(Modifier.width(AppTheme.Spacing.sm))
-                                }
-                                Text(tr("确认约球"))
+                    awaitsMe -> Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.md)) {
+                        val scope = rememberCoroutineScope()
+                        BrutalButton(
+                            tr("这次不行"), {
+                                haptics.tap()
+                                scope.launch { manager.respond(false) }
+                            },
+                            Modifier.width(128.dp), kind = ButtonKind.Secondary, fullWidth = false, enabled = !manager.isResponding,
+                        )
+                        BrutalButton(onClick = { scope.launch { manager.respond(true) } }, Modifier.weight(1f), enabled = !manager.isResponding) {
+                            if (manager.isResponding) {
+                                LoadingDots()
+                                Spacer(Modifier.width(AppTheme.Spacing.sm))
                             }
+                            Text(tr("确认约球"))
                         }
                     }
                     else -> {
@@ -708,7 +698,6 @@ fun TicketWaitingView(ticket: MatchTicket) {
             verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.xl),
         ) {
             Text(tr("找到就通知你"), style = AppTheme.Typography.display, color = colors.ink, modifier = Modifier.semantics { heading() })
-            TipBanner(Tip.MatchWaiting, tr("可以先关掉 App。"))
             TicketSummaryCard(ticket)
             Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
                 StatTile(available.toString(), if (ticket.isLastMinute) tr("此刻在找") else tr("那天有空"), Modifier.weight(1f))

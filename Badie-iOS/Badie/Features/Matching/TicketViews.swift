@@ -162,8 +162,6 @@ struct TicketWaitingView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
 
-                    TipBanner(.matchWaiting, String(localized: "可以先关掉 App。"))
-
                     TicketSummaryCard(ticket: ticket)
 
                     HStack(spacing: AppTheme.Spacing.sm) {

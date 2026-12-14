@@ -35,7 +35,6 @@ class BadieApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        com.badie.app.design.Tips.init(this)
         // App 不在前台时 Firebase 换了令牌：起一份环境（会核对登录状态），登录着就报给服务器
         PushRegistry.onToken = { environment }
     }

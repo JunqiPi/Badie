@@ -10,7 +10,6 @@ import { Icon } from './icons';
 import { Sheet } from './Nearby';
 import { supabase, type NearbyGroup, type Profile } from './supabase';
 import { nextDays } from './time';
-import { tipDone } from './tips';
 import { Skeleton } from './ui';
 import { ensureUsualCourt } from './usualCourt';
 
@@ -42,7 +41,6 @@ export function Discover({ profile, onProfile }: { profile: Profile; onProfile: 
     if (area && !area.label) void ensureUsualCourt(profile.id, area);
   }, [profile.id, area?.lat, area?.lon, area?.label]);
   function pick(next?: string) {
-    if (next) tipDone('discoverDay');
     setDay(next);
     history.replaceState(null, '', next ? `/?day=${next}` : '/');
   }

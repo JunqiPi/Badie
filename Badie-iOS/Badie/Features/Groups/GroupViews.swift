@@ -76,7 +76,6 @@ struct GroupsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.xl) {
                     if groupManager.myGroups.isEmpty {
-                        TipBanner(.groupsWhat, String(localized: "球群是每周固定时间、固定球馆的局。"))
                         EmptyStateView(icon: "person.3", title: String(localized: "还没有球群"),
                                        message: String(localized: "在附近找一个，输入别人分享的球群号，或者自己建一个。"),
                                        tint: AppTheme.Colors.lavender, actionTitle: String(localized: "建一个球群")) {
@@ -102,10 +101,6 @@ struct GroupsView: View {
             .refreshesEverything()
         }
         .background(AppTheme.Colors.canvas.ignoresSafeArea())
-        .onChange(of: groupManager.myGroups.isEmpty, initial: true) { _, empty in
-            // 已经在球群里的人不用再讲球群是什么
-            if !empty { Tip.groupsWhat.done() }
-        }
     }
 
     private func section(_ title: String, groups: [PlayGroup]) -> some View {
@@ -149,9 +144,6 @@ struct GroupDetailView: View {
 
     private var me: String? { appState.currentUser?.id }
 
-    /// 今天有“排场”按钮：只出排场那条提示，分享、候补的先不出（一屏一句话）
-    private var runsTonight: Bool { tonight.contains { $0.canRun == true } }
-
     var body: some View {
         VStack(spacing: 0) {
             ScreenHeader(title: group?.name ?? String(localized: "球群")) {
@@ -164,16 +156,11 @@ struct GroupDetailView: View {
                             .sticker(AppTheme.Colors.surface, radius: 14, shadow: AppTheme.Elevation.low)
                     }
                     .accessibilityLabel("邀请（可以发到微信）")
-                    .simultaneousGesture(TapGesture().onEnded { Tip.groupShare.done() })
                 }
             }
             if let group {
                 ScrollView {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.xl) {
-                        // 在右上角的分享按钮下面
-                        if let me, group.isOrganizer(me), !runsTonight {
-                            TipBanner(.groupShare, String(localized: "把球群号或链接发到你们原来的群里，大家点一下就能加入。"))
-                        }
                         DuesCard(dues: dues, showsGroup: false) {
                             Task { await loadTonight() }
                         }
@@ -181,12 +168,7 @@ struct GroupDetailView: View {
                         if let me, group.isMember(me) {
                             sessionsSection(group)
                         } else {
-                            VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-                                if let me, !group.isPending(me) {
-                                    TipBanner(.groupJoin, String(localized: "先加入，再报名每周的场次。"))
-                                }
-                                joinCard(group)
-                            }
+                            joinCard(group)
                         }
                         membersSection(group)
                         if let me, group.isOrganizer(me), !group.pendingIds.isEmpty {
@@ -200,7 +182,6 @@ struct GroupDetailView: View {
                         if let me, group.isOrganizer(me), group.guestSignup?.allowed == true, let link = group.guestSignup?.link {
                             Button {
                                 UIPasteboard.general.string = link.absoluteString
-                                Tip.groupShare.done()
                                 appState.showToast(String(localized: "已复制报名链接"), style: .success)
                             } label: {
                                 Label("复制报名链接", systemImage: "link")
@@ -404,7 +385,6 @@ struct GroupDetailView: View {
                         Task {
                             do {
                                 let joined = try await groupManager.join(group.id)
-                                Tip.groupJoin.done()
                                 Haptics.success()
                                 appState.showToast(joined.isMember(me ?? "") ? String(localized: "已加入「\(joined.name)」") : String(localized: "已提交申请，组织者同意后通知你"),
                                                    style: .success)
@@ -444,11 +424,6 @@ struct GroupDetailView: View {
                     .accessibilityAddTraits(.isHeader)
                 RulesButton(title: String(localized: "报名和候补"), points: GroupRules.points)
                 Spacer(minLength: 0)
-            }
-            if !sessions.isEmpty && !runsTonight && !sessions.contains(where: { $0.status(of: me ?? "") != .none }) {
-                // 报过名的不用教；群主、组织者先看分享那条
-                TipBanner(.groupWaitlist, String(localized: "满了会排候补，有人退出就按顺序补上，并通知你。"),
-                          after: me.map { group.isOrganizer($0) } == true ? Tip.groupShare : nil)
             }
             if sessions.isEmpty {
                 Text("未来两周没有场次")
@@ -616,9 +591,7 @@ struct SessionRow: View {
     private func signUp() {
         Task {
             do {
-                let result = try await groupManager.signUp(session.id)
-                Tip.groupWaitlist.done()
-                switch result {
+                switch try await groupManager.signUp(session.id) {
                 case .confirmed:
                     Haptics.success()
                     appState.showToast(String(localized: "已报名：\(session.slot.formattedFull)"), style: .success)

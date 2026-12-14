@@ -59,8 +59,6 @@ import com.badie.app.design.Sym
 import com.badie.app.design.Symbol
 import com.badie.app.design.TagPill
 import com.badie.app.design.TextAction
-import com.badie.app.design.Tip
-import com.badie.app.design.TipBanner
 import com.badie.app.design.Toast
 import com.badie.app.design.card
 import com.badie.app.design.pressable
@@ -336,12 +334,6 @@ fun GroupLedgerScreen(groupId: String) {
             if (sessions.isNotEmpty()) IconButton(Sym.squareAndArrowUp, tr("导出")) { if (busy == null) export() }
         }
         val current = ledger
-        if (current != null) {
-            TipBanner(
-                Tip.NightPay, tr("大家用 Venmo 等直接付给你，Badie 不经手钱。"),
-                Modifier.padding(horizontal = AppTheme.Spacing.screen).padding(bottom = AppTheme.Spacing.md),
-            )
-        }
         when {
             current != null && sessions.isEmpty() ->
                 EmptyStateView(Sym.banknote, tr("还没有开过的场次。"), message = tr("每一场开始后会出现在这里。"))
@@ -523,7 +515,6 @@ fun ColumnScope.SessionPayPanel(sessionId: String, startsAt: Instant, tick: Int 
             .padding(top = AppTheme.Spacing.md, bottom = AppTheme.Spacing.xxl),
         verticalArrangement = Arrangement.spacedBy(AppTheme.Spacing.lg),
     ) {
-        TipBanner(Tip.NightPay, tr("大家用 Venmo 等直接付给你，Badie 不经手钱。"))
         // 每人多少钱（空 = 不写，0 = 这一场免费）
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AppTheme.Spacing.sm)) {
             Text(tr("每人"), style = AppTheme.Typography.headline, color = colors.ink)

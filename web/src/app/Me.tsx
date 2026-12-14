@@ -9,9 +9,10 @@ import { Divider, Group, IconButton, LargeTitle, LevelBadge, Notice, Row, Screen
 import { passwordProblem } from './password';
 import { PaymentHandles } from './Pay';
 import { disablePush, enablePush, pushState, type PushState } from './push';
-import { Link } from './router';
+import { Link, navigate } from './router';
 import { cleanPhotoFolder, friendLink, problem, supabase, winPercent, suspendedText, useLive, type Friend, type MyStrikes, type PlayerCard, type PlayRecord, type Profile, type Strike } from './supabase';
 import { day } from './time';
+import { startTour } from './tour';
 import { Button, Field, PasswordInput, toast } from './ui';
 import { AdminLink } from './Verification';
 
@@ -86,6 +87,9 @@ export function Me({ profile, onChange }: { profile: Profile; onChange: (p: Prof
             <Row icon="gear" tint="muted" title={t('Settings')} to="/settings/" />
           </nav>
           <nav aria-label={t('Help')} className="sticker grid px-4 py-1">
+            {/* 新手引导再看一遍：回到“发现”，从示例卡开始 */}
+            <Row icon="compass" tint="lime" title={t('Quick tour')} onClick={() => { navigate('/'); startTour(); }} />
+            <Divider />
             <Row icon="question" tint="sky" title={t('Help & feedback')} to="/contact/" />
             {DONATIONS_OPEN && <Divider />}
             {DONATIONS_OPEN && <Row icon="heart" tint="peach" title={t('Support Badie')} to="/support/" />}

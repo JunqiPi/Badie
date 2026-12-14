@@ -8,7 +8,6 @@ import { Avatar, Divider, Empty, IconButton, IconTile, LevelBadge, ScreenHeader,
 import { Link, navigate } from './router';
 import { problem, supabase, useLive, type GroupCourt, type GroupDetail, type GroupSession, type Schedule } from './supabase';
 import { dayName, hours } from './time';
-import { Tip, tipDone } from './tips';
 import { Button, Skeleton, toast } from './ui';
 // 当晚（排场、看排场、付钱、收款）的入口
 import { priceText, type TonightSession } from './club';
@@ -48,12 +47,9 @@ export function GroupPage({ id }: { id: string }) {
   // 价格：各场一样就一个标签，不一样就写在每个每周场次后面
   const samePrice = new Set(g.schedules.map((sc) => sc.price ?? null)).size === 1;
   const groupPrice = samePrice ? priceText(g.schedules[0]?.price) : null;
-  // 当天能排场时只出“排场”那条提示（当晚的还没拿到也先不出别的）
-  const runDay = !tonight || tonight.some((s) => s.can_run);
 
   async function join() {
     const status = await act('join', 'join_group', { p_group: g!.id });
-    if (status) tipDone('groupJoin');
     if (status === 'pending') toast(t('Request sent. An organizer will review it.'));
     else if (status) toast(t('Welcome to {name}.', { name: g!.name }));
   }
@@ -69,7 +65,6 @@ export function GroupPage({ id }: { id: string }) {
   }
 
   async function copyInvite() {
-    tipDone('groupShare');
     const text = t('Join “{name}” on Badie: {times} at {court}. Level {min}–{max}. Open {link} and enter group code {code}.', {
       name: g!.name, times: g!.schedules.map(slotText).join(', '), court: courts.map((c) => c.name).join(' · '), min: g!.level_min, max: g!.level_max,
       link: `${location.origin}/join/?code=${g!.invite_code ?? ''}`, code: g!.invite_code ?? '',
@@ -83,7 +78,6 @@ export function GroupPage({ id }: { id: string }) {
   }
 
   async function copyGuestLink() {
-    tipDone('groupShare');
     try {
       await navigator.clipboard.writeText(guestLink(g!.guest_code!));
       toast(t('Sign-up link copied.'));
@@ -140,12 +134,6 @@ export function GroupPage({ id }: { id: string }) {
 
           <section aria-labelledby="sessions" className="grid gap-2">
             <SectionTitle id="sessions" title={t('Upcoming sessions')} detail={t('Leaving within 2 hours of start counts as a late cancellation')} />
-            {/* 报过名的就不用教了；群主先看分享那条 */}
-            {member && !runDay && !g.sessions.some((s) => s.my_status) && (
-              <Tip id="groupWaitlist" after={organizer ? 'groupShare' : undefined}>
-                {t('If it’s full, you join the waitlist and get the next open spot. We’ll let you know.')}
-              </Tip>
-            )}
             <PastTonight tonight={tonight} shown={g.sessions.map((s) => s.id)} group={g.name} tz={courts[0].tz} onChange={refreshTonight} />
             {g.sessions.length === 0 && <p className="text-footnote text-ink-secondary">{t('No sessions scheduled.')}</p>}
             {g.sessions.map((s) => (
@@ -186,8 +174,6 @@ export function GroupPage({ id }: { id: string }) {
 
         {/* 还没加入时，“加入”在手机上放到最前面 */}
         <aside className={`grid gap-4 lg:sticky lg:top-24 ${member ? '' : 'order-first lg:order-none'}`} aria-label={t('Membership')}>
-          {!g.my_role && <Tip id="groupJoin">{t('Join first, then sign up for each week’s session.')}</Tip>}
-          {organizer && !runDay && <Tip id="groupShare">{t('Share the group code or link in your usual group chat. People can join in one tap.')}</Tip>}
           <section className={`sticker grid gap-3 p-5 ${member ? '' : 'bg-lavender text-on-accent'}`}>
             {!g.my_role && (
               <>
@@ -287,7 +273,6 @@ function Session({ session: s, courts, member, organizer, busy, confirm, setConf
     const token = loadTokens()[s.id];
     const status = await act(`sign-${s.id}`, 'sign_up_session', token ? { p_session: s.id, p_guest_token: token } : { p_session: s.id });
     if (status && token) forgetToken(s.id);
-    if (status) tipDone('groupWaitlist');
     if (status === 'confirmed') toast(t('You’re signed up.'));
     else if (status === 'waitlisted') toast(t('You’re on the waitlist. You’ll get a notification if a spot opens.'));
   }

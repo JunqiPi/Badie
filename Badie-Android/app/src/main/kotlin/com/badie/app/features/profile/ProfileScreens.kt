@@ -68,11 +68,13 @@ import com.badie.app.design.SheetScaffold
 import com.badie.app.features.rankings.RankingManager
 import com.badie.app.features.rankings.rememberRankingManager
 import com.badie.app.features.social.FriendLinkSheet
+import com.badie.app.features.tour.Tour
 import com.badie.app.features.venues.TravelRadiusSheet
 import com.badie.app.models.ChallengeStatus
 import com.badie.app.models.MyStrikes
 import com.badie.app.shell.LocalEnv
 import com.badie.app.shell.RefreshEverything
+import com.badie.app.shell.MainTab
 import com.badie.app.shell.Route
 import java.util.Locale
 import kotlin.math.abs
@@ -189,6 +191,12 @@ fun ProfileScreen() {
                         }
                     }
                     MenuCard {
+                        // 再看一遍：切到发现，直接从滑卡开始
+                        MenuRow(Sym.mapFill, tr("新手引导"), tint = AppTheme.colors.butter) {
+                            router.showRoot(MainTab.Home)
+                            Tour.replay()
+                        }
+                        InsetDivider()
                         MenuRow(Sym.questionmarkBubbleFill, tr("帮助与反馈"), tint = AppTheme.colors.mint) { showHelp = true }
                         if (showsSupport) {
                             InsetDivider()

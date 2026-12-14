@@ -14,6 +14,7 @@ struct AppEnvironment {
     let surveyManager: SurveyManager
     let inboxManager: InboxManager
     let groupManager: GroupManager
+    let tour: Tour
 
     init(backend: MockBackend) {
         self.backend = backend
@@ -27,6 +28,7 @@ struct AppEnvironment {
         surveyManager = SurveyManager(backend: backend)
         inboxManager = InboxManager(backend: backend)
         groupManager = GroupManager(backend: backend)
+        tour = Tour()
     }
 
     /// 正常启动；DEBUG 构建中支持 `-BBDemoScreen <name>` 直接打开某个页面（用于截图与设计走查）

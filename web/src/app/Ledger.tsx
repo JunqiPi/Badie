@@ -6,7 +6,6 @@ import { t } from './i18n';
 import { Icon } from './icons';
 import { Empty, IconButton, ScreenHeader, SectionTitle, Tag } from './kit';
 import { Payments } from './Night';
-import { Tip } from './tips';
 import { Link } from './router';
 import { problem, supabase, useLive } from './supabase';
 import { dayName, hours } from './time';
@@ -59,7 +58,6 @@ export function LedgerPage({ id }: { id: string }) {
       <ScreenHeader title={t('Payments')} back={`/groups/${id}/`}>
         {sessions.length > 0 && <IconButton icon="share" label={t('Export')} onClick={exportRows} />}
       </ScreenHeader>
-      <Tip id="nightPay">{t('Players pay you directly, by Venmo or similar. Badie never handles the money.')}</Tip>
 
       {sessions.length === 0 ? (
         <Empty icon="coins" tint="mint" title={t('No past sessions yet.')}>{t('Each session shows up here once it starts.')}</Empty>

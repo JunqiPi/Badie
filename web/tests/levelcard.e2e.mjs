@@ -7,6 +7,8 @@ import { base, emailedCode, password, pickUsualCourt, pwnedPasswords } from './h
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US', permissions: ['clipboard-read', 'clipboard-write'] });
+// 新手引导记成看过，不挡页面
+await context.addInitScript(() => localStorage.setItem('tour.done', '1'));
 const page = await context.newPage();
 page.on('pageerror', (error) => {
   throw error;

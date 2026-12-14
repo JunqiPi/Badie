@@ -34,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         L10n.attach(this)
+        // 新手引导看没看过（截图测试不走这里，不出引导）
+        com.badie.app.features.tour.Tour.init(this)
         val environment = (application as BadieApplication).environment
         PushRegistry.askPermission = { if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
         // 点通知、点链接打开的：转屏重建、从最近任务里打开时不再处理

@@ -27,9 +27,20 @@ await probe.close();
 
 const page = await context.newPage();
 
-await signUp(page, email, 'Alex');
+await signUp(page, email, 'Alex', 'Male', { tour: true });
 await page.getByRole('button', { name: 'Skip for now' }).click();
 await page.getByRole('heading', { name: 'Discover', level: 1 }).waitFor();
+// 新手引导：没看过就在发现页出现，亲手点一遍（示例卡用方向键滑；菜单里的行点了不跳转）
+await page.getByRole('button', { name: 'Start' }).click();
+await page.getByText('Try it on this sample card.', { exact: false }).waitFor();
+await page.keyboard.press('ArrowRight');
+await page.getByRole('button', { name: 'Set up a game' }).click();
+await page.getByRole('button', { name: /^Quick Match/ }).click();
+await page.getByRole('button', { name: /^Groups/ }).click();
+await page.getByRole('button', { name: /^Match · round robin/ }).click();
+await page.getByRole('button', { name: 'Find players' }).click();
+assert.equal(await page.evaluate(() => localStorage.getItem('tour.done')), '1');
+assert.equal(new URL(page.url()).pathname, '/', 'tour taps don’t navigate');
 // 发现页左上角是附近范围（默认 10 公里），点开能换
 await page.getByRole('button', { name: /Within 10 km/ }).click();
 await page.getByRole('button', { name: 'Within 20 km' }).click();
