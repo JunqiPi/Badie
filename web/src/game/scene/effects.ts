@@ -1,0 +1,199 @@
+// 球的拖尾、地上的影子、击球的小爆花、时机圈。风格和界面一致：墨色描边、柠檬绿、不发光
+
+import * as THREE from 'three';
+import type { Vec } from '../physics.ts';
+
+function sprite(size: number, draw: (x: CanvasRenderingContext2D, s: number) => void) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d')!, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** 拖尾：一条朝着镜头的带子，头宽尾窄 */
+export class Trail {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private points: { p: THREE.Vector3; t: number }[] = [];
+  private position: Float32Array;
+  private fade: Float32Array;
+  private readonly max = 48;
+  color = new THREE.Color('#ffffff');
+  /** 秒：越快的球留得越短，不然满屏都是线 */
+  life = 0.26;
+
+  constructor() {
+    const g = new THREE.BufferGeometry();
+    this.position = new Float32Array(this.max * 6);
+    this.fade = new Float32Array(this.max * 2);
+    g.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('fade', new THREE.BufferAttribute(this.fade, 1).setUsage(THREE.DynamicDrawUsage));
+    const index: number[] = [];
+    for (let i = 0; i < this.max - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(index);
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        uniforms: { color: { value: this.color }, strength: { value: 0.6 } },
+        vertexShader: 'attribute float fade; varying float f; void main() { f = fade; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+        fragmentShader: 'uniform vec3 color; uniform float strength; varying float f; void main() { gl_FragColor = vec4(color, f * f * strength);\n#include <colorspace_fragment>\n}',
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+  }
+
+  clear() {
+    this.points = [];
+  }
+
+  update(p: Vec, now: number, eye: THREE.Vector3, moving: boolean, width: number) {
+    if (moving) this.points.push({ p: new THREE.Vector3(p.x, p.y, p.z), t: now });
+    this.points = this.points.filter((q) => now - q.t < this.life).slice(-this.max);
+    const list = this.points;
+    const side = new THREE.Vector3();
+    const n = list.length;
+    for (let i = 0; i < this.max; i++) {
+      const q = list[Math.min(i, n - 1)];
+      if (!q) {
+        this.fade[i * 2] = this.fade[i * 2 + 1] = 0;
+        continue;
+      }
+      const a = list[Math.max(0, Math.min(i, n - 1) - 1)].p;
+      const b = list[Math.min(n - 1, i + 1)].p;
+      side.subVectors(b, a).cross(eye.clone().sub(q.p));
+      if (side.lengthSq() < 1e-10) side.set(0, 1, 0);
+      const age = 1 - (now - q.t) / this.life;
+      side.normalize().multiplyScalar(width * (0.12 + 0.88 * age));
+      this.position.set([q.p.x + side.x, q.p.y + side.y, q.p.z + side.z, q.p.x - side.x, q.p.y - side.y, q.p.z - side.z], i * 6);
+      this.fade[i * 2] = this.fade[i * 2 + 1] = i < n ? age : 0;
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.fade.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, n - 1) * 6);
+  }
+}
+
+/** 球正下方的影子：判断球有多高、落在哪，全靠它 */
+export class Spot {
+  mesh: THREE.Mesh;
+  private material: THREE.MeshBasicMaterial;
+  constructor() {
+    const map = sprite(128, (x, s) => {
+      const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      g.addColorStop(0, 'rgba(10,8,20,.95)');
+      g.addColorStop(0.45, 'rgba(10,8,20,.6)');
+      g.addColorStop(1, 'rgba(10,8,20,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, s, s);
+    });
+    this.material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.material);
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = 0.004;
+  }
+  update(p: Vec) {
+    this.mesh.position.x = p.x;
+    this.mesh.position.z = p.z;
+    this.mesh.scale.setScalar(0.17 + p.y * 0.05);
+    this.material.opacity = 0.75 / (1 + p.y * 0.42);
+  }
+}
+
+/** 击球爆花：几条短线从击球点放射出去，像漫画里的“啪” */
+export class Burst {
+  group = new THREE.Group();
+  private items: { s: THREE.Sprite; t: number; life: number; size: number }[] = [];
+  private textures: Record<'clean' | 'good' | 'floor', THREE.Texture>;
+
+  constructor() {
+    const rays = (color: string, n: number, from: number, to: number, w: number) => (x: CanvasRenderingContext2D, s: number) => {
+      x.translate(s / 2, s / 2);
+      x.lineCap = 'round';
+      for (const [style, extra] of [['#17140f', w * 0.9], [color, 0]] as const) {
+        x.strokeStyle = style;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + 0.2;
+          const long = i % 2 ? 0.86 : 1;
+          x.lineWidth = w + extra;
+          x.beginPath();
+          x.moveTo(Math.cos(a) * s * from, Math.sin(a) * s * from);
+          x.lineTo(Math.cos(a) * s * to * long, Math.sin(a) * s * to * long);
+          x.stroke();
+        }
+      }
+    };
+    this.textures = {
+      clean: sprite(256, rays('#d4f33f', 12, 0.24, 0.45, 9)),
+      good: sprite(256, rays('#ffffff', 8, 0.27, 0.4, 7)),
+      floor: sprite(256, rays('#f5f0e6', 7, 0.2, 0.36, 8)),
+    };
+  }
+
+  pop(p: Vec, kind: 'clean' | 'good' | 'floor', size: number) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textures[kind], transparent: true, depthTest: kind === 'floor', depthWrite: false, rotation: Math.random() * 6 }));
+    s.position.set(p.x, p.y, p.z);
+    s.renderOrder = 6;
+    this.group.add(s);
+    this.items.push({ s, t: 0, life: 0.2, size });
+  }
+
+  update(dt: number) {
+    this.items = this.items.filter((i) => {
+      i.t += dt;
+      const u = i.t / i.life;
+      if (u >= 1) {
+        this.group.remove(i.s);
+        i.s.material.dispose();
+        return false;
+      }
+      i.s.scale.setScalar(i.size * (0.55 + 0.65 * (1 - (1 - u) ** 3)));
+      i.s.material.opacity = u < 0.4 ? 1 : 1 - (u - 0.4) / 0.6;
+      return true;
+    });
+  }
+}
+
+/** 时机圈：一个圈往球上收，合上的那一刻挥 */
+export class Ring {
+  sprite: THREE.Sprite;
+  private hot: THREE.Texture;
+  private cool: THREE.Texture;
+  /** 0 = 不画 */
+  strength = 1;
+
+  constructor() {
+    const ring = (color: string) =>
+      sprite(256, (x, s) => {
+        for (const [style, w] of [['#17140f', 24], [color, 13]] as const) {
+          x.strokeStyle = style;
+          x.lineWidth = w;
+          x.beginPath();
+          x.arc(s / 2, s / 2, s / 2 - 14, 0, 7);
+          x.stroke();
+        }
+      });
+    this.hot = ring('#d4f33f');
+    this.cool = ring('#ffffff');
+    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.cool, transparent: true, depthTest: false, depthWrite: false }));
+    this.sprite.renderOrder = 7;
+    this.sprite.visible = false;
+  }
+
+  update(p: Vec, due: number | null, camera: THREE.PerspectiveCamera) {
+    const on = due !== null && due < 0.62 && due > -0.12 && this.strength > 0;
+    this.sprite.visible = on;
+    if (!on) return;
+    this.sprite.position.set(p.x, p.y, p.z);
+    // 屏幕上的大小固定，不受距离影响
+    const d = camera.position.distanceTo(this.sprite.position);
+    const unit = 2 * d * Math.tan((camera.fov * Math.PI) / 360);
+    const m = this.sprite.material;
+    const close = Math.max(0, due);
+    this.sprite.scale.setScalar(unit * (0.085 + close * 0.42));
+    m.map = Math.abs(due) < 0.075 ? this.hot : this.cool;
+    m.opacity = this.strength * Math.min(1, (0.62 - due) / 0.18);
+  }
+}

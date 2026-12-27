@@ -214,7 +214,7 @@ def f_shirt(P):
     Q = mirror(P)
     d = torso(P, 0.01)
     # 从胸口直筒垂到胯，下摆略放开
-    drape = cone(P, (0, 1.24, 0.0), (0, 0.82, 0.0), 0.143, 0.172, (V(0, 0, 1), 0.74))
+    drape = cone(P, (0, 1.24, 0.0), (0, 0.82, 0.0), 0.143, 0.182, (V(0, 0, 1), 0.76))
     d = smin(d, drape, 0.04)
     sleeve = tube(Q, [V(0.14, 1.38, -0.012), V(0.235, 1.38, -0.012), V(0.335, 1.378, -0.013)], [0.062, 0.0625, 0.066], 0.04)
     d = smin(d, sleeve, 0.035)
@@ -255,7 +255,9 @@ def f_shorts(P):
     d = d + 0.002 * np.sin(44 * Q[:, 0] + 20 * P[:, 1]) * np.clip((0.86 - P[:, 1]) / 0.12, 0, 1)
     d = smax(d, plane(Q, (0.11, 0.632, 0), (-0.1, -1, 0)), 0.008)
     d = smax(d, plane(P, (0, 1.02, 0), (0, 1, 0)), 0.01)
-    return d
+    # 衣服盖住的部分收在衣服里面，不会从衣摆边上露出来
+    inside = smax(union(0.05, torso(P, 0.0), cone(P, (0, 1.24, 0.0), (0, 0.8, 0.0), 0.13, 0.17, (V(0, 0, 1), 0.74))), plane(P, (0, HEM - 0.004, 0), (0, -1, 0)), 0.004)
+    return np.where(P[:, 1] > HEM - 0.004, np.maximum(d, inside), d)
 
 
 def f_sock(P):
@@ -430,6 +432,12 @@ def w_trunk(v):
     w[:, IDX["hips"]] = 1 - a
     w[:, IDX["spine"]] = a * (1 - b)
     w[:, IDX["chest"]] = a * b
+    # 衣摆跟着大腿抬一点，弓步时裤子不会从衣服里戳出来
+    hem = 0.72 * ss(-y, -0.97, -0.84)
+    side = ss(v[:, 0], -0.05, 0.05)
+    w *= (1 - hem)[:, None]
+    w[:, IDX["thighL"]] += hem * side
+    w[:, IDX["thighR"]] += hem * (1 - side)
     for s, k in ((-1, "R"), (1, "L")):
         x = v[:, 0] * s
         up = ss(y, 1.2, 1.36)
@@ -478,7 +486,7 @@ def w_leg(k):
     def g(v):
         w = blank(v)
         y = v[:, 1]
-        a = ss(-y, -0.99, -0.86)
+        a = ss(-y, -0.965, -0.8)
         b = ss(-y, -0.56, -0.455)
         c = ss(-y, -0.125, -0.07)
         w[:, IDX["hips"]] = 1 - a
@@ -541,6 +549,41 @@ def occlusion(v, n, scene):
     return 1 - ao / total
 
 
+def f_fan_skin(P):
+    Q = mirror(P)
+    head = ell(P, (0, 0.72, 0.03), (0.1, 0.125, 0.115))
+    arm = tube(Q, [V(0.21, 0.36, 0.1), V(0.13, 0.24, 0.3)], [0.045, 0.036], 0.02)
+    hand = sphere(Q, V(0.1, 0.235, 0.33), 0.045)
+    return union(0.02, head, cone(P, (0, 0.55, 0), (0, 0.64, 0.01), 0.055, 0.05), arm, hand)
+
+
+def f_fan_shirt(P):
+    Q = mirror(P)
+    body = union(0.08, ell(P, (0, 0.38, -0.01), (0.2, 0.22, 0.14)), ell(P, (0, 0.14, 0), (0.19, 0.17, 0.15)))
+    return smin(body, tube(Q, [V(0.17, 0.5, -0.01), V(0.235, 0.36, 0.07)], [0.07, 0.066], 0.03), 0.05)
+
+
+def f_fan_legs(P):
+    Q = mirror(P)
+    return tube(Q, [V(0.09, 0.06, 0.02), V(0.11, 0.07, 0.42), V(0.11, -0.36, 0.44)], [0.092, 0.075, 0.055], 0.03)
+
+
+def f_fan_hair(P):
+    d = ell(P, (0, 0.755, 0.005), (0.118, 0.12, 0.13))
+    d = smax(d, -ell(P, (0, 0.69, 0.14), (0.1, 0.11, 0.09)), 0.02)
+    return smax(d, plane(P, (0, 0.68, 0), (0, -1, 0.3)), 0.02)
+
+
+def crowd():
+    """看台上的人：遮蔽那一格改记“这块是什么”：0 = 裤子、1/3 = 衣服、2/3 = 皮肤、1 = 头发"""
+    out = []
+    lo, hi = (-0.32, -0.42, -0.2), (0.32, 0.92, 0.52)
+    for kind, f, faces in ((0, f_fan_legs, 70), (1, f_fan_shirt, 90), (2, f_fan_skin, 130), (3, f_fan_hair, 70)):
+        v, n, t = mesh(f, lo, hi, 0.016, faces)
+        out.append(("fan", v, n, t, w_one("hips")(v), np.full(len(v), kind / 3)))
+    return out
+
+
 def main():
     parts = []
 
@@ -560,7 +603,7 @@ def main():
     add("skin", flip(grip), w_arm("R"), lambda P: f_grip_hand(mirror(P)))
     hand = mesh(lambda P: union(0.016, f_open_hand(P), cone(P, V(0.655, 1.385, -0.003), V(0.71, 1.385, -0.002), 0.027, 0.0262)), (0.64, 1.31, -0.05), (0.88, 1.47, 0.1), 0.0021, 3000)
     add("skin", hand, w_arm("L"), f_open_hand)
-    leg = mesh(lambda P: smax(f_leg(P), plane(P, (0, 0.76, 0), (0, 1, 0)), 0.004), (0.0, 0.08, -0.12), (0.22, 0.77, 0.12), 0.0055, 1500)
+    leg = mesh(lambda P: smax(f_leg(P), plane(P, (0, 0.71, 0), (0, 1, 0)), 0.004), (0.0, 0.08, -0.12), (0.22, 0.72, 0.12), 0.0055, 1500)
     add("skin", leg, w_leg("L"))
     add("skin", flip(leg), w_leg("R"))
     add("shirt", mesh(f_shirt, (-0.35, 0.84, -0.17), (0.35, 1.5, 0.16), 0.0052, 6200), w_trunk)
@@ -578,6 +621,7 @@ def main():
     for name, f in (("short", h_short), ("crop", h_crop), ("curly", h_curly), ("bun", h_bun), ("tail", h_tail), ("band", h_band)):
         add(f"hair-{name}", mesh(f, (-0.18, 1.44, -0.26), (0.18, 1.85, 0.17), 0.0034, 2600), w_one("head"), lambda P, f=f: np.minimum(f(P), f_head(P)))
     add("headband", mesh(f_band, (-0.16, 1.62, -0.18), (0.16, 1.76, 0.17), 0.0026, 800), w_one("head"), fade=0.4)
+    parts.extend(crowd())
     write(parts)
 
 

@@ -37,6 +37,11 @@ export async function loadPlayer(url: string): Promise<PlayerAsset> {
       for (let k = 0; k < 3; k++) position[i * 3 + k] = head.lo[k] + (packed[i * 4 + k] / 65535) * head.size;
       // 遮蔽压在顶点色里：暗处偏暖，像皮肤和布互相映的光
       const ao = packed[i * 4 + 3] / 65535;
+      if (p.name === 'fan') {
+        // 观众：这一格记的是“裤子 / 衣服 / 皮肤 / 头发”
+        color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = Math.round(ao * 255);
+        continue;
+      }
       color[i * 3] = 255 * (0.42 + 0.58 * ao);
       color[i * 3 + 1] = 255 * (0.37 + 0.63 * ao);
       color[i * 3 + 2] = 255 * (0.37 + 0.63 * ao);
@@ -238,6 +243,7 @@ export class Figure {
     make('hair', 0.58);
     make('headband', 0.85);
     for (const [name, geometry] of asset.parts) {
+      if (name === 'fan') continue;
       const key = name.startsWith('hair-') ? 'hair' : name;
       const mesh = new THREE.SkinnedMesh(geometry, this.materials[key]);
       mesh.castShadow = true;

@@ -19,8 +19,8 @@ export const POSE: Record<Grip, { yaw: number; lr: number; ld: number; reach: nu
   over: { yaw: 72, lr: 0.36, ld: 0.32, reach: 0.4 },
   round: { yaw: 48, lr: -0.24, ld: 0.3, reach: 0.34 },
   'back-over': { yaw: -118, lr: -0.6, ld: -0.12, reach: 0.4 },
-  fore: { yaw: 34, lr: 0.86, ld: 0.42, reach: 0.62 },
-  back: { yaw: -42, lr: -0.8, ld: 0.44, reach: 0.62 },
+  fore: { yaw: 34, lr: 0.74, ld: 0.6, reach: 0.62 },
+  back: { yaw: -42, lr: -0.62, ld: 0.66, reach: 0.62 },
   'fore-net': { yaw: 30, lr: 0.62, ld: 1.12, reach: 0.55 },
   'back-net': { yaw: -40, lr: -0.52, ld: 1.14, reach: 0.55 },
   under: { yaw: 0, lr: 0.12, ld: 0.6, reach: 0.4 },
@@ -41,8 +41,7 @@ export interface Contact {
   spare: number;
 }
 
-export const REACH_TOP = 2.72;
-const JUMP = 0.34;
+export const REACH_TOP = 2.62;
 
 export const spotFor = (hand: 1 | -1, side: Side, p: Vec, grip: Grip): Spot => {
   const s = toLocal(side, p);

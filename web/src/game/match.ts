@@ -5,7 +5,7 @@
 import { type Body, type Side, type Spot, base, move, newBody, pace, rest, timeTo, tire, toLocal, toWorld } from './body.ts';
 import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from './physics.ts';
 import type { Rival, Skill } from './rivals.ts';
-import { type Contact, type Intent, type Shot, type Stroke, hit, plan, serve, trouble } from './strokes.ts';
+import { type Contact, type Grip, type Intent, type Shot, type Stroke, hit, plan, serve, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
 export const WINDOW = { clean: 0.055, good: 0.12, early: 0.42, late: 0.25 };
@@ -41,7 +41,7 @@ export type Reason =
   | 'into-net' | 'out' | 'left-it' | 'whiff' | 'short-clear' | 'stretched' | 'smash-far' | 'long-rally';
 
 export type GameEvent =
-  | { type: 'hit'; side: Side; shot: Shot; p: Vec; kmh: number; clean: Clean; quality: number; stretch: number; dive: boolean; off: number | null }
+  | { type: 'hit'; side: Side; shot: Shot; grip: Grip; p: Vec; kmh: number; clean: Clean; quality: number; stretch: number; dive: boolean; off: number | null }
   | { type: 'swing'; side: Side; miss: boolean }
   | { type: 'tape'; p: Vec; over: boolean }
   | { type: 'netted'; p: Vec }
@@ -82,10 +82,12 @@ export interface Fighter {
   up: number;
   /** 正在瞄的球（给动画：架拍、引拍） */
   hold: boolean;
+  /** 发球、接发球站的地方 */
+  home: Spot;
 }
 
 const fighter = (side: Side, hand: 1 | -1, skill: Skill): Fighter => ({
-  side, body: newBody(side, hand, skill.agility, skill.stamina), skill, contact: null, dive: false, swing: null, stuck: 0, react: 0.17, last: 'none', shuttle: 0, air: 0, up: 0, hold: false,
+  side, body: newBody(side, hand, skill.agility, skill.stamina), skill, contact: null, dive: false, swing: null, stuck: 0, react: 0.17, last: 'none', shuttle: 0, air: 0, up: 0, hold: false, home: { r: 0, d: 3.4 },
 });
 
 export const HUMAN: Skill = { agility: 1, stamina: 1, reaction: 0.17, spread: 0.62, touch: 1, smash: 66, eager: 0.35, sense: 0, reads: 0, hold: 0 };
@@ -137,7 +139,7 @@ export class Match {
     this.target = options.target ?? TARGET;
     this.me = fighter(1, this.demo?.hand ?? options.hand ?? 1, this.demo?.skill ?? { ...HUMAN, ...options.human });
     this.foe = fighter(-1, rival.hand, rival.skill);
-    this.setUp();
+    this.setUp(true);
   }
 
   who(side: Side) {
@@ -161,23 +163,28 @@ export class Match {
 
   // ———— 发球
 
-  private setUp() {
+  /** 这一分该站哪：发球方得分是双数站右边，接发球的人在斜对角 */
+  private spot(side: Side): Spot {
+    const right = this.score[this.server] % 2 === 0 ? 1 : -1;
+    return side === this.server ? { r: right * 0.42, d: 2.55 } : { r: right * 0.85, d: 3.35 };
+  }
+
+  private setUp(first = false) {
     this.phase = 'ready';
     this.flight = null;
     this.shots = [];
     this.taped = false;
     this.settled = false;
-    const right = this.score[this.server] % 2 === 0 ? 1 : -1;
     for (const f of [this.me, this.foe]) {
-      const serving = f.side === this.server;
       f.contact = null;
       f.swing = null;
       f.dive = false;
       f.stuck = 0;
       f.last = 'none';
       f.hold = false;
-      Object.assign(f.body, { r: right * (serving ? 0.42 : 0.85), d: serving ? 2.55 : 3.35, vr: 0, vd: 0, yaw: 0 });
       f.shuttle = 0;
+      f.home = this.spot(f.side);
+      if (first) Object.assign(f.body, f.home, { vr: 0, vd: 0, yaw: 0 });
     }
     this.hitter = this.server;
     this.wait = this.auto(this.server) ? 1.1 : 0.35;
@@ -236,7 +243,8 @@ export class Match {
       return;
     }
     if (this.phase === 'ready') {
-      this.wait -= dt;
+      const there = this.walk(dt);
+      this.wait = there ? this.wait - dt : Math.max(this.wait, 0.2);
       this.shuttle.p = this.serveFrom();
       if (this.wait <= 0 && this.auto(this.server)) {
         const f = this.who(this.server);
@@ -248,6 +256,8 @@ export class Match {
     if (this.phase === 'dead') {
       this.wait -= dt;
       this.drift(dt);
+      // 庆祝完就往下一分的位置走，不瞬移
+      if (this.wait < 1.4 && !this.ending) this.walk(dt);
       if (this.wait <= 0) this.next();
       return;
     }
@@ -290,6 +300,20 @@ export class Match {
       }
     }
     this.run(dt);
+  }
+
+  /** 走到发球、接发球的位置。都站好了返回 true */
+  private walk(dt: number) {
+    let there = true;
+    for (const f of [this.me, this.foe]) {
+      const to = this.phase === 'dead' ? this.spot(f.side) : f.home;
+      const far = Math.hypot(to.r - f.body.r, to.d - f.body.d);
+      if (far > 0.12) there = false;
+      const calm = { ...f.body, agility: 0.62, legs: 1 };
+      move(calm, to, 0, dt, false);
+      Object.assign(f.body, { r: calm.r, d: calm.d, vr: calm.vr, vd: calm.vd, yaw: calm.yaw });
+    }
+    return there;
   }
 
   /** 两个人的脚 */
@@ -391,13 +415,14 @@ export class Match {
     this.hitter = f.side;
     this.shuttle = { p: { ...p }, v: { ...shot.v } };
     this.taped = false;
+    const grip = f.contact?.grip ?? 'under';
     f.swing = null;
     f.contact = null;
     f.dive = false;
     f.last = shot.intent;
     // 自己的直线那边：球到对面哪一侧，自己就往那一侧偏一点
     f.shuttle = toLocal(f.side, shot.flight.land).r;
-    this.events.push({ type: 'hit', side: f.side, shot, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off });
+    this.events.push({ type: 'hit', side: f.side, shot, grip, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off });
     other.react = other.skill.reaction + fooled;
     this.read(other);
   }
@@ -561,9 +586,11 @@ export class Match {
       p.x += v.x * dt;
       p.z += v.z * dt;
     }
+    const walking = this.phase === 'dead' && this.wait < 1.4 && !this.ending;
     for (const f of [this.me, this.foe]) {
       this.leap(f, dt);
       f.stuck = Math.max(0, f.stuck - dt);
+      if (walking) continue;
       const k = Math.exp(-dt * 4);
       f.body.vr *= k;
       f.body.vd *= k;
@@ -578,7 +605,7 @@ export class Match {
     const reason = why(this.shots, to, good, this.settled, this.me, this.foe);
     this.server = to;
     this.phase = 'dead';
-    this.wait = 2.4;
+    this.wait = 3;
     for (const f of [this.me, this.foe]) {
       f.swing = null;
       f.hold = false;
@@ -591,11 +618,16 @@ export class Match {
     if (this.phase === 'dead') this.wait = Math.min(this.wait, 0);
   }
 
+  /** 这一局打完了 */
+  private get ending() {
+    const { score } = this;
+    const high = Math.max(score[1], score[-1]);
+    return (high >= this.target && Math.abs(score[1] - score[-1]) >= 2) || high >= Math.max(CAP, this.target + 2);
+  }
+
   private next() {
     const { score } = this;
-    const lead = Math.abs(score[1] - score[-1]);
-    const high = Math.max(score[1], score[-1]);
-    if ((high >= this.target && lead >= 2) || high >= Math.max(CAP, this.target + 2)) {
+    if (this.ending) {
       this.phase = 'over';
       this.events.push({ type: 'over', winner: score[1] > score[-1] ? 1 : -1 });
       return;
