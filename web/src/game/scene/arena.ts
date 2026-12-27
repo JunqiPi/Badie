@@ -11,7 +11,7 @@ export const PALETTE = {
 
 const SKINS = ['#f6d3b8', '#eab78f', '#d39a6a', '#b07646', '#8a5631', '#5f3a22'];
 const HAIRS = ['#1b1512', '#2a1c14', '#4a2f1d', '#7a4b2a', '#b98a4e', '#8f8a85'];
-const SHIRTS = [PALETTE.lime, PALETTE.lavender, PALETTE.peach, PALETTE.pink, PALETTE.sky, PALETTE.butter, PALETTE.mint, '#ffffff', '#ff7d6b', '#5a6bd8'];
+const PLAIN = ['#f5f0e6', '#d8d2ea', '#8d84c4', '#5b5399', '#3d3a5e', '#2c2a40', '#6f7fae', '#b9a6c9'];
 
 const FONT = '900 100px "Nunito Variable", Nunito, ui-rounded, system-ui, sans-serif';
 
@@ -27,6 +27,37 @@ function canvas(w: number, h: number, draw: (x: CanvasRenderingContext2D) => voi
 }
 
 const sized = (px: number) => FONT.replace('100px', `${px}px`);
+
+let pools = 0;
+/**
+ * 灯只打在场上：离场地越远、越高，越沉进暗紫色里。真实的大馆就是这样，球和人自然最亮，
+ * 观众退到后面去。直接乘在最后的颜色上，不多加一盏灯
+ */
+function pooled<T extends THREE.Material>(material: T, reach = 1): T {
+  const before = material.onBeforeCompile;
+  const id = `pool${pools++}`;
+  material.onBeforeCompile = (s, r) => {
+    before.call(material, s, r);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec4 placed = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        placed = instanceMatrix * placed;
+      #endif
+      vPlace = (modelMatrix * placed).xyz;`,
+    );
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace(
+      '#include <opaque_fragment>',
+      `float away = length(max(abs(vPlace.xz) - vec2(4.3, 8.4), 0.)) * ${(0.15 / reach).toFixed(3)} + max(vPlace.y - 1.2, 0.) * ${(0.17 / reach).toFixed(3)};
+      outgoingLight *= mix(vec3(.13, .11, .27), vec3(1.), exp(-away));
+      #include <opaque_fragment>`,
+    );
+  };
+  // three 按函数文本认着色器，包了一层以后文本都一样，得自己给个名字
+  material.customProgramCacheKey = () => id;
+  return material;
+}
 
 /** 地面：线条按真实尺寸在着色器里算，离多近都是清楚的，远了也不闪 */
 function floor() {
@@ -82,7 +113,16 @@ function floor() {
         float mark = (uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1.) ? texture2D(word, uv).a : 0.;
         float rub = noise(g * 3.1) * .6 + noise(g * 11.) * .4;
         gScuff = noise(vec2(g.x * 90. + noise(g * 4.) * 6., g.y * 5.)) * noise(g * 2.3);
-        c *= .93 + .14 * rub;
+        c *= .95 + .1 * rub;
+        // 地胶一卷一卷铺的，接缝很淡
+        float seam = band(abs(fract(g.x / 1.45 + .5) - .5) * 1.45, -1., .004, wx);
+        c *= 1. - .1 * seam * clamp(.012 / wx, 0., 1.);
+        // 灯最亮的地方在中场，四角自然暗下去
+        c *= 1.1 - .26 * smoothstep(1.5, 9.5, length(g * vec2(1.5, 1.)));
+        // 挡板、网柱脚、裁判椅压在地上的暗影
+        float wall = min(abs(a.x - 6.1), abs(a.y - 9.7));
+        c *= 1. - .55 * exp(-wall * wall * 7.) * step(a.x, 6.6) * step(a.y, 10.2);
+        c *= 1. - .5 * exp(-dot(max(abs(vec2(a.x - 3.34, g.y)) - vec2(.31, .17), 0.), vec2(9.)));
         c = mix(c, vec3(.92), max(line * (.95 - .1 * rub), mark * .88));
         diffuseColor.rgb = c;`,
       )
@@ -104,7 +144,7 @@ function floor() {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(.36 + .16 * noise(vGround.xz * 6.) + .2 * gScuff + smoothstep(8., 11., length(vGround.xz)) * .3, .05, 1.);');
   };
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 52), material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 52), pooled(material, 0.6));
   mesh.rotation.x = -Math.PI / 2;
   mesh.receiveShadow = true;
   return mesh;
@@ -190,49 +230,45 @@ export class Net {
   }
 }
 
-const BOARD_LINES = ['badie.rsvp', 'find your court', 'badie', 'put your name down', 'any level', 'badie.rsvp', 'play this week'];
-
+/** 每一面挡板同样大的字，连成一条；裁判坐的地方不放字。两头是墨色底：白球和人从那前面过，要看得清 */
 function boards(accent: string) {
   const group = new THREE.Group();
-  const fills = [accent, PALETTE.lime, PALETTE.lavender, PALETTE.peach, PALETTE.sky, PALETTE.butter, PALETTE.pink];
-  const make = (text: string, fill: string, w: number) =>
-    canvas(Math.round(w * 200), 176, (x) => {
-      const W = x.canvas.width;
-      x.fillStyle = fill;
-      x.fillRect(0, 0, W, 176);
-      x.fillStyle = PALETTE.ink;
-      x.fillRect(0, 0, W, 9);
-      x.fillRect(0, 167, W, 9);
-      x.fillRect(0, 0, 6, 176);
-      x.fillRect(W - 6, 0, 6, 176);
-      let size = 104;
-      x.font = sized(size);
-      while (x.measureText(text).width > W * 0.86) x.font = sized((size -= 4));
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText(text, W / 2, 86);
+  const ink = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.7 });
+  const H = 0.86;
+  const strip = (length: number, fill: string, type: string, words: [string, number][], x: number, z: number, ry: number) => {
+    const px = Math.min(230, 4096 / length);
+    const map = canvas(Math.round(length * px), Math.round(H * px), (c) => {
+      const W = c.canvas.width;
+      const h = c.canvas.height;
+      c.fillStyle = fill;
+      c.fillRect(0, 0, W, h);
+      c.fillStyle = type;
+      c.font = sized(h * 0.58);
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (const [text, u] of words) c.fillText(text, (u / length + 0.5) * W, h * 0.485);
+      // 一块一块拼的缝
+      c.fillStyle = fill === PALETTE.ink ? PALETTE.cream : PALETTE.ink;
+      c.globalAlpha = 0.16;
+      for (let i = 1; i < Math.round(length / 2.35); i++) c.fillRect((i / Math.round(length / 2.35)) * W - 1.5, 0, 3, h);
+      c.globalAlpha = 1;
+      c.fillStyle = fill === PALETTE.ink ? type : PALETTE.ink;
+      c.fillRect(0, 0, W, h * 0.055);
+      c.fillRect(0, h * 0.945, W, h * 0.055);
     });
-  const back = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.7 });
-  const row = (n: number, w: number, place: (i: number) => [number, number, number], shift: number) => {
-    for (let i = 0; i < n; i++) {
-      const k = (i + shift) % BOARD_LINES.length;
-      const map = make(BOARD_LINES[k], fills[(i * 2 + shift) % fills.length], w);
-      const front = new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.42 });
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w - 0.03, 0.84, 0.07), [back, back, back, back, front, back]);
-      const [x, z, ry] = place(i);
-      m.position.set(x, 0.43, z);
-      m.rotation.y = ry;
-      m.rotation.order = 'YXZ';
-      m.rotation.x = -0.09;
-      m.castShadow = true;
-      group.add(m);
-    }
+    const front = pooled(new THREE.MeshStandardMaterial({ map, roughness: 0.55, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.34 }), 2);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(length, H, 0.08), [ink, ink, ink, ink, front, ink]);
+    m.position.set(x, H / 2, z);
+    m.rotation.order = 'YXZ';
+    m.rotation.set(-0.09, ry, 0);
+    m.castShadow = true;
+    group.add(m);
   };
-  const w = 2.35;
-  row(5, w, (i) => [(i - 2) * w, -9.7, 0], 0);
-  row(5, w, (i) => [(2 - i) * w, 9.7, Math.PI], 3);
-  row(7, w, (i) => [-6.1, (3 - i) * w, Math.PI / 2], 1);
-  row(7, w, (i) => [6.1, (i - 3) * w, -Math.PI / 2], 5);
+  // 边裁坐在 ±2.57，字让开他们
+  strip(12.1, PALETTE.ink, accent, [['badie', 0], ['badie.rsvp', -4.3], ['badie.rsvp', 4.2]], 0, -9.7, 0);
+  strip(12.1, PALETTE.ink, PALETTE.lime, [['badie', 0], ['badie.rsvp', -4.3], ['badie.rsvp', 4.2]], 0, 9.7, Math.PI);
+  strip(19.3, PALETTE.lavender, PALETTE.ink, [['find your court', -4.6], ['badie.rsvp', 0], ['find your court', 4.6]], -6.1, 0, Math.PI / 2);
+  strip(19.3, PALETTE.sky, PALETTE.ink, [['put your name down', -4.4], ['badie.rsvp', 0], ['put your name down', 4.4]], 6.1, 0, -Math.PI / 2);
   return group;
 }
 
@@ -244,10 +280,13 @@ export class Stands {
   private all: number;
   private want = 0;
 
-  constructor(fan: THREE.BufferGeometry, detail: number) {
+  constructor(fan: THREE.BufferGeometry, detail: number, accent: string) {
     const rows = 9;
     const step = { up: 0.42, back: 0.82 };
-    const concrete = new THREE.MeshStandardMaterial({ color: '#2b2447', roughness: 0.95 });
+    const concrete = pooled(new THREE.MeshStandardMaterial({ color: '#3a3266', roughness: 0.95 }));
+    // 每排台阶一道浅边，看台的形状一眼就清楚
+    const nose = pooled(new THREE.MeshStandardMaterial({ color: '#a99fe0', roughness: 0.8 }));
+    const rail = pooled(new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.6 }), 2);
     const seatG = new THREE.BoxGeometry(0.46, 0.07, 0.42);
     const backG = new THREE.BoxGeometry(0.46, 0.42, 0.06);
     const spots: { x: number; y: number; z: number; ry: number }[] = [];
@@ -264,6 +303,10 @@ export class Stands {
         box.rotation.y = ry;
         box.receiveShadow = false;
         this.group.add(box);
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(wide * 2, r ? 0.035 : 0.09, 0.05), r ? nose : rail);
+        edge.position.set(s * far, y - 0.01, c * far);
+        edge.rotation.y = ry;
+        this.group.add(edge);
         const n = Math.floor((wide * 2 - 0.4) / 0.6);
         for (let i = 0; i < n; i++) {
           const u = (i - (n - 1) / 2) * 0.6;
@@ -278,7 +321,7 @@ export class Stands {
     side(11.6, 7.4, 0);
     side(8.1, 10.2, Math.PI / 2);
     side(8.1, 10.2, -Math.PI / 2);
-    const seatM = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+    const seatM = pooled(new THREE.MeshStandardMaterial({ roughness: 0.7 }));
     const seats = new THREE.InstancedMesh(seatG, seatM, spots.length);
     const backs = new THREE.InstancedMesh(backG, seatM, spots.length);
     const m = new THREE.Matrix4();
@@ -323,7 +366,7 @@ export class Stands {
           `#include <begin_vertex>
           float k = kind.x * 3.;
           vWear = k < .5 ? vec3(.055, .05, .10) : k < 1.5 ? instanceColor : k < 2.5 ? aSkin : aHair;
-          vWear *= .62;
+          vWear *= .8;
           float beat = sin(time * (5. + 3. * aPhase) + aPhase * 40.);
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来
@@ -334,13 +377,16 @@ export class Stands {
         .replace('#include <color_vertex>', '');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWear;').replace('#include <color_fragment>', 'diffuseColor.rgb = vWear;');
     };
-    this.fans = new THREE.InstancedMesh(g, material, this.all);
+    this.fans = new THREE.InstancedMesh(g, pooled(material), this.all);
     for (let i = 0; i < this.all; i++) {
       const p = spots[order[i]];
       q.setFromAxisAngle(Y, p.ry + (rand() - 0.5) * 0.5);
       const scale = 0.94 + rand() * 0.14;
       this.fans.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + 0.43, p.z), q, new THREE.Vector3(scale, scale, scale)));
-      this.fans.setColorAt(i, color.set(SHIRTS[Math.floor(rand() * SHIRTS.length)]));
+      // 自己这头的球迷多半穿柠檬绿，对面那头穿对手城市的颜色；其余的人穿平常衣服
+      const ours = p.z / 9 + (rand() - 0.5) * 0.9;
+      const fan = rand() < 0.3 && Math.abs(ours) > 0.25;
+      this.fans.setColorAt(i, color.set(fan ? (ours > 0 ? PALETTE.lime : accent) : PLAIN[Math.floor(rand() * PLAIN.length)]));
       color.set(SKINS[Math.floor(rand() * SKINS.length)]).toArray(skin, i * 3);
       color.set(HAIRS[Math.floor(rand() * HAIRS.length)]).toArray(hair, i * 3);
       phase[i] = rand();
@@ -419,6 +465,35 @@ function roof() {
   return group;
 }
 
+/** 灯光穿过馆里的薄尘：两排灯各垂下一道很淡的光幕 */
+function haze() {
+  const group = new THREE.Group();
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; varying vec3 vView; varying vec3 vN; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vView = -p.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec2 vUv; varying vec3 vView; varying vec3 vN;
+      void main() {
+        float ends = smoothstep(0., .22, vUv.x) * smoothstep(1., .78, vUv.x);
+        float lamps = .72 + .28 * cos((vUv.x * 14. - .5) * 6.2832);
+        float down = pow(vUv.y, 1.9);
+        float facing = abs(dot(normalize(vN), normalize(vView)));
+        gl_FragColor = vec4(vec3(1., .95, .84) * ends * mix(1., lamps, vUv.y) * down * facing * .13, 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
+  for (const s of [-1, 1]) {
+    for (const lean of [0, 0.16]) {
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(25, 10.6), material);
+      sheet.rotation.order = 'YXZ';
+      sheet.rotation.set(s * lean, Math.PI / 2, 0);
+      sheet.position.set(s * (6.6 - lean * 5.3), 6.95, 0);
+      sheet.renderOrder = 3;
+      group.add(sheet);
+    }
+  }
+  return group;
+}
+
 /** 四周的墙和对面墙上的大屏：城市名和比分 */
 export class Screen {
   mesh: THREE.Mesh;
@@ -484,7 +559,7 @@ export class Screen {
 
 function walls() {
   const g = new THREE.Group();
-  const m = new THREE.MeshBasicMaterial({ color: '#231c42', side: THREE.BackSide });
+  const m = new THREE.MeshBasicMaterial({ color: '#171230', side: THREE.BackSide });
   const box = new THREE.Mesh(new THREE.BoxGeometry(46, 15, 52), m);
   box.position.y = 7.4;
   g.add(box);
@@ -529,7 +604,7 @@ function judges(fan: THREE.BufferGeometry) {
   const wear = ['#1d1a33', '#ff9a52', '#d39a6a', '#1f1713'].map((c) => new THREE.Color(c));
   for (let i = 0; i < kind.count; i++) wear[Math.round(kind.getX(i) * 3)].toArray(tint, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
-  const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const body = pooled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 2.4);
   const seat = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.6 });
   const put = (x: number, y: number, z: number, ry: number, chair = true) => {
     const m = new THREE.Mesh(g, body);
@@ -573,13 +648,13 @@ export interface Arena {
 export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeometry, accent: string, detail: number): Arena {
   const group = new THREE.Group();
   const net = new Net();
-  const stands = new Stands(fan, detail);
+  const stands = new Stands(fan, detail, accent);
   const screen = new Screen();
   const umpire = chair();
   umpire.position.set(-4.15, 0, 0);
   const officials = judges(fan);
   const lamps = roof();
-  group.add(officials, floor(), net.group, boards(accent), stands.group, lamps, walls(), screen.mesh, umpire);
+  group.add(officials, floor(), net.group, boards(accent), stands.group, lamps, haze(), walls(), screen.mesh, umpire);
 
   // 反光用的环境：同样的灯、暗场馆，拍成一张全景
   const pmrem = new THREE.PMREMGenerator(renderer);

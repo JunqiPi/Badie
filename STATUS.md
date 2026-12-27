@@ -335,6 +335,22 @@
 - **只收录核对过的**（2026-11-20）：`web/src/lib/venues.ts` 的 `FOCUS_COUNTRIES`（美、英、韩、日）里，对照官网核对过价格或开放时间的球馆页、有这种球馆的城市页、四国的国家页才收录、进站点地图；其余 noindex，球馆目录的中文版全部不收录。核对结果在 `Badie-iOS/data/verified-venues.json`（按球馆 id，带来源链接、核对日期；`badminton: false` 表示官网写明不对外），只给网站用：App 目录的价格只能是整数（`VenueCatalog.swift`），测试 `web/tests/catalog.test.ts` 会查。英国第一批 141 家（10 个大城市）核对出 61 家，另 2 家不对外；Everyone Active、多个市政府和大学的网站挡自动访问，没核对。核对时 WebFetch 走不了会话网络，用 curl 读官网（默认 UA，不绕过拦截）；环境 “Badie Android” 的网络在 2026-11-20 改成了不限。2026-11-20 全部核对完：英国 1,359 家（Everyone Active 127 家、leisurecentre.com 33 家挡自动访问没查）里 566 家能收录；日本 58 家里 45 家（场地价只留一个单位正好一片场地的）；韩国开放数据只有名字和区，大城市 296 家从头核对，57 家有官网地址和价格或时间、查到精确位置（`Badie-iOS/data/catalogs/verified-KR.json`，`Badie-iOS/scripts/build_verified_kr.py` 生成：Nominatim 单线程 1.1 秒一次、只收落到建筑上的，查不到再用 Overture Maps 按名字找）。韩国、日本的球馆目录有韩文、日文版（/ko/、/ja/，收录，和英文互标 hreflang），开放时间有当地语言版（`playTimesLocal`）。站点地图 1,944 个网址。核对时 WebFetch 走不了网络，用 `curl` 读官网；每批 40 家一个 agent，英国一共用了约 500 万 token。
 - 用户要做：Search Console 看收录（Pages 报告）、对新页面请求编入索引；Bing Webmaster Tools 导入；Cloudflare 打开 Crawler Hints；争取进 “best badminton apps” 类文章、AlternativeTo、Product Hunt。
 
+## 网站首页改版：小游戏 + 世界球馆 + 球馆名单（2026-12-27，分支 `claude/awesome-gauss-72ocu8`，没推 main）
+
+用户定的方向：网站不再主打约球，主打世界各地的球馆；没登录的首页是羽毛球小游戏和球馆，玩完引导真的打球的人找到自己的球馆、写上名字。约球等功能都还在，登录后的首页（发现页）没变。
+
+- **首页**（`Home.tsx` 的 `Welcome`）：小游戏 → 世界地图（`WorldMap.tsx`，数据是构建时从目录算的 `/world.json`，`src/lib/world.ts`）→ 附近的球馆、按国家 → 在球馆写名字 → 找球友和下载 App。访客的导航是 首页 / 球馆 / 球局。首页标题换成了“球馆 + 小游戏”，原来对准的 “badminton partner app” 靠三个落地页（见“搜索”一节）。
+- **球馆名单**：每个球馆页和赛后都能写名字，不用注册，可以写大概的等级，一个人能写几家；登录的人能在名单上加球友，也能认领这台设备上写过的名字。迁移 `20270101000000_court_list.sql`，写名字走 `guest-signup` 函数（人机验证），组件 `CourtList.tsx`。上线要推 main：迁移和函数一起部署，`TURNSTILE_SECRET_KEY` 要已经填好。
+- **小游戏**（`src/game/`、`src/app/CourtGame.tsx`，three 0.187.0，进首页才加载）：
+  - 只有一个动作：往上划打后场，往下划进攻，点一下放网前，斜着划定左右；跑位自动。真实的东西藏在规则里（`body.ts`：转髋越频繁越慢、累了跑得慢打得飘；`physics.ts`：真实的空气阻力），不做体力条。9 个对手 9 种打法（`rivals.ts`），每分一句点评（`words.ts`）。
+  - 默认身后视角，右上角换第一视角。声音全部现场合成，没有录音。
+  - 进度存在本机 `badie-game`。
+- **谁在做什么**（2026-12-27）：动作和人物由用户电脑上的会话做，分支 `claude/game-real-motion`，用比赛里捕捉的动作换掉 `pose.ts` 手写的关键姿势；它在改 `src/game/scene/` 的 `pose.ts`、`rig.ts`、`gear.ts`、`stage.ts`，`scripts/game/sculpt.py`，`src/game/` 的 `match.ts`、`strokes.ts`、`body.ts`。别的会话先别动这几个文件。场馆（`arena.ts`）、特效、声音、首页、名单、译文在本分支做。
+- **动作的验收**：`node scripts/game/motion.mjs`（在 `web/` 下，约 5 秒；浏览器不在默认位置就设 `CHROMIUM`）。提交 `5a52e3c` 的数：踩住的脚平均滑 0.019 米/秒，拍心离球中位 0.9、最大 4.1 厘米，突跳 136 次（几乎都是大腿，20–40 弧度/秒）。换动作数据后不能比这差。
+- 仓库是公开的：动作数据里不写真实球员名、比赛名、片源，不放视频和录音。
+- 测试：`tests/game.test.ts`（球路、体能、节奏）、`tests/home.test.ts`（地图、对手城市、手势、升级）、`tests/home.e2e.mjs`、`tests/courtlist.e2e.mjs`、`supabase/tests/` 里的名单测试。
+- 首页海报 `public/game/poster*.webp` 是游戏画面截的，人物换了以后要重截。
+
 ## 已知、没修的
 
 1. 在找人的人对能约 TA 的人都可见，改了定位的人也能看到（这是按天看人的设计；不想被看到可以在设置里关）。

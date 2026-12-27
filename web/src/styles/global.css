@@ -536,8 +536,9 @@
 /* 小游戏全屏时：页面不滚，页头和底栏藏起来；main 的进场动画会让 fixed 相对它定位，所以关掉 */
 html[data-playing] {
   overflow: hidden;
+  scrollbar-gutter: auto;
   & #main { animation: none; }
-  & :is(#main ~ *, body header) { visibility: hidden; }
+  & :is(#main ~ *, header:not(#main *)) { visibility: hidden; }
 }
 
 /* 小游戏：教学时手指示范怎么划 */

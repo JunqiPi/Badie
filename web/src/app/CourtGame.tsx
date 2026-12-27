@@ -95,47 +95,54 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     s.play(m, RIVALS[at], 'watch', t('You'));
   }, []);
 
-  // 载入：页面先显示图片，空下来再下载三维部分
+  // 载入：页面先显示图片，空下来再下载三维部分。整个过程只走一次，中途点了“开打”也不重来
+  const loading = useRef(false);
+  const gone = useRef(false);
+  const load = useCallback(async () => {
+    if (loading.current || gone.current) return;
+    loading.current = true;
+    try {
+      const k = await loadKit();
+      if (gone.current || !canvas.current) return;
+      tools.current = k;
+      const small = Math.min(innerWidth, innerHeight) < 600;
+      sound.current = new k.Sound(loadProgress().muted);
+      const s = new k.Stage(canvas.current, {
+        sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
+        onEvent: (e) => handler.current(e),
+        onFrame: (x) => onFrame.current(x),
+      });
+      await s.load('/game/player.bin', '#ffe36e');
+      if (gone.current) return s.dispose();
+      stage.current = s;
+      demo();
+      s.start();
+      setReady(true);
+    } catch (error) {
+      console.error(error);
+      kit = undefined;
+      if (!gone.current) setFailed(true);
+    }
+  }, [demo]);
   useEffect(() => {
-    if (!able()) return setFailed(true);
-    let gone = false;
+    gone.current = false;
+    if (!able()) {
+      setFailed(true);
+      return;
+    }
+    // 要求少动画、省流量的人：点了才下载
     const light = calm() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (light && !wanted) return;
-    const begin = async () => {
-      try {
-        const k = await loadKit();
-        if (gone || !canvas.current) return;
-        tools.current = k;
-        const small = Math.min(innerWidth, innerHeight) < 600;
-        sound.current = new k.Sound(loadProgress().muted);
-        const s = new k.Stage(canvas.current, {
-          sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
-          onEvent: (e) => handler.current(e),
-          onFrame: (x) => onFrame.current(x),
-        });
-        await s.load('/game/player.bin', '#ffe36e');
-        if (gone) return s.dispose();
-        stage.current = s;
-        demo();
-        s.start();
-        setReady(true);
-      } catch (error) {
-        console.error(error);
-        kit = undefined;
-        if (!gone) setFailed(true);
-      }
-    };
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
-    if (wanted) void begin();
-    else idle(() => !gone && void begin(), { timeout: 1500 });
+    if (!light) idle(() => void load(), { timeout: 1500 });
     return () => {
-      gone = true;
+      gone.current = true;
+      loading.current = false;
       stage.current?.dispose();
       stage.current = null;
       sound.current?.close();
       sound.current = null;
     };
-  }, [wanted && !ready ? 'now' : 'idle', demo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [load]);
 
   // 画布跟着外框变大小；看不见、切到后台就停下来
   useEffect(() => {
@@ -199,7 +206,11 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   const play = () => {
     if (failed) return;
     sound.current?.unlock();
-    if (!ready) return setWanted(true);
+    if (!ready) {
+      setWanted(true);
+      void load();
+      return;
+    }
     start(rival, progress);
   };
   // 点了“开打”但还没下载完：下载完马上开始
@@ -271,7 +282,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   onFrame.current = (s) => {
     const m = match.current;
     if (!m || m.demo) return;
-    const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0.05;
+    const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0 && !m.serving;
     if (should !== serving) setServing(should);
     const missing = learned.current.size < 3;
     const c = m.me.contact;
@@ -588,7 +599,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
           </button>
           <button type="button" onClick={share} aria-label={t('Share')} className="button button-lg button-quiet aspect-square p-0!"><Icon name="share" className="size-5" /></button>
         </div>
-        <ul className="flex justify-between gap-1" aria-label={t('Opponents')}>
+        <ul className="grid grid-cols-9 gap-1" aria-label={t('Opponents')}>
           {RIVALS.map((r) => {
             const open = r.level <= progress.open;
             return (
@@ -596,7 +607,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
                 <button
                   type="button" disabled={!open} onClick={() => onPlay(r)}
                   aria-label={`${t('Level {n}', { n: r.level })} · ${r.name}`} title={open ? `${r.name}, ${t(r.city)}` : undefined}
-                  className={`press grid size-8 place-items-center rounded-full border-2 text-footnote font-black sm:size-9 ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
+                  className={`press mx-auto grid aspect-square w-full max-w-9 place-items-center rounded-full border-2 text-footnote font-black ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
                 >
                   {r.level}
                 </button>

@@ -7,6 +7,13 @@
 - 中文：**不用自己开口找人，Badie 按实力帮你找球友。免费。**
 - English: **No need to ask strangers for a game. Badie finds badminton players at your level for you. Free.**
 
+App 和找球友的内容用上面这句。**网站首页**（没登录时）主打球馆和小游戏，用这句：
+
+- 中文：**先在这打一局，再找到你的球馆。** 收录世界各地的羽毛球馆。免费，不用注册。
+- English: **Play here. Then find your court.** Badminton courts all over the world. Free, no account.
+
+首页只说“球馆目录里有多少个国家、多少家”（数字构建时从目录里数出来），不说“最全”“最大”。小游戏叫“羽毛球小游戏”，不说“最真实”。
+
 ## 为什么做 Badie
 
 1. **不敢开口**：很多人社恐，不敢在球馆里找陌生人，也不敢在网上约；就算约到了，也不知道对面什么实力。创始人一开始就是这样。所以找人这一步由 Badie 来做，并且按实力配。
@@ -75,6 +82,6 @@
 
 ## 这些话现在出现在哪里
 
-- 网站首页只放一句口号（和 App 欢迎页同一句）、一行说明、一个按钮和三步标题；为什么做 Badie、三种情况、承诺都放在关于页：`web/src/app/Home.tsx`、`web/src/app/Levels.tsx`。
+- 网站首页（没登录时）：小游戏和上面那句、世界球馆地图、在球馆写名字、最后一块才是找球友和下载 App：`web/src/app/Home.tsx`、`web/src/app/CourtGame.tsx`。登录后首页是发现页，不变。为什么做 Badie、三种情况、承诺都放在关于页：`web/src/app/Levels.tsx`。
 - 给搜索引擎看的静态版：`web/src/pages/index.astro`、`web/src/pages/about/index.astro`。
 - App 欢迎页的一句话：`Badie/Features/Onboarding/OnboardingFlow.swift`。
