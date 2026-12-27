@@ -1,8 +1,9 @@
 ---
 import App from '../layouts/App.astro';
-import { allVenues, countries } from '../lib/venues';
+import { allVenues, countries, inCountry } from '../lib/venues';
 
 const courtCount = allVenues.length.toLocaleString('en');
+const top = [...countries].sort((a, b) => b.venueCount - a.venueCount).slice(0, 20);
 const site = Astro.site ?? new URL('http://localhost');
 // 网站名和机构：搜索结果里显示“Badie”和 logo。sameAs 填官方社交账号（建好了再加）
 const jsonLd = {
@@ -14,8 +15,17 @@ const jsonLd = {
       name: 'Badie',
       url: site.href,
       logo: new URL('/icon-512.png', site).href,
-      description: 'A free app that finds badminton partners at your level and courts near you.',
+      description: 'Badminton courts all over the world, a free badminton game, and an app that finds partners at your level.',
       sameAs: [],
+    },
+    {
+      '@type': 'VideoGame',
+      name: 'Badie badminton game',
+      url: site.href,
+      gamePlatform: 'Web browser',
+      genre: 'Sports',
+      playMode: 'SinglePlayer',
+      offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
     },
   ],
 };
@@ -23,18 +33,19 @@ const jsonLd = {
 
 <App
   jsonLd={jsonLd}
-  title="Badie — free badminton partner app and court finder"
-  description={`No need to ask strangers for a game: Badie finds badminton partners at your level for you. Browse ${courtCount} badminton courts. Free to use.`}
+  title="Badie — badminton courts worldwide and a free badminton game"
+  description={`Look up ${courtCount} badminton courts in ${countries.length} countries, put your name down where you play, and try the badminton game. Free, no account.`}
 >
-  <h1 class="display text-5xl">Badminton buddy? Find one today.</h1>
-  <p class="max-w-prose text-lg">Badie finds players at your level near you. Free.</p>
-  <ol class="grid max-w-prose gap-2">
-    <li>Set your level</li>
-    <li>Get matched</li>
-    <li>Play, then confirm</li>
-  </ol>
+  <h1 class="display text-5xl">Play here. Then find your court.</h1>
+  <p class="max-w-prose text-lg">Badminton courts all over the world. Free, no account.</p>
+  <h2 class="text-title">{courtCount} badminton courts in {countries.length} countries</h2>
   <ul class="grid gap-1">
-    <li><a class="link" href="/courts/">{courtCount} badminton courts in {countries.length} countries</a></li>
+    {top.map((c) => <li><a class="link" href={c.path}>Badminton courts in {inCountry(c)}</a> · {c.venueCount.toLocaleString('en')}</li>)}
+    <li><a class="link" href="/courts/">All countries</a></li>
+  </ul>
+  <h2 class="text-title">Put your name down where you play</h2>
+  <p class="max-w-prose">Add your rough level, on as many courts as you like. Others who play there can see it and add you as a friend.</p>
+  <ul class="grid gap-1">
     <li><a class="link" href="/levels/">Badminton level chart (1–9)</a></li>
     <li><a class="link" href="/level-quiz/">Find your level · 2 min, no sign-up</a></li>
     <li><a class="link" href="/badminton-partner-app/">How Badie finds badminton partners</a></li>

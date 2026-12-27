@@ -5,7 +5,7 @@ import { CourtGame } from './CourtGame';
 import { CourtList, MyCourts } from './CourtList';
 import { useMyCourts } from './courtNames';
 import { km } from './Courts';
-import { currentLocale, t } from './i18n';
+import { currentLocale, startLocale, t, useLocale } from './i18n';
 import { Icon } from './icons';
 import { GetTheApp } from './install';
 import { CardFan, IconTile, fill, type Tint } from './kit';
@@ -15,7 +15,7 @@ import { Link, navigate } from './router';
 import { signInFirst } from './Shell';
 import { supabase, type Game, type NearbyVenue } from './supabase';
 import { toast } from './ui';
-import { countryName, useWorld, WorldMap } from './WorldMap';
+import { countryName, inLanguage, useWorld, WorldMap } from './WorldMap';
 
 /** 结束后 48 小时内还有没评价的球友 */
 export const toReview = (g: Game) =>
@@ -25,6 +25,14 @@ export const toReview = (g: Game) =>
 /** 没登录时的首页（登录后的首页是发现页，见 Discover.tsx） */
 export function Home() {
   return <Welcome />;
+}
+
+/** 其他语言的首页（/zh/、/ja/……）是静态页面，把同一个首页放进去 */
+export function HomeIsland() {
+  useLocale();
+  const [ready, setReady] = useState(false);
+  useEffect(() => void startLocale().then(() => setReady(true)), []);
+  return ready ? <Welcome /> : <div className="min-h-dvh" />;
 }
 
 /** 大标题：星号里的字用荧光笔标出来 */
@@ -106,7 +114,7 @@ function Welcome() {
     <div className="grid gap-20 pb-4 lg:gap-28">
       <CourtGame>
         <div className="grid gap-2.5">
-          <Headline text={t('Play here.\nThen find *your court*.')} size="text-[2rem] sm:text-[2.75rem] lg:text-[3.25rem]" />
+          <Headline text={t('Play here.\nThen find *your court*.')} size="text-[clamp(1.375rem,6.5vw,1.75rem)] sm:text-[2.5rem] lg:text-[2.875rem]" />
           <p className="text-ink-secondary lg:text-[1.0625rem]">{t('Badminton courts all over the world. Free, no account.')}</p>
         </div>
       </CourtGame>
@@ -123,19 +131,21 @@ const heading = 'text-title text-balance lg:text-[2.5rem]';
 function Courts() {
   const world = useWorld();
   const area = useArea();
-  const top = world ? [...world.countries].sort((a, b) => b[2] - a[2]).slice(0, 12) : undefined;
+  // 自己所在的国家排最前，其余按球馆多少排
+  const home = navigator.languages?.map((tag) => tag.split('-').at(-1)!.toLowerCase()).find((code) => world?.countries.some((c) => c[0] === code));
+  const top = world ? [...world.countries].sort((a, b) => Number(b[0] === home) - Number(a[0] === home) || b[2] - a[2]).slice(0, 12) : undefined;
   const number = (n: number) => n.toLocaleString(currentLocale());
   return (
     <section id="courts" aria-labelledby="courts-title" className="grid scroll-mt-24 gap-8 lg:gap-10">
       <div className="tile relative overflow-hidden rounded-[28px]! bg-sky text-on-accent">
         <div className="grid gap-5 p-5 pb-0 sm:p-8 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-end lg:p-10 lg:pb-0">
           <div className="grid gap-1.5">
-            <h2 id="courts-title" className={heading}>{t('Every dot is a court')}</h2>
+            <h2 id="courts-title" className={heading}>{t('Where the world plays badminton')}</h2>
             <p className="min-h-6 font-bold">{world && t('{n} courts in {countries} countries', { n: number(world.total), countries: world.countries.length })}</p>
           </div>
           <PlaceSearch />
         </div>
-        <div className="p-3 sm:p-6 lg:px-10 lg:pb-10"><WorldMap world={world} /></div>
+        <div className="py-3 sm:p-6 lg:px-10 lg:pb-10"><WorldMap world={world} /></div>
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
@@ -150,7 +160,7 @@ function Courts() {
             {top
               ? top.map(([code, path, count]) => (
                 <li key={code}>
-                  <Link to={path} className="toggle">
+                  <Link to={inLanguage(path)} className="toggle">
                     {countryName(code)} <span className="text-ink-secondary tabular-nums">{number(count)}</span>
                   </Link>
                 </li>
@@ -199,7 +209,7 @@ function PlaceSearch() {
       placeholder={t('Search a city or court')}
       options={hits}
       onQuery={(q) => void search(q)}
-      onPick={(place) => navigate(place.p)}
+      onPick={(place) => navigate(inLanguage(place.p))}
       render={(place) => (
         <span className="flex items-center gap-3">
           <Icon name={place.k === 'city' ? 'building' : 'pin'} className="size-4 text-ink-secondary" />
@@ -234,13 +244,16 @@ function Regulars() {
   );
 }
 
-/** 还没选球馆时：一张空白的名单 */
+/** 还没选球馆时：一张空白的名单，第一行留给你 */
 function Paper() {
   return (
-    <div aria-hidden="true" className="sticker grid bg-butter! px-5 py-4 text-on-accent">
+    <div aria-hidden="true" className="sticker grid bg-butter! px-5 pt-3 pb-1 text-on-accent">
+      <span className="flex justify-between border-b-2 border-[#17140f] pb-2 text-footnote font-bold"><span>{t('Players')}</span><span>{t('Level')}</span></span>
       {[0, 1, 2, 3].map((i) => (
-        <span key={i} className="flex h-14 items-center gap-4 border-b-2 border-[#17140f]/25 last:border-0">
-          <b className="w-5 text-headline font-black tabular-nums opacity-50">{i + 1}</b>
+        <span key={i} className="flex h-14 items-center gap-4 border-b-2 border-[#17140f]/20 last:border-0">
+          <b className="w-4 text-subhead font-black tabular-nums opacity-60">{i + 1}</b>
+          {i === 0 && <span className="marker flex-1 rounded-lg! px-3! py-1.5 text-headline">{t('Your name')}</span>}
+          {i === 0 && <span className="chip bg-white">?</span>}
         </span>
       ))}
     </div>

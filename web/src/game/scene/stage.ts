@@ -156,10 +156,16 @@ export class Stage {
     if (this.match) this.snap();
   }
 
+  /** 首页上标题卡挡住了左下角：把球场往空的地方挪。x、y 是画面宽高的几分之几，往右、往上为正 */
+  shift = { x: 0, y: 0 };
+
   resize(width: number, height: number) {
+    if (!width || !height) return;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
+    if (this.shift.x || this.shift.y) this.camera.setViewOffset(width, height, -this.shift.x * width, this.shift.y * height, width, height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -303,7 +309,7 @@ export class Stage {
     if (this.view === 'watch') {
       const t = this.clock * 0.05;
       const wide = tall ? 1.35 : 1;
-      return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 3.1 + Math.sin(t * 1.7) * 0.4, (tall ? 11.8 : 9.4) - Math.cos(t) * 0.5), fov: tall ? 58 : 44 };
+      return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5), fov: tall ? 54 : 40 };
     }
     if (this.view === 'behind') {
       const b = m.me.body;

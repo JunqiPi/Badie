@@ -1,10 +1,10 @@
 // 首页世界地图的数据：把两万多家球馆并到格子里（一格一个点），附上每个国家有几家。地图上的陆地就是这些球馆自己画出来的。
-import { allVenues, countries, distanceKm } from './venues';
-import { RIVALS } from '../game/rivals';
+import { allVenues, countries, distanceKm } from './venues.ts';
+import { RIVALS } from '../game/rivals.ts';
 
 /** 米勒投影，去掉南极和北冰洋 */
-const TOP = 74;
-const BOTTOM = -56;
+const TOP = 71;
+const BOTTOM = -48;
 const miller = (lat: number) => 1.25 * Math.log(Math.tan(Math.PI / 4 + (0.4 * lat * Math.PI) / 180));
 export const COLUMNS = 288;
 export const ROWS = Math.round((COLUMNS * (miller(TOP) - miller(BOTTOM))) / (2 * Math.PI));

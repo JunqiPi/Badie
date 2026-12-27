@@ -35,6 +35,10 @@ export function countryName(code: string) {
   return /[.॰]|^[A-Z]+$/.test(short) ? (new Intl.DisplayNames([currentLocale()], { type: 'region' }).of(upper) ?? short) : short;
 }
 
+/** 球馆目录有中文版：在 /zh/ 首页上点过去还是中文 */
+export const inLanguage = (path: string) =>
+  document.documentElement.dataset.fixedLocale === 'zh-Hans' && /^\/courts\/[a-z]/.test(path) ? `/zh${path}` : path;
+
 const INK = '#17140f';
 
 export function WorldMap({ world }: { world?: World }) {
@@ -43,6 +47,11 @@ export function WorldMap({ world }: { world?: World }) {
   const [over, setOver] = useState<{ country: number; x: number; y: number } | null>(null);
   const hot = useRef(-1);
   const redraw = useRef<() => void>(() => {});
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const { current: box } = rail;
+    if (box) box.scrollLeft = ((180 - new Date().getTimezoneOffset() / 4) / 360) * box.scrollWidth - box.clientWidth / 2;
+  }, []);
 
   useEffect(() => {
     const el = canvas.current;
@@ -74,7 +83,7 @@ export function WorldMap({ world }: { world?: World }) {
         b.beginPath();
         for (let i = 0; i < world.cells.length; i += 4) {
           if ((world.cells[i + 3] === hot.current) !== pass) continue;
-          const r = unit * Math.min(0.62, 0.27 + Math.log10(world.cells[i + 2]) * 0.17) * (pass ? 1.25 : 1);
+          const r = unit * Math.min(0.72, 0.36 + Math.log10(world.cells[i + 2]) * 0.18) * (pass ? 1.25 : 1);
           const x = (world.cells[i] + 0.5) * unit;
           const y = (world.cells[i + 1] + 0.5) * unit;
           b.moveTo(x + r, y);
@@ -226,18 +235,20 @@ export function WorldMap({ world }: { world?: World }) {
 
   const country = over && world ? world.countries[over.country] : null;
   return (
-    <div className="relative">
+    // 手机上地图比屏幕宽，左右滑着看；一开始停在自己这边（按时区估）
+    <div ref={rail} className="overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+      <div className="relative min-w-[44rem]">
       <canvas
         ref={canvas}
         role="img"
         aria-label={t('World map of badminton courts')}
-        style={{ aspectRatio: '288 / 124' }}
+        style={{ aspectRatio: `${world?.columns ?? 288} / ${world?.rows ?? 110}` }}
         className={`block w-full ${country ? 'cursor-pointer' : ''}`}
         onPointerMove={(e) => e.pointerType === 'mouse' && point(find(e))}
         onPointerLeave={() => point(null)}
         onClick={(e) => {
           const found = find(e);
-          if (found && world) navigate(world.countries[found.country][1]);
+          if (found && world) navigate(inLanguage(world.countries[found.country][1]));
         }}
       />
       {country && over && (
@@ -248,6 +259,7 @@ export function WorldMap({ world }: { world?: World }) {
           {countryName(country[0])} · {t('{n} place to play|{n} places to play', { n: country[2] })}
         </p>
       )}
+      </div>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { loadProgress, saveProgress, won, type Progress } from '../game/progress
 import { RIVALS, type Rival } from '../game/rivals';
 import type { Stage, View } from '../game/scene/stage';
 import type { Intent } from '../game/strokes';
-import { because, strokeName } from '../game/words';
+import { because, lessons, strokeName } from '../game/words';
 import { PlayForReal } from './PlayForReal';
 import { t, useLocale } from './i18n';
 import { Icon, type IconName } from './icons';
@@ -40,6 +40,9 @@ const able = () => {
     return false;
   }
 };
+
+/** 首页上标题卡占的地方：手机上在下半边，宽屏在左下角 */
+const clear = () => (innerWidth < 768 ? { x: 0, y: 0.2 } : { x: 0.17, y: 0.05 });
 
 export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlaying?: (on: boolean) => void }) {
   useLocale();
@@ -87,6 +90,8 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     match.current = m;
     s.speed = 1;
     s.ring.strength = 0;
+    s.shift = clear();
+    s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
     s.play(m, RIVALS[at], 'watch', t('You'));
   }, []);
 
@@ -111,8 +116,6 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
         await s.load('/game/player.bin', '#ffe36e');
         if (gone) return s.dispose();
         stage.current = s;
-        const box = canvas.current.getBoundingClientRect();
-        s.resize(box.width, box.height);
         demo();
         s.start();
         setReady(true);
@@ -184,6 +187,8 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     tries.current = { deep: 0, attack: 0, soft: 0 };
     setLesson(null);
     s.speed = 1;
+    s.shift = { x: 0, y: 0 };
+    s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
     // 时机圈：刚开始画得明显，等级高了就淡，靠自己看球
     s.ring.strength = next.level <= 2 ? 1 : next.level <= 4 ? 0.75 : 0.45;
     s.play(m, next, saved.view as View, t('You'));
@@ -228,7 +233,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
       const hard = e.shot.stroke === 'smash' || e.shot.stroke === 'jump-smash';
       const name = t(strokeName[e.shot.stroke]);
       const kmh = Math.round(e.kmh);
-      const early = e.off !== null && Math.abs(e.off) > 0.12 ? (e.off < 0 ? t('Early') : t('Late')) : '';
+      const early = e.off !== null && Math.abs(e.off) > 0.12 ? (e.off < 0 ? t('Too early') : t('Too late')) : '';
       if (hard) setBest((b) => ({ ...b, smash: Math.max(b.smash, kmh) }));
       setCall({
         text: early ? `${name} · ${early}` : hard ? `${name} · ${t('{n} km/h', { n: kmh })}` : name,
@@ -339,7 +344,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
       ref={frame}
       aria-label={t('Badminton game')}
       data-game={mode}
-      className={playing ? 'fixed inset-0 z-50 bg-[#17122a]' : 'sticker relative isolate h-[clamp(30rem,calc(100svh-7.5rem),52rem)] overflow-hidden rounded-[28px]! bg-[#17122a]!'}
+      className={playing ? 'fixed inset-0 z-50 bg-[#17122a]' : 'sticker relative isolate h-[clamp(27rem,calc(100svh-7rem-var(--tabbar)),52rem)] overflow-hidden rounded-[28px]! bg-[#17122a]!'}
     >
       <picture className={`absolute inset-0 transition-opacity duration-500 ${ready ? 'opacity-0' : ''}`}>
         <source media="(max-aspect-ratio: 1/1)" srcSet="/game/poster-tall.webp" />
@@ -355,16 +360,16 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
 
       {mode === 'idle' && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 grid p-3 sm:p-5 lg:p-7">
-          <div className="sticker pointer-events-auto grid max-w-xl justify-items-start gap-4 p-5 sm:p-7">
+          <div className="sticker pointer-events-auto grid max-w-[34rem] justify-items-start gap-4 p-5 sm:p-6 lg:gap-5">
             {children}
             <div className="flex w-full flex-wrap gap-3">
               {!failed && (
-                <button type="button" onClick={play} aria-busy={wanted || undefined} className="button button-lg max-sm:flex-1">
+                <button type="button" onClick={play} aria-busy={wanted || undefined} className="button button-lg whitespace-nowrap max-sm:flex-auto max-sm:px-4">
                   {wanted ? <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[3px] border-current border-t-transparent" /> : <Icon name="play" className="size-5" />}
-                  {progress.beaten.length ? t('Play {name}', { name: rival.name }) : t('Play')}
+                  {progress.beaten.length ? t('Play {name}', { name: rival.name }) : t('Play the game')}
                 </button>
               )}
-              <a href="#courts" className="button button-lg button-quiet max-sm:flex-1">{t('Find a court')}</a>
+              <a href="#courts" className="button button-lg button-quiet whitespace-nowrap max-sm:flex-auto max-sm:px-4">{t('Find a court')}</a>
             </div>
           </div>
         </div>
@@ -476,12 +481,6 @@ export function Jersey({ rival, small = false }: { rival: Rival; small?: boolean
   );
 }
 
-const lessons: Record<Lesson, [string, string]> = {
-  deep: ['Swipe up', 'Sends it to the back of the court'],
-  attack: ['Swipe down', 'Hits it down hard'],
-  soft: ['Tap', 'Drops it short over the net'],
-};
-
 /** 教学：一只手指示范怎么划 */
 function Teach({ lesson }: { lesson: Lesson }) {
   const [title, text] = lessons[lesson];
@@ -504,7 +503,7 @@ function Recap({ point }: { point: Point }) {
       <div className="grid min-w-0 gap-1">
         <p className={`chip justify-self-start ${point.mine ? 'bg-lime' : 'bg-peach'}`}>{point.mine ? t('Your point') : t('Their point')}</p>
         <p className="font-bold text-balance">{t(point.line)}</p>
-        <p className="text-footnote text-ink-secondary">{t('{n} shot rally|{n} shot rally', { n: point.shots.length })}</p>
+        <p className="text-footnote text-ink-secondary">{t('{n}-shot rally', { n: point.shots.length })}</p>
       </div>
     </div>
   );

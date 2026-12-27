@@ -11,6 +11,8 @@ import { type Contact, type Grip, type Intent, type Shot, type Stroke, hit, plan
 export const WINDOW = { clean: 0.055, good: 0.12, early: 0.42, late: 0.25 };
 /** 手指划出去到拍子碰到球的那一点时间 */
 const SWING = 0.05;
+/** 发球：从动拍到碰到球 */
+const SERVE_SWING = 0.22;
 export const TARGET = 5;
 const CAP = 7;
 
@@ -187,14 +189,18 @@ export class Match {
       if (first) Object.assign(f.body, f.home, { vr: 0, vd: 0, yaw: 0 });
     }
     this.hitter = this.server;
+    this.serving = null;
     this.wait = this.auto(this.server) ? 1.1 : 0.35;
     this.shuttle = { p: this.serveFrom(), v: vec() };
     this.events.push({ type: 'serve', side: this.server });
   }
 
+  /** 正在发球：拍子已经动了，at 那一刻碰到球 */
+  serving: { high: boolean; aim: number; quality: number; at: number } | null = null;
+
   private serveFrom(): Vec {
     const b = this.who(this.server).body;
-    return toWorld(this.server, { r: b.r - b.hand * 0.06, d: b.d - 0.46 }, 1.08);
+    return toWorld(this.server, { r: b.r - b.hand * 0.06, d: b.d - 0.56 }, 1.04);
   }
 
   private launch(high: boolean, aim: number, quality: number) {
@@ -215,8 +221,8 @@ export class Match {
   press(intent: Intent, aim: number, held = false, ago = 0): boolean {
     if (this.demo) return false;
     if (this.phase === 'ready') {
-      if (this.server !== 1 || this.wait > 0) return false;
-      this.launch(intent !== 'soft', aim, 0.95);
+      if (this.server !== 1 || this.wait > 0 || this.serving) return false;
+      this.serving = { high: intent !== 'soft', aim, quality: 0.95, at: this.clock + SERVE_SWING };
       return true;
     }
     const f = this.me;
@@ -246,10 +252,15 @@ export class Match {
       const there = this.walk(dt);
       this.wait = there ? this.wait - dt : Math.max(this.wait, 0.2);
       this.shuttle.p = this.serveFrom();
-      if (this.wait <= 0 && this.auto(this.server)) {
+      if (this.wait <= 0 && this.auto(this.server) && !this.serving) {
         const f = this.who(this.server);
         const high = this.random() < (f.skill.sense > 0.5 ? 0.3 : 0.72);
-        this.launch(high, this.random() * 2 - 1, clampN(f.skill.touch + 0.1, 0, 1));
+        this.serving = { high, aim: this.random() * 2 - 1, quality: clampN(f.skill.touch + 0.1, 0, 1), at: this.clock + SERVE_SWING };
+      }
+      if (this.serving && this.clock >= this.serving.at) {
+        const { high, aim, quality } = this.serving;
+        this.serving = null;
+        this.launch(high, aim, quality);
       }
       return;
     }

@@ -8,13 +8,23 @@ import { supabase, type InboxCounts, type Profile } from './supabase';
 import { inMenu, Tour, tourTap, useTourStep, type TourStep } from './tour';
 import { Toasts } from './ui';
 
+type Tab = { to: string; label: string; icon: IconName; active: IconName; match: RegExp; desktopOnly?: boolean; mobileOnly?: boolean };
+
 /** 顶层的几个 tab：每个都是真正的页面。第一个是发现（登录后的首页，一叠卡片）。球馆只在桌面顶栏里 */
-const tabs: { to: string; label: string; icon: IconName; active: IconName; match: RegExp; desktopOnly?: boolean }[] = [
+const tabs: Tab[] = [
   { to: '/', label: 'Discover', icon: 'heartOutline', active: 'heart', match: /^\/(notifications\/|nearby\/|day\/.*)?$/ },
   { to: '/games/', label: 'Games', icon: 'ticketOutline', active: 'games', match: /^\/(games|play|rooms|groups|join|challenges|rankings)\// },
   { to: '/courts/', label: 'Courts', icon: 'pin', active: 'pin', match: /^\/courts\//, desktopOnly: true },
   { to: '/messages/', label: 'Messages', icon: 'chatsOutline', active: 'chats', match: /^\/messages\// },
   { to: '/me/', label: 'Me', icon: 'meOutline', active: 'me', match: /^\/(me|settings|verification|levels|level-quiz|admin)\// },
+];
+
+/** 没登录的人：首页是小游戏和球馆，球馆排第二；消息和“我”要账号，桌面上不占位置 */
+const guestTabs: Tab[] = [
+  { to: '/', label: 'Home', icon: 'homeOutline', active: 'home', match: /^\/$/ },
+  { to: '/courts/', label: 'Courts', icon: 'pin', active: 'pin', match: /^\/courts\// },
+  { to: '/games/', label: 'Games', icon: 'ticketOutline', active: 'games', match: /^\/(games|play|rooms|groups|join|challenges|rankings)\// },
+  { to: '/me/', label: 'Me', icon: 'meOutline', active: 'me', match: /^\/(me|settings|verification)\//, mobileOnly: true },
 ];
 
 /** 没登录时点了要账号的东西：先登录，登录完回到这里 */
@@ -26,11 +36,12 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
   // 其他语言的静态页面，构建时把页面里的站内地址都加了语言前缀（连传进来的 path 也是），判断在哪个 tab 之前先去掉
   const local = withoutLanguagePrefix(path);
   const onLevels = guest && /^\/(levels|level-quiz)\//.test(local);
-  const tab = tabs.find((item) => item.match.test(local));
+  const list = me ? tabs : guestTabs;
+  const tab = list.find((item) => item.match.test(local));
   const current = onLevels ? undefined : tab;
   const messages = counts ? counts.messages + counts.requests : 0;
-  const badge = (tab: (typeof tabs)[number]) => (tab.to === '/messages/' ? messages : 0);
-  const name = (tab: (typeof tabs)[number]) => (badge(tab) ? t('{label}, {n} unread', { label: t(tab.label), n: badge(tab) }) : t(tab.label));
+  const badge = (tab: Tab) => (tab.to === '/messages/' ? messages : 0);
+  const name = (tab: Tab) => (badge(tab) ? t('{label}, {n} unread', { label: t(tab.label), n: badge(tab) }) : t(tab.label));
   const openMenu = () => {
     menu.current?.showModal();
     tourTap('plus');
@@ -49,7 +60,7 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
           </Link>
           <nav aria-label={t('Main')} className="hidden lg:block">
             <ul className="flex gap-1">
-              {tabs.map((tab) => (
+              {list.filter((tab) => !tab.mobileOnly).map((tab) => (
                 <li key={tab.to}>
                   <Link
                     to={tab.to}
@@ -112,7 +123,7 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
       </main>
       <Footer />
 
-      {!chatting && <TabBar current={current?.to} badge={badge} name={name} onCreate={openMenu} />}
+      {!chatting && <TabBar tabs={list} current={current?.to} badge={badge} name={name} onCreate={openMenu} />}
       <CreateMenu dialog={menu} signedIn={Boolean(me)} />
       {/* 新手引导：资料填完的登录用户，第一次到“发现”时出现 */}
       {me?.gender && <Tour home={local === '/'} menu={menu} />}
@@ -169,8 +180,8 @@ function translateStatic() {
 /** 页脚：真正的页面链接（不是本页的锚点） */
 function Footer() {
   const columns: [string, [string, string][]][] = [
-    ['Play', [['Discover', '/'], ['Quick Match', '/play/'], ['Nearby games', '/rooms/'], ['Groups', '/groups/'], ['Tournament maker', '/badminton-tournament-maker/']]],
     ['Courts', [['Nearby venues', '/courts/'], ['Level chart', '/levels/'], ['Leaderboard', '/rankings/']]],
+    ['Play', [['Badminton game', '/'], ['Quick Match', '/play/'], ['Nearby games', '/rooms/'], ['Groups', '/groups/'], ['Tournament maker', '/badminton-tournament-maker/']]],
     ['Badie', [['About Badie', '/about/'], ['Find a badminton partner', '/badminton-partner-app/'], ['Run a badminton group', '/badminton-group-app/'], ['Contact us', '/contact/'], ['Me', '/me/'], ['Privacy Policy', '/privacy/'], ['Terms of Service', '/terms/']]],
   ];
   return (
@@ -178,7 +189,7 @@ function Footer() {
       <div className="page grid grid-cols-[2fr_1fr_1fr_1fr] gap-8 py-10 text-footnote">
         <div className="grid content-start gap-2">
           <Wordmark className="text-[1.5rem]" />
-          <p className="max-w-xs text-ink-secondary">{t('A free app for finding badminton partners at your level and courts near you.')}</p>
+          <p className="max-w-xs text-ink-secondary">{t('Badminton courts all over the world, and people to play with. Free.')}</p>
         </div>
         {columns.map(([title, links]) => (
           <nav key={title} aria-label={t(title)} className="grid content-start gap-1.5">
@@ -192,14 +203,15 @@ function Footer() {
 }
 
 /** 手机底部的悬浮标签栏（iOS 的 FloatingTabBar）：中间是柠檬绿的“约球”按钮 */
-function TabBar({ current, badge, name, onCreate }: {
+function TabBar({ tabs, current, badge, name, onCreate }: {
+  tabs: Tab[];
   current?: string;
-  badge: (tab: (typeof tabs)[number]) => number;
-  name: (tab: (typeof tabs)[number]) => string;
+  badge: (tab: Tab) => number;
+  name: (tab: Tab) => string;
   onCreate: () => void;
 }) {
   const mobile = tabs.filter((tab) => !tab.desktopOnly);
-  const item = (tab: (typeof tabs)[number]) => (
+  const item = (tab: Tab) => (
     <li key={tab.to} className="flex-1">
       <Link
         to={tab.to}

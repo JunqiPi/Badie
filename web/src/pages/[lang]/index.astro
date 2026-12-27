@@ -1,60 +1,48 @@
 ---
-// 其他 9 种语言的首页（/zh/、/ja/……）：和英文首页一样只有口号、一行说明、一个按钮、测级入口和三步。
-// 英文首页是网页 App，这一页是静态的，给搜索引擎和 AI 读
+// 其他 9 种语言的首页（/zh/、/ja/……）：和英文首页是同一个组件（小游戏 + 世界各地的球馆），浏览器里才跑。
+// 下面的静态文字给搜索引擎、AI 和不开脚本的人看
 import Base from '../../layouts/Base.astro';
-import { signInFirst } from '../../app/Shell';
+import { HomeIsland } from '../../app/Home';
 import { APP_STORE_URL } from '../../app/Contact';
 import { androidApp } from '../../app/androidApp';
-import { prefixes, translator } from '../../lib/static-i18n';
+import { pageLocale, prefixes, regionName, translator } from '../../lib/static-i18n';
+import { allVenues, countries } from '../../lib/venues';
 
 export const getStaticPaths = () => prefixes.map((lang) => ({ params: { lang } }));
 
 const t = translator(Astro.url.pathname);
-// 安卓安装包（网站直接下载）发版后才有；这一页是静态的，iPhone 和安卓两个都列出来
+const locale = pageLocale(Astro.url.pathname);
 const androidPath = `/${Astro.params.lang}/android/`;
-const slogan = t('Badminton buddy?\nFind one *today*.').split('*');
-const steps = [['bg-lavender', 'Set your level'], ['bg-lime', 'Get matched'], ['bg-peach', 'Play, then confirm']];
+const number = (n: number) => n.toLocaleString(locale);
+const top = [...countries].sort((a, b) => b.venueCount - a.venueCount).slice(0, 12);
 ---
 
-<Base title={t('Badie — find badminton partners and courts')} description={t('A free app for finding badminton partners at your level and courts near you.')}>
-  <div class="grid gap-16 pb-4 lg:gap-24">
-    <header class="grid justify-items-start gap-6 lg:py-12">
-      <h1 class="display whitespace-pre-line text-[2.25rem] sm:text-[3.75rem] lg:text-[4.5rem]">
-        {slogan.map((part, i) => (i % 2 ? <mark class="marker">{part}</mark> : part))}
-      </h1>
-      <p class="max-w-xl text-[1.0625rem] leading-relaxed text-ink-secondary lg:text-[1.1875rem]">{t('Badie finds players at your level near you. Free.')}</p>
-      <div class="flex flex-wrap gap-3">
-        <a href={signInFirst('/play/')} class="button button-lg">{t('Start matching')}</a>
-        <a href={APP_STORE_URL} class="button button-lg button-quiet">{t('Get the iPhone app')}</a>
-        {androidApp && <a href={androidPath} class="button button-lg button-quiet">{t('Get the Android app')}</a>}
-      </div>
-      <a href="/level-quiz/" class="sticker lift grid gap-0.5 bg-lime p-4 text-on-accent">
-        <span class="text-headline">{t('What level are you?')}</span>
-        <span class="text-footnote font-bold">{t('Find your level · 2 min, no sign-up')}</span>
-      </a>
-      <a href="/levels/" class="link text-subhead font-bold">{t('Level chart')}</a>
+<Base title={t('Badie — badminton courts worldwide and a free badminton game')} description={t('Look up badminton courts all over the world, put your name down where you play, and try the badminton game. Free, no account.')}>
+  <script is:inline>document.documentElement.classList.add('js');</script>
+  <HomeIsland client:only="react" />
+  <div class="static-only grid gap-10 pb-4">
+    <header class="grid justify-items-start gap-4">
+      <h1 class="display whitespace-pre-line text-[2.25rem] sm:text-[3.75rem]">{t('Play here.\nThen find *your court*.').replaceAll('*', '')}</h1>
+      <p class="max-w-xl text-ink-secondary">{t('Badminton courts all over the world. Free, no account.')}</p>
     </header>
-
-    <section aria-labelledby="how" class="grid gap-8">
-      <h2 id="how" class="text-title lg:text-[2.5rem]">{t('How Badie works')}</h2>
-      <ol class="grid gap-4 sm:grid-cols-3">
-        {steps.map(([tint, title], i) => (
-          <li class:list={['sticker flex items-center gap-4 p-5 lg:p-6', tint]}>
-            <span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#17140f] text-headline font-black text-lime">{i + 1}</span>
-            <h3 class="text-title3 text-on-accent">{t(title)}</h3>
-          </li>
-        ))}
-      </ol>
+    <section class="grid gap-3">
+      <h2 class="text-title">{t('{n} courts in {countries} countries', { n: number(allVenues.length), countries: countries.length })}</h2>
+      <ul class="grid gap-1">
+        {top.map((c) => <li><a class="link" href={c.path}>{regionName(c.code, locale, c.name)}</a> · {number(c.venueCount)}</li>)}
+      </ul>
+      <a class="link" href="/courts/">{t('All countries')}</a>
     </section>
-
-    <section aria-labelledby="courts" class="flex flex-wrap items-end justify-between gap-4">
-      <h2 id="courts" class="text-title lg:text-[2.5rem]">{t('Find courts around you')}</h2>
-      <a href="/courts/" class="button button-quiet">{t('Browse by country')}</a>
+    <section class="grid gap-3">
+      <h2 class="text-title">{t('Put your name down where you play')}</h2>
+      <p>{t('Add your rough level, on as many courts as you like. Others who play there can see it and add you as a friend.')}</p>
+      <a class="link" href="/level-quiz/">{t('Find your level · 2 min, no sign-up')}</a>
+      <a class="link" href="/levels/">{t('Level chart')}</a>
     </section>
-
-    <section aria-labelledby="ready" class="sticker grid gap-6 bg-[#17140f] p-8 text-[#f5f0e6] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center lg:p-12">
-      <h2 id="ready" class="text-title lg:text-[2.5rem]">{t('Ready to play?')}</h2>
-      <a href="/signin/?new" class="button button-lg justify-self-start">{t('Create account')}</a>
+    <section class="grid gap-3">
+      <h2 class="text-title">{t('Need someone to play with?')}</h2>
+      <p>{t('Badie finds players at your level near you. Free.')}</p>
+      <a class="link" href={APP_STORE_URL}>{t('Get the iPhone app')}</a>
+      {androidApp && <a class="link" href={androidPath}>{t('Get the Android app')}</a>}
     </section>
   </div>
 </Base>

@@ -1,11 +1,18 @@
 // 每一分结束后的一句话：为什么赢、为什么输，顺便教一点真羽毛球。英文原文就是译文的 key
 
 import type { Reason } from './match.ts';
-import type { Stroke } from './strokes.ts';
+import type { Intent, Stroke } from './strokes.ts';
 
 export const strokeName: Record<Stroke, string> = {
-  'serve-low': 'Short serve', 'serve-high': 'High serve', clear: 'Clear', smash: 'Smash', 'jump-smash': 'Jump smash', drop: 'Drop',
-  drive: 'Drive', push: 'Push', kill: 'Net kill', lift: 'Lift', net: 'Net shot', block: 'Block',
+  'serve-low': 'Short serve', 'serve-high': 'High serve', clear: 'High clear', smash: 'Smash', 'jump-smash': 'Jump smash', drop: 'Drop',
+  drive: 'Drive', push: 'Push', kill: 'Net kill', lift: 'Lift', net: 'Net shot', block: 'Soft block',
+};
+
+/** 教学：怎么划、会怎样 */
+export const lessons: Record<Intent, [string, string]> = {
+  deep: ['Swipe up', 'Sends it to the back of the court'],
+  attack: ['Swipe down', 'Hits it down hard'],
+  soft: ['Tap', 'Drops it short over the net'],
 };
 
 /** [我赢了这一分, 我输了这一分] */
