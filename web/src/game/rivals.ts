@@ -46,6 +46,8 @@ export interface Rival {
   name: string;
   /** 网站上的城市：国家代码 + 城市页 */
   city: string;
+  /** 纬度、经度 */
+  at: [number, number];
   country: string;
   path: string;
   hand: 1 | -1;
@@ -62,63 +64,63 @@ const skill = (agility: number, stamina: number, reaction: number, spread: numbe
 
 export const RIVALS: Rival[] = [
   {
-    level: 1, name: 'Aino', city: 'Helsinki', country: 'FI', path: '/courts/fi/helsinki/', hand: 1,
+    level: 1, name: 'Aino', city: 'Helsinki', at: [60.17, 24.94], country: 'FI', path: '/courts/fi/helsinki-uusimaa/', hand: 1,
     line: 'First month on court. Puts everything back down the middle.',
     skill: skill(0.7, 0.8, 0.36, 1.5, 0.62, 34, 0.1, 0.0, 0, 0),
     taste: { clear: 1.6, lift: 1.6, smash: 0.15, drop: 0.4, net: 0.5, cross: 0.3, body: 2.2 },
     look: { skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7 },
   },
   {
-    level: 2, name: 'Tom', city: 'London', country: 'GB', path: '/courts/gb/london-southwark/', hand: 1,
+    level: 2, name: 'Tom', city: 'London', at: [51.5, -0.1], country: 'GB', path: '/courts/gb/london-southwark/', hand: 1,
     line: 'Lifts everything high and waits for you to miss.',
     skill: skill(0.78, 0.95, 0.32, 1.25, 0.7, 42, 0.2, 0.12, 0, 0),
     taste: { clear: 2.4, lift: 2.2, smash: 0.2, drop: 0.5, drive: 0.4, net: 0.5, cross: 0.7 },
     look: { skin: '#e8b48f', hair: '#7a4b2a', cut: 'curly', shirt: '#ffc98f', trim: '#17140f', shorts: '#3a4a6b', shoes: '#ffffff', height: 1.82 },
   },
   {
-    level: 3, name: 'Nok', city: 'Bangkok', country: 'TH', path: '/courts/th/bangkok/', hand: 1,
+    level: 3, name: 'Nok', city: 'Bangkok', at: [13.75, 100.52], country: 'TH', path: '/courts/th/', hand: 1,
     line: 'Soft hands. Drops it short the moment you step back.',
     skill: skill(0.84, 0.95, 0.29, 1.05, 0.76, 48, 0.4, 0.35, 0.1, 0.05),
     taste: { drop: 2.6, net: 1.6, block: 1.6, clear: 1.0, smash: 0.35, cross: 1.2 },
     look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65 },
   },
   {
-    level: 4, name: 'Min-jun', city: 'Seoul', country: 'KR', path: '/courts/kr/seoul/', hand: 1,
+    level: 4, name: 'Min-jun', city: 'Seoul', at: [37.55, 126.98], country: 'KR', path: '/courts/kr/seoul/', hand: 1,
     line: 'Plays doubles all week. Everything comes back flat and fast.',
     skill: skill(0.9, 1.0, 0.24, 1.0, 0.8, 58, 0.8, 0.4, 0.2, 0),
     taste: { drive: 2.6, push: 2.4, smash: 1.5, clear: 0.6, lift: 0.6, net: 0.7, body: 2.0 },
     look: { skin: '#edc19d', hair: '#201a17', cut: 'short', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78 },
   },
   {
-    level: 5, name: 'Priya', city: 'Bangalore', country: 'IN', path: '/courts/in/bangalore/', hand: -1,
+    level: 5, name: 'Priya', city: 'Bangalore', at: [12.97, 77.59], country: 'IN', path: '/courts/in/bangalore-karnataka/', hand: -1,
     line: 'Left-handed. Your usual corner is her best one.',
     skill: skill(0.95, 1.05, 0.24, 1.0, 0.82, 60, 0.6, 0.6, 0.35, 0.1),
     taste: { smash: 1.2, drop: 1.3, cross: 1.5 },
     look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72 },
   },
   {
-    level: 6, name: 'Wei', city: 'Kuala Lumpur', country: 'MY', path: '/courts/my/kuala-lumpur/', hand: 1,
+    level: 6, name: 'Wei', city: 'Kuala Lumpur', at: [3.14, 101.69], country: 'MY', path: '/courts/my/kuala-lumpur/', hand: 1,
     line: 'Owns the net. Make him lift and you have a chance.',
     skill: skill(0.99, 1.05, 0.22, 0.9, 0.85, 64, 0.85, 0.7, 0.45, 0.2),
     taste: { net: 2.0, drop: 1.4, block: 1.4, kill: 1.6, lift: 0.7, repeat: 1.3 },
     look: { skin: '#d8a273', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
   },
   {
-    level: 7, name: 'Freja', city: 'Copenhagen', country: 'DK', path: '/courts/dk/', hand: 1,
+    level: 7, name: 'Freja', city: 'Copenhagen', at: [55.68, 12.57], country: 'DK', path: '/courts/dk/', hand: 1,
     line: 'Jumps on anything short. Keep it deep.',
     skill: skill(1.0, 1.05, 0.21, 0.85, 0.87, 78, 0.9, 0.75, 0.5, 0.15),
     taste: { smash: 1.9, 'jump-smash': 1.9, clear: 0.9, drop: 1.0, net: 1.2 },
     look: { skin: '#f0c6a6', hair: '#e2c27a', cut: 'band', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.84 },
   },
   {
-    level: 8, name: 'Rafi', city: 'Jakarta', country: 'ID', path: '/courts/id/dki-jakarta-jakarta-raya/', hand: 1,
+    level: 8, name: 'Rafi', city: 'Jakarta', at: [-6.2, 106.83], country: 'ID', path: '/courts/id/dki-jakarta-jakarta-raya/', hand: 1,
     line: 'Holds the racket still, then sends it where you just left.',
     skill: skill(1.03, 1.1, 0.2, 0.74, 0.9, 76, 0.9, 0.82, 0.65, 0.5),
     taste: { repeat: 1.8, net: 1.4, push: 1.3, drop: 1.3 },
     look: { skin: '#b57a4e', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', shoes: '#d4f33f', height: 1.74 },
   },
   {
-    level: 9, name: 'Haruka', city: 'Tokyo', country: 'JP', path: '/courts/jp/', hand: 1,
+    level: 9, name: 'Haruka', city: 'Tokyo', at: [35.68, 139.7], country: 'JP', path: '/courts/jp/', hand: 1,
     line: 'Gets everything back. You have to win it twice.',
     skill: skill(1.1, 1.4, 0.185, 0.62, 0.93, 74, 0.9, 0.92, 0.75, 0.3),
     taste: {},

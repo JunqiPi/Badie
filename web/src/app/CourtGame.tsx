@@ -1,0 +1,619 @@
+// 首页的羽毛球小游戏。没开始时，两个电脑球员在后面自己打；点“开打”就全屏玩。
+// 三维部分（three.js、人物模型）用到才下载；浏览器画不了三维就只显示一张图，下面的球馆照常用
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Sound } from '../game/audio';
+import type { GameEvent, LoggedShot, Match } from '../game/match';
+import { loadProgress, saveProgress, won, type Progress } from '../game/progress';
+import { RIVALS, type Rival } from '../game/rivals';
+import type { Stage, View } from '../game/scene/stage';
+import type { Intent } from '../game/strokes';
+import { because, strokeName } from '../game/words';
+import { PlayForReal } from './PlayForReal';
+import { t, useLocale } from './i18n';
+import { Icon, type IconName } from './icons';
+import { toast } from './ui';
+
+type Kit = {
+  Stage: typeof import('../game/scene/stage').Stage;
+  Match: typeof import('../game/match').Match;
+  Sound: typeof import('../game/audio').Sound;
+  listen: typeof import('../game/input').listen;
+};
+
+let kit: Promise<Kit> | undefined;
+const loadKit = () =>
+  (kit ??= Promise.all([import('../game/scene/stage'), import('../game/match'), import('../game/audio'), import('../game/input')]).then(([stage, match, audio, input]) => {
+    match.learn(RIVALS);
+    return { Stage: stage.Stage, Match: match.Match, Sound: audio.Sound, listen: input.listen };
+  }));
+
+type Lesson = Intent;
+type Point = { mine: boolean; line: string; shots: LoggedShot[]; key: number };
+type Call = { text: string; tone: 'lime' | 'surface' | 'peach'; key: number };
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const able = () => {
+  try {
+    return Boolean(document.createElement('canvas').getContext('webgl2'));
+  } catch {
+    return false;
+  }
+};
+
+export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlaying?: (on: boolean) => void }) {
+  useLocale();
+  const frame = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const match = useRef<Match | null>(null);
+  const sound = useRef<Sound | null>(null);
+  const tools = useRef<Kit | null>(null);
+  const handler = useRef<(e: GameEvent) => void>(() => {});
+  const onFrame = useRef<(stage: Stage) => void>(() => {});
+  const visible = useRef(true);
+
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [wanted, setWanted] = useState(false);
+  const [mode, setMode] = useState<'idle' | 'play' | 'over'>('idle');
+  const [progress, setProgress] = useState<Progress>(loadProgress);
+  const [rival, setRival] = useState<Rival>(() => RIVALS[loadProgress().open - 1]);
+  const [score, setScore] = useState<[number, number]>([0, 0]);
+  const [server, setServer] = useState(1);
+  const [point, setPoint] = useState<Point | null>(null);
+  const [call, setCall] = useState<Call | null>(null);
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [intro, setIntro] = useState(false);
+  const [serving, setServing] = useState(false);
+  const [best, setBest] = useState({ smash: 0, rally: 0, record: false });
+  const learned = useRef<Set<Lesson>>(new Set());
+  const lessonNow = useRef<Lesson | null>(null);
+  const tries = useRef<Record<Lesson, number>>({ deep: 0, attack: 0, soft: 0 });
+
+  const keep = useCallback((next: Progress) => {
+    setProgress(next);
+    saveProgress(next);
+  }, []);
+
+  /** 没人玩的时候：两个对手自己打 */
+  const demo = useCallback(() => {
+    const { current: s } = stage;
+    const { current: k } = tools;
+    if (!s || !k) return;
+    const at = 4 + Math.floor(Math.random() * 5);
+    const other = RIVALS[(at - 4 + 1 + Math.floor(Math.random() * 4)) % 5 + 4];
+    const m = new k.Match(RIVALS[at], { demo: other, target: 5 });
+    match.current = m;
+    s.speed = 1;
+    s.ring.strength = 0;
+    s.play(m, RIVALS[at], 'watch', t('You'));
+  }, []);
+
+  // 载入：页面先显示图片，空下来再下载三维部分
+  useEffect(() => {
+    if (!able()) return setFailed(true);
+    let gone = false;
+    const light = calm() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (light && !wanted) return;
+    const begin = async () => {
+      try {
+        const k = await loadKit();
+        if (gone || !canvas.current) return;
+        tools.current = k;
+        const small = Math.min(innerWidth, innerHeight) < 600;
+        sound.current = new k.Sound(loadProgress().muted);
+        const s = new k.Stage(canvas.current, {
+          sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
+          onEvent: (e) => handler.current(e),
+          onFrame: (x) => onFrame.current(x),
+        });
+        await s.load('/game/player.bin', '#ffe36e');
+        if (gone) return s.dispose();
+        stage.current = s;
+        const box = canvas.current.getBoundingClientRect();
+        s.resize(box.width, box.height);
+        demo();
+        s.start();
+        setReady(true);
+      } catch (error) {
+        console.error(error);
+        kit = undefined;
+        if (!gone) setFailed(true);
+      }
+    };
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
+    if (wanted) void begin();
+    else idle(() => !gone && void begin(), { timeout: 1500 });
+    return () => {
+      gone = true;
+      stage.current?.dispose();
+      stage.current = null;
+      sound.current?.close();
+      sound.current = null;
+    };
+  }, [wanted && !ready ? 'now' : 'idle', demo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 画布跟着外框变大小；看不见、切到后台就停下来
+  useEffect(() => {
+    const box = canvas.current;
+    if (!box) return;
+    const size = new ResizeObserver(() => stage.current?.resize(box.clientWidth, box.clientHeight));
+    size.observe(box);
+    const run = () => {
+      if (visible.current && !document.hidden) {
+        stage.current?.start();
+        sound.current?.resume();
+      } else {
+        stage.current?.pause();
+        sound.current?.suspend();
+      }
+    };
+    const seen = new IntersectionObserver(([entry]) => {
+      visible.current = entry.isIntersecting;
+      run();
+    });
+    seen.observe(box);
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      size.disconnect();
+      seen.disconnect();
+      document.removeEventListener('visibilitychange', run);
+    };
+  }, []);
+
+  const start = useCallback((next: Rival, saved: Progress) => {
+    const { current: s } = stage;
+    const { current: k } = tools;
+    if (!s || !k) return;
+    sound.current?.unlock();
+    const m = new k.Match(next, { target: 5 });
+    match.current = m;
+    if (import.meta.env.DEV) Object.assign(window, { badieMatch: m });
+    setRival(next);
+    setScore([0, 0]);
+    setServer(1);
+    setPoint(null);
+    setCall(null);
+    setBest({ smash: 0, rally: 0, record: false });
+    setIntro(true);
+    setServing(false);
+    setMode('play');
+    learned.current = new Set(saved.taught ? ['deep', 'attack', 'soft'] : []);
+    lessonNow.current = null;
+    tries.current = { deep: 0, attack: 0, soft: 0 };
+    setLesson(null);
+    s.speed = 1;
+    // 时机圈：刚开始画得明显，等级高了就淡，靠自己看球
+    s.ring.strength = next.level <= 2 ? 1 : next.level <= 4 ? 0.75 : 0.45;
+    s.play(m, next, saved.view as View, t('You'));
+    onPlaying?.(true);
+    window.setTimeout(() => setIntro(false), 4200);
+  }, [onPlaying]);
+
+  const play = () => {
+    if (failed) return;
+    sound.current?.unlock();
+    if (!ready) return setWanted(true);
+    start(rival, progress);
+  };
+  // 点了“开打”但还没下载完：下载完马上开始
+  useEffect(() => {
+    if (ready && wanted) {
+      setWanted(false);
+      start(rival, progress);
+    }
+  }, [ready, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const quit = useCallback(() => {
+    setMode('idle');
+    setPoint(null);
+    setLesson(null);
+    lessonNow.current = null;
+    onPlaying?.(false);
+    demo();
+  }, [demo, onPlaying]);
+
+  handler.current = (e) => {
+    const m = match.current;
+    if (!m || m.demo) {
+      if (e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
+      return;
+    }
+    if (e.type === 'serve') {
+      setPoint(null);
+      setServing(false);
+    }
+    if (e.type === 'hit' && e.side === 1) {
+      const hard = e.shot.stroke === 'smash' || e.shot.stroke === 'jump-smash';
+      const name = t(strokeName[e.shot.stroke]);
+      const kmh = Math.round(e.kmh);
+      const early = e.off !== null && Math.abs(e.off) > 0.12 ? (e.off < 0 ? t('Early') : t('Late')) : '';
+      if (hard) setBest((b) => ({ ...b, smash: Math.max(b.smash, kmh) }));
+      setCall({
+        text: early ? `${name} · ${early}` : hard ? `${name} · ${t('{n} km/h', { n: kmh })}` : name,
+        tone: early ? 'peach' : e.clean === 'clean' ? 'lime' : 'surface',
+        key: m.clock,
+      });
+      if (navigator.vibrate && hard && e.clean === 'clean') navigator.vibrate(14);
+    }
+    if (e.type === 'point') {
+      setScore([m.score[1], m.score[-1]]);
+      setServer(m.server);
+      setCall(null);
+      setLesson(null);
+      lessonNow.current = null;
+      setBest((b) => ({ ...b, rally: Math.max(b.rally, e.shots.length) }));
+      setPoint({ mine: e.to === 1, line: because[e.reason][e.to === 1 ? 0 : 1], shots: e.shots, key: m.clock });
+      sound.current?.tick(e.to === 1);
+    }
+    if (e.type === 'over') {
+      const mine = m.score[1];
+      const theirs = m.score[-1];
+      setPoint(null);
+      setBest((b) => {
+        const record = b.smash > progress.smash || b.rally > progress.rally;
+        const base = { ...progress, taught: true, smash: Math.max(progress.smash, b.smash), rally: Math.max(progress.rally, b.rally) };
+        const next = e.winner === 1 ? won(base, m.rival.level, mine, theirs) : base;
+        queueMicrotask(() => keep(next));
+        return { ...b, record };
+      });
+      setMode('over');
+    }
+  };
+
+  // 第一场的教学：球到面前时放慢，告诉你这一球划哪边。三种都打过就不再出现
+  onFrame.current = (s) => {
+    const m = match.current;
+    if (!m || m.demo) return;
+    const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0.05;
+    if (should !== serving) setServing(should);
+    const missing = learned.current.size < 3;
+    const c = m.me.contact;
+    const { due } = m;
+    if (missing && m.phase === 'rally' && c && due !== null && !m.me.swing && due < 0.5) {
+      if (!lessonNow.current) {
+        const left = (['deep', 'attack', 'soft'] as Lesson[]).filter((l) => !learned.current.has(l));
+        const fits: Lesson[] = c.p.y > 2 ? ['attack', 'soft', 'deep'] : ['deep', 'soft', 'attack'];
+        lessonNow.current = fits.find((l) => left.includes(l)) ?? left[0];
+        setLesson(lessonNow.current);
+      }
+      // 越靠近击球点越慢，到了就停住等你
+      s.speed = due < 0.06 ? 0 : Math.max(0.14, (due - 0.06) / 0.44);
+    } else if (s.speed !== 1) s.speed = 1;
+  };
+
+  // 操作
+  useEffect(() => {
+    if (mode !== 'play' || !canvas.current || !tools.current) return;
+    const off = tools.current.listen(canvas.current, {
+      swing(intent, aim, held, ago) {
+        const m = match.current;
+        if (!m) return;
+        setIntro(false);
+        if (m.phase === 'dead') {
+          m.skip();
+          return;
+        }
+        const used = m.press(intent, aim, held, stage.current?.speed === 1 ? ago : 0);
+        if (used && m.phase === 'rally' && learned.current.size < 3) {
+          // 划的不是提示的那种也算数，那一种下次再提示，最多两次
+          if (lessonNow.current) {
+            const asked = lessonNow.current;
+            tries.current[asked] += 1;
+            if (tries.current[asked] >= 2) learned.current.add(asked);
+          }
+          learned.current.add(intent);
+          lessonNow.current = null;
+          setLesson(null);
+        }
+      },
+      hold: (on) => match.current?.hold(on),
+      quit,
+    });
+    canvas.current.focus({ preventScroll: true });
+    return off;
+  }, [mode, quit]);
+
+  // 全屏时后面的页面不滚
+  useEffect(() => {
+    if (mode === 'idle') return;
+    document.documentElement.dataset.playing = '';
+    return () => {
+      delete document.documentElement.dataset.playing;
+    };
+  }, [mode]);
+  useEffect(() => {
+    if (!call) return;
+    const id = window.setTimeout(() => setCall(null), 850);
+    return () => window.clearTimeout(id);
+  }, [call]);
+
+  const playing = mode !== 'idle';
+  const coaching = lesson !== null;
+  const next = RIVALS[Math.min(9, rival.level + 1) - 1];
+  const victory = score[0] > score[1];
+
+  return (
+    <section
+      ref={frame}
+      aria-label={t('Badminton game')}
+      data-game={mode}
+      className={playing ? 'fixed inset-0 z-50 bg-[#17122a]' : 'sticker relative isolate h-[clamp(30rem,calc(100svh-7.5rem),52rem)] overflow-hidden rounded-[28px]! bg-[#17122a]!'}
+    >
+      <picture className={`absolute inset-0 transition-opacity duration-500 ${ready ? 'opacity-0' : ''}`}>
+        <source media="(max-aspect-ratio: 1/1)" srcSet="/game/poster-tall.webp" />
+        <img src="/game/poster.webp" alt="" className="size-full object-cover" fetchPriority="high" />
+      </picture>
+      <canvas
+        ref={canvas}
+        tabIndex={mode === 'play' ? 0 : -1}
+        aria-label={t('Badminton game')}
+        onClick={mode === 'idle' ? play : undefined}
+        className={`absolute inset-0 size-full outline-none select-none ${mode === 'play' ? 'touch-none' : 'cursor-pointer'} ${ready ? '' : 'opacity-0'} transition-opacity duration-500`}
+      />
+
+      {mode === 'idle' && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 grid p-3 sm:p-5 lg:p-7">
+          <div className="sticker pointer-events-auto grid max-w-xl justify-items-start gap-4 p-5 sm:p-7">
+            {children}
+            <div className="flex w-full flex-wrap gap-3">
+              {!failed && (
+                <button type="button" onClick={play} aria-busy={wanted || undefined} className="button button-lg max-sm:flex-1">
+                  {wanted ? <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[3px] border-current border-t-transparent" /> : <Icon name="play" className="size-5" />}
+                  {progress.beaten.length ? t('Play {name}', { name: rival.name }) : t('Play')}
+                </button>
+              )}
+              <a href="#courts" className="button button-lg button-quiet max-sm:flex-1">{t('Find a court')}</a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {playing && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col p-[max(0.75rem,env(safe-area-inset-top))_max(0.75rem,env(safe-area-inset-right))_max(0.75rem,env(safe-area-inset-bottom))_max(0.75rem,env(safe-area-inset-left))] sm:p-5">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
+            <div><HudButton icon="x" label={t('Leave the game')} onClick={quit} /></div>
+            <Score you={score[0]} them={score[1]} name={rival.name} serving={server === 1} />
+            <div className="flex flex-wrap justify-end gap-2">
+              <HudButton
+                icon={progress.view === 'first' ? 'user' : 'eye'}
+                label={progress.view === 'first' ? t('See the whole court') : t('See through your own eyes')}
+                onClick={() => {
+                  const view = progress.view === 'first' ? 'behind' : 'first';
+                  keep({ ...progress, view });
+                  stage.current?.setView(view);
+                }}
+              />
+              <HudButton
+                icon={progress.muted ? 'soundOff' : 'sound'}
+                label={progress.muted ? t('Turn sound on') : t('Turn sound off')}
+                onClick={() => {
+                  keep({ ...progress, muted: !progress.muted });
+                  sound.current?.mute(!progress.muted);
+                }}
+              />
+            </div>
+          </div>
+
+          {mode === 'play' && (
+            <>
+              <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
+              {call && !coaching && (
+                <p key={call.key} className={`chip animate-pop mx-auto mt-3 px-3! py-1! text-subhead! ${call.tone === 'lime' ? 'bg-lime' : call.tone === 'peach' ? 'bg-peach' : 'bg-white'}`}>{call.text}</p>
+              )}
+              <div className="mt-auto grid justify-items-center">
+                {coaching ? <Teach lesson={lesson} />
+                  : point ? <Recap key={point.key} point={point} />
+                  : intro ? <Intro rival={rival} serving={serving} />
+                  : serving ? <Hint>{t('Swipe up to serve long, tap to serve short')}</Hint> : null}
+              </div>
+            </>
+          )}
+          {mode === 'over' && (
+            <div className="pointer-events-auto m-auto grid max-h-full w-full max-w-md overflow-y-auto overscroll-contain p-1.5 max-sm:-mx-1">
+              <Result
+                rival={rival} next={next} victory={victory} score={score} best={best} progress={progress}
+                onPlay={(r) => start(r, progress)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function HudButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="button pointer-events-auto button-quiet size-11 min-h-0! rounded-full! p-0!">
+      <Icon name={icon} className="size-5" />
+    </button>
+  );
+}
+
+function Score({ you, them, name, serving }: { you: number; them: number; name: string; serving: boolean }) {
+  const dot = (on: boolean) => <span className={`size-2 shrink-0 rounded-full ${on ? 'bg-lime' : 'bg-transparent'}`} />;
+  return (
+    <div className="flex items-center gap-2 rounded-2xl border-2 border-[#17140f] bg-[#17140f] px-3 py-1.5 text-[#f5f0e6] sm:gap-3 sm:px-4">
+      {dot(serving)}
+      <span className="text-footnote font-bold">{t('You')}</span>
+      <span className="text-title3 font-black tabular-nums"><b key={you} className="inline-block animate-pop text-lime">{you}</b><span className="px-1.5 opacity-60">–</span><b key={`t${them}`} className="inline-block animate-pop">{them}</b></span>
+      <span className="max-w-24 truncate text-footnote font-bold">{name}</span>
+      {dot(!serving)}
+    </div>
+  );
+}
+
+const Hint = ({ children }: { children: ReactNode }) => (
+  <p className="sticker animate-pop max-w-sm px-4 py-2.5 text-center text-subhead font-bold">{children}</p>
+);
+
+/** 开场：对手是谁、打法是什么（知道了就有办法打） */
+function Intro({ rival, serving }: { rival: Rival; serving: boolean }) {
+  return (
+    <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3 p-3.5">
+      <Jersey rival={rival} />
+      <div className="min-w-0">
+        <p className="text-headline">{rival.name} <span className="text-footnote font-bold text-ink-secondary">{t(rival.city)}</span></p>
+        <p className="text-subhead text-ink-secondary">{t(rival.line)}</p>
+        {serving && <p className="mt-1 text-footnote font-bold">{t('Swipe up to serve long, tap to serve short')}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** 对手的号码衣：球衣颜色 + 等级 */
+export function Jersey({ rival, small = false }: { rival: Rival; small?: boolean }) {
+  const dark = rival.look.shirt === '#17140f' || rival.look.shirt === '#5a6bd8';
+  return (
+    <span aria-hidden="true" className={`relative grid shrink-0 place-items-center ${small ? 'size-10' : 'size-14'}`}>
+      <svg viewBox="0 0 56 56" className="absolute inset-0 size-full">
+        <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill={rival.look.shirt} stroke="#17140f" strokeWidth="2.5" strokeLinejoin="round" />
+      </svg>
+      <b className={`relative font-black ${small ? 'mt-1.5 text-subhead' : 'mt-2 text-title3'}`} style={{ color: dark ? '#fff' : '#17140f' }}>{rival.level}</b>
+    </span>
+  );
+}
+
+const lessons: Record<Lesson, [string, string]> = {
+  deep: ['Swipe up', 'Sends it to the back of the court'],
+  attack: ['Swipe down', 'Hits it down hard'],
+  soft: ['Tap', 'Drops it short over the net'],
+};
+
+/** 教学：一只手指示范怎么划 */
+function Teach({ lesson }: { lesson: Lesson }) {
+  const [title, text] = lessons[lesson];
+  return (
+    <div className="grid justify-items-center gap-3">
+      <span aria-hidden="true" className={`teach teach-${lesson} relative block h-28 w-16`}><i /></span>
+      <div className="sticker animate-pop grid gap-0.5 bg-lime! px-6 py-3 text-center text-on-accent">
+        <p className="text-title3">{t(title)}</p>
+        <p className="text-subhead font-bold">{t(text)}</p>
+      </div>
+    </div>
+  );
+}
+
+/** 一分结束：最后几拍的球路图 + 一句话 */
+function Recap({ point }: { point: Point }) {
+  return (
+    <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3.5 p-3">
+      <RallyMap shots={point.shots} />
+      <div className="grid min-w-0 gap-1">
+        <p className={`chip justify-self-start ${point.mine ? 'bg-lime' : 'bg-peach'}`}>{point.mine ? t('Your point') : t('Their point')}</p>
+        <p className="font-bold text-balance">{t(point.line)}</p>
+        <p className="text-footnote text-ink-secondary">{t('{n} shot rally|{n} shot rally', { n: point.shots.length })}</p>
+      </div>
+    </div>
+  );
+}
+
+/** 俯视的球场，画出最后几拍的球路。最后一拍最粗 */
+export function RallyMap({ shots, count = 5, className = 'h-32' }: { shots: LoggedShot[]; count?: number; className?: string }) {
+  const last = shots.slice(-count);
+  const X = (x: number) => 34 + (x / 3.05) * 28;
+  const Z = (z: number) => 68 + (z / 6.7) * 62;
+  return (
+    <svg viewBox="0 0 68 136" className={`shrink-0 ${className}`} role="img" aria-label={t('Where the last shots went')}>
+      <rect x="1.25" y="1.25" width="65.5" height="133.5" rx="7" fill="#1b9a69" stroke="#17140f" strokeWidth="2.5" />
+      <g fill="none" stroke="#fff" strokeWidth="1.1" opacity=".85">
+        <rect x="6" y="6" width="56" height="124" />
+        <path d={`M${X(-2.59)} 6V130M${X(2.59)} 6V130M6 ${Z(-1.98)}H62M6 ${Z(1.98)}H62M34 6V${Z(-1.98)}M34 130V${Z(1.98)}`} />
+      </g>
+      <path d="M3 68H65" stroke="#17140f" strokeWidth="2.5" strokeDasharray="2 1.5" />
+      {last.map((s, i) => {
+        const end = i === last.length - 1;
+        const x1 = X(s.from.x);
+        const y1 = Z(s.from.z);
+        const x2 = X(s.to.x);
+        const y2 = Z(s.to.z);
+        const bend = (s.height - 2.5) * 1.6 * (s.to.x > s.from.x ? 1 : -1);
+        const d = `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${((x1 + x2) / 2 + bend).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        const color = s.side === 1 ? '#d4f33f' : '#ffb3cf';
+        return (
+          <g key={i} className="rally-shot" style={{ animationDelay: `${i * 130}ms`, opacity: end ? 1 : 0.35 + 0.12 * i }}>
+            <path d={d} fill="none" stroke="#17140f" strokeWidth={end ? 5.2 : 3} strokeLinecap="round" />
+            <path d={d} fill="none" stroke={color} strokeWidth={end ? 2.8 : 1.5} strokeLinecap="round" />
+            {end && <circle cx={x2} cy={y2} r="4" fill={color} stroke="#17140f" strokeWidth="1.6" />}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Result({ rival, next, victory, score, best, progress, onPlay }: {
+  rival: Rival;
+  next: Rival;
+  victory: boolean;
+  score: [number, number];
+  best: { smash: number; rally: number; record: boolean };
+  progress: Progress;
+  onPlay: (rival: Rival) => void;
+}) {
+  const last = rival.level === 9;
+  const forward = victory && !last ? RIVALS[Math.max(next.level, Math.min(progress.open, rival.level + 2)) - 1] : rival;
+  async function share() {
+    const text = victory ? t('I beat {name} {score} in the Badie badminton game.', { name: rival.name, score: `${score[0]}–${score[1]}` }) : t('Can you beat {name} in the Badie badminton game?', { name: rival.name });
+    const url = 'https://badie.rsvp/';
+    try {
+      if (navigator.share) await navigator.share({ text, url });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        toast(t('Copied'));
+      }
+    } catch {
+      // 自己取消了
+    }
+  }
+  return (
+    <div className="grid gap-4 pb-2">
+      <div className="sticker animate-sheet grid gap-4 p-5">
+        <div className="flex items-center gap-3">
+          <Jersey rival={rival} />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-title2 text-balance">{victory ? t('You beat {name}', { name: rival.name }) : t('{name} won this one', { name: rival.name })}</h2>
+            <p className="text-footnote font-bold text-ink-secondary">{t('Level {n}', { n: rival.level })} · {t(rival.city)}</p>
+          </div>
+          <p className="text-title font-black tabular-nums">{score[0]}–{score[1]}</p>
+        </div>
+        <dl className="grid grid-cols-2 gap-2">
+          <Stat label={t('Fastest smash')} value={best.smash ? t('{n} km/h', { n: best.smash }) : '–'} tint="bg-butter" />
+          <Stat label={t('Longest rally')} value={t('{n} shot|{n} shots', { n: best.rally })} tint="bg-lavender" />
+        </dl>
+        <div className="grid grid-cols-[1fr_auto] gap-2">
+          <button type="button" autoFocus onClick={() => onPlay(forward)} className="button button-lg">
+            {victory && !last ? t('Next: {name}, {city}', { name: forward.name, city: t(forward.city) }) : t('Play again')}
+          </button>
+          <button type="button" onClick={share} aria-label={t('Share')} className="button button-lg button-quiet aspect-square p-0!"><Icon name="share" className="size-5" /></button>
+        </div>
+        <ul className="flex justify-between gap-1" aria-label={t('Opponents')}>
+          {RIVALS.map((r) => {
+            const open = r.level <= progress.open;
+            return (
+              <li key={r.level}>
+                <button
+                  type="button" disabled={!open} onClick={() => onPlay(r)}
+                  aria-label={`${t('Level {n}', { n: r.level })} · ${r.name}`} title={open ? `${r.name}, ${t(r.city)}` : undefined}
+                  className={`press grid size-8 place-items-center rounded-full border-2 text-footnote font-black sm:size-9 ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
+                >
+                  {r.level}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <PlayForReal />
+    </div>
+  );
+}
+
+const Stat = ({ label, value, tint }: { label: string; value: string; tint: string }) => (
+  <div className={`tile grid gap-0.5 rounded-2xl! px-3.5 py-2.5 text-on-accent ${tint}`}>
+    <dt className="text-footnote font-bold">{label}</dt>
+    <dd className="text-title3 font-black tabular-nums">{value}</dd>
+  </div>
+);

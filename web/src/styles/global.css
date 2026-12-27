@@ -532,3 +532,32 @@
   border-radius: 12px;
   box-shadow: var(--shadow-low);
 }
+
+/* 小游戏全屏时：页面不滚，页头和底栏藏起来；main 的进场动画会让 fixed 相对它定位，所以关掉 */
+html[data-playing] {
+  overflow: hidden;
+  & #main { animation: none; }
+  & :is(#main ~ *, body header) { visibility: hidden; }
+}
+
+/* 小游戏：教学时手指示范怎么划 */
+.teach i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px;
+  border: 3px solid #17140f;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 0 0 5px rgb(212 243 63 / 0.55);
+}
+.teach-deep i { animation: teach-up 1s var(--ease-out) infinite; }
+.teach-attack i { animation: teach-down 1s var(--ease-out) infinite; }
+.teach-soft i { animation: teach-tap 0.9s var(--ease-out) infinite; }
+@keyframes teach-up { 0% { transform: translateY(46px); opacity: 0; } 20% { transform: translateY(46px); opacity: 1; } 75%, 100% { transform: translateY(-46px); opacity: 0; } }
+@keyframes teach-down { 0% { transform: translateY(-46px); opacity: 0; } 20% { transform: translateY(-46px); opacity: 1; } 75%, 100% { transform: translateY(46px); opacity: 0; } }
+@keyframes teach-tap { 0%, 100% { transform: scale(1); } 45% { transform: scale(0.7); box-shadow: 0 0 0 14px rgb(212 243 63 / 0); } }
+.rally-shot { animation: rally-shot 260ms var(--ease-out) backwards; }
+@keyframes rally-shot { from { opacity: 0; } }

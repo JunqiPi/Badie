@@ -37,8 +37,8 @@ export interface LoggedShot {
 
 /** 这一分为什么这样结束：一句话教一点真羽毛球 */
 export type Reason =
-  | 'ace' | 'wrong-foot' | 'long-run' | 'tired' | 'smash' | 'jump-smash' | 'kill' | 'drop' | 'net-roll' | 'body' | 'winner'
-  | 'into-net' | 'out' | 'left-it' | 'whiff' | 'short-clear' | 'stretched' | 'smash-far' | 'long-rally';
+  | 'ace' | 'wrong-foot' | 'long-run' | 'tired' | 'smash' | 'jump-smash' | 'kill' | 'drop' | 'body' | 'winner'
+  | 'into-net' | 'out' | 'whiff' | 'short-clear' | 'stretched';
 
 export type GameEvent =
   | { type: 'hit'; side: Side; shot: Shot; grip: Grip; p: Vec; kmh: number; clean: Clean; quality: number; stretch: number; dive: boolean; off: number | null }
@@ -211,8 +211,8 @@ export class Match {
     this.me.hold = on;
   }
 
-  /** 挥拍。返回有没有用上 */
-  press(intent: Intent, aim: number, held = false): boolean {
+  /** 挥拍。ago：手指其实是多久以前动的（轻点要等抬手才认得出来，补回这段）。返回有没有用上 */
+  press(intent: Intent, aim: number, held = false, ago = 0): boolean {
     if (this.demo) return false;
     if (this.phase === 'ready') {
       if (this.server !== 1 || this.wait > 0) return false;
@@ -227,7 +227,7 @@ export class Match {
       this.lastPress = this.clock;
       return false;
     }
-    const off = this.since - c.t + SWING * 0.4;
+    const off = this.since - ago - c.t + SWING * 0.4;
     if (off < -WINDOW.early || off > WINDOW.late) return false;
     f.swing = { intent, aim, off, held: held && c.spare > 0.05, quality: timing(off) * (f.dive ? 0.45 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + WINDOW.late) };
     this.events.push({ type: 'swing', side: 1, miss: false });

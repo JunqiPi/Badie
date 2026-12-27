@@ -438,8 +438,9 @@ export class Screen {
     this.mesh.position.set(0, 7.5, -19.4);
   }
 
-  show(title: string, left: string, right: string, a: number, b: number, accent: string, serving: number) {
-    const id = [title, left, right, a, b, accent, serving].join('|');
+  /** a 为空：正在玩，比分在界面上已经有了，这里只写谁对谁 */
+  show(title: string, left: string, right: string, a: number | null, b: number, accent: string, serving: number) {
+    const id = [title, left, right, a, a === null ? 0 : b, accent, serving].join('|');
     if (id === this.last) return;
     this.last = id;
     const { x } = this;
@@ -454,6 +455,12 @@ export class Screen {
     x.fillText(title, 640, 49);
     x.font = sized(84);
     x.fillStyle = '#f5f0e6';
+    if (a === null) {
+      x.font = sized(118);
+      x.fillText(`${left} – ${right}`, 640, 232, 1160);
+      this.texture.needsUpdate = true;
+      return;
+    }
     x.textAlign = 'left';
     x.fillText(left, 70, 226, 340);
     x.textAlign = 'right';

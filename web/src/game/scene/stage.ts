@@ -20,6 +20,8 @@ export const MY_LOOK = { skin: '#d9a273', hair: '#1d1613', cut: 'short', shirt: 
 
 export interface StageOptions {
   sound?: Sound;
+  /** 城市名翻成界面语言 */
+  name?(city: string): string;
   /** 减少动态：不震、不冲、镜头更稳 */
   calm: boolean;
   /** 0–1：观众多少、分辨率上限 */
@@ -131,7 +133,17 @@ export class Stage {
     this.you = you;
     this.trail.clear();
     this.setView(view);
-    this.eye.copy(this.goal().eye);
+  }
+
+  /** 镜头直接就位，不从上一个位置飘过来 */
+  private snap() {
+    this.pitch = 0;
+    this.me.update(0, this.match!, this.match!.me);
+    const g = this.goal();
+    this.eye.copy(g.eye);
+    this.camera.position.copy(g.eye);
+    this.camera.fov = g.fov;
+    this.camera.updateProjectionMatrix();
     this.aim(1, true);
   }
   private you = '';
@@ -141,6 +153,7 @@ export class Stage {
     this.me.figure.headless(view === 'first');
     this.me.near = view === 'first';
     this.trail.clear();
+    if (this.match) this.snap();
   }
 
   resize(width: number, height: number) {
@@ -221,7 +234,7 @@ export class Stage {
     this.ring.update(match.shuttle.p, this.view === 'watch' ? null : match.due, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
-    this.arena.screen.show(r.city, left, r.name, match.score[1], match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
+    this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
     this.o.onFrame?.(this);
   }
 
@@ -275,6 +288,8 @@ export class Stage {
     this.shuttle.quaternion.setFromUnitVectors(V(0, 1, 0), this.dir);
     this.spin += dt * Math.min(30, s * 1.4);
     this.shuttle.rotateY(this.spin);
+    // 离得远时把球画大一点，看得清从哪来
+    this.shuttle.scale.setScalar(1.35 * clamp(this.camera.position.distanceTo(this.shuttle.position) / 6, 1, 2));
     this.spot.update(p);
     this.trail.update(p, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, 0.03 * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
   }
@@ -292,7 +307,7 @@ export class Stage {
     }
     if (this.view === 'behind') {
       const b = m.me.body;
-      return { eye: V(b.r * 0.6 - (tall ? 0.35 : 0.75), tall ? 3.5 : 2.9, b.d + (tall ? 4.1 : 3.4)), fov: tall ? 64 : 50 };
+      return { eye: V(b.r * 0.6 - (tall ? 0.35 : 0.7), 3.5, Math.min(10.7, b.d + (tall ? 4.1 : 4.8))), fov: tall ? 64 : 47 };
     }
     // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
     const eye = this.me.eye.clone();
@@ -314,7 +329,7 @@ export class Stage {
       return;
     }
     if (this.view === 'behind') {
-      const want = V(m.me.body.r * 0.3 + ball.x * 0.1, 1.25 + Math.max(0, ball.y - 3) * 0.24, -2.4);
+      const want = V(m.me.body.r * 0.3 + ball.x * 0.1, (this.camera.aspect < 0.9 ? 1.25 : 0.55) + Math.max(0, ball.y - 3) * 0.26, -2.4);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 6));
       this.camera.lookAt(this.look);
       return;
