@@ -6,7 +6,7 @@ import { Empty, IconTile, Notice, Tag } from './kit';
 import { GuestPayCard } from './Pay';
 import { Link, navigate } from './router';
 import { priceText } from './club';
-import { problem, supabase, useLive, type GuestGroup, type GuestSession } from './supabase';
+import { problem, signupProblem, supabase, useLive, type GuestGroup, type GuestSession } from './supabase';
 import { dayName, hours } from './time';
 import { Button, Field, Skeleton, toast } from './ui';
 
@@ -53,13 +53,6 @@ function savedName() {
 
 /** 给组织者复制的报名链接 */
 export const guestLink = (code: string) => `${location.origin}/g/${code}/`;
-
-/** guest-signup 函数的错误：数据库报的错原样转回来（{ message: 'guest_spots_full' }） */
-async function signupProblem(error: unknown) {
-  const response = (error as { context?: unknown }).context;
-  const body = response instanceof Response ? await response.json().catch(() => null) : null;
-  return problem({ message: body?.message ?? '' });
-}
 
 export function GuestSignup({ code, signedIn }: { code: string; signedIn: boolean }) {
   const [tokens, setTokens] = useState(loadTokens);

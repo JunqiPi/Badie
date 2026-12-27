@@ -647,6 +647,9 @@ const problems: Record<string, string> = {
   captcha_failed: 'The security check didn’t go through. Refresh the page and try again.',
   signup_not_found: 'You’re not on this list anymore.',
   invalid_guest_limit: 'Pick 1 to 40 guests.',
+  // 球馆名单
+  invalid_guest_level: 'Pick a level from 1 to 6.',
+  too_many_courts: 'You’re on as many lists as we allow. Take your name off one first.',
   // 当晚：排场、比赛、收款
   court_changed: 'This court was already changed. Refreshed.',
   not_waiting: 'That player isn’t waiting right now.',
@@ -702,6 +705,13 @@ export const tagText = (tag: number) => `#${String(tag).padStart(4, '0')}`;
 export const friendLink = (code: string) => `${location.origin}/add/${code}/`;
 
 export const problem = (error: { message: string }) => t(problems[error.message] ?? 'Something went wrong. Try again.');
+
+/** guest-signup 函数的错误：数据库报的错原样转回来（{ message: 'guest_spots_full' }） */
+export async function signupProblem(error: unknown) {
+  const response = (error as { context?: unknown }).context;
+  const body = response instanceof Response ? await response.json().catch(() => null) : null;
+  return problem({ message: body?.message ?? '' });
+}
 
 /** 胜率按局算：赢的局数 ÷ 打的局数（老数据没有局数就按每场一局）；没打过返回 null */
 export function winPercent(rate: WinRate | null | undefined) {

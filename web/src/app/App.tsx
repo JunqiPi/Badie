@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Admin, VerificationPage } from './Verification';
 import { Contact, Support } from './Contact';
+import { claimCourts } from './courtNames';
 import { Discover } from './Discover';
 import { Challenges, GameDetail, Games } from './Games';
 import { GroupPage } from './Group';
@@ -103,6 +104,8 @@ export default function App() {
           const pending = loadPending();
           const { data: saved } = pending ? await supabase!.rpc('save_assessment', saveArgs(pending)!) : { data: null };
           if (saved) clearPending();
+          // 注册前在球馆名单上写过名字：变成自己的
+          await claimCourts();
           setProfile((saved as Profile | null) ?? created);
           navigate(pending ? '/level-quiz/result/' : '/level-quiz/', true);
         }}

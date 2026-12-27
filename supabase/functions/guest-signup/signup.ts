@@ -1,5 +1,7 @@
-// 访客报名（不用登录的网页 badie.rsvp/g/…）：先向 Cloudflare 核对 Turnstile，再用服务端密钥调数据库的 guest_sign_up。
-// 名额、上限、每个 IP 每小时 10 次都在数据库里查；数据库报的错原样转给网页（{ message: 'guest_spots_full' }）。
+// 访客不登录就能写名字的两个地方：先向 Cloudflare 核对 Turnstile，再用服务端密钥调数据库。
+// - 球群报名（badie.rsvp/g/…）：guest_sign_up
+// - 球馆名单（带 court = 球馆 id）：court_guest_join，这台设备第一次写名字时；之后凭凭证直接调数据库，不经过这里
+// 名额、上限、每个 IP 每小时几次都在数据库里查；数据库报的错原样转给网页（{ message: 'guest_spots_full' }）。
 //
 // Secrets：TURNSTILE_SECRET_KEY（Cloudflare → Turnstile 里网站那个组件的 Secret Key，和登录用的同一个）。
 // 没配时不核对（本机、CI），每次报名在日志里写一条警告；正式环境一定要配。SUPABASE_URL 和服务端密钥是平台自带的
@@ -32,12 +34,12 @@ export async function human(token: unknown, ip: string) {
   return response.ok && (await response.json()).success === true;
 }
 
-/** 用服务端密钥调 guest_sign_up（网页的 key 调不了它）。新式密钥是 JSON（取 default），旧式是一串 JWT */
-function signUp(args: Record<string, unknown>) {
+/** 用服务端密钥调数据库函数（这两个函数网页的 key 调不了）。新式密钥是 JSON（取 default），旧式是一串 JWT */
+function rpc(name: 'guest_sign_up' | 'court_guest_join', args: Record<string, unknown>) {
   const key: string = JSON.parse(env('SUPABASE_SECRET_KEYS') || '{}').default ?? env('SUPABASE_SERVICE_ROLE_KEY');
   const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
   if (!key.startsWith('sb_secret_')) headers.Authorization = `Bearer ${key}`;
-  return fetch(`${env('SUPABASE_URL')}/rest/v1/rpc/guest_sign_up`, { method: 'POST', headers, body: JSON.stringify(args) });
+  return fetch(`${env('SUPABASE_URL')}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(args) });
 }
 
 export async function handle(request: Request) {
@@ -47,10 +49,12 @@ export async function handle(request: Request) {
   const ip = clientIp(request);
   if (!(await human(body.captcha, ip))) return json({ message: 'captcha_failed' }, 400);
 
-  const response = await signUp({
-    p_code: body.code ?? null, p_session: body.session ?? null, p_name: body.name ?? null,
-    p_email: body.email ?? null, p_locale: body.locale ?? null, p_ip: ip,
-  });
+  const response = body.court
+    ? await rpc('court_guest_join', { p_venue: body.court, p_name: body.name ?? null, p_level: body.level ?? null, p_ip: ip })
+    : await rpc('guest_sign_up', {
+      p_code: body.code ?? null, p_session: body.session ?? null, p_name: body.name ?? null,
+      p_email: body.email ?? null, p_locale: body.locale ?? null, p_ip: ip,
+    });
   const result = await response.json().catch(() => ({}));
   return response.ok ? json(result) : json({ message: result.message ?? 'failed' }, 400);
 }

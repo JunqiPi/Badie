@@ -46,6 +46,22 @@ Deno.test('验证通过：用服务端密钥调 guest_sign_up，带上 IP', asyn
   assert.ok(calls[0].body.includes('remoteip=203.0.113.5'));
 });
 
+Deno.test('球馆名单：带 court 的调 court_guest_join，一样先核对', async () => {
+  Deno.env.set('TURNSTILE_SECRET_KEY', 'secret');
+  const listed = { court: 'v-us-ca-1', name: 'Tina', level: 4, captcha: 'token' };
+  network({ captcha: false });
+  assert.equal((await signUp(listed)).status, 400);
+  assert.equal(calls.length, 1);
+
+  network({ captcha: true, database: [200, { token: 't' }] });
+  assert.deepEqual(await (await signUp(listed)).json(), { token: 't' });
+  assert.equal(calls[1].url, 'http://db.test/rest/v1/rpc/court_guest_join');
+  assert.deepEqual(JSON.parse(calls[1].body), { p_venue: 'v-us-ca-1', p_name: 'Tina', p_level: 4, p_ip: '203.0.113.5' });
+
+  network({ captcha: true, database: [400, { message: 'too_many_signups' }] });
+  assert.deepEqual(await (await signUp(listed)).json(), { message: 'too_many_signups' });
+});
+
 Deno.test('数据库报的错原样转给网页；没配人机验证的密钥时在日志里警告', async () => {
   Deno.env.delete('TURNSTILE_SECRET_KEY');
   const warnings: string[] = [];

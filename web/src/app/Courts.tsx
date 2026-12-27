@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { setArea, useArea } from './area';
+import { CourtList } from './CourtList';
+import { courtPath, useCourtNamesVersion } from './courtNames';
 import { currentLocale, t, useLocale } from './i18n';
 import { Icon } from './icons';
 import { courtsOf, GroupCard } from './Groups';
@@ -31,6 +33,9 @@ export function Courts() {
   const [results, setResults] = useState<NearbyVenue[]>();
   const [selected, setSelected] = useState<Venue>();
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  /** 名单上有人的球馆：{ id: 人数 } */
+  const [listed, setListed] = useState<Record<string, number>>({});
+  const listChanged = useCourtNamesVersion();
   const detail = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -58,6 +63,11 @@ export function Courts() {
         setSelected(list.find((r) => r.venue.id === asked)?.venue ?? list[0]?.venue);
       });
   }, [area?.lat, area?.lon, radius]);
+
+  useEffect(() => {
+    if (!results?.length) return;
+    supabase!.rpc('court_list_counts', { p_venues: results.map((r) => r.venue.id) }).then(({ data }) => data && setListed(data as Record<string, number>));
+  }, [results, listChanged]);
 
   const pins = useMemo(() => (results ?? []).map(({ venue }) => ({ id: venue.id, name: venue.name, lat: venue.lat, lon: venue.lon })), [results]);
 
@@ -122,6 +132,7 @@ export function Courts() {
               <VenueDetail ref={detail} venue={selected} signedIn={Boolean(userId)} favorite={favorites.has(selected.id)}
                            onFavorite={() => toggleFavorite(selected)} onConfirm={() => confirm(selected)} />
             )}
+            {selected && <CourtList key={selected.id} venueId={selected.id} venueName={selected.name} path={courtPath(selected)} />}
           </div>
 
           <div className="grid grid-cols-1 gap-2">
@@ -151,7 +162,12 @@ export function Courts() {
                         <span className="shrink-0 text-footnote font-bold text-ink-secondary tabular-nums">{km(distance_m)}</span>
                       </span>
                       <span className="block truncate text-footnote text-ink-secondary">{address(venue)}</span>
-                      {venue.status !== 'unconfirmed' && <span className="mt-1 inline-flex"><Tag icon="verified" tint="mint">{venue.status === 'verified' ? t('Verified') : t('Confirmed by players')}</Tag></span>}
+                      {(venue.status !== 'unconfirmed' || listed[venue.id]) && (
+                        <span className="mt-1 flex flex-wrap gap-1.5">
+                          {venue.status !== 'unconfirmed' && <Tag icon="verified" tint="mint">{venue.status === 'verified' ? t('Verified') : t('Confirmed by players')}</Tag>}
+                          {listed[venue.id] && <Tag icon="pencil" tint="butter">{t('{n} name|{n} names', { n: listed[venue.id] })}</Tag>}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
