@@ -9,11 +9,13 @@ import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
 import { killChance, learn, Match, reactTo, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { COURT, vec } from '../src/game/physics.ts';
+import { offers, priceOf } from '../src/game/price.ts';
 import { won } from '../src/game/progress.ts';
 import { canLeap, JUMP_FROM, level, overall, RATINGS, skillOf, TRAIN_MAX, trainCost } from '../src/game/ratings.ts';
 import { RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor, trainedRatings } from '../src/game/roster.ts';
 import { type Contact, DEPTH, hit, type Intent, plan, ready, serveSpot, spotOf, springOf } from '../src/game/strokes.ts';
+import { CURRENCY, MAX, MIN, PACKS, priceOf as serverPrice } from '../../supabase/functions/game-points/prices.ts';
 
 learn(OPPONENTS);
 
@@ -183,7 +185,8 @@ test('球员和装备：越贵越强，装备有加就有减；联机拉平以�
   for (const x of [...RACKETS, ...SHOES]) {
     const sum = Object.values(x.add).reduce((a, b) => a + b, 0);
     assert.ok(Math.abs(sum) <= 5, `${x.id} ${sum}`);
-    if (x.price) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
+    // 只换样子的一项都不加
+    if (Object.keys(x.add).length && x.price) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
   }
   for (const p of ROSTER) assert.ok(Math.abs(overall(level(p.ratings, 82)) - 82) <= 1, p.id);
   // 平抑以后长处还在
@@ -206,13 +209,43 @@ test('点数：赢强的多、赢弱的少，用强太多的球员刷不动；�
 });
 
 test('价目表：数据库里的价钱和网页上的一样', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20270102000000_game_saves.sql', import.meta.url), 'utf8');
+  const read = (name: string) => readFileSync(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), 'utf8');
+  const first = read('20270102000000_game_saves');
   // 数据库只收认得的种类：加一种装备，这条规则也要跟着加
-  const kinds = new RegExp(sql.match(/check \(id ~ '([^']+)'\)/)![1]);
-  for (const [, id] of sql.matchAll(/^ {2}\('([a-z]+:[a-z-]+)', (?:\d+|true)\)/gm)) assert.match(id, kinds);
-  const there = Object.fromEntries([...sql.matchAll(/\('((?:player|racket|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
+  const kinds = new RegExp(first.match(/check \(id ~ '([^']+)'\)/)![1]);
+  // 后面的迁移改过价的，以后面的为准
+  const there = Object.fromEntries([first, read('20270105000000_game_points')].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
+  for (const id of Object.keys(there)) assert.match(id, kinds);
   const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);
+});
+
+test('买点数：网页和服务器算的价钱一样；差多少买多少，买得多单价不会更贵；最多三档，第一档刚好够', () => {
+  const shop = { currency: CURRENCY, packs: PACKS, min: MIN, max: MAX };
+  for (let n = MIN; n <= MAX; n++) {
+    assert.equal(priceOf(n, PACKS), serverPrice(n));
+    assert.ok(n === MIN || priceOf(n, PACKS) >= priceOf(n - 1, PACKS), `${n}`);
+    // 零头比最大档的单价最多贵五成，和整包比不会贵一截
+    assert.ok(priceOf(n, PACKS) / n < (PACKS.at(-1)![1] / PACKS.at(-1)![0]) * 1.5, `${n}`);
+  }
+  for (const [p, c] of PACKS) assert.equal(priceOf(p, PACKS), c);
+  assert.deepEqual(offers(2300, shop).map((x) => [x.points, x.left]), [[2300, 0], [3000, 700], [7500, 5200]]);
+  assert.deepEqual(offers(40, shop).map((x) => x.points), [MIN, 1000, 3000]);
+  assert.deepEqual(offers(3000, shop).map((x) => x.points), [3000, 7500]);
+  assert.deepEqual(offers(9000, shop).map((x) => x.points), [9000]);
+  assert.deepEqual(offers(MAX + 700, shop).map((x) => [x.points, x.left]), [[MAX, -700]]);
+  // 任何一件都能一次买够
+  for (const x of [...ROSTER, ...RACKETS, ...SHOES, ...SHIRTS, ...CHEERS]) assert.ok(x.price <= MAX, x.id);
+});
+
+test('联机：买来的球员、练满的点数都拉平到一样强，花钱买不到赢', () => {
+  const code = readFileSync(new URL('../src/app/CourtGame.tsx', import.meta.url), 'utf8');
+  // 自己和对方都从 evened 出来，没有别的路把练出来的点数带进联机
+  assert.match(code, /const evened = \(o: Outfit\) => level\(ratingsOf\(o\), EVEN\);/);
+  const online = code.match(/online: \{ first[^\n]*|humanSkill\([^\n]*/g) ?? [];
+  assert.ok(online.some((line) => /evened\(/.test(line)), online.join('\n'));
+  for (const p of ROSTER) for (const r of RACKETS) for (const s of SHOES)
+    assert.ok(Math.abs(overall(level(ratingsOf({ ...OUTFIT, player: p.id, racket: r.id, shoes: s.id }), 82)) - 82) <= 1, `${p.id} ${r.id} ${s.id}`);
 });
 
 for (const [one, two, seed, loss, slow] of [['you', 'zack', 77, 0, 0.05], ['kirito', 'li', 6, 0, 0.05], ['wayne', 'anders', 5, 0.2, 0.2]] as const) test(`联机：两台机器各算各的，网络有延迟${loss ? '、两成消息丢掉、先后会乱' : ''}，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {

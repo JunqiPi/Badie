@@ -116,10 +116,12 @@ export function Toasts() {
   const [items, setItems] = useState(toasts);
   useEffect(() => {
     toastListeners.add(setItems);
+    // 同一刻打开的别的部分可能已经发了一条
+    setItems(toasts);
     return () => void toastListeners.delete(setItems);
   }, []);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar)+0.5rem)] z-50 grid justify-items-center gap-2 px-5 lg:top-20 lg:bottom-auto">
+    <div aria-live="polite" className="toasts pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar)+0.5rem)] z-50 grid justify-items-center gap-2 px-5 lg:top-20 lg:bottom-auto">
       {items.map((t) => (
         <p
           key={t.id}

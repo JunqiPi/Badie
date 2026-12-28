@@ -451,6 +451,6 @@ verify_jwt = false
 [functions.guest-signup]
 verify_jwt = false
 
-# 小游戏的外观包：买的人在函数里核对登录，Paddle 的通知核对签名（见 functions/game-pack）
-[functions.game-pack]
+# 小游戏卖点数：买的人在函数里核对登录，Stripe 的通知核对签名（见 functions/game-points）
+[functions.game-points]
 verify_jwt = false

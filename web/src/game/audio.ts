@@ -427,6 +427,16 @@ export class Sound {
     song.source?.stop(ctx.currentTime + fade * 1.5);
   }
 
+  /** 点数到了、换到东西了：三声往上走的轻响。还没点过页面（刚从付款页回来）时出不了声，就不响 */
+  coins() {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const out = ctx.createGain();
+    out.gain.value = 0.14;
+    out.connect(this.dry);
+    [1047, 1319, 1568].forEach((f, i) => this.tone(out, ctx.currentTime + i * 0.075, f, f, 0.55, i === 2 ? 0.22 : 0.07, 'triangle'));
+  }
+
   /** 界面的小声音：写分、按钮 */
   tick(high = false) {
     const ctx = this.ctx;

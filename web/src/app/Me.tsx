@@ -506,7 +506,8 @@ function DeleteAccount({ id, photos }: { id: string; photos: (string | null)[] }
   return (
     <div className="grid gap-3 py-3.5" role="alert">
       <p className="text-footnote text-ink-secondary">
-        {t('This deletes your profile, friends, messages, reviews and game history, and can’t be undone. Upcoming games are cancelled and the other players are told. Groups you run go to the next organizer.')}
+        {t('This deletes your profile, friends, messages, reviews and game history, and can’t be undone. Upcoming games are cancelled and the other players are told. Groups you run go to the next organizer.')}{' '}
+        {t('Your points and players in the badminton game are deleted too.')}
       </p>
       {apple && <p className="text-footnote text-ink-secondary">{t('You signed in with Apple. To also stop using Apple for Badie, go to your Apple Account settings → Sign in with Apple.')}</p>}
       <div className="flex flex-wrap gap-2">

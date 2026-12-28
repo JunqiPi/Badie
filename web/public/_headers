@@ -43,6 +43,8 @@
   X-Robots-Tag: noindex
 /pay/*
   X-Robots-Tag: noindex
+/game-points/*
+  X-Robots-Tag: noindex
 /night/*
   X-Robots-Tag: noindex
 /matches/*

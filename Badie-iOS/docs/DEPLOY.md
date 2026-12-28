@@ -236,26 +236,32 @@ select id, 'owner' from auth.users where email = '你的邮箱';
    - 推一次 main 后，网页的「设置」里会出现「这台设备的通知」开关，发出约球请求后也会提示打开。iPhone 上的浏览器要先把 Badie 添加到主屏幕才能收推送（苹果的限制）。
 4. 推送服务 `send-push`（和发信的 `send-email`）由 “Supabase deploy” 自动部署。
 
-## 8.6 小游戏的外观包收款（Paddle）
+## 8.6 小游戏卖点数（Stripe）
 
-账号、银行、价格都要你自己在 Paddle 里填。没填之前，网页不显示任何付费的东西，别的功能照常。
+代码已经上线，但没填密钥之前网页上一个买点数的入口都没有，别的功能照常。开卖要你自己做的（账号、银行、证件只在 Stripe 的页面里填，不要发给任何人）：
 
-1. 在 paddle.com 注册，填收款人和银行资料，网站填 `badie.rsvp`，等它审核（它会看网站有没有服务条款、隐私、退款说明和价格）。
-2. Catalog → Products：新建 “Badie style pack”，类别选数字商品；加一个一次性价格（建议 US$4.99），记下 `pri_…`。
-3. Checkout → Hosted checkout：新建一个，成功后跳到 `https://badie.rsvp/arena/?locker&bought`。正式账号要先写信请 Paddle 开通。
-4. Developer tools → Authentication：建一个 API key，只给 price 的读、transaction 的读写。
-5. Developer tools → Notifications：地址填 `https://<project ref>.supabase.co/functions/v1/game-pack`，事件选 `transaction.completed`、`adjustment.created`、`adjustment.updated`，记下 Secret key。
-6. Supabase → Edge Functions → Secrets 填：
+1. **注册** [dashboard.stripe.com](https://dashboard.stripe.com/register)：个人身份就行，填收款的银行账户，网站填 `https://badie.rsvp`，业务写“自己做的网页羽毛球游戏，卖只能在这个游戏里用的点数”。
+2. **打开 Managed Payments**：[Settings → Managed Payments](https://dashboard.stripe.com/settings/managed-payments)。它替你当卖方：代收代交各国的税、发收据、处理买家的退款和撤单。先发信问客服能不能卖游戏点数、税码用哪个；他们说用别的税码，就填到下面的 `STRIPE_TAX_CODE`。
+3. **建受限密钥**：Developers → API keys → Create restricted key。只开四项：Checkout Sessions 写、Charges and Refunds 写、PaymentIntents 读、Disputes 读。
+4. **建通知**：Developers → Webhooks → Add destination。格式选 **Snapshot**（选 Thin 会收不到），地址填 `https://yeffnjdpjejlplqryjfx.supabase.co/functions/v1/game-points`，事件选：
+   `checkout.session.completed`、`checkout.session.async_payment_succeeded`、`charge.refunded`、`refund.updated`、`refund.failed`、`charge.dispute.created`、`charge.dispute.closed`。
+5. **填密钥**：Supabase → Edge Functions → Secrets。
 
 | 名字 | 内容 |
 |---|---|
-| `PADDLE_API_KEY` | 第 4 步的 key |
-| `PADDLE_PRICE_ID` | 第 2 步的 `pri_…` |
-| `PADDLE_WEBHOOK_SECRET` | 第 5 步的 Secret key |
-| `PADDLE_CHECKOUT_URL` | 第 3 步的地址 `https://pay.paddle.io/checkout/hsc_…` |
-| `PADDLE_ENV` | 先用沙盒试的时候填 `sandbox`，正式的不填 |
+| `STRIPE_SECRET_KEY` | 第 3 步的 `rk_live_…` |
+| `STRIPE_WEBHOOK_SECRET` | 第 4 步的 `whsec_…` |
+| `STRIPE_TAX_CODE` | 不填就是 `txcd_10201003`（在线玩的电子游戏） |
+| `STRIPE_PAUSED` | 平常不填。填 `on` 就停卖 |
+| `STRIPE_MANAGED` | 平常不填。填 `off` 就不用 Managed Payments，税要自己报 |
 
-全额退款或者撤单，通知一到外观包自动收回；部分退款不收回。
+两个密钥都填了就开卖，马上生效，不用重新部署。**想停卖就填 `STRIPE_PAUSED` = `on`，不要删密钥**：入口马上没有，已经付的照样到账，玩家照样能自己退款；删了密钥这两样也停了。
+
+- **先用测试的试**：密钥填 `rk_test_…` 和测试环境的 `whsec_…`，这时只有管理员账号看得到入口，用 Stripe 的测试卡走一遍买和退款，再换成正式的。
+- **改价钱**：只改 `supabase/functions/game-points/prices.ts`，推 main 自动部署，网站不用重新构建。
+- **开卖前**：看一遍购买条款 `https://badie.rsvp/game-points/`；用真卡买最小的一份再自己退掉；把“全部免费”的对外口径（`STORY.md`、`MARKETING_BRIEF.md`）改成“约球、找球馆免费，小游戏的点数可以打球挣，也可以买”。
+- **玩家说付了钱没到账**：在 Stripe 的 Payments 里找到那一笔，打开 Webhooks 看那条通知，点 Resend。重发多少次都只加一次点数。
+- **退款**：玩家在更衣室的“购买记录”里自己退（14 天内、点数没花掉）。别的情况在 Stripe 后台退，点数自动收回；已经花掉的记成欠账，以后挣的或买的先还上。
 
 ## 9. 上线检查
 

@@ -17,11 +17,13 @@ import type { Stage, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
-import { useGameSave } from './gameSave';
+import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
 import { type Duel, type Standing, useLadder } from './standings';
 import { FaceEditor } from './FaceEditor';
-import { Locker, Points } from './Locker';
+import { Locker } from './Locker';
+import { Arrival, Points } from './PointShop';
+import { usePointShop } from './buying';
 import { myName, newCode, Room, roomLink, roomOf, type Friend } from './online';
 import { PlayForReal } from './PlayForReal';
 import { t, useLocale } from './i18n';
@@ -114,6 +116,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [rival, setRival] = useState<Rival>(() => OPPONENTS[loadProgress().open - 1]);
   const account = useGameSave();
   const ladder = useLadder(account.signedIn);
+  const shop = usePointShop(account, mode === 'locker', open);
+  const { wanted: wish } = shop;
+  useEffect(() => {
+    if (shop.seen) sound.current?.coins();
+  }, [shop.seen]);
   /** 正在打的这一场排位；ended = 已经报过了 */
   const ranked = useRef<{ duel: string; name: string; ended: boolean } | null>(null);
   const [duel, setDuel] = useState<{ found: string | null; wrong: string }>({ found: null, wrong: '' });
@@ -224,7 +231,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     // 要求少动画、省流量、没有显卡的：先只放一张图，点了才下载
     const light = calm() || can === 'slow' || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
-    if (!light) idle(() => void load(), { timeout: 1500 });
+    // 付完款、登录完、点了朋友的链接进来的：就是来玩的，马上下载
+    if (open) void load();
+    else if (!light) idle(() => void load(), { timeout: 1500 });
     return () => {
       gone.current = true;
       loading.current = false;
@@ -233,7 +242,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       sound.current?.close();
       sound.current = null;
     };
-  }, [load]);
+  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 画布跟着外框变大小；看不见、切到后台就停下来
   useEffect(() => {
@@ -372,6 +381,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   }, [entry]);
 
   /** “开打”：先进赛前页，挑好人、装备和对手再开始 */
+  const busy = wanted || (open && !ready && !failed);
   const play = () => {
     if (failed) return;
     sound.current?.unlock();
@@ -413,27 +423,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setRival((r) => (r.city ? r : OPPONENTS[saved.open - 1]));
     setPoint(null);
     setCall(null);
-    setTrying(saved.outfit);
+    // 付完款、登录完回来：还穿着刚才想要的那一件
+    const look = wish.current ? { ...saved.outfit, [wish.current.kind]: wish.current.id } : saved.outfit;
+    setTrying(look);
     setMode('locker');
     s.speed = 1;
     s.shift = aside();
     s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
-    s.play(m, m.rival, 'locker', t('You'), saved.outfit);
+    s.play(m, m.rival, 'locker', t('You'), look);
+    if (wish.current) s.detail = wish.current.kind;
     resting.current = false;
     s.start();
-  }, [forfeit]);
-  // 进更衣室时问一下外观包卖不卖、多少钱；付完款回来的等它到账
-  const { quote, arrive } = account;
-  useEffect(() => {
-    if (mode === 'locker') void quote();
-  }, [mode, quote]);
-  const back = useRef(open && new URLSearchParams(location.search).has('bought'));
-  useEffect(() => {
-    if (!back.current || !account.signedIn) return;
-    back.current = false;
-    void arrive().then((ok) => toast(ok ? t('The style pack is yours.') : t('Your payment is still being confirmed. The pack will show up here soon.')));
-  }, [account.signedIn, arrive]);
-
+  }, [forfeit, wish]);
   /** 捏脸：镜头凑到脸前面 */
   const sculpt = (first: boolean) => {
     lock();
@@ -449,7 +450,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   /** 新玩家先捏脸，捏过的直接进更衣室 */
   const enter = () => {
     const { outfit } = loadProgress();
-    if (outfit.player === 'you' && !outfit.face) sculpt(true);
+    if (outfit.player === 'you' && !outfit.face && !wish.current) sculpt(true);
     else lock();
   };
   /** 排位：配上了就进同一个房间。名字和等级用服务器给的，不用对方自己报的 */
@@ -584,10 +585,32 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     keep({ ...local, outfit });
     if (outfit.face && !account.save.outfit.face) account.wear(outfit);
     if (stage.current && mode === 'locker') {
-      setTrying(outfit);
-      stage.current.wear(outfit);
+      const look = wish.current ? { ...outfit, [wish.current.kind]: wish.current.id } : outfit;
+      setTrying(look);
+      stage.current.wear(look);
     }
   }, [account.save]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 换到手了：响一声；是球员就跳一段给你看 */
+  const showing = useRef(0);
+  const buy = async (kind: Kind, id: string) => {
+    sound.current?.unlock();
+    const wrong = await account.buy(kind, id);
+    if (wrong) return wrong;
+    sound.current?.coins();
+    if (kind === 'player' && !calm()) {
+      void stage.current?.audition(loadProgress().outfit.win);
+      window.clearTimeout(showing.current);
+      showing.current = window.setTimeout(() => stage.current?.detail !== 'win' && void stage.current?.audition(null), 8000);
+    }
+    return '';
+  };
+
+  /** 攒点数和谁打最快：赢过的人里（加上正选着的这个），照现在的样子赢一局挣得最多的 */
+  const mine = overall(ratingsOf(progress.outfit, account.save?.trained ?? {}));
+  const richest = [rival, ...OPPONENTS.filter((r) => progress.beaten.includes(r.level) || account.save?.beaten.includes(r.level))]
+    .map((r) => ({ rival: r, gain: earned(progress.target, true, r.level, progress.target, mine - RIVAL_OVERALL[r.level - 1]) }))
+    .reduce((a, b) => (b.gain > a.gain ? b : a));
 
   const quit = useCallback(() => {
     forfeit();
@@ -1016,10 +1039,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         <div className="pointer-events-none absolute inset-x-0 bottom-0 grid p-3 sm:p-5 lg:p-7">
           <div className="sticker pointer-events-auto grid max-w-[34rem] justify-items-start gap-4 p-5 sm:p-6 lg:gap-5">
             {children}
+            {/* 付完回来，三维场景还在下载（或者打不开）：先告诉他钱到哪了 */}
+            {shop.arrival && <Arrival arrival={shop.arrival} />}
             <div className="flex w-full flex-wrap gap-3">
               {!failed && (
-                <button type="button" onClick={play} aria-busy={wanted || undefined} className="button button-lg whitespace-nowrap max-sm:flex-auto max-sm:px-4">
-                  {wanted ? <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[3px] border-current border-t-transparent" /> : <Icon name="play" className="size-5" />}
+                <button type="button" onClick={play} aria-busy={busy || undefined} className="button button-lg whitespace-nowrap max-sm:flex-auto max-sm:px-4">
+                  {busy ? <span aria-hidden="true" className="size-5 animate-spin rounded-full border-[3px] border-current border-t-transparent" /> : <Icon name="play" className="size-5" />}
                   {t('Play the game')}
                 </button>
               )}
@@ -1048,6 +1073,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       {mode === 'locker' && (
         <Locker
           outfit={progress.outfit} trying={trying} target={progress.target} save={account.save} points={account.points} signedIn={account.signedIn}
+richest={richest}
           rival={rival} beaten={progress.beaten} onRival={setRival}
           onLook={(kind) => {
             if (stage.current) stage.current.detail = kind;
@@ -1059,7 +1085,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
             stage.current?.wear(o);
             if (stage.current?.detail === 'win') void stage.current.audition(o.win);
           }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={account.buy} onTrain={account.train} price={account.price} onPack={account.checkout} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
+          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => start(r, progress)} onClose={quit}
         />
       )}
       {mode === 'rank' && (

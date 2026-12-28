@@ -8,28 +8,27 @@ import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from 
 import type { Rival } from '../game/rivals';
 import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, trainedRatings } from '../game/roster';
 import { jumpTips, ratingName } from '../game/words';
-import { itemId, PACK, type GameSave, type Kind } from './gameSave';
+import { priceOf } from '../game/price';
+import { itemId, type GameSave, type Kind } from './gameSave';
 import { HudButton, levelText, personName, Shirt, Tee } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { Badge } from './Ladder';
+import { Arrival, BuyPoints, Points, Purchases } from './PointShop';
+import { count, money, type PointShop } from './buying';
 import type { Standing } from './standings';
 import { signInFirst } from './Shell';
 import { Button, toast } from './ui';
 
 const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt'], ['win', 'Dance']];
 const LISTS = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
-/** 外观包里有哪几件 */
-const PACKED = [...SHIRTS, ...RACKETS, ...SHOES].filter((x) => x.pack);
 const tierName: Record<Tier, string> = { club: 'Club', national: 'National', legend: 'Legend' };
 const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', legend: 'bg-butter' };
 
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
-  has(save, kind, LISTS[kind].find((x) => x.id === id));
-const has = (save: GameSave | null, kind: Kind, item?: { id: string; price: number; pack?: true }) =>
-  Boolean(item && (item.pack ? save?.owned.includes(PACK) : item.price === 0 || save?.owned.includes(itemId(kind, item.id))));
+  LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, price, onPack, onPlay, onFace, onFriend, onRanked, standing, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, onFace, onFriend, onRanked, standing, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -45,10 +44,11 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   onTarget: (n: number) => void;
   onBuy: (kind: Kind, id: string) => Promise<string>;
   onTrain: (add: Trained) => Promise<string>;
-  /** 外观包的价钱；空的 = 现在不卖 */
-  price: string;
-  onPack: () => Promise<string>;
-  onPlay: () => void;
+  /** 买点数；里面的 shop 空着 = 现在不卖 */
+  shop: PointShop;
+  /** 想靠打球攒点数，和谁打最快，赢一局挣多少 */
+  richest: { rival: Rival; gain: number };
+  onPlay: (rival: Rival) => void;
   onFace: () => void;
   onFriend: () => void;
   onRanked: () => void;
@@ -61,47 +61,76 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
 }) {
   /** 手机上一次只看一边 */
   const [side, setSide] = useState<'me' | 'foe'>('me');
-  const [tab, setTab] = useState<Kind>('player');
+  /** 付完款、登录完回来：接着看刚才那一件 */
+  const [from] = useState(shop.wanted.current);
+  const [tab, setTab] = useState<Kind>(from?.kind ?? 'player');
+  /** 左边这块换成买点数、购买记录 */
+  const [page, setPage] = useState<'gear' | 'points' | 'orders'>('gear');
   const [busy, setBusy] = useState(false);
   const player = playerOf(trying.player);
   const item = LISTS[tab].find((x) => x.id === trying[tab])!;
   const mine = owns(save, tab, item.id);
   const trained = save?.trained ?? {};
   /** 这次想加的，还没付点数 */
-  const [add, setAdd] = useState<Trained>({});
+  const [adding, setAdd] = useState<Trained>(from?.add ?? {});
   const own = trainedRatings('you', trained);
+  const add: Trained = Object.fromEntries(RATINGS.map((k) => [k, Math.min(adding[k] ?? 0, TRAIN_MAX - own[k])]).filter(([, n]) => n));
   const cost = RATINGS.reduce((sum, k) => sum + trainCost(own[k], add[k] ?? 0), 0);
   const training = tab === 'player' && trying.player === 'you';
   const grown = training ? { ...trained, ...Object.fromEntries(RATINGS.filter((k) => add[k]).map((k) => [k, (trained[k] ?? 0) + add[k]!])) } : trained;
   const now = ratingsOf(trying, grown);
   const was = training ? ratingsOf(trying, trained) : ratingsOf(outfit, trained);
 
+  /** 正在看的这件（或者要加的点）一共多少点，还差多少。退款欠着的也要先还 */
+  const wants = training ? cost : mine ? 0 : item.price;
+  const owed = save?.owed ?? 0;
+  const need = wants ? wants - points + owed : 0;
+  // 付过一笔还没到：先等它，免得又付一次
+  const selling = shop.pending ? null : shop.shop;
+  const label = training ? t('Train your player') : tab === 'player' ? personName(item.name) : t(item.name);
+  const want = { kind: tab, id: item.id, ...(training && { add }) };
+
+  // 从那两页回来，焦点回到刚才的按钮；点数够了（别的窗口里买了、刚到账），买点数那一页就没用了
+  const opener = useRef<HTMLElement | null>(null);
+  const turn = (to: 'points' | 'orders') => (e: { currentTarget: HTMLElement }) => {
+    opener.current = e.currentTarget;
+    setPage(to);
+  };
+  const back = () => setPage('gear');
+  const enough = page === 'points' && !(selling && need > 0);
+  useEffect(() => {
+    if (enough) setPage('gear');
+  }, [enough]);
+  const gear = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (page !== 'gear' || !opener.current) return;
+    const name = opener.current.dataset.page;
+    opener.current = null;
+    gear.current?.querySelector<HTMLElement>(`[data-page="${name}"]`)?.focus({ preventScroll: true });
+  }, [page]);
+
   function pick(id: string) {
+    shop.wanted.current = null;
     const next = { ...trying, [tab]: id };
     onTry(next);
     setAdd({});
     // 已经有的，点了就是穿上
     if (owns(save, tab, id)) onWear({ ...outfit, [tab]: id });
   }
-  // 手机上那一排放不下：换一栏时，把正穿着的那件滚到看得见的地方
+  // 手机上那一排放不下：换一栏时，把正穿着的那件滚到看得见的地方；付完款回来的，滚到想要的那件
   const worn = useRef<HTMLLIElement>(null);
   useEffect(() => {
     const li = worn.current;
     const ul = li?.parentElement;
     if (li && ul) ul.scrollLeft = li.offsetLeft - ul.offsetLeft - (ul.clientWidth - li.clientWidth) / 2;
   }, [tab]);
-  const paid = 'pack' in item && Boolean(item.pack);
   async function buy() {
     setBusy(true);
-    if (paid) {
-      const wrong = await onPack();
-      setBusy(false);
-      return wrong ? toast(wrong, 'error') : undefined;
-    }
     const wrong = await onBuy(tab, item.id);
     setBusy(false);
     if (wrong) return toast(wrong, 'error');
     onWear({ ...outfit, [tab]: item.id });
+    shop.clear();
   }
 
   async function train() {
@@ -112,36 +141,44 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     // 弹跳练够了：告诉他怎么跳杀
     if (own.jump < JUMP_FROM && own.jump + (add.jump ?? 0) >= JUMP_FROM) toast(t(jumpTips[0][matchMedia('(pointer: coarse)').matches ? 1 : 0]));
     setAdd({});
+    shop.clear();
   }
 
   return (
     <>
     <header className="game-top pointer-events-none flex items-center justify-between gap-2">
       <HudButton icon="x" label={t('Close')} onClick={onClose} />
-      <Points n={points} />
+      <Points n={shop.shown} />
     </header>
-    <section aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
+    {page === 'points' && selling && need > 0 ? (
+      <BuyPoints
+        name={label} cost={wants} points={points} owed={owed} shop={selling} rival={personName(richest.rival.name)} wins={Math.ceil(need / richest.gain)}
+        orders={shop.orders.length > 0} onPlay={() => { shop.wanted.current = { ...want, had: points, at: 0 }; onPlay(richest.rival); }} onPay={(n) => shop.checkout(n, want)} onOrders={() => setPage('orders')} onBack={back}
+      />
+    ) : page === 'orders' ? <Purchases orders={shop.orders} onRefund={shop.refund} onBack={back} /> : (
+    <section ref={gear} aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
       <h2 id="locker" className="text-title3 max-lg:sr-only">{t('Your player')}</h2>
       <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-[repeat(5,auto)] gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1">
         {TABS.map(([id, name]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onLook(id); onTry(outfit); setAdd({}); }}
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { shop.wanted.current = null; setTab(id); onLook(id); onTry(outfit); setAdd({}); }}
                   className={`press min-h-9 truncate rounded-full px-1.5 text-footnote font-bold ${tab === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
         ))}
       </div>
 
       <div className="-mx-1 flex min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain px-1 md:gap-3">
+        {shop.arrival && <Arrival arrival={shop.arrival} />}
         <ul className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 lg:grid lg:grid-cols-5 lg:gap-1.5 lg:overflow-visible">
-          {(LISTS[tab] as { id: string; name: string; price: number; pack?: true }[]).filter((x) => !x.pack || price || owns(save, tab, x.id)).map((x) => {
+          {(LISTS[tab] as { id: string; name: string; price: number }[]).map((x) => {
             const on = trying[tab] === x.id;
             const have = owns(save, tab, x.id);
             return (
-              <li key={x.id} ref={outfit[tab] === x.id ? worn : undefined} className="snap-start">
+              <li key={x.id} ref={trying[tab] === x.id ? worn : undefined} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
                         className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
                   <Swatch kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
                   <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
-                    {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : x.pack ? <Icon name="star" className="size-3.5" /> : <><Icon name="lock" className="size-3" />{x.price}</>}
+                    {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{count(x.price)}</>}
                   </span>
                 </button>
               </li>
@@ -162,31 +199,32 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
             {tab !== 'win' && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
           </div>
           {tab !== 'win' && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
-                can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points} />}
+                can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && (Boolean(selling) || cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points)} />}
           {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Get Jump to {n} to unlock the jump smash.', { n: JUMP_FROM })}</p>}
+          {shop.orders.length > 0 && <button type="button" data-page="orders" onClick={turn('orders')} className="link min-h-11 justify-self-start text-footnote">{t('Purchases')}</button>}
         </div>
       </div>
 
-      {training && signedIn && cost > 0 && (
-        <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-t-2 border-divider pt-3">
-          <Button type="button" busy={busy} onClick={train} className="w-full">{t('Train for {n} points', { n: cost })}</Button>
-          <button type="button" onClick={() => setAdd({})} className="link min-h-11 px-1 text-footnote">{t('Undo')}</button>
-        </div>
-      )}
-      {!mine && (
-        <div className="border-t-2 border-divider pt-3">
+      {wants > 0 && (
+        <div className="grid gap-2 border-t-2 border-divider pt-3">
           {!signedIn ? (
-            <a href={signInFirst('/arena/?locker')} className="button w-full">{t('Sign in to buy players and gear')}</a>
+            <a href={signInFirst('/arena/?locker')} onClick={() => shop.keepLooking(want)} className="button w-full">{t('Sign in to buy players and gear')}</a>
           ) : (
-            <Button type="button" busy={busy} disabled={!paid && points < item.price} onClick={buy} className="w-full">
-              {paid ? t('Style pack · {price}', { price }) : points < item.price ? t('{n} more points to go', { n: item.price - points }) : t('Buy for {n} points', { n: item.price })}
-            </Button>
+            <div className={training ? 'grid grid-cols-[1fr_auto] items-center gap-3' : ''}>
+              {need > 0 && selling ? <button type="button" data-page="points" onClick={turn('points')} className="button w-full">{t('Get {n} more points', { n: count(need) })}</button>
+                : need > 0 ? <Button type="button" disabled className="w-full">{t('{n} more points to go', { n: count(need) })}</Button>
+                  : training ? <Button type="button" busy={busy} onClick={train} className="w-full">{t('Train for {n} points', { n: count(cost) })}</Button>
+                    : <Button type="button" busy={busy} onClick={buy} className="w-full">{t('Buy for {n} points', { n: count(wants) })}</Button>}
+              {training && <button type="button" onClick={() => setAdd({})} className="link min-h-11 px-1 text-footnote">{t('Undo')}</button>}
+            </div>
           )}
-          {paid && <p className="pt-2 text-footnote text-ink-secondary">{t('{list}. One payment, yours to keep. Looks only, no extra points or power.', { list: PACKED.map((x) => t(x.name)).join(', ') })}</p>}
+          {selling && <p className="text-footnote text-ink-secondary tabular-nums">{t('{n} points, about {price}', { n: count(wants), price: money(priceOf(wants, selling.packs), selling.currency) })}</p>}
         </div>
       )}
       {!signedIn && mine && (training || points > 0) && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{training ? t('Sign in to train your player') : t('Sign in to keep your points')}</a>}
+      {!signedIn && shop.pending && <p role="status" className="text-footnote font-bold">{t('Sign in with the account that paid to see your points.')}</p>}
     </section>
+    )}
 
     <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
       <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
@@ -214,7 +252,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
       </ul>
     </section>
 
-    <div className="game-bar relative max-lg:mt-2 max-lg:grid max-lg:gap-2">
+    <div className={`game-bar relative max-lg:mt-2 max-lg:grid max-lg:gap-2 ${page === 'gear' ? '' : 'max-lg:hidden!'}`}>
       <div role="tablist" aria-label={t('Choose players')} className="grid grid-cols-2 gap-1 rounded-full border-2 border-stroke bg-surface p-1 lg:hidden">
         {(['me', 'foe'] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={side === k} onClick={() => setSide(k)} className={`press min-h-9 truncate rounded-full px-2 text-footnote font-bold ${side === k ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>
@@ -234,16 +272,12 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
       </div>
       <div className="flex gap-2 lg:contents">
         <button type="button" onClick={onRanked} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="trophy" className="size-5 shrink-0" />}{t('Ranked')}</button>
-        <button type="button" autoFocus onClick={onPlay} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Play {name}', { name: personName(rival.name) })}</span></button>
+        <button type="button" autoFocus onClick={() => onPlay(rival)} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Play {name}', { name: personName(rival.name) })}</span></button>
       </div>
     </div>
     </>
   );
 }
-
-export const Points = ({ n }: { n: number }) => (
-  <span className="chip gap-1 bg-butter text-on-accent tabular-nums" aria-label={t('{n} points', { n })}><Icon name="coins" className="size-4" />{n}</span>
-);
 
 /** 七项能力。换装备时，涨的部分画成绿的，掉的画成红的 */
 function Bars({ now, was, onAdd, can }: { now: Ratings; was: Ratings; onAdd?: (k: keyof Ratings) => void; can: (k: keyof Ratings) => boolean }) {

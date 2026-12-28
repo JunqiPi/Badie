@@ -1,5 +1,5 @@
-// 装备：球拍和球鞋只做取舍，加一项就要减一项，贵的不比便宜的强；球衣只换样子。用打球挣的点数换。
-// 标着 pack 的是付费外观包里的：只有样子，不加任何能力
+// 装备：球拍和球鞋只做取舍，加一项就要减一项，贵的不比便宜的强；球衣只换样子。都用点数换：打球挣的，或者买的。
+// 价钱在数据库里也有一份（迁移里的 game_items），arena.test.ts 会比对
 
 import type { Ratings } from './ratings.ts';
 
@@ -14,7 +14,6 @@ export interface Racket {
   strings: string;
   grip: string;
   price: number;
-  pack?: true;
 }
 
 /** 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力 */
@@ -24,8 +23,8 @@ export const RACKETS: Racket[] = [
   { id: 'feather', name: 'Feather', line: 'Head-light. Quick in defence, less behind the smash.', add: { defence: 6, power: -5 }, frame: '#8fcdf7', accent: '#ffffff', strings: '#fbfaf4', grip: '#ffffff', price: 500 },
   { id: 'needle', name: 'Needle', line: 'Stiff shaft. Precise, but you do all the work.', add: { touch: 5, stamina: -5 }, frame: '#7b5cff', accent: '#ff9ac4', strings: '#ffe36e', grip: '#17140f', price: 500 },
   { id: 'whip', name: 'Whip', line: 'Soft shaft. Easy length, less control.', add: { power: 4, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', strings: '#fbfaf4', grip: '#ffc98f', price: 500 },
-  { id: 'gold', name: 'Goldie', line: 'Plays like the Even. Looks like a trophy.', add: {}, frame: '#ffc93c', accent: '#ffffff', strings: '#ffe36e', grip: '#17140f', price: 0, pack: true },
-  { id: 'candy', name: 'Candy', line: 'Plays like the Even. Pink all the way down.', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', strings: '#ffb3cf', grip: '#ff5f8f', price: 0, pack: true },
+  { id: 'gold', name: 'Goldie', line: 'Plays like the Even. Looks like a trophy.', add: {}, frame: '#ffc93c', accent: '#ffffff', strings: '#ffe36e', grip: '#17140f', price: 800 },
+  { id: 'candy', name: 'Candy', line: 'Plays like the Even. Pink all the way down.', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', strings: '#ffb3cf', grip: '#ff5f8f', price: 800 },
 ];
 
 export interface Shoes {
@@ -39,7 +38,6 @@ export interface Shoes {
   /** 鞋底最下面一层 */
   gum: string;
   price: number;
-  pack?: true;
 }
 
 export const SHOES: Shoes[] = [
@@ -47,7 +45,7 @@ export const SHOES: Shoes[] = [
   { id: 'grip', name: 'Sticky', line: 'Quicker first step, harder on the legs.', add: { speed: 4, stamina: -6 }, color: '#d4f33f', accent: '#17140f', gum: '#ff7d6b', price: 400 },
   { id: 'cushion', name: 'Cushion', line: 'Fresh legs late in the match, a touch slower.', add: { stamina: 7, speed: -3 }, color: '#a8d8ff', accent: '#ffffff', gum: '#ffb3cf', price: 400 },
   { id: 'spring', name: 'Spring', line: 'More height on the jump, less feel for the floor.', add: { jump: 8, defence: -3 }, color: '#ff7d6b', accent: '#ffe36e', gum: '#17324d', price: 400 },
-  { id: 'berry', name: 'Berry', line: 'Plays like the Classic. Purple with a mint sole.', add: {}, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 0, pack: true },
+  { id: 'berry', name: 'Berry', line: 'Plays like the Classic. Purple with a mint sole.', add: {}, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 600 },
 ];
 
 /** 球衣上的花：fade 网点渐变，sash 斜襟，chevron 人字，halves 左右两色，stripes 竖条，bolt 折线，hoops 横条，panel 侧面拼色，tiger 虎纹，koi 锦鲤，stars 星点 */
@@ -64,7 +62,6 @@ export interface Shirt {
   trim: string;
   shorts: string;
   price: number;
-  pack?: true;
 }
 
 /** 'own' = 球员自己的那一身。配色照大家公认好看的那几类来：斜襟、人字、左右两色、天蓝竖条、网点渐变 */
@@ -80,9 +77,9 @@ export const SHIRTS: Shirt[] = [
   { id: 'jade', name: 'Jade bolt', shirt: '#0f9a6a', dye: '#d4f33f', print: 'bolt', trim: '#d4f33f', shorts: '#ffffff', price: 150 },
   { id: 'bee', name: 'Bumblebee', shirt: '#ffd23f', dye: '#2b2733', print: 'hoops', trim: '#17140f', shorts: '#17140f', price: 150 },
   { id: 'ink', name: 'Black and lime', shirt: '#17140f', dye: '#d4f33f', print: 'chevron', trim: '#d4f33f', shorts: '#17140f', price: 150 },
-  { id: 'tiger', name: 'Tiger', shirt: '#ff9a3d', dye: '#2b2733', print: 'tiger', trim: '#ffffff', shorts: '#17140f', price: 0, pack: true },
-  { id: 'koi', name: 'Koi', shirt: '#ffffff', dye: '#ff5a3c', print: 'koi', trim: '#17140f', shorts: '#ffffff', price: 0, pack: true },
-  { id: 'stars', name: 'Night sky', shirt: '#2d2366', dye: '#ffe36e', print: 'stars', trim: '#ff9ac4', shorts: '#2d2366', price: 0, pack: true },
+  { id: 'tiger', name: 'Tiger', shirt: '#ff9a3d', dye: '#2b2733', print: 'tiger', trim: '#ffffff', shorts: '#17140f', price: 300 },
+  { id: 'koi', name: 'Koi', shirt: '#ffffff', dye: '#ff5a3c', print: 'koi', trim: '#17140f', shorts: '#ffffff', price: 300 },
+  { id: 'stars', name: 'Night sky', shirt: '#2d2366', dye: '#ffe36e', print: 'stars', trim: '#ff9ac4', shorts: '#2d2366', price: 300 },
 ];
 
 /** 赢了以后跳什么。动作在 cheers.bin 里，音乐在 tunes.ts 里，三处的 id 一样 */

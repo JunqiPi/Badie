@@ -5,14 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Outfit } from '../game/kit';
 import { loadProgress, saveProgress } from '../game/progress';
 import type { Trained } from '../game/roster';
-import { currentLocale } from './i18n';
 import { problem, supabase } from './supabase';
 
 export type Kind = 'player' | 'racket' | 'shoes' | 'shirt' | 'win';
-/** 付费外观包：买了以后，标着 pack 的都能穿 */
-export const PACK = 'pack:style';
 export interface GameSave {
   points: number;
+  /** 退了款、点数却已经花掉的：以后进来的点数先还这个 */
+  owed: number;
   /** 'player:nok'、'racket:hammer'…… */
   owned: string[];
   /** 自己的人每一项加了多少 */
@@ -32,35 +31,49 @@ export interface Finish {
 export const itemId = (kind: Kind, id: string) => `${kind}:${id}`;
 
 export function useGameSave() {
-  const [signedIn, setSignedIn] = useState(false);
+  /** 登录的是谁；空的 = 没登录 */
+  const [user, setUser] = useState('');
   const [save, setSave] = useState<GameSave | null>(null);
   const [points, setPoints] = useState(() => loadProgress().points);
-  const mine = useRef(false);
+  const mine = useRef('');
+
+  /** 重新读一次存档：点数可能在别的窗口里花了，或者刚买的到了。读到了返回 true */
+  const loaded = useRef(false);
+  const refresh = useCallback(async () => {
+    const who = mine.current;
+    if (!who || !supabase) return false;
+    // 第一次登录：这个浏览器里攒的点数和打到第几级，一起带过去
+    const first = !loaded.current;
+    const local = loadProgress();
+    const { data, error } = await supabase.rpc('game_open', first ? { p_points: local.points, p_open: local.open, p_beaten: local.beaten } : {});
+    if (error || !data || who !== mine.current) return false;
+    setSave(data as GameSave);
+    if (first) {
+      loaded.current = true;
+      saveProgress({ ...loadProgress(), points: 0 });
+      setPoints(0);
+    }
+    return true;
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
-    const client = supabase;
     let gone = false;
-    const enter = async (on: boolean) => {
-      if (gone || on === mine.current) return;
-      mine.current = on;
-      setSignedIn(on);
-      if (!on) return setSave(null);
-      const local = loadProgress();
-      // 第一次登录：这个浏览器里攒的点数和打到第几级，一起带过去
-      const { data, error } = await client.rpc('game_open', { p_points: local.points, p_open: local.open, p_beaten: local.beaten });
-      if (gone || error || !data) return;
-      setSave(data as GameSave);
-      saveProgress({ ...loadProgress(), points: 0 });
-      setPoints(0);
+    const enter = (who = '') => {
+      if (gone || who === mine.current) return;
+      mine.current = who;
+      loaded.current = false;
+      setUser(who);
+      setSave(null);
+      void refresh();
     };
-    void client.auth.getSession().then(({ data }) => enter(Boolean(data.session)));
-    const { data } = client.auth.onAuthStateChange((_, session) => void enter(Boolean(session)));
+    void supabase.auth.getSession().then(({ data }) => enter(data.session?.user.id));
+    const { data } = supabase.auth.onAuthStateChange((_, session) => enter(session?.user.id));
     return () => {
       gone = true;
       data.subscription.unsubscribe();
     };
-  }, []);
+  }, [refresh]);
 
   /** 打完一场。没登录或断网：先记在这个浏览器里 */
   const finish = useCallback(async (f: Finish) => {
@@ -95,35 +108,5 @@ export function useGameSave() {
     if (mine.current) void supabase?.rpc('game_wear', { p_outfit: outfit }).then(({ data }) => data && setSave(data as GameSave));
   }, []);
 
-  // 外观包卖多少钱。收款没配好、问不到就是空的：付费的那几件不显示
-  const [price, setPrice] = useState('');
-  const quote = useCallback(async () => {
-    if (!supabase || price) return;
-    const { data } = await supabase.functions.invoke<{ amount: number; currency: string }>('game-pack', { method: 'GET' }).catch(() => ({ data: null }));
-    if (!data?.currency) return;
-    const money = new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: data.currency });
-    setPrice(money.format(data.amount / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2)));
-  }, [price]);
-  /** 去付款页。返回错误文字；成功就离开这一页了 */
-  const checkout = useCallback(async () => {
-    if (!supabase) return problem({ message: '' });
-    const { data, error } = await supabase.functions.invoke<{ url: string }>('game-pack', { method: 'POST' });
-    if (error || !data?.url) return problem(error ?? { message: '' });
-    location.assign(data.url);
-    return '';
-  }, []);
-  /** 付完款回来：Paddle 的通知可能晚几秒，等它一会儿 */
-  const arrive = useCallback(async () => {
-    for (let i = 0; i < 12 && supabase; i++) {
-      const { data } = await supabase.rpc('game_open');
-      if ((data as GameSave | null)?.owned.includes(PACK)) {
-        setSave(data as GameSave);
-        return true;
-      }
-      await new Promise((r) => window.setTimeout(r, 2500));
-    }
-    return false;
-  }, []);
-
-  return { signedIn, save, points: save ? save.points : points, finish, buy, train, wear, price, quote, checkout, arrive };
+  return { user, signedIn: user !== '', save, points: save ? save.points : points, finish, buy, train, wear, refresh };
 }

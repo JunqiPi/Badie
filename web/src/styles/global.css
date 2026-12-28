@@ -539,6 +539,8 @@ html[data-playing] {
   scrollbar-gutter: auto;
   & #main { animation: none; }
   & :is(#main ~ *, header:not(#main *)) { visibility: hidden; }
+  /* 提示条照样看得见：放上面，不挡下面的按钮 */
+  & #main ~ .toasts { visibility: visible; top: calc(env(safe-area-inset-top) + 4.5rem); bottom: auto; }
 }
 
 /* 小游戏打球时的布局。手机：球场铺满；宽屏：球场装在框里，不占满屏幕，下面一行写怎么打 */

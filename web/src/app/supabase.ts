@@ -680,6 +680,15 @@ const problems: Record<string, string> = {
   invalid_paypal: 'That PayPal.me username doesn’t look right.',
   invalid_zelle: 'Enter an email or phone number for Zelle.',
   not_enough_points: 'You don’t have enough points for that.',
+  // 买点数
+  price_changed: 'The price has changed. Check it and try again.',
+  too_many_purchases: 'That’s 5 purchases in a day, the most we allow. Try again tomorrow.',
+  checkout_failed: 'Couldn’t open the payment page. Nothing was charged. Try again.',
+  other_account: 'This payment came from another account. The points are there.',
+  not_refundable: 'These points have been used, or it’s been more than 14 days.',
+  already_refunded: 'This was already refunded.',
+  refund_failed: 'The refund didn’t go through and your points are back. Write to support@badie.rsvp.',
+  refund_unsure: 'Couldn’t confirm the refund. Try again in a minute.',
   no_profile: 'Finish setting up your profile first.',
 };
 /** 一次爽约：第 1 次警告、第 2 次 7 天不能约球、第 3 次永久；48 小时内可以申诉 */
