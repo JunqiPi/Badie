@@ -13,7 +13,7 @@ const TRANSLATED = new Set(['You', 'Li', 'Cheng']);
 export const personName = (name: string) => (TRANSLATED.has(name) ? t(name) : name);
 
 /** 1–9 级是球馆里的人，后面是世界巡回赛 */
-export const levelText = (r: Rival) => !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
+export const levelText = (r: Rival) => r.clone ? `${t('Level {n}', { n: r.level })} · ${t('Clone')}` : !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
 
 type Way = 'up' | 'down' | 'tap' | 'jump';
 const WAY: Record<Intent, Way> = { deep: 'up', attack: 'down', soft: 'tap' };

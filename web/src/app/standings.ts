@@ -1,6 +1,9 @@
 // 排位：我的分数、找对手、报比分、排行榜。规则都在数据库（supabase/migrations/…_game_ladder.sql），这里只负责问
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Habit } from '../game/clone';
+import type { Outfit } from '../game/kit';
+import type { Trained } from '../game/roster';
 import { problem, supabase } from './supabase';
 
 export interface Standing {
@@ -13,6 +16,7 @@ export interface Standing {
   /** 第几名；还没有分数是空 */
   rank: number | null;
 }
+/** 配上的真人：两边进同一个房间 */
 export interface Duel {
   duel: string;
   room: string;
@@ -20,6 +24,8 @@ export interface Duel {
   name: string;
   theirs: Standing;
 }
+/** 没有真人：别的玩家的克隆体，或者球馆里的电脑对手（house 是几级，1–15） */
+export type Stand = { duel: string; house: number } | { duel: string; name: string; theirs: Standing; clone: { outfit: Partial<Outfit>; trained: Trained; habit: Partial<Habit> } };
 export interface Row {
   rank: number;
   name: string;
@@ -77,8 +83,8 @@ export function useLadder(signedIn: boolean) {
     setSeeking(null);
     void supabase?.rpc('game_unseek');
   }, []);
-  /** 每 2 秒问一次有没有人。找到了就回调一次；出错返回错误文字 */
-  const seek = useCallback((found: (d: Duel) => void, wrong: (text: string) => void) => {
+  /** 每 2 秒问一次有没有人，满 8 秒就给一个克隆体或电脑对手。找到了就回调一次；出错返回错误文字 */
+  const seek = useCallback((found: (d: Duel | Stand) => void, wrong: (text: string) => void) => {
     if (!supabase) return wrong(problem({ message: '' }));
     const client = supabase;
     const mine = (ask.current = performance.now());
@@ -87,8 +93,12 @@ export function useLadder(signedIn: boolean) {
     let missed = 0;
     const next = async () => {
       if (ask.current !== mine) return;
-      const { data, error } = await client.rpc('game_seek');
-      if (ask.current !== mine) return;
+      const { data, error } = await client.rpc('game_seek', { p_bot: true });
+      if (ask.current !== mine) {
+        // 刚按了取消就配上了：马上退掉，不算输赢，也不让对方干等
+        if (data?.duel) void client.rpc('game_duel_end', { p_duel: data.duel, p_how: 'i_left', p_mine: 0, p_theirs: 0 });
+        return;
+      }
       if (error && ++missed > 3) {
         ask.current = 0;
         setSeeking(null);
@@ -98,7 +108,7 @@ export function useLadder(signedIn: boolean) {
         ask.current = 0;
         setSeeking(null);
         setChange(null);
-        return found(data as Duel);
+        return found(data as Duel | Stand);
       }
       setSeeking(Math.floor((Date.now() - from) / 1000));
       window.setTimeout(next, 2000);
@@ -112,7 +122,14 @@ export function useLadder(signedIn: boolean) {
     if (!supabase) return;
     const before = last.current?.rating ?? 0;
     setChange(null);
-    const { data } = await supabase.rpc('game_duel_end', { p_duel: duel, p_how: how, p_mine: mine, p_theirs: theirs });
+    // 断网了隔一会儿再报：没报上去的，服务器会当成走了
+    let data: unknown = null;
+    for (const wait of [2, 6, 20, 60, 0]) {
+      const answer = await supabase.rpc('game_duel_end', { p_duel: duel, p_how: how, p_mine: mine, p_theirs: theirs });
+      data = answer.data;
+      if (data || (answer.error && answer.error.code) || !wait) break;
+      await new Promise((r) => window.setTimeout(r, wait * 1000));
+    }
     if (data) {
       put(data as Standing);
       if (typeof (data as { change: number | null }).change === 'number') return setChange((data as { change: number }).change);

@@ -63,7 +63,8 @@ export function listen(element: HTMLElement, controls: Controls) {
   const down = (e: PointerEvent) => {
     const mouse = e.pointerType === 'mouse';
     controls.device(mouse ? 'mouse' : 'touch');
-    if (id !== -1 || (mouse && e.button !== 0 && e.button !== 2)) return;
+    // 新按下去的手指说了算：另一只手搭在屏幕上、上一下的松手没收到，都不能让后面的全不管用
+    if (mouse && e.button !== 0 && e.button !== 2) return;
     right = mouse && e.button === 2;
     if (right) {
       rightAt = performance.now();

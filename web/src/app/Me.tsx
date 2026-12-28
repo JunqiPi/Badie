@@ -321,7 +321,7 @@ export function Settings({ profile, email, onChange }: { profile: Profile; email
                 text={t('When off, only friends can message you. Game and group chats still work.')} />
         <Divider />
         <Switch checked={profile.show_on_boards} onChange={(v) => save({ show_on_boards: v })} title={t('Show me on leaderboards')}
-                text={t('Weekly and court boards show your nickname, level and games.')} />
+                text={t('Weekly, court and game boards show your nickname and level. When off, nobody plays your clone in the game either.')} />
         <Divider />
         <Switch checked={profile.public_initials ?? false} onChange={(v) => save({ public_initials: v })} title={t('Show only my initials on sign-up links')}
                 text={t('Anyone with a group’s sign-up link sees who’s going. Turn this on to show “T.” instead of your nickname.')} />

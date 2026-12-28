@@ -9,7 +9,7 @@ import { type Outfit, OUTFIT, racketOf, RACKETS } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
-import { type Arena, buildArena } from './arena.ts';
+import { type Arena, buildArena, reflect } from './arena.ts';
 import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
 import { Beam, Burst, Confetti, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
@@ -38,6 +38,8 @@ export interface StageOptions {
   quality: number;
   onEvent(e: GameEvent): void;
   onFrame?(stage: Stage): void;
+  /** 手机切到后台、内存紧张时，系统会把画面收走：gone = 没了；之后多半会还回来 */
+  onLost?(gone: boolean): void;
 }
 
 /** 第一人称的眼睛比头退后多少米：竖屏窄，多退一点 */
@@ -107,7 +109,15 @@ export class Stage {
     r.toneMappingExposure = 1.16;
     this.ratio = Math.min(window.devicePixelRatio || 1, options.quality > 0.6 ? 2 : 1.6);
     r.setPixelRatio(this.ratio);
+    canvas.addEventListener('webglcontextlost', this.lost);
+    canvas.addEventListener('webglcontextrestored', this.found);
   }
+  private lost = () => this.o.onLost?.(true);
+  private found = () => {
+    // 模型和贴图 three.js 会自己重传，只有这张在显卡里拍的要重拍
+    if (this.arena) this.scene.environment = this.arena.environment = reflect(this.renderer);
+    this.o.onLost?.(false);
+  };
 
   /** folder：模型、动作、观众三个文件所在的目录 */
   async load(folder: string, accent: string) {
@@ -534,10 +544,20 @@ export class Stage {
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.adapt(dt);
-      this.tick(dt);
+      // 哪一帧算错了，也照样往下走、照样画：不能因为一个动作出错，整个画面停在那儿
+      this.safely(() => this.tick(dt));
       this.render();
     };
     this.frame = requestAnimationFrame(loop);
+  }
+
+  private failed = 0;
+  private safely(run: () => void) {
+    try {
+      run();
+    } catch (error) {
+      if (this.failed++ < 3) console.error(error);
+    }
   }
 
   pause() {
@@ -547,6 +567,9 @@ export class Stage {
 
   dispose() {
     this.pause();
+    const { domElement: c } = this.renderer;
+    c.removeEventListener('webglcontextlost', this.lost);
+    c.removeEventListener('webglcontextrestored', this.found);
     this.arena?.dispose();
     this.renderer.dispose();
   }
@@ -601,7 +624,10 @@ export class Stage {
       const n = Math.max(1, Math.ceil(dt * 120));
       for (let i = 0; i < n; i++) match.step(dt / n);
     }
-    for (const e of match.take()) this.handle(e);
+    for (const e of match.take()) {
+      this.safely(() => this.handle(e));
+      this.safely(() => this.o.onEvent(e));
+    }
     // 刚打完，已经切到庆祝了
     if (this.party) return;
     this.windup();
@@ -776,7 +802,6 @@ export class Stage {
       this.arena.stands.cheer(thrill);
       sound?.crowd(thrill * (match.demo ? 0 : 0.3 + match.rival.level * 0.08), e.to === 1);
     }
-    this.o.onEvent(e);
   }
 
   /** 挥拍的风声从碰球前 0.15 秒就开始，和后面的击球是同一声 */

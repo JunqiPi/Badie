@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.ts';
+import { cloneOf, EVEN, type Habit, HabitLog } from '../src/game/clone.ts';
 import { standAt } from '../src/game/input.ts';
 import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
@@ -12,7 +13,7 @@ import { COURT, vec } from '../src/game/physics.ts';
 import { offers, priceOf } from '../src/game/price.ts';
 import { won } from '../src/game/progress.ts';
 import { canLeap, JUMP_FROM, level, overall, RATINGS, skillOf, TRAIN_MAX, trainCost } from '../src/game/ratings.ts';
-import { RIVALS, type Skill } from '../src/game/rivals.ts';
+import { type Rival, RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor, trainedRatings } from '../src/game/roster.ts';
 import { type Contact, DEPTH, hit, type Intent, plan, ready, serveSpot, spotOf, springOf } from '../src/game/strokes.ts';
 import { CURRENCY, MAX, MIN, PACKS, priceOf as serverPrice } from '../../supabase/functions/game-points/prices.ts';
@@ -241,7 +242,7 @@ test('买点数：网页和服务器算的价钱一样；差多少买多少，�
 test('联机：买来的球员、练满的点数都拉平到一样强，花钱买不到赢', () => {
   const code = readFileSync(new URL('../src/app/CourtGame.tsx', import.meta.url), 'utf8');
   // 自己和对方都从 evened 出来，没有别的路把练出来的点数带进联机
-  assert.match(code, /const evened = \(o: Outfit\) => level\(ratingsOf\(o\), EVEN\);/);
+  assert.match(code, /const evened = \(o: Outfit, trained\?: Trained\) => level\(ratingsOf\(o, trained\), EVEN\);/);
   const online = code.match(/online: \{ first[^\n]*|humanSkill\([^\n]*/g) ?? [];
   assert.ok(online.some((line) => /evened\(/.test(line)), online.join('\n'));
   for (const p of ROSTER) for (const r of RACKETS) for (const s of SHOES)
@@ -633,4 +634,84 @@ test('滚网：球蹭着白带翻过去，对方接得到', () => {
   }
   assert.ok(rolled > 10, String(rolled));
   assert.ok(back / rolled > 0.5, `${back}/${rolled}`);
+});
+
+test('教学停球等人的时候，什么时候按都算数：重杀也一样，不会卡住', () => {
+  let heavy = 0;
+  for (const rival of OPPONENTS) for (let seed = 1; seed <= 2; seed++) {
+    const random = seeded(seed * 13 + rival.level);
+    const m = new Match(rival, { random: seeded(seed * 31 + rival.level), target: 5 });
+    let stops = 0;
+    for (let i = 0; i < 60 * 200 && m.phase !== 'over' && stops < 25; i++) {
+      m.step(1 / 60);
+      m.take();
+      if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 0);
+      if (m.phase !== 'rally' || m.hitter !== -1 || !m.me.contact || m.me.swing || m.due === null || m.due > 0.06) continue;
+      // 和网页的教学一样：比赛的钟停在这里，人慢慢想好了再按
+      stops++;
+      if (m.me.heavy > 0.9) heavy++;
+      m.patient = true;
+      m.press((['deep', 'attack', 'soft'] as const)[Math.floor(random() * 3)], random() * 2 - 1);
+      assert.ok(m.me.swing, `${rival.name} 第 ${stops} 次停下，按了没反应`);
+      m.patient = false;
+    }
+    assert.ok(stops > 3, `${rival.name} ${stops}`);
+  }
+  assert.ok(heavy > 0);
+});
+
+/** 一个人照自己的习惯打一场；返回他的打法和对手各种球打了多少 */
+function habitGame(rival: Rival, seed: number, high: number[], low: number[], cross: number) {
+  const random = seeded(seed * 77 + 5);
+  const m = new Match(rival, { random: seeded(seed * 131 + 7), target: 11, human: humanSkill(level(playerOf('you').ratings, EVEN)) });
+  const log = new HabitLog();
+  const foe: Partial<Record<string, number>> = {};
+  let [seen, off] = [-1, 0];
+  for (let i = 0; i < 60 * 1500 && m.phase !== 'over'; i++) {
+    m.step(1 / 60);
+    const c = m.me.contact;
+    if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 0.5);
+    if (m.phase === 'rally' && m.hitter === -1 && seen !== m.hitAt) [seen, off] = [m.hitAt, (random() + random() - 1) * 0.1];
+    if (c && !m.me.swing && m.phase === 'rally' && m.hitter === -1 && m.since >= c.t - 0.02 + off) {
+      const [w, x] = [c.p.y >= 1.9 && Math.abs(c.p.z) > 2.3 ? high : low, random()];
+      m.press(x < w[0] ? 'deep' : x < w[0] + w[1] ? 'soft' : 'attack', (Math.sign(c.p.x) || 1) * (random() < cross ? -0.9 : 0.9));
+    }
+    for (const e of m.take()) {
+      log.add(e);
+      if (e.type === 'hit' && e.side === -1) foe[e.shot.intent] = (foe[e.shot.intent] ?? 0) + 1;
+    }
+  }
+  return { habit: log.habit, foe, won: m.score[1] > m.score[-1] };
+}
+
+test('克隆体照主人的打法打：爱杀的多杀，爱挑的多挑；分数越高越难赢', () => {
+  const learned = (high: number[], low: number[]) => {
+    for (let s = 1; s < 6; s++) {
+      const { habit } = habitGame(OPPONENTS[4], s, high, low, 0.5);
+      if (habit) return habit;
+    }
+    throw new Error('没记下打法');
+  };
+  const twin = (habit: Partial<Habit>, rating = 450) => cloneOf({ name: 'x', rating, level: 5, outfit: OUTFIT, trained: {}, habit });
+  const share = (habit: Partial<Habit>, kind: string) => {
+    let [all, n] = [0, 0];
+    for (let s = 20; s < 24; s++) for (const [k, v] of Object.entries(habitGame(twin(habit), s, [0.35, 0.3, 0.35], [0.4, 0.4, 0.2], 0.5).foe)) [all, n] = [all + v!, n + (k === kind ? v! : 0)];
+    return n / all;
+  };
+  const smasher = learned([0.1, 0.1, 0.8], [0.2, 0.2, 0.6]);
+  const lifter = learned([0.85, 0.1, 0.05], [0.85, 0.1, 0.05]);
+  assert.ok(smasher.smash! > 0.6 && lifter.clear! > 0.6, JSON.stringify([smasher, lifter]));
+  assert.ok(share(smasher, 'attack') > share(lifter, 'attack') + 0.2);
+  assert.ok(share(lifter, 'deep') > share(smasher, 'deep') + 0.3);
+  const wins = (rating: number) => [1, 2, 3, 4, 5].filter((s) => habitGame(twin({}, rating), s, [0.35, 0.3, 0.35], [0.4, 0.4, 0.2], 0.5).won).length;
+  assert.ok(wins(50) === 5 && wins(1400) <= 2, `${wins(50)} ${wins(1400)}`);
+});
+
+test('克隆体写明是克隆体；存档里缺东西、有怪数字也打得起来', () => {
+  for (const habit of [{}, { clear: 0, drop: 0, smash: 0, lift: 0, soft: 0, drive: 0, jump: 0, cross: 0, body: 0, hold: 0, good: 0 }, { clear: 1, smash: 1, cross: 1, body: 1, hold: 1, good: 1 }])
+    for (const rating of [0, 777, 99999]) for (const p of ROSTER) {
+      const r = cloneOf({ name: 'x', rating, level: 9, outfit: { ...OUTFIT, player: p.id }, trained: {}, habit });
+      assert.equal(r.clone, true);
+      for (const [k, v] of [...Object.entries(r.skill), ...Object.entries(r.taste)].filter(([, v]) => v !== undefined)) assert.ok(Number.isFinite(v) && v >= 0, `${p.id} ${rating} ${k} ${v}`);
+    }
 });

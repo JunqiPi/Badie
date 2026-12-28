@@ -959,8 +959,25 @@ export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeome
   };
   group.add(officials, floor(), net.group, around.group, stands.group, lamps, haze(), walls(), screen.mesh, screen.banners.group, screen.pennants.group, umpire, bags.group);
   for (const g of [officials, lamps, umpire]) bake(g);
+  void COURT;
+  return {
+    group, net, stands, screen, environment: reflect(renderer),
+    dispose() {
+      this.environment.dispose();
+      group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        for (const m of [mesh.material ?? []].flat()) {
+          (m as THREE.MeshStandardMaterial).map?.dispose();
+          m.dispose();
+        }
+      });
+    },
+  };
+}
 
-  // 反光用的环境：同样的灯、暗场馆，拍成一张全景
+/** 反光用的环境：同样的灯、暗场馆，拍成一张全景。只存在显卡里，显卡把画面收走以后要重拍 */
+export function reflect(renderer: THREE.WebGLRenderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const sky = new THREE.Scene();
   const mirror = roof();
@@ -972,19 +989,5 @@ export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeome
   sky.add(ground);
   const environment = pmrem.fromScene(sky, 0.02, 0.1, 100).texture;
   pmrem.dispose();
-  void COURT;
-  return {
-    group, net, stands, screen, environment,
-    dispose() {
-      environment.dispose();
-      group.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        mesh.geometry?.dispose();
-        for (const m of [mesh.material ?? []].flat()) {
-          (m as THREE.MeshStandardMaterial).map?.dispose();
-          m.dispose();
-        }
-      });
-    },
-  };
+  return environment;
 }

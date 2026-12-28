@@ -78,6 +78,8 @@ export interface Rival {
   style?: 0 | 1 | 2 | 3;
   /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
   racket?: string;
+  /** 别的玩家的克隆体：人是他的，电脑在打 */
+  clone?: boolean;
   /** 赢了以后跳什么；没写就按等级轮着来 */
   win?: string;
 }

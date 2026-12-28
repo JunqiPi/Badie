@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Sound } from '../game/audio';
 import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
+import { cloneOf, EVEN, HabitLog } from '../game/clone';
 import { type Device, type Dir, listen, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
-import { CHEERS, earned, type Outfit } from '../game/kit';
+import { CHEERS, earned, OUTFIT, type Outfit } from '../game/kit';
 import { COURT } from '../game/physics';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { canLeap, level, overall } from '../game/ratings';
@@ -19,7 +20,7 @@ import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
-import { type Duel, type Standing, useLadder } from './standings';
+import { type Duel, type Stand, type Standing, useLadder } from './standings';
 import { FaceEditor } from './FaceEditor';
 import { Locker } from './Locker';
 import { Arrival, Points } from './PointShop';
@@ -49,6 +50,8 @@ type Best = { smash: number; rally: number; record: ('smash' | 'rally')[]; point
 type Point = { mine: boolean; line: string; key: number };
 /** 这个对手的名字怎么写：朋友自己起的名字不翻译 */
 const nameOf = (r: Rival) => (r.city ? personName(r.name) : r.name);
+/** 名字旁边写什么：克隆体要写明，不冒充真人 */
+const placeOf = (r: Rival) => (r.clone ? t('Clone') : r.city ? t(r.city) : t('Online'));
 const wide = () => innerWidth >= 1024;
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -72,9 +75,8 @@ const drawing = (): 'no' | 'slow' | 'yes' => {
 const clear = () => (innerWidth < 768 ? { x: 0, y: 0.27 } : { x: 0.17, y: 0.05 });
 /** 更衣室的选单：手机上在下半边，宽屏在球场两边、不挡人 */
 const aside = () => (wide() ? { x: 0, y: 0 } : { x: 0, y: Math.min(0.76, 560 / innerHeight) * 0.41 });
-/** 联机时两边的总评都拉到这么高：谁的球员贵不算数 */
-const EVEN = 82;
-const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
+/** 联机、排位时两边的总评都拉平：谁的球员贵不算数 */
+const evened = (o: Outfit, trained?: Trained) => level(ratingsOf(o, trained), EVEN);
 /** 朋友也当成一个对手来画 */
 const rivalOf = (f: Friend, level = 6): Rival => {
   const p = playerOf(f.outfit.player);
@@ -104,6 +106,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(false);
+  /** 系统把画面收走了，过了两秒还没还回来 */
+  const [dark, setDark] = useState(false);
+  const lost = useRef<(gone: boolean) => void>(() => {});
   /** 打完了，正在看赢的人跳：谁赢了 */
   const [curtain, setCurtain] = useState<1 | -1 | null>(null);
   const lift = useRef(0);
@@ -208,6 +213,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
         onEvent: (e) => handler.current(e),
         onFrame: (x) => onFrame.current(x),
+        onLost: (gone) => lost.current(gone),
       });
       await s.load('/game/', '#ffe36e');
       if (gone.current) return s.dispose();
@@ -272,7 +278,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     };
   }, []);
 
-  const start = useCallback((next: Rival, saved: Progress, friend?: { first: boolean; target: number }) => {
+  /** 这一场自己怎么打的 */
+  const log = useRef(new HabitLog());
+
+  /** even：排位，和电脑打也拉平，也不因为连输就放水 */
+  const start = useCallback((next: Rival, saved: Progress, friend?: { first: boolean; target: number }, even = false) => {
     const { current: s } = stage;
     const { current: k } = tools;
     if (!s || !k) return;
@@ -285,8 +295,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     }
     const m = friend
       ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
+      : even
+      ? new k.Match(next, { target: 11, human: humanSkill(evened(saved.outfit, trained.current), saved.outfit.player), hand })
       : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player), hand });
     match.current = m;
+    log.current = new HabitLog();
     if (import.meta.env.DEV || import.meta.env.PUBLIC_TRIAL) Object.assign(window, { badieMatch: m, badieStage: s });
     setRival(next);
     setScore([0, 0]);
@@ -382,8 +395,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   /** “开打”：先进赛前页，挑好人、装备和对手再开始 */
   const busy = wanted || (open && !ready && !failed);
+  const reload = () => {
+    // 画面没了不是自己走的：排位里和电脑打的这一场作废
+    if (ranked.current && !ranked.current.ended && !online) ladder.drop(ranked.current.duel, 'they_left');
+    window.setTimeout(() => location.assign('/arena/?locker'), 300);
+  };
   const play = () => {
     if (failed) return;
+    if (dark) return reload();
     sound.current?.unlock();
     if (ready) return enter();
     setWanted(true);
@@ -454,9 +473,15 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     else lock();
   };
   /** 排位：配上了就进同一个房间。名字和等级用服务器给的，不用对方自己报的 */
-  const duelWith = useCallback((d: Duel) => {
+  const duelWith = useCallback((d: Duel | Stand) => {
     room.current?.quit();
     const saved = loadProgress();
+    if (!('room' in d)) {
+      // 没有真人：和克隆体、电脑对手打，马上开始
+      const foe = 'clone' in d ? cloneOf({ name: d.name, level: d.theirs.level, rating: d.theirs.rating, ...d.clone, outfit: { ...OUTFIT, ...d.clone.outfit } }) : OPPONENTS[d.house - 1];
+      ranked.current = { duel: d.duel, name: foe.name, ended: false };
+      return start(foe, saved, undefined, true);
+    }
     setDuel({ found: d.name, wrong: '' });
     const me = { duel: d.duel, name: d.name, ended: false };
     ranked.current = me;
@@ -632,6 +657,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       if (m?.demo && e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
       return;
     }
+    log.current.add(e);
     if (e.type === 'serve') {
       setPoint(null);
       setServing(false);
@@ -700,14 +726,15 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const mine = m.score[1];
       const theirs = m.score[-1];
       // 用比对手强很多的球员打，点数少
-      const edge = m.online ? 0 : overall(ratingsOf(progress.outfit, trained.current)) - RIVAL_OVERALL[m.rival.level - 1];
+      const even = ranked.current !== null;
+      const edge = m.online || m.rival.clone ? 0 : (even ? EVEN : overall(ratingsOf(progress.outfit, trained.current))) - RIVAL_OVERALL[m.rival.level - 1];
       const points = earned(mine, e.winner === 1, m.rival.level, m.target, edge);
       setPoint(null);
       setBest((b) => {
         // 第一场什么都是纪录，不算
         const record = (['smash', 'rally'] as const).filter((k) => progress[k] > 0 && b[k] > progress[k]);
         const base = { ...progress, taught: true, smash: Math.max(progress.smash, b.smash), rally: Math.max(progress.rally, b.rally) };
-        const next = m.online ? base : finished(e.winner === 1 ? won(base, m.rival.level, mine, theirs) : base, m.rival.level, e.winner === 1);
+        const next = m.online || even ? base : finished(e.winner === 1 ? won(base, m.rival.level, mine, theirs) : base, m.rival.level, e.winner === 1);
         queueMicrotask(() => keep(next));
         return { ...b, record, points };
       });
@@ -715,7 +742,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         ranked.current.ended = true;
         void ladder.end(ranked.current.duel, 'done', mine, theirs);
       } else if (!m.online) void ladder.climb({ level: m.rival.level, mine, theirs, target: m.target });
-      queueMicrotask(() => void account.finish({ level: m.rival.level, mine, theirs, target: m.target, points }));
+      queueMicrotask(() => void account.finish({ level: m.rival.level, mine, theirs, target: m.target, points, habit: log.current.habit }));
       setMode('over');
       const long = stage.current?.celebrate(e.winner, e.winner === 1 ? progress.outfit.win : winOf(m.rival)) ?? 0;
       if (long && !calm()) {
@@ -833,6 +860,19 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (!on) ramp.current = 0.15;
   };
 
+  // 画面没了：比赛先停住。还回来就停在暂停页，准备好了再接着打；一直没回来就请他重新打开
+  const waiting = useRef(0);
+  lost.current = (gone) => {
+    window.clearTimeout(waiting.current);
+    if (mode === 'play' && !match.current?.online) {
+      if (gone) paused.current = true;
+      else openMenu(true);
+    }
+    if (gone) waiting.current = window.setTimeout(() => setDark(true), 2000);
+    else setDark(false);
+  };
+  useEffect(() => () => window.clearTimeout(waiting.current), []);
+
   // 第一场的教学：球到面前时放慢，告诉你这一球按哪个键。三种都打过就不再出现
   onFrame.current = (s) => {
     const m = match.current;
@@ -884,7 +924,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       }
       // 越靠近击球点越慢，到了就停住等你
       s.speed = due < 0.06 ? 0 : Math.max(0.14, (due - 0.06) / 0.44);
+      m.patient = s.speed === 0;
     } else {
+      m.patient = false;
       ramp.current = Math.min(1, ramp.current + 0.02);
       if (s.speed !== ramp.current) s.speed = ramp.current;
     }
@@ -996,7 +1038,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         <button type="button" onClick={() => stage.current?.begin()} aria-label={t('Skip')} className="game-entry">
           <Nameplate key={entry} mine={entry === 1} look={entry ? me.look : rival.look} name={entry ? (progress.outfit.player === 'you' ? t('You') : personName(me.name)) : nameOf(rival)}
             level={entry ? ladder.standing?.level ?? null : rival.level <= 9 ? rival.level : null}
-            line={entry ? t('Overall {n}', { n: overall(online ? evened(progress.outfit) : ratingsOf(progress.outfit, trained.current)) }) : rival.city ? t(rival.city) : t('Online')} />
+            line={entry ? t('Overall {n}', { n: overall(online ? evened(progress.outfit) : ranked.current ? evened(progress.outfit, trained.current) : ratingsOf(progress.outfit, trained.current)) }) : placeOf(rival)} />
           <span aria-hidden="true" className="game-skip">{t('Skip')}</span>
         </button>
       )}
@@ -1091,8 +1133,8 @@ richest={richest}
       {mode === 'rank' && (
         <Ladder
           standing={ladder.standing} signedIn={account.signedIn} seeking={ladder.seeking} found={duel.found} wrong={duel.wrong}
-          instead={personName(OPPONENTS[(ladder.standing?.level ?? 1) - 1].name)} onSeek={() => search.current()} onStop={ladder.stop}
-          onInstead={() => { ladder.stop(); start(OPPONENTS[(ladder.standing?.level ?? 1) - 1], progress); }} onClose={lock}
+          onSeek={() => search.current()} onStop={ladder.stop}
+          onClose={lock}
         />
       )}
       {mode === 'room' && online && <Lobby state={online} onClose={quit} onBack={lock} />}
@@ -1109,13 +1151,21 @@ richest={richest}
           }}
         />
       )}
+      {playing && dark && (
+        <div className="pointer-events-auto absolute inset-0 z-20 grid place-items-center bg-black/45 p-4">
+          <div role="alert" className="sticker animate-sheet grid w-full max-w-sm gap-4 p-5">
+            <p className="font-bold">{t('The picture stopped. Reload to keep playing.')}</p>
+            <button type="button" autoFocus onClick={reload} className="button button-lg w-full">{t('Reload')}</button>
+          </div>
+        </div>
+      )}
       {mode === 'over' && curtain === null && (
         <div ref={card} className="game-card pointer-events-auto">
           <Result
             rival={rival} next={next} victory={victory} score={score} best={best} progress={progress}
             onPlay={(r) => start(r, progress)} onLocker={lock} total={account.points}
             online={online} onAgain={ranked.current ? () => openRank(true) : again}
-            ranked={Boolean(ranked.current)} standing={ladder.standing} change={ladder.change}
+            ranked={Boolean(ranked.current)} bot={!online} standing={ladder.standing} change={ladder.change}
           />
         </div>
       )}
@@ -1189,7 +1239,7 @@ function Intro({ rival }: { rival: Rival }) {
     <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3 p-3.5">
       <Shirt look={rival.look} n={rival.level} />
       <div className="min-w-0">
-        <p className="text-headline">{nameOf(rival)} <span className="text-footnote font-bold text-ink-secondary">{rival.city ? t(rival.city) : t('Online')}</span></p>
+        <p className="text-headline">{nameOf(rival)} <span className="text-footnote font-bold text-ink-secondary">{placeOf(rival)}</span></p>
         <p className="text-subhead text-ink-secondary">{t(rival.line)}</p>
       </div>
     </div>
@@ -1206,7 +1256,7 @@ function Recap({ point }: { point: Point }) {
   );
 }
 
-function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain, ranked, standing, change }: {
+function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain, ranked, bot, standing, change }: {
   rival: Rival;
   next: Rival;
   victory: boolean;
@@ -1219,6 +1269,8 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
   online: RoomState | null;
   onAgain: () => void;
   ranked: boolean;
+  /** 对面是电脑：不用等对方报比分 */
+  bot: boolean;
   standing: Standing | null;
   /** 排位分加减了多少；null = 还没定 */
   change: number | null;
@@ -1255,7 +1307,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         {standing && (ranked || standing.rating > 0) && (ranked || (change ?? 0) > 0) && (
           <div className="grid gap-2">
             <Climb s={standing} change={change} />
-            {ranked && change === null && <p className="text-footnote text-ink-secondary">{alone ? t('If they don’t come back within a minute, the win is yours.') : t('Waiting for {name}’s result', { name: nameOf(rival) })}</p>}
+            {ranked && !bot && change === null && <p className="text-footnote text-ink-secondary">{alone ? t('If they don’t come back within a minute, the win is yours.') : t('Waiting for {name}’s result', { name: nameOf(rival) })}</p>}
           </div>
         )}
         {!ranked && (progress.wins > 1 || progress.days > 1) && (
@@ -1288,7 +1340,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
           )}
           <button type="button" onClick={share} aria-label={t('Share')} className="button button-lg button-quiet aspect-square p-0!"><Icon name="share" className="size-5" /></button>
         </div>
-        {!online && <ul className="grid grid-cols-9 gap-1" aria-label={t('Opponents')}>
+        {!online && !ranked && <ul className="grid grid-cols-9 gap-1" aria-label={t('Opponents')}>
           {OPPONENTS.map((r) => {
             return (
               <li key={r.level}>

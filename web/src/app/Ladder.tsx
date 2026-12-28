@@ -31,7 +31,7 @@ export function Climb({ s, change }: { s: Standing; change?: number | null }) {
   );
 }
 
-export function Ladder({ standing, signedIn, seeking, found, wrong, instead, onSeek, onStop, onInstead, onClose }: {
+export function Ladder({ standing, signedIn, seeking, found, wrong, onSeek, onStop, onClose }: {
   standing: Standing | null;
   signedIn: boolean;
   /** 找了几秒了；null = 没在找 */
@@ -39,11 +39,8 @@ export function Ladder({ standing, signedIn, seeking, found, wrong, instead, onS
   /** 配上的人的名字：正在等两边连上 */
   found: string | null;
   wrong: string;
-  /** 找不到人时，先和谁打 */
-  instead: string;
   onSeek: () => void;
   onStop: () => void;
-  onInstead: () => void;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -67,19 +64,14 @@ export function Ladder({ standing, signedIn, seeking, found, wrong, instead, onS
         ) : seeking !== null ? (
           <div className="grid gap-2">
             <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-surface-muted px-3.5 py-3 font-bold"><Spin /><span className="flex-1">{t('Looking for a player')}</span><span className="tabular-nums">{clock}</span></p>
-            {seeking >= 20 && (
-              <>
-                <p className="text-footnote text-ink-secondary">{t('Nobody is free right now. You can keep waiting, or play the computer.')}</p>
-                <button type="button" onClick={onInstead} className="button button-quiet w-full">{t('Play {name}', { name: instead })}</button>
-              </>
-            )}
+            <p className="text-footnote text-ink-secondary">{t('If nobody is free, you’ll play a clone of another player, run by the computer.')}</p>
             <button type="button" onClick={onStop} className="link min-h-11 justify-self-center text-footnote">{t('Cancel')}</button>
           </div>
         ) : signedIn ? (
           <div className="grid gap-2">
             {wrong && <p role="alert" className="text-footnote font-bold text-danger">{wrong}</p>}
             <button type="button" autoFocus onClick={onSeek} className="button button-lg w-full"><Icon name="bolt" className="size-5" />{t('Find an opponent')}</button>
-            <p className="text-footnote text-ink-secondary">{standing && standing.level < 5 ? t('Beating the computer takes you to Level 5. After that, only real players count.') : t('First to 11. Both players are evened out to the same overall.')}</p>
+            <p className="text-footnote text-ink-secondary">{t('First to 11. Both players are evened out to the same overall.')}</p>
           </div>
         ) : (
           <a href={signInFirst('/arena/?ranked')} className="button button-lg w-full">{t('Sign in to play ranked')}</a>

@@ -273,6 +273,8 @@ export class Match {
   private luck = 1;
 
   constructor(rival: Rival, options: Options = {}) {
+    // 连输以后对手会放松一点（ease），那是一份新的能力值，口味要跟着带过去
+    learn(options.demo ? [rival, options.demo] : [rival]);
     this.rival = rival;
     this.demo = options.demo ?? null;
     this.random = options.random ?? Math.random;
@@ -393,6 +395,9 @@ export class Match {
     }
   }
 
+  /** 教学把球停在面前等你：什么时候按都算正好。不然重杀的窗口比停住的那一刻还窄，怎么按都是“太早”，时间又不走，就卡死了 */
+  patient = false;
+
   /** 挥拍。ago：手指其实是多久以前动的（轻点要等抬手才认得出来，补回这段）。返回有没有用上 */
   press(intent: Intent, aim: number, held = false, ago = 0, target?: Spot, flat?: number, deep = 0): boolean {
     if (this.demo) return false;
@@ -403,7 +408,7 @@ export class Match {
       return true;
     }
     const f = this.me;
-    if (this.phase !== 'rally' || this.hitter === 1 || f.swing || this.clock - this.wasted < 0.24) return false;
+    if (this.phase !== 'rally' || this.hitter === 1 || f.swing || (!this.patient && this.clock - this.wasted < 0.24)) return false;
     const c = f.contact;
     const again = this.clock - this.lastPress < 0.4;
     if (!c) {
@@ -411,7 +416,7 @@ export class Match {
       this.lastPress = this.clock;
       return false;
     }
-    const off = this.since - ago - c.t + SWING * 0.4;
+    const off = this.patient ? 0 : this.since - ago - c.t + SWING * 0.4;
     const w = windowOf(f.hard, f.heavy);
     if (off < -w.early || off > w.late) {
       // 太早、太晚都说一声

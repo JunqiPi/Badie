@@ -2,6 +2,7 @@
 // 价钱和每场最多挣多少都由服务器说了算（supabase/migrations/…_game_saves.sql），这里只负责问和显示
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Habit } from '../game/clone';
 import type { Outfit } from '../game/kit';
 import { loadProgress, saveProgress } from '../game/progress';
 import type { Trained } from '../game/roster';
@@ -26,6 +27,8 @@ export interface Finish {
   theirs: number;
   target: number;
   points: number;
+  /** 这一场的打法：排位没人的时候，别人会碰到照这个打的克隆体 */
+  habit?: Partial<Habit> | null;
 }
 
 export const itemId = (kind: Kind, id: string) => `${kind}:${id}`;
@@ -78,6 +81,7 @@ export function useGameSave() {
   /** 打完一场。没登录或断网：先记在这个浏览器里 */
   const finish = useCallback(async (f: Finish) => {
     if (mine.current && supabase) {
+      if (f.habit) void supabase.rpc('game_habit', { p_habit: f.habit }).then(() => {});
       const { data, error } = await supabase.rpc('game_finish', { p_level: f.level, p_mine: f.mine, p_theirs: f.theirs, p_target: f.target, p_points: f.points });
       if (!error && data) return setSave(data as GameSave);
     }
