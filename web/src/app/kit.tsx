@@ -380,11 +380,11 @@ export function CardFan({ className = 'max-[379px]:scale-[0.8]' }: { className?:
         >
           <span className={`grid size-[54px] place-items-center rounded-full border-2 border-stroke text-[1.4rem] font-black ${fill[avatar]}`}>{[...t(name)][0]}</span>
           <span className="text-headline">{t(name)}</span>
-          <LevelBadge rating={rating} />
+          <LevelBadge rating={rating} named={false} />
         </div>
       ))}
       <Shuttlecock className="absolute top-0 right-2 size-16" />
-      <span className="absolute bottom-0 left-0"><Starburst tint="lime" size={64}>GO</Starburst></span>
+      <span className="absolute -bottom-2 -left-1"><Starburst tint="lime" size={64}>GO</Starburst></span>
     </div>
   );
 }

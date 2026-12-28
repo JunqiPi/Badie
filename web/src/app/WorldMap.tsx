@@ -1,5 +1,5 @@
-// 首页的世界地图：每个点都是真实的球馆，陆地是球馆自己“画”出来的。羽毛球在有对手的城市之间飞来飞去。
-// 指着哪里就显示哪个国家、几家球馆，点一下进那个国家的页面
+// 首页的世界地图：白点是陆地，黑点是真实的球馆，越大越多。羽毛球在有对手的城市之间飞，落到哪就标出那里有几家球馆。
+// 指着哪里就显示哪个国家（或城市）、几家球馆，点一下进那一页
 
 import { useEffect, useRef, useState } from 'react';
 import type { World } from '../lib/world';
@@ -44,7 +44,9 @@ const INK = '#17140f';
 export function WorldMap({ world }: { world?: World }) {
   useLocale();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [over, setOver] = useState<{ country: number; x: number; y: number } | null>(null);
+  const [over, setOver] = useState<{ country: number; city: number; x: number; y: number } | null>(null);
+  /** 球刚落在哪个城市 */
+  const [landed, setLanded] = useState(-1);
   const hot = useRef(-1);
   const redraw = useRef<() => void>(() => {});
   const rail = useRef<HTMLDivElement>(null);
@@ -78,16 +80,26 @@ export function WorldMap({ world }: { world?: World }) {
       const b = base.getContext('2d')!;
       b.scale(ratio, ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const dot = (column: number, row: number, r: number) => {
+        const x = (column + 0.5) * unit;
+        const y = (row + 0.5) * unit;
+        b.moveTo(x + r * unit, y);
+        b.arc(x, y, r * unit, 0, 7);
+      };
+      b.fillStyle = '#ffffff';
+      b.beginPath();
+      let at = 0;
+      for (const [i, run] of world.land.entries()) {
+        if (i % 2) for (let k = at; k < at + run; k++) dot(k % world.columns, Math.floor(k / world.columns), 0.34);
+        at += run;
+      }
+      b.fill();
       for (const pass of [false, true]) {
         b.fillStyle = pass ? '#ff5a3c' : INK;
         b.beginPath();
         for (let i = 0; i < world.cells.length; i += 4) {
           if ((world.cells[i + 3] === hot.current) !== pass) continue;
-          const r = unit * Math.min(0.72, 0.36 + Math.log10(world.cells[i + 2]) * 0.18) * (pass ? 1.25 : 1);
-          const x = (world.cells[i] + 0.5) * unit;
-          const y = (world.cells[i + 1] + 0.5) * unit;
-          b.moveTo(x + r, y);
-          b.arc(x, y, r, 0, 7);
+          dot(world.cells[i], world.cells[i + 1], Math.min(0.62, 0.34 + Math.log10(world.cells[i + 2]) * 0.12) * (pass ? 1.2 : 1));
         }
         b.fill();
       }
@@ -98,6 +110,7 @@ export function WorldMap({ world }: { world?: World }) {
     let from = Math.floor(Math.random() * cities.length);
     let to = (from + 3) % cities.length;
     let began = 0;
+    let told = 0;
     const flight = 2100;
     const path = (u: number) => {
       const a = cities[from];
@@ -128,7 +141,13 @@ export function WorldMap({ world }: { world?: World }) {
       if (still) return;
       if (!began) began = now;
       let u = (now - began) / flight;
-      if (u > 1.25) {
+      if (u >= 1 && !told) {
+        told = now;
+        setLanded(to);
+      }
+      if (told && now - told > 1900) {
+        told = 0;
+        setLanded(-1);
         from = to;
         to = (to + 1 + Math.floor(Math.random() * (cities.length - 1))) % cities.length;
         began = now;
@@ -176,7 +195,7 @@ export function WorldMap({ world }: { world?: World }) {
         ctx.stroke();
         ctx.restore();
       } else {
-        const ring = (u - 1) / 0.25;
+        const ring = Math.min(1, (u - 1) / 0.25);
         ctx.beginPath();
         ctx.arc(cities[to][1] * unit, cities[to][2] * unit, pin * (1.2 + ring * 2.6), 0, 7);
         ctx.strokeStyle = `rgba(23,20,15,${1 - ring})`;
@@ -224,7 +243,8 @@ export function WorldMap({ world }: { world?: World }) {
         best = world.cells[i + 3];
       }
     }
-    return best < 0 ? null : { country: best, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
+    const city = world.cities.findIndex((c) => Math.hypot(c[1] - x, c[2] - y) * unit < 11);
+    return best < 0 ? null : { country: best, city, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
   }
   function point(found: ReturnType<typeof find>) {
     setOver(found);
@@ -234,9 +254,15 @@ export function WorldMap({ world }: { world?: World }) {
   }
 
   const country = over && world ? world.countries[over.country] : null;
+  // 指着的国家或城市；没指着就是球刚落下的城市
+  const city = world?.cities[over ? over.city : landed];
+  const label = !world ? null
+    : city ? { name: t(city[0]), count: city[3], x: city[1] / world.columns, y: city[2] / world.rows, lift: 12 }
+    : country && over ? { name: countryName(country[0]), count: country[2], x: over.x, y: over.y, lift: 14 }
+    : null;
   return (
     // 手机上地图比屏幕宽，左右滑着看；一开始停在自己这边（按时区估）
-    <div ref={rail} className="overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+    <div ref={rail} className="-mt-10 overflow-x-auto overscroll-x-contain pt-10 [scrollbar-width:none]">
       <div className="relative min-w-[44rem]">
       <canvas
         ref={canvas}
@@ -248,15 +274,16 @@ export function WorldMap({ world }: { world?: World }) {
         onPointerLeave={() => point(null)}
         onClick={(e) => {
           const found = find(e);
-          if (found && world) navigate(inLanguage(world.countries[found.country][1]));
+          if (found && world) navigate(inLanguage(world.cities[found.city]?.[4] ?? world.countries[found.country][1]));
         }}
       />
-      {country && over && (
+      {label && (
         <p
+          key={label.name}
           className="sticker pointer-events-none absolute z-10 rounded-xl! px-3 py-1.5 text-footnote font-bold whitespace-nowrap"
-          style={{ left: `${over.x * 100}%`, top: `${over.y * 100}%`, transform: `translate(${over.x > 0.7 ? '-100%' : over.x < 0.3 ? '0' : '-50%'}, calc(-100% - 14px))` }}
+          style={{ left: `${label.x * 100}%`, top: `${label.y * 100}%`, transform: `translate(${label.x > 0.7 ? '-100%' : label.x < 0.3 ? '0' : '-50%'}, calc(-100% - ${label.lift}px))` }}
         >
-          {countryName(country[0])} · {t('{n} place to play|{n} places to play', { n: country[2] })}
+          {label.name} · {t('{n} place to play|{n} places to play', { n: label.count })}
         </p>
       )}
       </div>

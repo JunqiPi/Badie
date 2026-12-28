@@ -35,11 +35,17 @@ type Point = { mine: boolean; line: string; shots: LoggedShot[]; key: number };
 type Call = { text: string; tone: 'lime' | 'surface' | 'peach'; key: number };
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const able = () => {
+/** 能不能画三维；没有显卡的浏览器靠处理器硬算，画得出来但很慢 */
+const drawing = (): 'no' | 'slow' | 'yes' => {
   try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'));
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return 'no';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software|basic render/i.test(card) ? 'slow' : 'yes';
   } catch {
-    return false;
+    return 'no';
   }
 };
 
@@ -57,6 +63,9 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   const handler = useRef<(e: GameEvent) => void>(() => {});
   const onFrame = useRef<(stage: Stage) => void>(() => {});
   const visible = useRef(true);
+  /** 背景里的对打画得太慢，停在一张画面上，把机器让给网页；真的开打再动起来 */
+  const resting = useRef(false);
+  const pace = useRef({ from: 0, last: 0, frames: 0 });
 
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -101,47 +110,55 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     s.play(m, RIVALS[at], 'watch', t('You'));
   }, []);
 
-  // 载入：页面先显示图片，空下来再下载三维部分
+  // 载入：页面先显示图片，空下来再下载三维部分。整个过程只走一次，中途点了“开打”也不重来
+  const loading = useRef(false);
+  const gone = useRef(false);
+  const load = useCallback(async () => {
+    if (loading.current || gone.current) return;
+    loading.current = true;
+    try {
+      const k = await loadKit();
+      if (gone.current || !canvas.current) return;
+      tools.current = k;
+      const small = Math.min(innerWidth, innerHeight) < 600;
+      sound.current = new k.Sound(loadProgress().muted);
+      const s = new k.Stage(canvas.current, {
+        sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
+        onEvent: (e) => handler.current(e),
+        onFrame: (x) => onFrame.current(x),
+      });
+      await s.load('/game/', '#ffe36e');
+      if (gone.current) return s.dispose();
+      stage.current = s;
+      demo();
+      s.start();
+      setReady(true);
+    } catch (error) {
+      console.error(error);
+      kit = undefined;
+      if (!gone.current) setFailed(true);
+    }
+  }, [demo]);
   useEffect(() => {
-    if (!able()) return setFailed(true);
-    let gone = false;
-    const light = calm() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (light && !wanted) return;
-    const begin = async () => {
-      try {
-        const k = await loadKit();
-        if (gone || !canvas.current) return;
-        tools.current = k;
-        const small = Math.min(innerWidth, innerHeight) < 600;
-        sound.current = new k.Sound(loadProgress().muted);
-        const s = new k.Stage(canvas.current, {
-          sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
-          onEvent: (e) => handler.current(e),
-          onFrame: (x) => onFrame.current(x),
-        });
-        await s.load('/game/', '#ffe36e');
-        if (gone) return s.dispose();
-        stage.current = s;
-        demo();
-        s.start();
-        setReady(true);
-      } catch (error) {
-        console.error(error);
-        kit = undefined;
-        if (!gone) setFailed(true);
-      }
-    };
+    gone.current = false;
+    const can = drawing();
+    if (can === 'no') {
+      setFailed(true);
+      return;
+    }
+    // 要求少动画、省流量、没有显卡的：先只放一张图，点了才下载
+    const light = calm() || can === 'slow' || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
-    if (wanted) void begin();
-    else idle(() => !gone && void begin(), { timeout: 1500 });
+    if (!light) idle(() => void load(), { timeout: 1500 });
     return () => {
-      gone = true;
+      gone.current = true;
+      loading.current = false;
       stage.current?.dispose();
       stage.current = null;
       sound.current?.close();
       sound.current = null;
     };
-  }, [wanted && !ready ? 'now' : 'idle', demo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [load]);
 
   // 画布跟着外框变大小；看不见、切到后台就停下来
   useEffect(() => {
@@ -151,7 +168,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     size.observe(box);
     const run = () => {
       if (visible.current && !document.hidden) {
-        stage.current?.start();
+        if (!resting.current) stage.current?.start();
         sound.current?.resume();
       } else {
         stage.current?.pause();
@@ -201,6 +218,8 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     // 时机圈：刚开始画得明显，等级高了就淡，靠自己看球
     s.ring.strength = next.level <= 2 ? 1 : next.level <= 4 ? 0.75 : 0.45;
     s.play(m, next, saved.view as View, t('You'));
+    resting.current = false;
+    s.start();
     onPlaying?.(true);
     window.setTimeout(() => setIntro(false), 4200);
   }, [onPlaying, rival.level]);
@@ -208,7 +227,11 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   const play = () => {
     if (failed) return;
     sound.current?.unlock();
-    if (!ready) return setWanted(true);
+    if (!ready) {
+      setWanted(true);
+      void load();
+      return;
+    }
     start(rival, progress);
   };
   // 点了“开打”但还没下载完：下载完马上开始
@@ -282,8 +305,22 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   // 第一场的教学：球到面前时放慢，告诉你这一球划哪边。三种都打过就不再出现
   onFrame.current = (s) => {
     const m = match.current;
-    if (!m || m.demo) return;
-    const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0.05;
+    if (!m) return;
+    if (m.demo) {
+      const now = performance.now();
+      const { current: p } = pace;
+      if (now - p.last > 1000) Object.assign(p, { from: now, frames: 0 });
+      p.last = now;
+      p.frames++;
+      if (now - p.from < 4000) return;
+      if (p.frames < 80) {
+        resting.current = true;
+        s.pause();
+      }
+      Object.assign(p, { from: now, frames: 0 });
+      return;
+    }
+    const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0 && !m.serving;
     if (should !== serving) setServing(should);
     if (s.replaying !== rerun) {
       setRerun(s.replaying);
@@ -626,15 +663,15 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
           </button>
           <button type="button" onClick={share} aria-label={t('Share')} className="button button-lg button-quiet aspect-square p-0!"><Icon name="share" className="size-5" /></button>
         </div>
-        <ul className="flex justify-between gap-1" aria-label={t('Opponents')}>
+        <ul className="grid grid-cols-9 gap-1" aria-label={t('Opponents')}>
           {RIVALS.map((r) => {
             const open = r.level <= progress.open;
             return (
-              <li key={r.level} className="max-w-9 flex-1">
+              <li key={r.level}>
                 <button
                   type="button" disabled={!open} onClick={() => onPlay(r)}
                   aria-label={`${t('Level {n}', { n: r.level })} · ${r.name}`} title={open ? `${r.name}, ${t(r.city)}` : undefined}
-                  className={`press grid aspect-square w-full place-items-center rounded-full border-2 text-footnote font-black ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
+                  className={`press mx-auto grid aspect-square w-full max-w-9 place-items-center rounded-full border-2 text-footnote font-black ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
                 >
                   {r.level}
                 </button>

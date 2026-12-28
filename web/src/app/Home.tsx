@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { setArea, useArea } from './area';
 import { Combobox } from './Combobox';
 import { CourtGame } from './CourtGame';
-import { CourtList, MyCourts } from './CourtList';
+import { Clip, CourtList, line, MyCourts, number, unwritten } from './CourtList';
 import { useMyCourts } from './courtNames';
 import { km } from './Courts';
 import { currentLocale, startLocale, t, useLocale } from './i18n';
@@ -57,7 +57,7 @@ function NearbyCourts() {
     supabase!.rpc('venues_near', { lat: area.lat, lng: area.lon, radius_km: 15, max_results: 3 }).then(({ data }) => setCourts((data ?? []) as NearbyVenue[]));
   }, [area?.lat, area?.lon]);
 
-  if (!area) return <AreaPrompt />;
+  if (!area) return <AreaPrompt tint="butter" />;
   return (
     <div className="sticker grid p-2">
       {courts === undefined && [0, 1, 2].map((i) => <div key={i} className="skeleton m-2 h-12" />)}
@@ -134,14 +134,16 @@ function Courts() {
   // 自己所在的国家排最前，其余按球馆多少排
   const home = navigator.languages?.map((tag) => tag.split('-').at(-1)!.toLowerCase()).find((code) => world?.countries.some((c) => c[0] === code));
   const top = world ? [...world.countries].sort((a, b) => Number(b[0] === home) - Number(a[0] === home) || b[2] - a[2]).slice(0, 12) : undefined;
-  const number = (n: number) => n.toLocaleString(currentLocale());
+  const count = (n: number) => n.toLocaleString(currentLocale());
+  // 不知道你在哪的时候，先列出你那个国家球馆最多的几个城市（按浏览器语言里的地区猜）
+  const mine = !area && home ? world?.countries.find((c) => c[0] === home) : undefined;
   return (
     <section id="courts" aria-labelledby="courts-title" className="grid scroll-mt-24 gap-8 lg:gap-10">
       <div className="tile relative overflow-hidden rounded-[28px]! bg-sky text-on-accent">
         <div className="grid gap-5 p-5 pb-0 sm:p-8 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-end lg:p-10 lg:pb-0">
           <div className="grid gap-1.5">
             <h2 id="courts-title" className={heading}>{t('Where the world plays badminton')}</h2>
-            <p className="min-h-6 font-bold">{world && t('{n} courts in {countries} countries', { n: number(world.total), countries: world.countries.length })}</p>
+            <p className="min-h-6 font-bold">{world && t('{n} courts in {countries} countries', { n: count(world.total), countries: world.countries.length })}</p>
           </div>
           <PlaceSearch />
         </div>
@@ -153,15 +155,24 @@ function Courts() {
           <h3 className="text-title2">{t('Near you')}</h3>
           <NearbyCourts />
           {area && <Link to="/courts/" className="link justify-self-start text-subhead">{t('See all courts nearby')}</Link>}
+          {mine && mine[3].length > 0 && (
+            <ul aria-label={countryName(mine[0])} className="flex flex-wrap gap-2">
+              {mine[3].map(([name, path, venues]) => (
+                <li key={path}>
+                  <Link to={inLanguage(path)} className="toggle">{name} <span className="text-ink-secondary tabular-nums">{count(venues)}</span></Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="grid gap-4">
           <h3 className="text-title2">{t('By country')}</h3>
           <ul className="flex flex-wrap gap-2">
             {top
-              ? top.map(([code, path, count]) => (
+              ? top.map(([code, path, venues]) => (
                 <li key={code}>
                   <Link to={inLanguage(path)} className="toggle">
-                    {countryName(code)} <span className="text-ink-secondary tabular-nums">{number(count)}</span>
+                    {countryName(code)} <span className="text-ink-secondary tabular-nums">{count(venues)}</span>
                   </Link>
                 </li>
               ))
@@ -227,6 +238,7 @@ function PlaceSearch() {
 function Regulars() {
   const [court, setCourt] = useState<Court | null>(null);
   const { courts } = useMyCourts();
+  const find = useRef<HTMLDivElement>(null);
   if (!supabase) return null;
   return (
     <section aria-labelledby="regulars" className="grid items-start gap-8 lg:grid-cols-2 lg:gap-16">
@@ -235,27 +247,33 @@ function Regulars() {
         <p className="max-w-prose text-[1.0625rem] leading-relaxed text-ink-secondary">
           {t('Add your rough level, on as many courts as you like. Others who play there can see it and add you as a friend.')}
         </p>
-        <CourtSearch onPick={setCourt} label={t('Search courts by name')} />
+        <div ref={find}><CourtSearch onPick={setCourt} label={t('Search courts by name')} /></div>
+        <div className="mt-2 max-w-sm"><QuizEntry /></div>
       </div>
       <div className="grid gap-6">
-        {court ? <CourtList key={court.id} venueId={court.id} venueName={court.name} title={court.name} /> : courts?.length ? <MyCourts title={t('Your courts')} removable /> : <Paper />}
+        {court ? <CourtList key={court.id} venueId={court.id} venueName={court.name} title={court.name} /> : courts?.length ? <MyCourts title={t('Your courts')} removable /> : <Paper onClick={() => find.current?.querySelector('input')?.focus()} />}
       </div>
     </section>
   );
 }
 
-/** 还没选球馆时：一张空白的名单，第一行留给你 */
-function Paper() {
+/** 还没选球馆时：一张空白的名单，第一行留给你。点它就去选球馆 */
+function Paper({ onClick }: { onClick: () => void }) {
   return (
-    <div aria-hidden="true" className="sticker grid bg-butter! px-5 pt-3 pb-1 text-on-accent">
-      <span className="flex justify-between border-b-2 border-[#17140f] pb-2 text-footnote font-bold"><span>{t('Players')}</span><span>{t('Level')}</span></span>
-      {[0, 1, 2, 3].map((i) => (
-        <span key={i} className="flex h-14 items-center gap-4 border-b-2 border-[#17140f]/20 last:border-0">
-          <b className="w-4 text-subhead font-black tabular-nums opacity-60">{i + 1}</b>
-          {i === 0 && <span className="marker flex-1 rounded-lg! px-3! py-1.5 text-headline">{t('Your name')}</span>}
-          {i === 0 && <span className="chip bg-white">?</span>}
-        </span>
-      ))}
+    <div aria-hidden="true" onClick={onClick} className="relative cursor-pointer pt-3.5">
+      <Clip />
+      <div className="sticker overflow-hidden">
+        <p className="border-b-2 border-stroke px-4 pt-7 pb-3 text-title3 sm:px-5">{t('Who plays here')}</p>
+        <div className="relative before:absolute before:inset-y-0 before:left-11 before:w-0.5 before:bg-pink">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <div key={n} className={`${line} last:border-b-0 ${n === 1 ? 'bg-lime/30' : ''}`}>
+              <span className={`${number} ${n === 1 ? '' : 'opacity-60'}`}>{n}</span>
+              {n === 1 && <span className="flex-1 text-headline">{t('Your name')}</span>}
+              {n === 1 && <span className={unwritten}>Lv.?</span>}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -263,17 +281,16 @@ function Paper() {
 /** 其余的功能在 App 里：找同实力的球友、约球、记比分。网页上也能用，所以留一个入口 */
 function InTheApp() {
   return (
-    <section aria-labelledby="in-app" className="sticker grid gap-6 bg-[#17140f]! p-6 text-[#f5f0e6] sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:p-12">
+    <section aria-labelledby="in-app" className="tile grid gap-6 rounded-[28px]! bg-mint p-6 text-on-accent sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:p-12">
       <div className="grid gap-5">
         <h2 id="in-app" className={heading}>{t('Need someone to play with?')}</h2>
-        <p className="max-w-prose text-[1.0625rem] leading-relaxed opacity-80">{t('Badie finds players at your level near you. Free.')}</p>
+        <p className="max-w-prose text-[1.0625rem] leading-relaxed">{t('Badie finds players at your level near you. Free.')}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <GetTheApp className="button button-lg" noteClassName="text-footnote opacity-70" />
-          <Link to={signInFirst('/play/')} className="link px-2 py-3 text-subhead">{t('Use it on the web')}</Link>
+          <GetTheApp className="button button-lg" noteClassName="order-2 text-footnote" />
+          <Link to={signInFirst('/play/')} className="link order-1 px-2 py-3 text-subhead">{t('Use it on the web')}</Link>
         </div>
-        <div className="max-w-sm"><QuizEntry /></div>
       </div>
-      <div className="max-lg:hidden lg:px-10"><CardFan className="lg:scale-110" /></div>
+      <div className="max-sm:-mx-4 max-sm:-my-3 lg:px-6"><CardFan className="max-sm:scale-[0.82] lg:scale-110" /></div>
     </section>
   );
 }
