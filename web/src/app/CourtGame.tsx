@@ -428,6 +428,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       // 对方打出完美杀球：四周的速度线
       if (/smash|kill/.test(e.shot.stroke) && e.quality > 0.9) setRush(m.clock);
     }
+    if (e.type === 'tape' && e.cord) setCall({ text: t('Over the tape'), tone: e.side === 1 ? 'lime' : 'peach', big: e.side === 1, key: m.clock });
     if (e.type === 'bet' && !m.me.dive) setCall({ text: e.right ? t('Read it') : t('Wrong side'), tone: e.right ? 'lime' : 'peach', key: m.clock });
     if (e.type === 'swing' && e.side === 1 && e.why) setCall({ text: e.why === 'early' ? t('Too early') : t('Too late'), tone: 'peach', big: e.why === 'late', key: m.clock });
     if (e.type === 'hit' && e.side === 1) {

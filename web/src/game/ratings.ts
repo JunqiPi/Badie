@@ -1,5 +1,5 @@
 // 能力值：每个人七项，40–99。规则只认换算出来的 Skill，不认名字；电脑和玩家、谁和谁打都用同一套换算。
-// 40 上下是刚会打，55–70 是球馆里 3–5 级，80 上下是国家一级，90 以上是世界冠军
+// 100 只有一项：Kirito 的控球。40 上下是刚会打，55–70 是球馆里 3–5 级，80 上下是国家一级，90 以上是世界冠军
 
 import type { Skill } from './rivals.ts';
 
@@ -20,7 +20,7 @@ export interface Ratings {
 export const RATINGS = ['power', 'speed', 'stamina', 'touch', 'defence', 'craft', 'jump'] as const;
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
-const u = (rating: number) => (clamp(rating, 20, 99) - 40) / 59;
+const u = (rating: number) => (clamp(rating, 20, 100) - 40) / 59;
 
 /** eager、sense 只有电脑用 */
 export function skillOf(r: Ratings): Skill {
@@ -57,7 +57,7 @@ const WEIGHT: Record<keyof Ratings, number> = { power: 0.17, speed: 0.2, stamina
 export const overall = (r: Ratings) => Math.round(RATINGS.reduce((sum, k) => sum + r[k] * WEIGHT[k], 0));
 
 export const plus = (r: Ratings, add: Partial<Ratings>): Ratings =>
-  Object.fromEntries(RATINGS.map((k) => [k, clamp(r[k] + (add[k] ?? 0), 20, 99)])) as unknown as Ratings;
+  Object.fromEntries(RATINGS.map((k) => [k, clamp(r[k] + (add[k] ?? 0), 20, Math.max(99, r[k]))])) as unknown as Ratings;
 
 /** 联机时把两个人拉到同一个总评：长处和短处都还在，但谁也不能靠球员贵来赢 */
 export function level(r: Ratings, to: number): Ratings {

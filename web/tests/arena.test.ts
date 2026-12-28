@@ -512,3 +512,48 @@ test('接杀挡网：人再狼狈，点准了也挡得到网前一米；点晚�
   assert.ok(land('min-jun', 1, DEPTH.block![0]) < 0.8);
   assert.ok(land('min-jun', 0.45, middle) > land('min-jun', 1, middle) + 0.15);
 });
+
+test('放网高低看控球：手稳的贴着网过，Kirito 点准了常打出滚网，新手打不出', () => {
+  const c: Contact = { t: 0.7, p: { x: 1.2, y: 0.7, z: 1.3 }, incoming: 7, grip: 'fore', spot: { r: 0.8, d: 2 }, stretch: 0.6, spare: 0 };
+  const nets = (id: string, quality: number) => {
+    const p = playerOf(id);
+    const k = humanSkill(p.ratings, id);
+    const random = seeded(21);
+    const shots = Array.from({ length: 300 }, () => hit(newBody(1, 1, k.agility, k.stamina), c, { intent: 'soft', aim: 0.4, quality, smash: k.smash, spread: k.spread, strength: k.strength, defence: k.defence, random }));
+    const over = shots.map((x) => x.flight.clearance ?? -1).sort((a, b) => a - b);
+    return { high: over[270], miss: over.filter((n) => n < -0.03).length / 300, cord: shots.filter((x) => x.cord).length / 300 };
+  };
+  const [novice, star] = [nets('you', 0.8), nets('kirito', 0.8)];
+  assert.ok(novice.high < 0.4 && star.high < 0.15 && star.high < novice.high * 0.6, `${novice.high} ${star.high}`);
+  assert.ok(nets('kirito', 1).cord > 0.3 && star.cord > 0.2 && novice.cord === 0, `${nets('kirito', 1).cord} ${star.cord}`);
+  assert.ok(star.miss < 0.03 && novice.miss < 0.15, `${star.miss} ${novice.miss}`);
+});
+
+test('滚网：球蹭着白带翻过去，两边算出来一样，对方接得到', () => {
+  let rolled = 0;
+  let back = 0;
+  for (let g = 0; g < 4; g++) {
+    const p = playerOf('kirito');
+    const rnd = seeded(g + 3);
+    const m = new Match(OPPONENTS[9], { random: seeded(g * 13 + 5), target: 11, human: humanSkill(p.ratings, p.id), hand: p.hand });
+    let seen = -1;
+    let open = false;
+    for (let i = 0; i < 90 * 400 && m.phase !== 'over'; i++) {
+      m.step(1 / 90);
+      if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 1);
+      if (m.phase === 'rally' && m.hitter === -1 && m.me.contact && !m.me.swing && m.due !== null && m.due <= 0 && seen !== m.hitAt) {
+        seen = m.hitAt;
+        m.press(m.me.contact.p.z < 2.9 ? 'soft' : 'deep', rnd() < 0.5 ? -1 : 1);
+      }
+      for (const e of m.take()) {
+        if (e.type === 'tape' && e.cord) {
+          assert.ok(e.over);
+          if (e.side === 1) [rolled, open] = [rolled + 1, true];
+        } else if (e.type === 'hit' && e.side === -1 && open) [back, open] = [back + 1, false];
+        else if (e.type === 'point') open = false;
+      }
+    }
+  }
+  assert.ok(rolled > 10, String(rolled));
+  assert.ok(back / rolled > 0.5, `${back}/${rolled}`);
+});

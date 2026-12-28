@@ -142,7 +142,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   s public.game_saves;
-  start constant jsonb := '{"power": 50, "speed": 52, "stamina": 52, "touch": 50, "defence": 50, "craft": 44, "jump": 44}';
+  start constant jsonb := '{"power": 50, "speed": 52, "stamina": 52, "touch": 50, "defence": 50, "craft": 44, "jump": 44}'::jsonb;
   k text;
   had int;
   more int;

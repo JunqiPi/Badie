@@ -64,7 +64,8 @@ export type GameEvent =
   | { type: 'swing'; side: Side; miss: boolean; why?: 'early' | 'late' }
   /** 自己选的站位押对了没有 */
   | { type: 'bet'; right: boolean }
-  | { type: 'tape'; p: Vec; over: boolean }
+  /** 擦网。side = 谁打的；cord = 搓出来的滚网，不是碰巧 */
+  | { type: 'tape'; side: Side; p: Vec; over: boolean; cord: boolean }
   | { type: 'netted'; p: Vec }
   | { type: 'bounce'; p: Vec; in: boolean; near: number; speed: number }
   | { type: 'point'; to: Side; reason: Reason; shots: LoggedShot[] }
@@ -78,7 +79,7 @@ export type Wire =
   | { k: 'plan'; at: number | null; leap?: boolean }
   /** 挥拍了：t 秒以后、球飞到第 at 秒时碰到 */
   | { k: 'swing'; t: number; at: number }
-  | { k: 'hit'; p: Vec; v: Vec; stroke: Stroke; intent: Intent; target: Spot; quality: number; stretch: number; dive: boolean; held: boolean; off: number | null; shown?: Swing['shown']; at: Spot; seed: number }
+  | { k: 'hit'; p: Vec; v: Vec; stroke: Stroke; intent: Intent; target: Spot; quality: number; stretch: number; dive: boolean; held: boolean; off: number | null; shown?: Swing['shown']; at: Spot; seed: number; cord?: boolean }
   | { k: 'point'; mine: boolean; reason: Reason; score: [number, number] }
   | { k: 'wish'; spot: Spot };
 
@@ -256,6 +257,10 @@ export class Match {
   /** 上一次划得太早是什么时候：拍子挥空了要收回来才能再挥 */
   private wasted = -9;
   private settled = false;
+  /** 这一拍是搓出来的滚网 */
+  private cord = false;
+  /** 球刚滚过网，还在翻跟头 */
+  tumbling = false;
   /** 对面是真人 */
   readonly online: boolean;
   /** 还没发出去的话 */
@@ -310,6 +315,7 @@ export class Match {
     this.shots = [];
     this.taped = false;
     this.settled = false;
+    this.cord = this.tumbling = false;
     for (const f of [this.me, this.foe]) {
       f.contact = null;
       f.swing = null;
@@ -526,7 +532,7 @@ export class Match {
       Object.assign(f.body, w.at);
       this.serving = null;
       this.luck = w.seed;
-      this.fire(f, { stroke: w.stroke, intent: w.intent, target: w.target, v, flight: fly(p, v) }, p, w.quality, w.stretch, w.dive, w.held, w.off, w.shown);
+      this.fire(f, { stroke: w.stroke, intent: w.intent, target: w.target, v, flight: fly(p, v), cord: w.cord }, p, w.quality, w.stretch, w.dive, w.held, w.off, w.shown);
     } else {
       this.verdict = w;
       // 球在这边还没落地：看着它落完再算
@@ -605,12 +611,12 @@ export class Match {
     const t = this.since;
 
     // 过网那一下：下网、擦网
-    if (!this.taped && f.crossing !== null && t >= f.crossing && f.clearance !== null && f.clearance < 0.012) {
+    if (!this.taped && f.crossing !== null && t >= f.crossing && f.clearance !== null && (this.cord || f.clearance < 0.012)) {
       this.taped = true;
       const p = at(f, f.crossing).p;
-      if (f.clearance > -0.03) {
-        const over = this.roll() < 0.5 + f.clearance * 12;
-        this.events.push({ type: 'tape', p, over });
+      if (this.cord || f.clearance > -0.03) {
+        const over = this.roll() < 0.5 + f.clearance * 12 || this.cord;
+        this.events.push({ type: 'tape', side: this.hitter, p, over, cord: this.cord });
         this.deflect(p, over);
         if (!over) {
           this.settled = true;
@@ -765,7 +771,7 @@ export class Match {
     const s = at(this.flight!, this.since);
     const contact: Contact = { ...c, p: s.p, incoming: speed(s.v) };
     if (f.air > 0.05) contact.p = { ...s.p };
-    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, random: this.random });
+    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, tumbling: this.tumbling, random: this.random });
     f.body.agility = f.skill.agility;
     f.burst = 1;
     tire(f.body, COST[shot.stroke as keyof typeof COST] ?? 0);
@@ -784,7 +790,7 @@ export class Match {
   private fire(f: Fighter, shot: Shot, p: Vec, quality: number, stretch: number, dive: boolean, held: boolean, off: number | null, shown?: Swing['shown']) {
     if (this.online && f.side === 1) {
       this.luck = 1 + Math.floor(this.random() * 2147483000);
-      this.wires.push({ k: 'hit', p, v: shot.v, stroke: shot.stroke, intent: shot.intent, target: shot.target, quality, stretch, dive, held, off, shown: shown && { intent: shown.intent, aim: shown.aim }, at: { r: f.body.r, d: f.body.d }, seed: this.luck });
+      this.wires.push({ k: 'hit', p, v: shot.v, stroke: shot.stroke, intent: shot.intent, target: shot.target, quality, stretch, dive, held, off, shown: shown && { intent: shown.intent, aim: shown.aim }, at: { r: f.body.r, d: f.body.d }, seed: this.luck, ...(shot.cord ? { cord: true } : {}) });
     }
     const other = this.who(-f.side as Side);
     const previous = this.shots[this.shots.length - 1];
@@ -815,6 +821,8 @@ export class Match {
     this.hitter = f.side;
     this.shuttle = { p: { ...p }, v: { ...shot.v } };
     this.taped = false;
+    this.cord = !!shot.cord;
+    this.tumbling = false;
     const grip = f.contact?.grip ?? 'under';
     f.swing = null;
     f.contact = null;
@@ -952,7 +960,13 @@ export class Match {
       if (f.landing && f.stuck > 0.1 && toLocal(f.side, flight.land).d < 3) steps = [[1, 0], [1.15, 0]];
     } else if (f.fate === 'save') steps = [[1, 0], [1.25, 0], [1.15, STRIDE, true], [1.1, lunge], [1.5, lunge + 0.2], [2, lunge + 0.5]];
     else if (f.fate === 'lost') steps = this.random() < 0.3 ? [[1, 0]] : [];
-    else if (f.body.legs > 0.12 && (quick || this.random() < 0.12)) steps.push([1, STRIDE, true], [1, lunge]);
+    else if (f.body.legs > 0.12) {
+      // 杀完被挡到网前：脚下好的人一大步跨上去捞起来，慢的人只能看着
+      const far = toLocal(f.side, flight.land).d < 3 ? clampN((skill.agility - 0.7) / 0.35, 0, 1.2) : 0;
+      if (quick) steps.push([1, STRIDE, true]);
+      else if (far > 0) steps.push([1 + 0.1 * far, STRIDE * far, true]);
+      if (quick || this.random() < 0.12) steps.push([1, lunge]);
+    }
     if (!steps.some(([burst, dive, stride]) => go(burst, dive, stride)) && (auto ? f.fate === 'save' : !f.fooled && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下
       wait = Math.min(wait, 0.05);
@@ -1096,6 +1110,7 @@ export class Match {
     this.flight = { ...fly(from, v), clearance: 1, crossing: 0 };
     this.hitAt = this.clock;
     this.shuttle = { p: from, v };
+    this.tumbling = over;
     if (over) {
       const receiver = this.who(-this.hitter as Side);
       receiver.react = 0.12;

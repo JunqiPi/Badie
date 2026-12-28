@@ -460,6 +460,7 @@ export class Stage {
       if (match.shots.length > 14) this.arena.stands.cheer(0.16);
     } else if (e.type === 'swing') e.miss && sound?.whoosh();
     else if (e.type === 'netted' || e.type === 'tape') {
+      if (e.type === 'tape' && e.over) this.tumble = 1;
       const v = match.flight?.samples[0]?.v;
       this.arena.net.strike(e.p.x, e.p.y, (v ? -Math.sign(e.p.z || -match.hitter) : 1) * 1.6 * match.hitter * -1);
       sound?.net(e.type === 'tape', e.p);
@@ -516,6 +517,10 @@ export class Stage {
     if (match.hitter === 1 && !this.o.calm) this.kick = 0.55;
   }
 
+  /** 滚网以后还剩多少跟头，1 到 0 */
+  private tumble = 0;
+  private flip = new THREE.Quaternion();
+
   /** 球：位置照规则层；球托永远朝前，出手后翻一下再稳住 */
   private fly(dt: number) {
     const match = this.match!;
@@ -533,6 +538,11 @@ export class Stage {
     if (match.phase === 'ready') this.dir.set(0, -0.9, match.server * 0.4).normalize();
     else if (s > 0.6) this.dir.lerp(V(v.x / s, v.y / s, v.z / s), 1 - Math.exp(-dt * 38)).normalize();
     this.shuttle.quaternion.setFromUnitVectors(V(0, 1, 0), this.dir);
+    // 滚过网的球在翻跟头，半秒多才稳住
+    if (this.tumble > 0) {
+      this.tumble = match.tumbling && match.phase === 'rally' ? Math.max(0, this.tumble - dt * 1.5) : 0;
+      this.shuttle.quaternion.premultiply(this.flip.setFromAxisAngle(V(1, 0, 0), -match.hitter * 6 * Math.PI * this.tumble ** 1.6));
+    }
     this.spin += dt * Math.min(30, s * 1.4);
     this.shuttle.rotateY(this.spin);
     // 离得远时把球画大一点，看得清从哪来

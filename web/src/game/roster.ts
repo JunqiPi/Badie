@@ -55,7 +55,7 @@ export const ROSTER: Player[] = [
     look: { skin: '#dba67c', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#ffc98f', shorts: '#17140f', shoes: '#ffc98f', height: 1.86 },
   },
   {
-    id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 98, 97, 97, 78),
+    id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 100, 97, 97, 78),
     look: { skin: '#eec3a0', hair: '#4a3021', cut: 'crop', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75 },
   },
   {

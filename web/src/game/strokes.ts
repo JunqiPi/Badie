@@ -153,6 +153,8 @@ export interface Request {
   target?: Spot;
   /** 高远、挑球打多平：0 = 又高又慢，1 = 又平又快（会被守在网前的人截） */
   flat?: number;
+  /** 来球刚滚过网，还在翻跟头 */
+  tumbling?: boolean;
   /** 0–1 的随机数 */
   random: () => number;
 }
@@ -187,7 +189,16 @@ export interface Shot {
   flight: Flight;
   /** 本来想打的落点（对方的坐标） */
   target: Spot;
+  /** 搓得贴着白带翻过去的球：滚网 */
+  cord?: boolean;
 }
+
+/** 手上功夫，0–1：从落点散得多开倒推，控球 40 是 0，99 是 1 */
+export const hands = (spread: number) => Math.max(0, Math.min(1, (1.5 - spread) / 1.22));
+
+/** 放网能搓成滚网的机会：控球 70 以上才有，100 的人点准了接近一半；人越勉强、越累越难 */
+export const cordChance = (spread: number, quality: number, stretch: number, tired = 0) =>
+  0.52 * Math.max(0, (hands(spread) - 0.5) / 0.5) ** 1.5 * quality ** 2 * (1 - 0.35 * Math.min(1, stretch)) * (1 - tired);
 
 const gauss = (random: () => number) => {
   const u = Math.max(1e-6, random());
@@ -253,9 +264,14 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
   const stroke = strokeFor(q.intent, from.y, me.d, c.leap);
-  const rough = trouble(b, c, q.quality, q.defence);
-  // 挡网是借力：拍面对上就行，人再狼狈也能挡得很近。挡得好不好，先看点得准不准，再看反应
-  const bad = stroke === 'block' ? Math.min(rough, 0.9 * (1 - q.quality) + rough * (0.34 - 0.24 * (q.defence ?? 0.5))) : rough;
+  const skill = hands(q.spread);
+  // 正在翻跟头的球（刚滚过网）拍面找不准，手上功夫好的影响小
+  const rough = trouble(b, c, q.quality, q.defence) + (q.tumbling ? 0.5 - 0.3 * skill : 0);
+  // 挡网是借力：拍面对上就行，人再狼狈也能挡得很近。挡得好不好，先看点得准不准，再看反应（来球不快就看手上）
+  const calm = c.incoming > 20 ? q.defence ?? 0.5 : Math.max(q.defence ?? 0.5, skill);
+  // 放网靠手：点得准、手上稳，人伸到底也能贴着网过；手生的人一勉强就冒高
+  const bad = stroke === 'block' ? Math.min(rough, 0.9 * (1 - q.quality) + rough * (0.34 - 0.24 * calm))
+    : stroke === 'net' ? Math.min(rough, (1 - q.quality) * (0.95 - 0.5 * skill) + rough * (0.42 - 0.3 * skill)) : rough;
   const might = force(b, c, q.quality, q.strength);
   // 越勉强越往里打：谁都会给自己留余地
   const margin = EDGE + Math.min(0.5, bad * 0.55);
@@ -318,7 +334,7 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       break;
     case 'net':
       d = 0.55 + bad * 0.6;
-      net = 0.05;
+      net = 0.045;
       break;
     case 'block':
       cap = 17;
@@ -344,7 +360,14 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   d += gauss(q.random) * (loose + (short ? 0.32 : 0.44) * s);
   // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
   net += Math.min(0.34, bad * (short ? 0.26 : 0.14));
-  const over = gauss(q.random) * (0.012 + 0.014 * q.spread + 0.13 * s + 0.07 * weary(b));
+  let over = gauss(q.random) * (0.012 + 0.014 * q.spread + (stroke === 'net' ? 0.09 : 0.13) * s + 0.07 * weary(b));
+  // 滚网：蹭着白带翻过去
+  const cord = stroke === 'net' && q.random() < cordChance(q.spread, q.quality, c.stretch, weary(b));
+  if (cord) {
+    net = 0;
+    over = 0;
+    d = Math.min(d, 0.6);
+  }
   d = Math.max(0.2, d);
   const target = { r, d };
   const to = toWorld(far, target);
@@ -359,11 +382,15 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     up = Math.min(80, Math.max(up, steep) + gauss(q.random) * 3 * s);
     shot = lob(from, to, up * DEG, cap) ?? strongest(from, to, up * DEG, cap);
   }
-  else if (stroke === 'net') shot = flattest(from, to, { cap: 16, margin: net + over, lowest: 14, highest: 84 });
+  else if (stroke === 'net') {
+    const scoop = { cap: 16, margin: net + over, lowest: 14, highest: 86 };
+    // 球贴着网快落地了：勾不到那么近，就勾远一点，先过去再说
+    shot = flattest(from, to, scoop) ?? flattest(from, toWorld(far, { r, d: d + 0.6 }), scoop) ?? flattest(from, toWorld(far, { r, d: d + 1.4 }), scoop);
+  }
   else shot = flattest(from, to, { cap, margin: net + over }) ?? flattest(from, to, { cap: Math.max(cap, 30), margin: net + over });
   shot ??= lob(from, to, 60 * DEG, 60) ?? strongest(from, to, 50 * DEG, 60);
 
-  return { stroke, intent: q.intent, v: shot.v, flight: shot.flight, target };
+  return { stroke, intent: q.intent, v: shot.v, flight: shot.flight, target, ...(cord && (shot.flight.clearance ?? 1) < 0.05 ? { cord } : {}) };
 }
 
 /** 力气不够打到底：用全力，能到哪算哪 */
