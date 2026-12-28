@@ -1,13 +1,14 @@
-// 三种操作，规则一样：方向定往哪，键定打什么。
-// - 键盘：W A S D（方向键也行）是方向，J 往下压、K 放短、L 打高远，空格停顿。
-//   球朝你来的时候，方向 = 落点；你的球飞过去的时候，方向 = 下一拍在哪等（往前封网、往后退、往一边赌）
-// - 鼠标：指着对面场上哪儿就打到哪儿，左键出手，右键停顿；自己的球飞过去时，点自己这边就去那儿等
-// - 手指：左边按住拖 = 方向，右边三个按钮打球；快划一下也能打：往上 = 高远，往下 = 往下压，点一下 = 放短
+// 操作只有三样，鼠标和手指一样：
+// - 滑：往上 = 高远、挑到后场；往下 = 杀球、往下压；点一下 = 放到网前。滑过门槛就出手，不等松手
+// - W A S D 选落点：A 左边线、D 右边线、W 后场、S 前场，两个一起按就是四个角。没按的时候看滑得往哪边斜
+// - 空格停顿（手机上按住不动）
+// 自己的球飞过去的时候，滑一下是挪站位：往上 = 往前封网，往下 = 退到后面，横着 = 赌一边。不滑就自动回位。
+// 没有鼠标也能打：方向键上、下、左右就是往上滑、往下滑、点一下
 
 import type { Spot } from './body.ts';
 import type { Intent } from './strokes.ts';
 
-export type Device = 'keys' | 'mouse' | 'touch';
+export type Device = 'mouse' | 'touch';
 /** x：右为正；y：往前（离自己远）为正。都是 −1…1 */
 export interface Dir {
   x: number;
@@ -15,151 +16,104 @@ export interface Dir {
 }
 
 export interface Controls {
-  /** dir：划出来的方向，不给就用现在按着的方向。ago：手指其实是多少秒以前动的 */
-  swing(intent: Intent, dir: Dir | null, ago: number): void;
-  /** 方向变了。fresh = 刚按下去的（按住没松手的不算重新选站位） */
-  steer(dir: Dir, fresh: boolean): void;
-  /** 鼠标指着画面上的哪儿（离画布左上角多少像素） */
-  point(x: number, y: number): void;
-  click(): void;
+  /** slant：滑得往哪边斜，−1…1；没斜就是 0。ago：手指其实是多少秒以前动的 */
+  swing(intent: Intent, slant: number, ago: number): void;
+  /** 挪站位：滑的方向 */
+  stand(dir: Dir): void;
+  /** 现在滑一下是打球还是挪站位 */
+  turn(): 'swing' | 'stand';
+  /** W A S D 按着哪几个 */
+  steer(dir: Dir): void;
   pause(): void;
   menu(): void;
-  /** 摇杆：从哪儿按下去、拖了多少；null = 松手了 */
-  stick(at: { x: number; y: number; dx: number; dy: number } | null): void;
   device(kind: Device): void;
 }
 
 /** 斜到这么多度就算打到边线 */
 const FULL = 34;
-/** 拖出这么多像素，摇杆就到头 */
-const STICK = 46;
+/** 手指按住不动这么久 = 停顿，秒 */
+const HOLD = 0.16;
 
 export function aimOf(dx: number, dy: number) {
   return Math.max(-1, Math.min(1, (Math.atan2(dx, Math.abs(dy)) * 180) / Math.PI / FULL));
 }
 
-/** 落点有多深 → 是哪种打法：近的放短，半场的往下压，后面的打高打远 */
-export const intentAt = (d: number): Intent => (d < 2.35 ? 'soft' : d < 4.75 ? 'attack' : 'deep');
-
-/** 鼠标指着的地方 → 对面的落点：指出界了就收到线里面 */
-export function aimAt(at: Spot): { intent: Intent; aim: number; target: Spot } {
-  const r = Math.max(-2.45, Math.min(2.45, at.r));
-  const d = Math.max(0.5, Math.min(6.45, at.d));
-  return { intent: intentAt(d), aim: Math.max(-1, Math.min(1, -r / 2.27)), target: { r, d } };
-}
-
 /** 站位：方向 → 自己场上的位置 */
 export const standAt = (dir: Dir): Spot => ({ r: dir.x * 1.25, d: dir.y > 0.3 ? 2.2 : dir.y < -0.3 ? 4.9 : 3.5 });
 
-export const KEYS: Record<string, Intent> = { KeyJ: 'attack', KeyK: 'soft', KeyL: 'deep' };
-const AXES: Record<string, [number, number]> = {
-  KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0],
-  ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
-};
+const SWINGS: Record<string, Intent> = { ArrowUp: 'deep', ArrowDown: 'attack', ArrowLeft: 'soft', ArrowRight: 'soft', Enter: 'soft' };
+const AXES: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 
 export function listen(element: HTMLElement, controls: Controls) {
-  // ———— 手指和鼠标
-
-  interface Touch {
-    x: number;
-    y: number;
-    lastX: number;
-    lastY: number;
-    t: number;
-    kind: 'stick' | 'swipe';
-    used: boolean;
-  }
-  const touches = new Map<number, Touch>();
-  const threshold = () => Math.max(18, Math.min(34, Math.min(element.clientWidth, element.clientHeight) * 0.055));
-  const local = (e: PointerEvent) => {
-    const box = element.getBoundingClientRect();
-    return [e.clientX - box.left, e.clientY - box.top] as const;
-  };
-
-  const swipe = (f: Touch) => {
-    f.used = true;
-    const dx = f.lastX - f.x;
-    const dy = f.lastY - f.y;
-    controls.swing(dy <= Math.abs(dx) * 0.2 ? 'deep' : 'attack', { x: aimOf(dx, dy), y: 0 }, 0);
-  };
+  let id = -1;
+  let x = 0;
+  let y = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let t = 0;
+  let used = false;
+  let timer = 0;
+  const threshold = () => Math.max(16, Math.min(30, Math.min(element.clientWidth, element.clientHeight) * 0.045));
 
   const down = (e: PointerEvent) => {
-    const [x, y] = local(e);
-    if (e.pointerType === 'mouse') {
-      controls.device('mouse');
-      controls.point(x, y);
-      if (e.button === 0) controls.click();
-      else if (e.button === 2) controls.pause();
-      return;
-    }
-    controls.device('touch');
-    const busy = [...touches.values()].some((f) => f.kind === 'stick');
-    touches.set(e.pointerId, { x, y, lastX: x, lastY: y, t: e.timeStamp, used: false, kind: !busy && x < element.clientWidth * 0.45 ? 'stick' : 'swipe' });
+    const mouse = e.pointerType === 'mouse';
+    controls.device(mouse ? 'mouse' : 'touch');
+    if (mouse && e.button === 2) return controls.pause();
+    if (id !== -1 || (mouse && e.button !== 0)) return;
+    id = e.pointerId;
+    x = lastX = e.clientX;
+    y = lastY = e.clientY;
+    t = e.timeStamp;
+    used = false;
     try {
-      element.setPointerCapture(e.pointerId);
+      element.setPointerCapture(id);
     } catch {
-      // 手指已经抬起来了
+      // 指针已经抬起来了
     }
+    window.clearTimeout(timer);
+    if (!mouse) timer = window.setTimeout(() => id !== -1 && !used && Math.hypot(lastX - x, lastY - y) < threshold() && controls.pause(), HOLD * 1000);
   };
 
   const move = (e: PointerEvent) => {
-    const [x, y] = local(e);
-    if (e.pointerType === 'mouse') {
-      controls.device('mouse');
-      controls.point(x, y);
-      return;
+    if (e.pointerId !== id || used) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    const dx = lastX - x;
+    const dy = lastY - y;
+    const far = Math.hypot(dx, dy);
+    if (far < threshold()) return;
+    used = true;
+    window.clearTimeout(timer);
+    if (controls.turn() === 'stand') {
+      const side = Math.abs(dx) > Math.abs(dy) * 1.2;
+      return controls.stand({ x: side ? Math.sign(dx) : 0, y: side ? 0 : -Math.sign(dy) });
     }
-    const f = touches.get(e.pointerId);
-    if (!f) return;
-    f.lastX = x;
-    f.lastY = y;
-    const dx = x - f.x;
-    const dy = y - f.y;
-    if (f.kind === 'stick') {
-      // 刚按下就甩开的是划，不是推摇杆
-      if (e.timeStamp - f.t < 130) return;
-      controls.stick({ x: f.x, y: f.y, dx, dy });
-      controls.steer({ x: Math.max(-1, Math.min(1, dx / STICK)), y: Math.max(-1, Math.min(1, -dy / STICK)) }, true);
-      return;
-    }
-    // 过了门槛就出手，不等手抬起来
-    if (!f.used && Math.hypot(dx, dy) >= threshold()) swipe(f);
+    controls.swing(dy <= Math.abs(dx) * 0.2 ? 'deep' : 'attack', aimOf(dx, dy), 0);
   };
 
   const up = (e: PointerEvent) => {
-    const f = touches.get(e.pointerId);
-    if (!f) return;
-    touches.delete(e.pointerId);
-    const far = Math.hypot(f.lastX - f.x, f.lastY - f.y);
-    const ago = (e.timeStamp - f.t) / 1000;
-    if (f.kind === 'stick') {
-      controls.stick(null);
-      controls.steer({ x: 0, y: 0 }, false);
-      if (ago > 0.2) return;
-      if (far >= threshold()) return swipe(f);
-    }
-    if (!f.used && far < threshold()) controls.swing('soft', null, Math.min(0.08, Math.max(0, ago)));
+    if (e.pointerId !== id) return;
+    id = -1;
+    window.clearTimeout(timer);
+    // 没滑动就松手：点了一下
+    if (!used && controls.turn() === 'swing') controls.swing('soft', 0, Math.min(0.08, Math.max(0, (e.timeStamp - t) / 1000)));
   };
   const cancel = (e: PointerEvent) => {
-    if (touches.get(e.pointerId)?.kind === 'stick') {
-      controls.stick(null);
-      controls.steer({ x: 0, y: 0 }, false);
-    }
-    touches.delete(e.pointerId);
+    if (e.pointerId !== id) return;
+    id = -1;
+    window.clearTimeout(timer);
   };
   const quiet = (e: Event) => e.preventDefault();
 
-  // ———— 键盘
-
   const keys = new Set<string>();
-  const dir = (): Dir => {
-    let x = 0;
-    let y = 0;
+  const steer = () => {
+    let dx = 0;
+    let dy = 0;
     for (const k of keys) {
-      x += AXES[k]?.[0] ?? 0;
-      y += AXES[k]?.[1] ?? 0;
+      dx += AXES[k][0];
+      dy += AXES[k][1];
     }
-    return { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
+    controls.steer({ x: dx, y: dy });
   };
   const keydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -169,25 +123,24 @@ export function listen(element: HTMLElement, controls: Controls) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // 焦点在按钮上时，空格和回车归按钮
     if ((e.code === 'Space' || e.code === 'Enter') && (e.target as HTMLElement).closest?.('button, a, input, select')) return;
-    if (!(e.code in KEYS) && !(e.code in AXES) && e.code !== 'Space') return;
+    if (!(e.code in SWINGS) && !(e.code in AXES) && e.code !== 'Space') return;
     e.preventDefault();
     if (e.repeat) return;
     if (e.code in AXES) {
       keys.add(e.code);
-      controls.steer(dir(), true);
-    } else {
-      controls.device('keys');
-      if (e.code === 'Space') controls.pause();
-      else controls.swing(KEYS[e.code], null, 0);
-    }
+      steer();
+    } else if (e.code === 'Space') controls.pause();
+    else if (controls.turn() === 'stand') {
+      if (e.code !== 'Enter') controls.stand({ x: e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, y: e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0 });
+    } else controls.swing(SWINGS[e.code], 0, 0);
   };
   const keyup = (e: KeyboardEvent) => {
-    if (keys.delete(e.code)) controls.steer(dir(), false);
+    if (keys.delete(e.code)) steer();
   };
   const blur = () => {
     if (!keys.size) return;
     keys.clear();
-    controls.steer({ x: 0, y: 0 }, false);
+    steer();
   };
 
   element.addEventListener('pointerdown', down);
@@ -199,6 +152,7 @@ export function listen(element: HTMLElement, controls: Controls) {
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);
   return () => {
+    window.clearTimeout(timer);
     element.removeEventListener('pointerdown', down);
     element.removeEventListener('pointermove', move);
     element.removeEventListener('pointerup', up);

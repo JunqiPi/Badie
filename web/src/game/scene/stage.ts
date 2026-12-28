@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match, windowOf } from '../match.ts';
-import type { Spot as Place } from '../body.ts';
+import { type Flight, at as flightAt } from '../physics.ts';
 import { toWorld } from '../body.ts';
 import { type Outfit, OUTFIT, racketOf } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
+import { strokeFor } from '../strokes.ts';
 import { type Arena, buildArena } from './arena.ts';
 import { Burst, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
@@ -18,6 +19,9 @@ import { screen as paper } from './toon.ts';
 
 /** locker = 更衣室：镜头绕到网前看自己选的球员 */
 export type View = 'first' | 'behind' | 'watch' | 'locker';
+
+/** 球在飞的时候，整场比真实时间快多少 */
+const TEMPO = 1.18;
 
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -45,11 +49,11 @@ export class Stage {
   me!: Mover;
   foe!: Mover;
   private rackets: ReturnType<typeof makeRacket>[] = [];
-  /** 对面的落点、自己等球的位置 */
-  private target = new Marker(1.25, true);
+
+  /** 对面场上：按着方向键要打的那一块 */
+  target = new Marker(1.5, true);
   private stand = new Marker(0.8, false);
-  /** 键盘、按钮：三种打法各落在哪 */
-  private offers = { attack: new Marker(0.95, true), soft: new Marker(0.95, true), deep: new Marker(0.95, true) };
+
   private shock = new Shock();
   private shuttle = makeShuttle();
   private trail = new Trail();
@@ -137,7 +141,7 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...Object.values(this.offers).map((m) => m.mesh), this.shock.mesh, this.burst.group, this.ring.group);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.shock.mesh, this.burst.group, this.ring.group);
   }
 
   /** 换一场 */
@@ -152,7 +156,6 @@ export class Stage {
     } else this.wear(outfit);
     this.target.set(null);
     this.stand.set(null);
-    this.offer(null);
     this.stop = this.linger = this.trauma = 0;
     this.blast = false;
     this.me.reset();
@@ -175,36 +178,11 @@ export class Stage {
     this.rackets[0].grip.uniforms.color.value.set(grip);
   }
 
-  /** 对面场上的落点圈。颜色和三种打法一致 */
-  aimAt(at: { intent: 'deep' | 'attack' | 'soft'; target: Place } | null) {
-    this.target.set(at && toWorld(-1, at.target, 0), at ? { deep: '#ffffff', attack: '#ff7d6b', soft: '#d4f33f' }[at.intent] : undefined);
-  }
-
-  /** 三种打法现在各会落在哪；null = 都不画 */
-  offer(at: Record<'deep' | 'attack' | 'soft', Place> | null) {
-    this.offers.attack.set(at && toWorld(-1, at.attack), '#ff7d6b');
-    this.offers.soft.set(at && toWorld(-1, at.soft), '#d4f33f');
-    this.offers.deep.set(at && toWorld(-1, at.deep), '#ffffff');
-  }
-
   /** 场上一点 → 画布上的像素。给界面贴标签用 */
   project(p: { x: number; y: number; z: number }) {
     const c = this.renderer.domElement;
     const v = V(p.x, p.y, p.z).project(this.camera);
     return { x: (v.x * 0.5 + 0.5) * c.clientWidth, y: (0.5 - v.y * 0.5) * c.clientHeight };
-  }
-
-  /** 画布上的像素 → 指着场地哪儿。指到天上的，算对面底线 */
-  pick(x: number, y: number): { side: 1 | -1; at: Place } {
-    const c = this.renderer.domElement;
-    const far = V((x / c.clientWidth) * 2 - 1, 1 - (y / c.clientHeight) * 2, 0.5).unproject(this.camera);
-    const eye = this.camera.position;
-    const d = far.sub(eye);
-    const k = d.y < -1e-4 ? -eye.y / d.y : Infinity;
-    const z = Math.max(-7, Number.isFinite(k) ? eye.z + d.z * k : -7);
-    const u = (z - eye.z) / d.z;
-    const side = z > 0 ? 1 : -1;
-    return { side, at: { r: (eye.x + d.x * u) * side, d: Math.abs(z) } };
   }
 
   /** 镜头直接就位，不从上一个位置飘过来 */
@@ -305,7 +283,8 @@ export class Stage {
   tick(real: number) {
     const { match } = this;
     if (!match) return;
-    let dt = real * this.speed;
+    // 打起来比真实时间快一点（转播片子也是这么剪的）；分与分之间照原速，人走路才像走路
+    let dt = real * this.speed * (match.phase === 'dead' || match.phase === 'over' ? 1 : TEMPO);
     // 联机时两边的时间要一样，不定帧、不慢放
     if (this.stop > 0) {
       this.stop -= real;
@@ -328,6 +307,7 @@ export class Stage {
       for (let i = 0; i < n; i++) match.step(dt / n);
     }
     for (const e of match.take()) this.handle(e);
+    this.windup();
     // 一场打完，最后一球从低机位慢放一遍
     if (match.phase === 'dead' && match.wait < 1.5 && match.done && !match.demo && !this.replayed && !this.o.calm) {
       this.replayed = true;
@@ -355,14 +335,14 @@ export class Stage {
     this.arena.stands.update(dt);
     this.burst.update(real);
     this.shock.update(real);
-    for (const m of Object.values(this.offers)) m.update(real);
     const { wish } = match.me;
     this.stand.set(wish && !match.demo && match.phase === 'rally' && match.hitter === 1 ? toWorld(1, wish, 0) : null);
     this.target.update(real);
     this.stand.update(real);
     this.follow(real);
     const own = this.view !== 'watch' && this.view !== 'locker' && !match.me.swing;
-    this.ring.update(match.shuttle.p, own ? match.due : null, match.me.hard, windowOf(match.me.hard).clean, this.camera);
+    // 圈画在要打到球的那个地方：球飞进圈里、圈也收到头，就是出手的时候
+    this.ring.update(match.me.contact?.p ?? match.shuttle.p, own ? match.due : null, match.me.hard, windowOf(match.me.hard).clean, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
@@ -402,7 +382,7 @@ export class Stage {
     this.trail.life = 0.3;
     if (struck) {
       this.burst.pop(reel.ball, 'clean', 0.7);
-      if (this.lastHit) this.o.sound?.hit({ ...this.lastHit, quality: 1 }, this.camera.position);
+      if (this.lastHit) this.o.sound?.hit({ ...this.lastHit, quality: 1 });
     }
     reel.camera(this.camera, this.camera.aspect < 0.9);
     this.trail.update(reel.ball, this.clock, this.camera.position, true, 0.022);
@@ -452,13 +432,19 @@ export class Stage {
           this.kick = 0.5;
         } else if (e.side === 1 && e.clean === 'clean') this.trauma = Math.min(1, this.trauma + 0.16);
       }
-      const hot = e.side === 1 && !match.demo ? match.hot : 0;
-      this.trail.color.set(['', '#d4f33f', '#ffc24d', '#ff7d6b'][hot] || (perfect ? '#ff7d6b' : hard ? '#ffe36e' : '#ffffff'));
-      this.swoosh[e.side === 1 ? 0 : 1].color.set(['#ffffff', '#d4f33f', '#ffc24d', '#ff7d6b'][hot]);
-      this.trail.life = perfect ? 0.3 : hard ? 0.2 : 0.27;
-      sound?.hit(e, this.camera.position);
+      // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的
+      const tint = perfect ? '#ff7d6b' : hard || e.shot.intent === 'attack' ? '#ffd34d' : e.shot.intent === 'soft' ? '#d4f33f' : '#a8d8ff';
+      // 尾巴只画这一拍的：不然来球那一段也跟着变色，看着像往回飞
+      this.trail.clear();
+      this.trail.add(this.shuttle.position, this.clock);
+      this.trail.color.set(tint);
+      this.trail.strength = perfect ? 1 : hard ? 0.85 : 0.6;
+      this.swoosh[e.side === 1 ? 0 : 1].color.set(perfect ? '#ff7d6b' : e.side === 1 && match.hot && !match.demo ? '#d4f33f' : '#ffffff');
+      this.trail.life = perfect ? 0.42 : hard ? 0.3 : e.shot.intent === 'deep' ? 0.6 : 0.34;
+      this.tight = e.shot.stroke === 'net' || e.shot.stroke === 'drop' ? e.shot.flight : null;
+      sound?.hit(e);
       if (match.shots.length > 14) this.arena.stands.cheer(0.16);
-    } else if (e.type === 'swing') sound?.whoosh(e.miss, (match.me.contact?.p.y ?? 1) > 2.1);
+    } else if (e.type === 'swing') e.miss && sound?.whoosh();
     else if (e.type === 'netted' || e.type === 'tape') {
       const v = match.flight?.samples[0]?.v;
       this.arena.net.strike(e.p.x, e.p.y, (v ? -Math.sign(e.p.z || -match.hitter) : 1) * 1.6 * match.hitter * -1);
@@ -480,24 +466,69 @@ export class Stage {
     this.o.onEvent(e);
   }
 
+  /** 挥拍的风声从碰球前 0.15 秒就开始，和后面的击球是同一声 */
+  private wound: Record<number, number> = { 1: -1, [-1]: -1 };
+  private windup() {
+    const match = this.match!;
+    if (match.demo || !this.o.sound) return;
+    for (const f of [match.me, match.foe]) {
+      const serving = match.phase === 'ready' && match.serving && match.server === f.side;
+      const left = serving ? match.serving!.at - match.clock : match.phase === 'rally' && match.hitter !== f.side && f.swing ? f.swing.t - match.since : 9;
+      const id = serving ? match.serving!.at : match.hitAt;
+      const wait = left / (TEMPO * Math.max(0.2, this.speed));
+      if (wait > 0.15 || wait < 0 || this.wound[f.side] === id) continue;
+      this.wound[f.side] = id;
+      const p = f.contact?.p ?? match.shuttle.p;
+      const stroke = serving ? (match.serving!.high ? 'serve-high' : 'serve-low') : strokeFor(f.swing!.intent, p.y, Math.abs(p.z));
+      this.o.sound.windup(stroke, wait, p, f.side === 1);
+    }
+  }
+
+  /** 正飞过去的网前球：贴着网带过去的那一下，网带轻轻一颤，亮一下 */
+  private tight: Flight | null = null;
+  private skim() {
+    const match = this.match!;
+    const f = this.tight;
+    if (!f || match.flight !== f || match.phase !== 'rally') {
+      this.tight = null;
+      return;
+    }
+    if (f.crossing === null || match.since < f.crossing) return;
+    this.tight = null;
+    if ((f.clearance ?? 1) > 0.17 || (f.clearance ?? 0) < 0 || match.demo) return;
+    const { p } = flightAt(f, f.crossing);
+    this.burst.pop({ x: p.x, y: p.y, z: 0 }, 'clean', 0.42, 0.26);
+    this.arena.net.strike(p.x, p.y, 0.35 * -match.hitter);
+    if (match.hitter === 1 && !this.o.calm) this.kick = 0.55;
+  }
+
   /** 球：位置照规则层；球托永远朝前，出手后翻一下再稳住 */
   private fly(dt: number) {
     const match = this.match!;
-    const { p, v } = match.shuttle;
+    const { v } = match.shuttle;
+    // 发球前球捏在手里，松手以后才归规则层管
+    const holder = match.phase === 'ready' ? (match.server === 1 ? this.me : this.foe) : null;
+    const p = holder?.held ?? match.shuttle.p;
+    this.skim();
     this.shuttle.position.set(p.x, p.y, p.z);
     // 拍面和球差一点的时候：球从拍面出发，十分之一秒里并回真正的球路
     const last = match.phase === 'rally' && match.since < 0.12 && match.shots.length > 1 ? (match.hitter === 1 ? this.me : this.foe) : null;
     if (last && last.miss !== null) this.shuttle.position.addScaledVector(V(last.stray.x, last.stray.y, last.stray.z), (1 - match.since / 0.12) ** 2);
     const s = Math.hypot(v.x, v.y, v.z);
-    if (match.phase === 'ready') this.dir.set(match.server * 0.25, -0.25, -match.server).normalize();
+    // 捏着羽毛，球托斜朝下对着拍面
+    if (match.phase === 'ready') this.dir.set(0, -0.9, match.server * 0.4).normalize();
     else if (s > 0.6) this.dir.lerp(V(v.x / s, v.y / s, v.z / s), 1 - Math.exp(-dt * 38)).normalize();
     this.shuttle.quaternion.setFromUnitVectors(V(0, 1, 0), this.dir);
     this.spin += dt * Math.min(30, s * 1.4);
     this.shuttle.rotateY(this.spin);
     // 离得远时把球画大一点，看得清从哪来
-    this.shuttle.scale.setScalar(1.35 * clamp(this.camera.position.distanceTo(this.shuttle.position) / 6, 1, 2));
+    this.shuttle.scale.setScalar(1.35 * clamp((this.camera.position.distanceTo(this.shuttle.position) * this.camera.fov) / 300, 1, holder ? 1.2 : 1.9));
+    // 手指捏的是羽毛尖，球托垂在下面
+    if (holder?.held) this.shuttle.position.addScaledVector(this.dir, 0.064 * this.shuttle.scale.x * holder.pinch);
+
+    this.spot.mesh.visible = this.shuttle.visible;
     this.spot.update(p);
-    this.trail.update(this.shuttle.position, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, (this.blast ? 0.075 : 0.03) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
+    this.trail.update(this.shuttle.position, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, (this.blast ? 0.11 : 0.035) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
   }
 
   // ———— 相机
@@ -523,19 +554,14 @@ export class Stage {
       const deep = Math.max(0, this.me.at.z - 3.2);
       return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4 + deep * 0.42, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5 + deep * 0.75), fov: tall ? 54 : 42 };
     }
-    if (this.view === 'behind' && !tall) {
-      // 整个球场都在画面里，自己的底线也在；只轻轻跟着人左右走
+    if (this.view === 'behind') {
+      // 转播机位：低、远、长焦，场地才显得大；近处两个底角都在画面里。跟着人左右走，球飞高了往后退、抬一点
       const b = this.me.at;
       const wide = clamp((1.75 - aspect) / 0.6);
-      return { eye: V(b.x * 0.34, 5.5 + wide * 0.9, 12.7 + wide * 2.6), fov: 42 + clamp((m.shuttle.p.y - 5.4) / 3) * 4 };
-    }
-    if (this.view === 'behind') {
-      // 跟着自己走，退到底线也要看得见脚
-      const b = this.me.at;
-      const deep = Math.max(0, b.z - 3.6);
-      // 球飞得高：画面放宽，不是抬头，抬头就看不见自己的脚了
-      const up = clamp((m.shuttle.p.y - 3) / 5) * 5;
-      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.6), (tall ? 4.5 : 4.35) + deep * 0.24, Math.min(13, b.z + (tall ? 4.7 : 5.3) + deep * 0.3)), fov: (tall ? 64 : 46) + deep * 1.6 + up * (tall ? 1.1 : 1.5) };
+      const high = clamp((m.shuttle.p.y - 4.4) / 3);
+      // 竖屏：抬高往下看，整个场竖着摆进画面
+      if (tall) return { eye: V(b.x * 0.42, 7.9 + high * 0.5, 14 + high * 0.8), fov: 54 };
+      return { eye: V(b.x * 0.3, 3.9 + wide * 0.8 + high * 0.35, 13.7 + wide * 3 + high * 0.9), fov: 33 + wide * 2 };
     }
     // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
     const eye = this.me.eye.clone();
@@ -568,15 +594,10 @@ export class Stage {
       this.camera.lookAt(this.look);
       return;
     }
-    if (this.view === 'behind' && this.camera.aspect >= 0.9) {
-      const want = V(this.me.at.x * 0.24 + ball.x * 0.06, 0.5 + clamp((ball.y - 4.6) / 3) * 0.7, -0.4);
-      this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 5));
-      this.camera.lookAt(this.look);
-      return;
-    }
     if (this.view === 'behind') {
-      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.6 : 0.1) + clamp((ball.y - 3) / 5) * (this.camera.aspect < 0.9 ? 0.9 : 0.55), -2.4);
-      this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 6));
+      const up = clamp((ball.y - 4.4) / 3) * 0.55;
+      const want = this.camera.aspect < 0.9 ? V(this.me.at.x * 0.36, 0.2 + up, 0.5) : V(this.me.at.x * 0.22 + ball.x * 0.05, 0.92 + up, 0);
+      this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 5));
       this.camera.lookAt(this.look);
       return;
     }

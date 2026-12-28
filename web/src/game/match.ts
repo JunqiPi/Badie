@@ -9,9 +9,9 @@ import { ROSTER, humanSkill } from './roster.ts';
 import { type Contact, type Grip, type Intent, REACH_TOP, type Shot, type Stroke, hit, linger, plan, serve, strokeFor, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
-export const WINDOW = { clean: 0.055, good: 0.12, early: 0.42, late: 0.25 };
+export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
 /** hard（0–1）= 这一拍有多难接。越难，能差的越少：最难的球晚一点点就没了 */
-export const windowOf = (hard: number) => ({ clean: 0.055 - 0.018 * hard, good: 0.12 - 0.045 * hard, early: 0.42 - 0.2 * hard, late: 0.25 - 0.165 * hard });
+export const windowOf = (hard: number) => ({ clean: 0.065 - 0.021 * hard, good: 0.142 - 0.053 * hard, early: 0.5 - 0.236 * hard, late: 0.295 - 0.195 * hard });
 /** 手指划出去到拍子碰到球的那一点时间 */
 const SWING = 0.05;
 /** 发球：从动拍到碰到球 */
@@ -270,10 +270,10 @@ export class Match {
 
   // ———— 发球
 
-  /** 这一分该站哪：发球方得分是双数站右边，接发球的人在斜对角 */
+  /** 这一分该站哪：发球方得分是双数站右半场，接发球的人在斜对角的发球区里 */
   spot(side: Side): Spot {
     const right = this.score[this.server] % 2 === 0 ? 1 : -1;
-    return side === this.server ? { r: right * 0.42, d: 2.55 } : { r: right * 0.85, d: 3.35 };
+    return side === this.server ? { r: right * 0.95, d: 2.9 } : { r: right * 1.2, d: 3.6 };
   }
 
   private setUp() {
@@ -312,17 +312,17 @@ export class Match {
   }
 
   /** 正在发球：拍子已经动了，at 那一刻碰到球 */
-  serving: { high: boolean; aim: number; quality: number; at: number } | null = null;
+  serving: { high: boolean; aim: number; quality: number; at: number; deep?: number } | null = null;
 
   private serveFrom(): Vec {
     const b = this.who(this.server).body;
     return toWorld(this.server, { r: b.r - b.hand * 0.06, d: b.d - 0.56 }, 1.04);
   }
 
-  private launch(high: boolean, aim: number, quality: number) {
+  private launch(high: boolean, aim: number, quality: number, deep = 0) {
     const f = this.who(this.server);
     const p = this.serveFrom();
-    const shot = serve(f.body, p, high, aim, f.skill.spread * (1.7 - quality), this.random);
+    const shot = serve(f.body, p, high, aim, f.skill.spread * (1.7 - quality), this.random, deep);
     this.fire(f, shot, p, quality, 0, false, false, null);
   }
 
@@ -357,11 +357,11 @@ export class Match {
   }
 
   /** 挥拍。ago：手指其实是多久以前动的（轻点要等抬手才认得出来，补回这段）。返回有没有用上 */
-  press(intent: Intent, aim: number, held = false, ago = 0, target?: Spot, flat?: number): boolean {
+  press(intent: Intent, aim: number, held = false, ago = 0, target?: Spot, flat?: number, deep = 0): boolean {
     if (this.demo) return false;
     if (this.phase === 'ready') {
       if (this.server !== 1 || this.wait > 0.3 || this.serving) return false;
-      this.serving = { high: intent !== 'soft', aim, quality: 0.95, at: this.clock + Math.max(0, this.wait) + SERVE_SWING };
+      this.serving = { high: intent !== 'soft', aim, deep, quality: 0.95, at: this.clock + Math.max(0, this.wait) + SERVE_SWING };
       if (this.online) this.wires.push({ k: 'serve' });
       return true;
     }
@@ -519,9 +519,9 @@ export class Match {
         this.serving = { high, aim: this.random() * 2 - 1, quality: clampN(f.skill.touch + 0.1, 0, 1), at: this.clock + SERVE_SWING };
       }
       if (this.serving && this.clock >= this.serving.at) {
-        const { high, aim, quality } = this.serving;
+        const { high, aim, quality, deep } = this.serving;
         this.serving = null;
-        this.launch(high, aim, quality);
+        this.launch(high, aim, quality, deep);
       }
       return;
     }

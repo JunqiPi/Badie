@@ -200,7 +200,12 @@ export function flattest(from: Vec, to: Vec, { cap = MAX_SPEED, margin = 0.12, l
     if (works(mid)) high = mid;
     else low = mid;
   }
-  return lob(from, to, high * DEG, cap * 1.02);
+  // 上面是粗算，最后这一步算得细：越快的球，两边差的那一点越要命，差了就抬高一点点再试
+  for (let e = high; e <= high + 4; e += 0.4) {
+    const shot = lob(from, to, e * DEG, cap * 1.02);
+    if (shot) return shot;
+  }
+  return null;
 }
 
 export const inside = (p: Vec, side: 1 | -1, slack = 0.02) =>

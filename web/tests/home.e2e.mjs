@@ -27,10 +27,13 @@ await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: 45_000 }
 await page.locator('[data-game=play]').waitFor({ timeout: 45_000 });
 await page.waitForFunction(() => window.drawn > 100);
 
-// 等到能发球，按下发高远球，球飞出去以后按钮就按不了了
-const serve = game.getByRole('button', { name: 'High serve' }).last();
+// 等到能发球，往上滑发高远球，球飞出去以后发球的提示就没了
+const serve = game.getByText('Your serve');
 await serve.waitFor({ timeout: 30_000 });
-await serve.dispatchEvent('pointerdown');
+await page.mouse.move(700, 420);
+await page.mouse.down();
+await page.mouse.move(705, 340, { steps: 4 });
+await page.mouse.up();
 await serve.waitFor({ state: 'hidden', timeout: 15_000 });
 
 await game.getByRole('button', { name: 'Menu' }).click();

@@ -45,12 +45,21 @@ export class Trail {
     this.mesh.renderOrder = 3;
   }
 
+  /** 多亮，0–1 */
+  set strength(n: number) {
+    this.mesh.material.uniforms.strength.value = n;
+  }
+
   clear() {
     this.points = [];
   }
 
+  add(p: Vec, now: number) {
+    this.points.push({ p: new THREE.Vector3(p.x, p.y, p.z), t: now });
+  }
+
   update(p: Vec, now: number, eye: THREE.Vector3, moving: boolean, width: number) {
-    if (moving) this.points.push({ p: new THREE.Vector3(p.x, p.y, p.z), t: now });
+    if (moving) this.add(p, now);
     this.points = this.points.filter((q) => now - q.t < this.life).slice(-this.max);
     const list = this.points;
     const side = new THREE.Vector3();

@@ -800,7 +800,7 @@ function chair() {
   return g;
 }
 
-/** 主裁坐在高椅上，六个边裁坐在线的延长线上，都穿橙色 */
+/** 主裁坐在高椅上，边裁坐在线的延长线上，都穿橙色 */
 function judges(fan: THREE.BufferGeometry) {
   const group = new THREE.Group();
   const g = fan.clone();
@@ -836,11 +836,9 @@ function judges(fan: THREE.BufferGeometry) {
   put(-4.18, 1.6, 0, Math.PI / 2, false);
   // 发球裁判坐在主裁对面，球筒放在脚边
   put(4.95, 0.47, 0, -Math.PI / 2);
-  for (const s of [1, -1]) {
-    put(-2.57 * s, 0.47, -8.85 * s, s === 1 ? 0 : Math.PI);
-    put(2.57 * s, 0.47, -8.85 * s, s === 1 ? 0 : Math.PI);
-    put(4.95, 0.47, -6.68 * s, -Math.PI / 2);
-  }
+  // 自己身后那两个不放：镜头里只露出后脑勺
+  for (const x of [-2.57, 2.57]) put(x, 0.47, -8.85, 0);
+  for (const z of [-6.68, 6.68]) put(4.95, 0.47, z, -Math.PI / 2);
   return group;
 }
 

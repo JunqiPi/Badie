@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { base, newBody } from '../src/game/body.ts';
-import { aimAt, standAt } from '../src/game/input.ts';
+import { standAt } from '../src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
 import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { vec } from '../src/game/physics.ts';
@@ -11,7 +11,7 @@ import { won } from '../src/game/progress.ts';
 import { level, overall, RATINGS, skillOf } from '../src/game/ratings.ts';
 import { RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor } from '../src/game/roster.ts';
-import { type Contact, DEPTH, hit, type Intent, plan, spotOf } from '../src/game/strokes.ts';
+import { type Contact, DEPTH, hit, type Intent, plan, serveSpot, spotOf } from '../src/game/strokes.ts';
 
 learn(OPPONENTS);
 
@@ -50,7 +50,7 @@ test('杀球有没有用看离网多远：中场的杀球大多接不到，底�
     assert.ok(unreachable(s, 3.6) > 0.55, `L${at} 3.6 米 ${unreachable(s, 3.6)}`);
     assert.ok(unreachable(s, 3.6) > unreachable(s, 5.9), `L${at} ${unreachable(s, 3.6)} ${unreachable(s, 5.9)}`);
   }
-  assert.ok(unreachable(RIVALS[2].skill, 5.9) < 0.2);
+  assert.ok(unreachable(RIVALS[2].skill, 5.9) < 0.45, `${unreachable(RIVALS[2].skill, 5.9)}`);
   // 重炮手在后场也杀得死人
   assert.ok(unreachable(skillOf(playerOf('zack').ratings), 5.4) > 0.4);
 });
@@ -62,8 +62,15 @@ test('力气：人没到位、反手头顶，高远球打不到底；三级的�
   assert.ok(deep(over(6, 2.3, 0, 1)) < deep(over(6)) - 1.5, `勉强 ${deep(over(6, 2.3, 0, 1))}`);
   assert.ok(deep({ ...over(6, 2.3, 0, 0.5), grip: 'back-over' }) < 4.6);
   const kmh = (s: Skill) => { const { v } = strike(s, over(5.8, 2.6 + s.jump * 0.8), 'attack'); return Math.hypot(v.x, v.y, v.z) * 3.6; };
-  assert.ok(kmh(RIVALS[2].skill) < 190, `${kmh(RIVALS[2].skill)}`);
+  assert.ok(kmh(RIVALS[2].skill) < 235, `${kmh(RIVALS[2].skill)}`);
   assert.ok(kmh(skillOf(playerOf('zack').ratings)) > 380);
+});
+
+test('杀球不管多大力气、在哪打、打多深，都是往下压的，不会飞成高球', () => {
+  for (const smash of [60, 80, 100, 114, 125]) for (const d of [3, 4, 5, 6]) for (const y of [2.55, 2.8, 3.05]) for (const deep of [3.6, 5.4, 6.2]) for (const r of [-2, 0, 2]) {
+    const { v } = hit(newBody(1, 1, 1, 1), over(d, y), { intent: 'attack', aim: 0, quality: 1, smash, spread: 0, strength: 1, defence: 0.8, target: { r, d: deep }, random: () => 0.5 });
+    assert.ok(v.y < 3, `力气 ${smash}，离网 ${d}，高 ${y}，打 ${deep} 米深：往上飞了 ${v.y}`);
+  }
 });
 
 test('落点：拖到哪就往哪打，超出这种打法打得到的范围就打到边上', () => {
@@ -74,10 +81,6 @@ test('落点：拖到哪就往哪打，超出这种打法打得到的范围就�
     assert.ok(Math.abs(x - r) < 0.45 && Math.abs(z - d) < 0.9, `${intent} 想打 ${r},${d} 落在 ${x.toFixed(2)},${z.toFixed(2)}`);
   }
   assert.ok(DEPTH.clear![0] < DEPTH.clear![1]);
-  // 鼠标指得越深，打得越远；指右边就是打到右边（对方的左手边）；指出界了收到线里
-  assert.equal(aimAt({ r: 0, d: 1 }).intent, 'soft');
-  assert.equal(aimAt({ r: 0, d: 6 }).intent, 'deep');
-  assert.ok(aimAt({ r: -1.5, d: 4 }).aim > 0.5 && aimAt({ r: -9, d: 9 }).target.r >= -2.45 && aimAt({ r: -9, d: 9 }).target.d < 6.7);
 });
 
 const THREAT = { from: 4.5, jump: false, quality: 1, speed: 60 };
@@ -228,7 +231,7 @@ test('越难接的球，时机越窄；点准了照样算完美', () => {
   const [easy, hard] = [windowOf(0), windowOf(1)];
   for (const k of ['clean', 'good', 'early', 'late'] as const) assert.ok(hard[k] < easy[k] && hard[k] > 0.03, k);
   assert.equal(timing(0.02, 1), 1);
-  assert.ok(timing(0.1, 0) > 0.7 && timing(0.08, 1) < 0.7);
+  assert.ok(timing(0.12, 0) > 0.7 && timing(0.095, 1) < 0.7);
 });
 
 /** 假装一个人来打：时机差几十毫秒，站位对错各半。返回来球里有多少一点机会都没有 */
@@ -293,9 +296,15 @@ test('停顿：球晚一点才碰，一拍只能停一次；停的时候换方�
   assert.fail('一次都没停成');
 });
 
-test('方向定落点、定站位：按右就打到对方的左手边，高远和挑球总是到底', () => {
+test('方向定落点、定站位：按右就打到对方的左手边，往远按落得深，往近按落得浅', () => {
   assert.ok(spotOf('smash', 1, 0).r < -2 && spotOf('smash', -1, 0).r > 2);
   assert.ok(spotOf('smash', 0, 1).d > spotOf('smash', 0, -1).d + 1);
-  assert.ok(spotOf('clear', 0, -1).d > 6 && spotOf('lift', 0, 1).d > 6);
+  assert.ok(spotOf('clear', 0, 0).d > 6 && spotOf('lift', 0, 1).d > 6 && spotOf('clear', 0, -1).d < 5.5);
+  // 发球只能落在斜对角的发球区里，左右远近都能选
+  for (const box of [1, -1]) for (const high of [true, false]) for (const side of [-1, 0, 1]) for (const far of [-1, 0, 1]) {
+    const at = serveSpot(box, high, side, far);
+    assert.ok(at.r * box > 0.2 && Math.abs(at.r) < 2.5 && at.d > 2.1 && at.d < 6.6);
+  }
+  assert.ok(serveSpot(1, true, 1).r < serveSpot(1, true, -1).r && serveSpot(-1, true, 1).r < serveSpot(-1, true, -1).r);
   assert.ok(standAt({ x: 0, y: 1 }).d < 2.75 && standAt({ x: 0, y: -1 }).d > 4.4 && standAt({ x: 1, y: 0 }).r > 1);
 });

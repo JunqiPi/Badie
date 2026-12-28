@@ -13,12 +13,11 @@ export const ratingName: Record<keyof Ratings, string> = {
   power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Touch', defence: 'Defence', craft: 'Deception', jump: 'Jump',
 };
 
-/** 三种打法都会了以后，每隔几分教一样更细的：[键盘和鼠标, 手指] */
+/** 三种打法都会了以后，每隔几分教一样：[键盘和鼠标, 手指] */
 export const tips: [string, string][] = [
-  ['Hold A or D as you hit to pick a side. W goes deeper, S shorter.', 'Slide your left thumb to pick a side before you hit.'],
-  ['Your shot is in the air: W takes the net, S drops back to smash.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
-  ['Space holds the shuttle. Change direction and they run the wrong way.', 'Tap Hold to keep the shuttle, change direction, and they run the wrong way.'],
-  ['Wait on the side you expect. Guess right and you get there sooner.', 'Wait on the side you expect. Guess right and you get there sooner.'],
+  ['Hold A or D to send it to a side. W goes deep, S goes short.', 'Slide at an angle to send it to a side.'],
+  ['Press Space to hold the shuttle. They move first, then you hit.', 'Press and hold to keep the shuttle. They move first, then you hit.'],
+  ['Your shot is in the air: slide up to take the net, down to drop back.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
 ];
 
 /** 教学：三种球各会怎样 */
@@ -28,14 +27,13 @@ export const lessons: Record<Intent, string> = {
   soft: 'Drops it short over the net',
 };
 
-/** 每个键干什么：[键, 说明] */
-export const controls: [string[], string][] = [
-  [['W', 'A', 'S', 'D'], 'Where it lands. While your shot is in the air, where you wait.'],
-  [['J'], 'Smash, push or net kill'],
-  [['K'], 'Drop, net shot or block'],
-  [['L'], 'Clear or lift. Add W for flat and fast, S for high and slow.'],
-  [['Space'], 'Hold the shuttle a moment. Change direction and they go the wrong way.'],
-  [['Mouse'], 'Point at a spot, click to hit. Right-click to hold.'],
+/** 菜单里的说明。键的位置写手势的，画成手势 */
+export const controls: [('up' | 'down' | 'tap') | string[], string][] = [
+  ['up', 'Clear or lift'],
+  ['down', 'Smash, push or net kill'],
+  ['tap', 'Drop, net shot or block'],
+  [['W', 'A', 'S', 'D'], 'Where it lands: A left, D right, W deep, S short'],
+  [['Space'], 'Hold the shuttle a moment'],
 ];
 
 /** [我赢了这一分, 我输了这一分] */

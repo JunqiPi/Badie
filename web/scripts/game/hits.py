@@ -1,39 +1,53 @@
-"""击球声：把一批合成好的单拍击球剪齐、去掉低频、拉到同样响，拼成一个文件 public/game/hits.flac，
-同时打印每一段在哪儿（贴到 src/game/audio.ts 的 CLIPS）。这些声音是照真实比赛量出来的数字合成的，不是录音。
+"""击球声：把第一视角片子的声音库里点过头的单拍击球拼成 public/game/hits.flac；球馆的回声另存 public/game/hall.flac。
+这些声音是照真实比赛量出来的数字合成的，不是录音。每一声是连着的一下：挥拍的风声慢慢起来、碰球、收住。
+响度、长短都照库里原样，不去低频、不压、不裁。同一类里几声差一点点，轮着放。
 
-用法：python hits.py <lib.pkl> <输出.flac>"""
-import pickle, subprocess, sys
+用法：python hits.py <声音库目录> <输出目录> [回声.npy]    打印每一段在哪（贴到 src/game/audio.ts 的 CLIPS：[开始, 碰球, 结束]）"""
+import json, subprocess, sys, wave
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfiltfilt
 
-SR, PAD = 32000, 0.03
-PICK = {  # 每一类用哪几条：片段编号、击球时刻
-    'smash': ['S20/3.52', 'S17/2.44', 'S23/3.88', 'O16/3.54', 'O18/3.67', 'O25/5.47', 'O24/4.50', 'O22/2.60', 'O21/3.89'],
-    'clear': ['S16/2.34', 'S18/2.54', 'S24/3.37', 'O29/9.73', 'O22/6.02', 'S28/5.30', 'S29/6.34'],
-    'lift': ['S17/5.53', 'O28/7.63', 'O12/8.40', 'O20/8.99', 'S20/10.67', 'S18/4.04', 'O20/2.32'],
-    'net': ['S12/11.68', 'O20/11.66', 'S20/1.56', 'O28/5.95', 'S20/6.79'],
+SR, PAD = 48000, 0.02
+PICK = {
+    'smash': 'smash/a smash/b smash/c smash/d',
+    'kill': 'drive/kill',
+    'clear': 'clear/3a clear/4a clear/3b clear/4c clear/3e clear/4b',
+    'drive': 'drive/2a drive/2b',
+    'drop': 'drop/2a drop/2b drop/2c',
+    'net': 'net/4a net/4b net/4c net/4d',
+    'block': 'block/3a block/4a block/3b block/4b',
+    'serve': 'serve/1a serve/3a serve/1b serve/3b',
 }
-LONG = {'smash': .42, 'clear': .36, 'lift': .3, 'net': .24}
-lib = pickle.load(open(sys.argv[1], 'rb'))
-wave = next(k for k in ('x', 'y', 'w', 'wave', 'sig') if k in lib[0])
-rate = next((lib[0][k] for k in ('sr', 'fs') if k in lib[0]), 48000)
-find = lambda name: min((q for q in lib if q['who'] + str(q['r']) == name.split('/')[0]), key=lambda q: abs(q['h'] - float(name.split('/')[1])))
-high = butter(3, 150, 'high', fs=SR, output='sos')
+
+
+def read(path):      # 24 位单声道
+    with wave.open(path) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (SR, 1, 3), path
+        b = np.frombuffer(w.readframes(w.getnframes()), np.uint8).reshape(-1, 3)
+    return (np.pad(b, ((0, 0), (1, 0))).copy().view('<i4')[:, 0] / 2 ** 31).astype(float)
+
+
+def flac(x, path):
+    x = x.reshape(len(x), -1)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', str(x.shape[1]), '-i', '-', '-sample_fmt', 's16', '-compression_level', '12', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', path], input=x.astype('<f4').tobytes(), check=True)
+
+
+lib = {q['file'][:-4]: q for q in json.load(open(sys.argv[1] + '/ok.json'))}
 out, table, at = [], {}, 0
 for kind, names in PICK.items():
     table[kind] = []
-    for name in names:
-        q = find(name); assert abs(q['h'] - float(name.split('/')[1])) < .03, name
-        x = np.asarray(q[wave], float); x = x.mean(-1) if x.ndim > 1 else x
-        x = sosfiltfilt(high, resample_poly(x, SR // 1000, rate // 1000))
-        env = np.abs(x); peak = env.argmax(); hit = peak
-        # 起音：往回找到只剩峰值 6% 的地方
-        while hit > 0 and env[max(0, hit - 24):hit + 1].max() > .06 * env[peak]: hit -= 1
-        a = hit - int(.004 * SR); x = x[max(0, a):a + int(LONG[kind] * SR)]; x = np.r_[np.zeros(max(0, -a)), x]
-        n = len(x); fade = int(.06 * SR); x[-fade:] *= np.cos(np.linspace(0, np.pi / 2, fade)) ** 2; x[:32] *= np.linspace(0, 1, 32)
-        # 一样响：按最响的 40 毫秒算
-        w = int(.04 * SR); loud = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, 'valid').max()); x = x / loud
-        table[kind].append([round(at / SR, 4), round(n / SR, 3)]); out += [x, np.zeros(int(PAD * SR))]; at += n + int(PAD * SR)
-y = np.concatenate(out); y *= .97 / np.abs(y).max()
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-', '-sample_fmt', 's16', '-compression_level', '12', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', sys.argv[2]], input=y.astype('<f4').tobytes(), check=True)
-print(f'{at / SR:.1f} s'); print('\n'.join(f'  {k}: {v},' for k, v in table.items()).replace("'", ''))
+    for name in names.split():
+        x, i = read(f'{sys.argv[1]}/{name}.wav'), lib[name]['i']
+        on = np.flatnonzero(np.abs(x) > 2e-5)
+        a, b = on[0], on[-1] + 1
+        table[kind].append([round(float(at + v) / SR, 4) for v in (0, i - a, b - a)])
+        out += [x[a:b], np.zeros(int(PAD * SR))]
+        at += b - a + int(PAD * SR)
+flac(np.concatenate(out), sys.argv[2] + '/hits.flac')
+print(f'{at / SR:.1f} s')
+if len(sys.argv) > 3:
+    r = np.load(sys.argv[3])[:int(1.25 * SR)]
+    r = r * np.r_[np.ones(len(r) - 9600), np.cos(np.linspace(0, np.pi / 2, 9600)) ** 2][:, None]
+    k = .97 / np.abs(r).max()
+    flac(r * k, sys.argv[2] + '/hall.flac')
+    print(f'hall gain {1 / k:.5f}')
+print('\n'.join(f'  {k}: {v},' for k, v in table.items()).replace("'", ''))

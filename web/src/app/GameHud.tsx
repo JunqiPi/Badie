@@ -1,8 +1,7 @@
-// 打球时画面上的东西：两边的球员卡、操作条、大字、暂停菜单。规则和三维都不在这里
+// 打球时画面上的东西：记分牌、底下一行操作、大字、暂停菜单。规则和三维都不在这里
 
 import { useEffect, useRef, type ReactNode, type Ref } from 'react';
 import type { Device } from '../game/input';
-import type { LoggedShot } from '../game/match';
 import type { Look, Rival } from '../game/rivals';
 import type { Intent, Stroke } from '../game/strokes';
 import { controls, lessons, strokeName, tips } from '../game/words';
@@ -16,116 +15,58 @@ export const personName = (name: string) => (TRANSLATED.has(name) ? t(name) : na
 /** 1–9 级是球馆里的人，后面是世界巡回赛 */
 export const levelText = (r: Rival) => !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
 
-export type Turn = 'swing' | 'place' | 'serve' | 'wait';
-export interface BarState {
-  turn: Turn;
-  strokes: Record<Intent, Stroke> | null;
-  canHold: boolean;
+type Way = 'up' | 'down' | 'tap';
+const WAY: Record<Intent, Way> = { deep: 'up', attack: 'down', soft: 'tap' };
+/** 三种打法的颜色，和场上球的尾巴一样 */
+const TINT: Record<Way, string> = { up: 'bg-sky', down: 'bg-butter', tap: 'bg-lime' };
+const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Slide up') : way === 'down' ? t('Slide down') : touch ? t('Tap') : t('Click'));
+
+/** 手势：鼠标按着左键往上、往下、点一下；手机上是一根手指 */
+export function Gesture({ way, touch, className = 'size-9' }: { way: Way; touch: boolean; className?: string }) {
+  const y = way === 'up' ? 25 : way === 'down' ? 15 : 20;
+  return (
+    <svg viewBox="0 0 40 40" aria-hidden="true" className={`shrink-0 rounded-xl border-2 border-stroke text-on-accent ${TINT[way]} ${className}`} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      {touch ? <circle cx="20" cy={y} r="5.5" fill="currentColor" stroke="none" /> : (
+        <g transform={`translate(${way === 'tap' ? 0 : -7} 0)`}>
+          <rect x="13" y="10" width="14" height="20" rx="7" fill="#fff" />
+          <path d="M20 10v7.5H13V17a7 7 0 0 1 7-7Z" fill="currentColor" />
+        </g>
+      )}
+      {way === 'tap' ? (touch ? <circle cx="20" cy="20" r="11" /> : <path d="M9.5 9.5 7 7M8 15H4.6M15 7V4" />)
+        : touch ? <path d={way === 'up' ? 'M20 15V7M15.5 11 20 6.5 24.5 11' : 'M20 25v8M15.5 29l4.5 4.5 4.5-4.5'} />
+          : <path d={way === 'up' ? 'M30 28V12M25.5 16.5 30 12l4.5 4.5' : 'M30 12v16M25.5 23.5 30 28l4.5-4.5'} />}
+    </svg>
+  );
 }
 
-const ORDER: { intent: Intent; key: string; tint: string; rest: string }[] = [
-  { intent: 'attack', key: 'J', tint: 'bg-[#ff7d6b]', rest: 'Smash' },
-  { intent: 'soft', key: 'K', tint: 'bg-lime', rest: 'Drop' },
-  { intent: 'deep', key: 'L', tint: 'bg-white', rest: 'High clear' },
-];
-
-export const Key = ({ children, on = false, wide = false }: { children: ReactNode; on?: boolean; wide?: boolean }) => (
-  <kbd className={`grid h-7 place-items-center rounded-lg border-2 border-stroke text-footnote font-black shadow-[0_2px_0_var(--color-shadow)] ${wide ? 'px-2.5' : 'w-7'} ${on ? 'bg-lime text-on-accent' : 'bg-surface text-ink'}`}>{children}</kbd>
+const Key = ({ children, on = false, wide = false, small = false }: { children: ReactNode; on?: boolean; wide?: boolean; small?: boolean }) => (
+  <kbd className={`grid place-items-center rounded-lg border-2 border-stroke text-footnote font-black shadow-[0_2px_0_var(--color-shadow)] ${small ? 'size-6' : 'h-7'} ${wide ? 'px-2.5' : small ? '' : 'w-7'} ${on ? 'bg-lime text-on-accent' : 'bg-surface text-ink'}`}>{children}</kbd>
 );
 
-/** 操作条：现在轮到打球还是站位、每个键会打出什么。手机上三个大按钮在右下角 */
-export function ControlBar({ bar, device, dir, lesson, onHit, onHold }: {
-  bar: BarState;
-  device: Device;
-  dir: { x: number; y: number };
-  lesson: Intent | null;
-  onHit: (intent: Intent) => void;
-  onHold: () => void;
-}) {
-  const place = bar.turn === 'place';
-  const ready = bar.strokes !== null;
-  const words = place ? { up: t('Take the net'), down: t('Drop back'), title: t('Where to wait') } : { up: t('Far'), down: t('Near'), title: t('Where it lands') };
+/** 球场下面那一行：怎么打。手机上没有，靠教学和提示 */
+export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { intent: Intent; key: number } | null }) {
   return (
-    <div className="game-bar pointer-events-none">
-      <div className="pointer-events-auto hidden items-center gap-3 lg:flex" aria-hidden="true">
-        <div className="grid grid-cols-3 gap-1">
-          <span /><Key on={dir.y > 0.3}>W</Key><span />
-          <Key on={dir.x < -0.3}>A</Key><Key on={dir.y < -0.3}>S</Key><Key on={dir.x > 0.3}>D</Key>
-        </div>
-        <div className="grid w-40 gap-0.5">
-          <b className="text-subhead">{words.title}</b>
-          <span className="text-footnote font-bold text-ink-secondary">W {words.up} · S {words.down}</span>
-          <span className="text-footnote font-bold text-ink-secondary">A {t('Left')} · D {t('Right')}</span>
-        </div>
-      </div>
-      <div className="game-strokes pointer-events-auto">
-        <button
-          type="button" disabled={!bar.canHold}
-          onPointerDown={(e) => { if (e.button === 0) onHold(); }} onClick={(e) => { if (e.detail === 0) onHold(); }}
-          className={`game-key game-hold ${bar.canHold ? 'bg-lavender text-on-accent' : 'bg-surface text-ink-tertiary'}`}
-        >
-          <span className="hidden lg:block"><Key wide>{t('Space')}</Key></span>
-          <span>{t('Hold')}</span>
-        </button>
-        {ORDER.map((o) => (
-          <button
-            key={o.intent} type="button" data-lesson={lesson === o.intent || undefined}
-            onPointerDown={(e) => { if (e.button === 0) onHit(o.intent); }} onClick={(e) => { if (e.detail === 0) onHit(o.intent); }}
-            className={`game-key game-${o.intent} ${ready ? `${o.tint} text-[#17140f]` : 'bg-surface text-ink-secondary'}`}
-          >
-            <span className="hidden lg:block"><Key>{o.key}</Key></span>
-            <span>{t(bar.strokes ? strokeName[bar.strokes[o.intent]] : o.rest)}</span>
-          </button>
-        ))}
-      </div>
-      <p className="hidden w-44 text-footnote font-bold text-ink-secondary lg:block">{device === 'mouse' ? t('Point at a spot, click to hit. Right-click to hold.') : t('Press when the ring closes.')}</p>
+    <div className="game-keys" aria-hidden="true">
+      {([['up', 'High clear'], ['down', 'Smash'], ['tap', 'Net shot']] as const).map(([way, name]) => {
+        const on = used && WAY[used.intent] === way;
+        return (
+          <span key={on ? `${way}${used.key}` : way} className={`flex items-center gap-2 ${on ? 'animate-pop' : ''}`}>
+            <Gesture way={way} touch={false} />
+            <span className="grid leading-tight"><b>{t(name)}</b><span className="text-footnote text-ink-secondary">{wayText(way, false)}</span></span>
+          </span>
+        );
+      })}
+      <span className="flex items-center gap-2.5">
+        <span className="grid grid-cols-3 gap-0.5">
+          <span /><Key small on={dir.y > 0}>W</Key><span />
+          <Key small on={dir.x < 0}>A</Key><Key small on={dir.y < 0}>S</Key><Key small on={dir.x > 0}>D</Key>
+        </span>
+        <b>{t('Where it lands')}</b>
+      </span>
+      <span className="flex items-center gap-2"><Key wide>{t('Space')}</Key><b>{t('Hold')}</b></span>
     </div>
   );
 }
-
-/** 两边的卡片：谁、多强、还剩多少体力、连着打正几拍 */
-export function PlayerCard({ side, name, line, rating, look, legs, run = 0, children, action }: {
-  side: 'me' | 'foe';
-  name: string;
-  line: string;
-  /** 衣服上的号：自己的总评、对手的级别 */
-  rating: number;
-  look: Look;
-  /** 体力条每帧由外面直接改宽度，不重画整张卡 */
-  legs: Ref<HTMLElement>;
-  run?: number;
-  children?: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <section className={`game-${side} game-ui hidden content-start gap-3 lg:grid`} aria-label={name}>
-      <div className="sticker grid gap-3 p-4">
-        <div className="flex items-center gap-3">
-          <Shirt look={look} n={rating} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-headline">{name}</p>
-            <p className="text-footnote text-ink-secondary">{line}</p>
-          </div>
-        </div>
-        <Energy legs={legs} />
-        {side === 'me' && (
-          <p className={`flex items-center justify-between rounded-xl border-2 px-3 py-1.5 text-footnote font-bold ${run > 1 ? 'border-stroke bg-lime text-on-accent' : 'border-divider text-ink-secondary'}`}>
-            {t('Perfect in a row')}<b key={run} className={`text-title3 font-black tabular-nums ${run > 1 ? 'animate-pop' : ''}`}>{run}</b>
-          </p>
-        )}
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-export const Energy = ({ legs }: { legs: Ref<HTMLElement> }) => (
-  <div className="flex items-center gap-2 text-footnote font-bold">
-    <span className="text-ink-secondary">{t('Energy')}</span>
-    <span aria-hidden="true" className="relative h-3 flex-1 overflow-hidden rounded-full border-2 border-stroke bg-surface-muted"><i ref={legs} className="absolute inset-y-0 left-0 w-full origin-left bg-mint" /></span>
-  </div>
-);
 
 /** 号码衣 */
 export function Shirt({ look, n, small = false }: { look: Look; n: number; small?: boolean }) {
@@ -148,15 +89,20 @@ export function HudButton({ icon, label, onClick }: { icon: IconName; label: str
   );
 }
 
-export function Score({ you, them, name, serving }: { you: number; them: number; name: string; serving: boolean }) {
-  const dot = (on: boolean) => <span className={`size-2 shrink-0 rounded-full ${on ? 'bg-lime' : 'bg-transparent'}`} />;
+/** 记分牌：像转播画面一样放在左上角。发球的人前面有个点，名字下面是体力 */
+export function Board({ rows }: { rows: { name: string; score: number; serving: boolean; mine: boolean; legs: Ref<HTMLElement> }[] }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl border-2 border-[#17140f] bg-[#17140f] px-3 py-1.5 text-[#f5f0e6] sm:gap-3 sm:px-4">
-      {dot(serving)}
-      <span className="text-footnote font-bold">{t('You')}</span>
-      <span className="text-title3 font-black tabular-nums lg:text-title"><b key={you} className="inline-block animate-pop text-lime">{you}</b><span className="px-1.5 opacity-60">–</span><b key={`t${them}`} className="inline-block animate-pop">{them}</b></span>
-      <span className="max-w-24 truncate text-footnote font-bold">{name}</span>
-      {dot(!serving)}
+    <div className="game-board">
+      {rows.map((r) => (
+        <div key={r.mine ? 'me' : 'foe'} className="grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3 py-1.5 not-first:border-t-2 not-first:border-white/15">
+          <span className={`size-2 rounded-full ${r.serving ? 'bg-lime' : ''}`} />
+          <span className="grid gap-1">
+            <span className="truncate text-subhead font-bold">{r.name}</span>
+            <span role="presentation" className="relative h-1.5 overflow-hidden rounded-full bg-white/20"><i ref={r.legs} className={`absolute inset-0 origin-left rounded-full ${r.mine ? 'bg-lime' : 'bg-peach'}`} /></span>
+          </span>
+          <b key={r.score} className={`min-w-9 animate-pop text-right text-title font-black tabular-nums ${r.mine ? 'text-lime' : ''}`}>{r.score}</b>
+        </div>
+      ))}
     </div>
   );
 }
@@ -179,22 +125,45 @@ export const Callout = ({ call }: { call: Call }) => (
   </div>
 );
 
-/** 第一场：球到面前放慢，告诉你按哪个键、会怎样 */
-export function Teach({ lesson, stroke, device }: { lesson: Intent; stroke: Stroke | null; device: Device }) {
-  const o = ORDER.find((x) => x.intent === lesson)!;
+/** 第一场：球到面前放慢，告诉你怎么滑、会怎样 */
+export function Teach({ lesson, stroke, device }: { lesson: Intent; stroke: Stroke; device: Device }) {
+  const touch = device === 'touch';
   return (
-    <div className="sticker animate-pop flex items-center gap-3 bg-lime! px-5 py-3 text-on-accent">
-      {device !== 'touch' && <span className="text-ink"><Key>{o.key}</Key></span>}
+    <div className="sticker animate-pop flex items-center gap-3.5 py-3 pr-6 pl-3">
+      <Gesture way={WAY[lesson]} touch={touch} className="size-14" />
       <div>
-        <p className="text-title3">{t(stroke ? strokeName[stroke] : o.rest)}</p>
-        <p className="text-subhead font-bold">{t(lessons[lesson])}</p>
+        <p className="text-title3">{wayText(WAY[lesson], touch)} · {t(strokeName[stroke])}</p>
+        <p className="text-subhead text-ink-secondary">{t(lessons[lesson])}</p>
       </div>
     </div>
   );
 }
 
+/** 轮到你发球 */
+export function Serve({ device }: { device: Device }) {
+  const touch = device === 'touch';
+  return (
+    <div className="sticker animate-pop flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 px-4 py-2.5 font-bold">
+      <b>{t('Your serve')}</b>
+      {([['tap', 'Short serve'], ['up', 'High serve']] as const).map(([way, name]) => (
+        <span key={way} className="flex items-center gap-2"><Gesture way={way} touch={touch} className="size-8" />{t(name)}</span>
+      ))}
+    </div>
+  );
+}
+
 /** 按 Esc 出来的菜单 */
-export function PauseMenu({ online, touch, onResume, onChange, onLeave }: { online: boolean; touch: boolean; onResume: () => void; onChange: () => void; onLeave: () => void }) {
+export function PauseMenu({ online, touch, first, onResume, onChange, onLeave, onView, onFull }: {
+  online: boolean;
+  touch: boolean;
+  /** 现在是自己的视角 */
+  first: boolean;
+  onResume: () => void;
+  onChange: () => void;
+  onLeave: () => void;
+  onView: () => void;
+  onFull: () => void;
+}) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = box.current!;
@@ -208,6 +177,8 @@ export function PauseMenu({ online, touch, onResume, onChange, onLeave }: { onli
         <Controls touch={touch} />
         <div className="grid gap-2 sm:grid-cols-2">
           <button type="button" autoFocus onClick={onResume} className="button button-lg sm:col-span-2"><Icon name="play" className="size-5" />{t('Keep playing')}</button>
+          <button type="button" onClick={onView} className="button button-quiet">{first ? t('See the whole court') : t('See through your own eyes')}</button>
+          <button type="button" onClick={onFull} className="button button-quiet">{t('Full screen')}</button>
           <button type="button" onClick={onChange} className="button button-quiet">{t('Change players')}</button>
           <button type="button" onClick={onLeave} className="button button-quiet">{t('Leave the game')}</button>
         </div>
@@ -216,57 +187,19 @@ export function PauseMenu({ online, touch, onResume, onChange, onLeave }: { onli
   );
 }
 
-/** 每个键干什么；用手指的看手指的说明 */
-export function Controls({ touch }: { touch: boolean }) {
-  if (touch) {
-    return (
-      <ul className="grid gap-2.5 rounded-2xl border-2 border-divider p-3.5 text-subhead font-bold">
-        {['Press when the ring closes.', ...tips.map(([, finger]) => finger)].map((text) => <li key={text}>{t(text)}</li>)}
-      </ul>
-    );
-  }
+/** 怎么打：手势和键 */
+function Controls({ touch }: { touch: boolean }) {
   return (
     <dl className="grid gap-2.5 rounded-2xl border-2 border-divider p-3.5">
-      {controls.map(([keys, text]) => (
-        <div key={text} className="grid grid-cols-[7.5rem_1fr] items-center gap-3">
-          <dt className="flex flex-wrap gap-1">{keys.map((k) => <Key key={k} wide={k.length > 1}>{k === 'Space' ? t('Space') : k === 'Mouse' ? t('Mouse') : k}</Key>)}</dt>
+      {controls.filter(([keys]) => !touch || typeof keys === 'string').map(([keys, text]) => (
+        <div key={text} className="grid grid-cols-[8.5rem_1fr] items-center gap-3">
+          <dt className="flex flex-wrap items-center gap-1 text-footnote font-bold">
+            {typeof keys === 'string' ? <><Gesture way={keys as Way} touch={touch} className="mr-1 size-8" />{wayText(keys as Way, touch)}</> : keys.map((k) => <Key key={k} wide={k.length > 1}>{k === 'Space' ? t('Space') : k}</Key>)}
+          </dt>
           <dd className="text-footnote font-bold">{t(text)}</dd>
         </div>
       ))}
+      {(touch ? tips : tips.slice(-1)).map((tip) => <p key={tip[0]} className="text-footnote text-ink-secondary">{t(tip[touch ? 1 : 0])}</p>)}
     </dl>
-  );
-}
-
-/** 俯视的球场，画出最后几拍的球路。最后一拍最粗 */
-export function RallyMap({ shots, count = 5, className = 'h-32' }: { shots: LoggedShot[]; count?: number; className?: string }) {
-  const last = shots.slice(-count);
-  const X = (x: number) => 34 + (x / 3.05) * 28;
-  const Z = (z: number) => 68 + (z / 6.7) * 62;
-  return (
-    <svg viewBox="0 0 68 136" className={`shrink-0 ${className}`} role="img" aria-label={t('Where the last shots went')}>
-      <rect x="1.25" y="1.25" width="65.5" height="133.5" rx="7" fill="#1b9a69" stroke="#17140f" strokeWidth="2.5" />
-      <g fill="none" stroke="#fff" strokeWidth="1.1" opacity=".85">
-        <rect x="6" y="6" width="56" height="124" />
-        <path d={`M${X(-2.59)} 6V130M${X(2.59)} 6V130M6 ${Z(-1.98)}H62M6 ${Z(1.98)}H62M34 6V${Z(-1.98)}M34 130V${Z(1.98)}`} />
-      </g>
-      <path d="M3 68H65" stroke="#17140f" strokeWidth="2.5" strokeDasharray="2 1.5" />
-      {last.map((s, i) => {
-        const end = i === last.length - 1;
-        const x1 = X(s.from.x);
-        const y1 = Z(s.from.z);
-        const x2 = X(s.to.x);
-        const y2 = Z(s.to.z);
-        const bend = (s.height - 2.5) * 1.6 * (s.to.x > s.from.x ? 1 : -1);
-        const d = `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${((x1 + x2) / 2 + bend).toFixed(1)} ${((y1 + y2) / 2).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
-        const color = s.side === 1 ? '#d4f33f' : '#ffb3cf';
-        return (
-          <g key={i} className="rally-shot" style={{ animationDelay: `${i * 130}ms`, opacity: end ? 1 : 0.35 + 0.12 * i }}>
-            <path d={d} fill="none" stroke="#17140f" strokeWidth={end ? 5.2 : 3} strokeLinecap="round" />
-            <path d={d} fill="none" stroke={color} strokeWidth={end ? 2.8 : 1.5} strokeLinecap="round" />
-            {end && <circle cx={x2} cy={y2} r="4" fill={color} stroke="#17140f" strokeWidth="1.6" />}
-          </g>
-        );
-      })}
-    </svg>
   );
 }

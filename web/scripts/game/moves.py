@@ -57,7 +57,7 @@ def pack_q(q):
     q = q / np.linalg.norm(q, axis=-1, keepdims=True); k = np.argmax(np.abs(q), -1); s = np.sign(np.take_along_axis(q, k[..., None], -1)); s[s == 0] = 1; q = q * s; o = np.zeros(q.shape[:-1], np.uint32) | (k.astype(np.uint32) << 30); j = 0
     idx = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])[k]; v = np.take_along_axis(q, idx, -1); v = np.clip(np.round((v / np.sqrt(.5) * .5 + .5) * 1023), 0, 1023).astype(np.uint32); return o | (v[..., 0] << 20) | (v[..., 1] << 10) | v[..., 2]
 
-streams, strokes, blob, tot, sec, slid = [], [], b'', 0, 0, []
+streams, strokes, rests, blob, tot, sec, slid = [], [], [], b'', 0, 0, []
 r2 = lambda v: [round(float(x), 3) for x in np.atleast_1d(v)]
 for nm, c in C.items():
     t = c['t']; hips = c['hips']; q = pin(c['q'], hips, c['ball']); R, P = fk(q, hips); sw = sweet(R, P); raw = np.load(f'{D}/raw_{nm}.npz')
@@ -72,10 +72,22 @@ for nm, c in C.items():
         front = -sw[k][2]
         if g in ('fore', 'back') and front < 2.6: g += '-net'
         mine.append(dict(s=si, g=g, k=e['kind'], t=r2([t0, tc, t1 if t1 else -1, end]), at=r2(sw[k] - P[k, 0]), h=round(float(sw[k][1]), 3), go=r2((P[k, 0] - P[ix(t0), 0])[[0, 2]]), back=r2((P[ix(lim), 0] - P[k, 0])[[0, 2]]), pos=r2(P[ix(t0), 0][[0, 2]]), jump=round(float(min(P[k, BI['RightToeBase'], 1], P[k, BI['LeftToeBase'], 1])), 3)))
+        # 发球：拿球的左手离击球点多远
+        if g == 'serve': mine[-1]['hand'] = round(float(np.linalg.norm(P[ix(tc - .1), BI['LeftHand']] - sw[k])), 2)
     for g, t0, tc, end in DIVE.get(nm, []):
         k = ix(tc); mine.append(dict(s=si, g=g, k='dive', t=r2([t0, tc, -1, min(end, t[-1])]), at=r2(sw[k] - P[k, 0]), h=round(float(sw[k][1]), 3), go=r2((P[k, 0] - P[ix(t0), 0])[[0, 2]]), back=r2((P[ix(end), 0] - P[k, 0])[[0, 2]]), pos=r2(P[ix(t0), 0][[0, 2]]), jump=0.0))
     if not mine: continue
-    a, z = max(t[0], min(m['t'][0] for m in mine) - .3), min(t[-1], max(m['t'][3] for m in mine) + .02); ia, iz = ix(a), ix(z); X = np.concatenate([P[ia:iz + 1], sw[ia:iz + 1, None]], 1); tol = np.full(X.shape[1], .007); tol[-1] = .022; tol[BI['RightHand']] = .010
+    # 发球前站着等、一分结束后走开：也是真人的，留给没有球打的时候用。wait 接发、serve 自己发、after 打完
+    seen = sorted([e['t'] for e in ev] + opp); face = lambda x: float(np.arctan2(*R[ix(x), 0][[0, 2], 2])); clean = lambda a, b_: not any(p < b_ and q_ > a for p, q_ in bad); down = [d[3] for d in DIVE.get(nm, []) if d[3] > seen[-1]]
+    for kind, u, v in (('serve' if ev and ev[0]['t'] == seen[0] else 'wait', t[0] + .04, seen[0] - .34), ('after', max([seen[-1] + .5] + down), t[-1] - .04)):
+        if v - u < .45 or not clean(u, v): continue
+        # 骨头忽然抽一下的那几帧不要，留最长的一截；站着等的只留最后站定以后的（不超过 16 厘米）
+        a, z = ix(u), ix(v); w = np.degrees(2 * np.arccos(np.clip(np.abs((q[a + 1:z + 1] * q[a:z]).sum(-1)), 0, 1))) * HZ; bump = np.abs(np.diff(w, axis=0)).max(1) > 450
+        cuts = [-1, *np.nonzero(bump)[0], len(bump)]; i0, i1 = max(zip(cuts[:-1], cuts[1:]), key=lambda p: p[1] - p[0]) if kind == 'after' else (cuts[-2], cuts[-1])
+        u, v = float(t[a + i0 + 2]) if i0 >= 0 else u, float(t[a + i1]) if i1 < len(bump) else v
+        if kind != 'after': far = np.nonzero(np.linalg.norm((P[ix(u):ix(v) + 1, 0] - P[ix(v), 0])[:, [0, 2]], axis=1) > .16)[0]; u = float(t[ix(u) + far[-1] + 1]) if len(far) else u
+        if v - u > (.9 if kind == 'after' else .45): rests.append(dict(s=si, k=kind, t=r2([u, v]), go=r2((P[ix(v), 0] - P[ix(u), 0])[[0, 2]]), yaw=r2([face(u), face(v)])))
+    a, z = (t[0], t[-1]) if clean(t[0], min(m['t'][0] for m in mine)) else (max(t[0], min(m['t'][0] for m in mine) - .3), t[-1]); ia, iz = ix(a), ix(z); X = np.concatenate([P[ia:iz + 1], sw[ia:iz + 1, None]], 1); tol = np.full(X.shape[1], .007); tol[-1] = .022; tol[BI['RightHand']] = .010
     K = keys(q[ia:iz + 1], X, None, tol); fr = K + ia; T = np.round((t[fr] - a) * HZ).astype('<u2'); hp = np.round(hips[fr] * 2000).astype('<i2')
     # 连续帧保持同号，压缩更好
     feet = [[(float(t[p[0]]), float(t[min(len(t) - 1, p[1] - 1)])) for p in side] for side in c['plants']]
@@ -83,8 +95,9 @@ for nm, c in C.items():
         for p in side: v = P[ix(p[0]):ix(p[1]) + 1, BI[('Right', 'Left')[w] + 'ToeBase']]; slid.append(np.abs(v - v.mean(0)).max())
     streams.append(dict(n=len(K), at=len(blob), t0=round(float(a), 4), id=nm, plants=[[r2([max(p[0], a), min(p[1], z)]) for p in side if p[1] > a and p[0] < z] for side in feet]))
     pq = pack_q(q[fr]).astype('<u4'); blob += T.tobytes() + b'\0' * (-len(T.tobytes()) % 4) + np.c_[hp, np.zeros(len(hp), '<i2')].astype('<i2').T.tobytes() + pq.T.tobytes(); tot += len(K); sec += z - a; strokes += mine
-head = dict(hz=HZ, bones=names, racket=dict(q=[round(float(x), 6) for x in RQ], reach=round(REACH, 4)), streams=streams, strokes=strokes)
+head = dict(hz=HZ, bones=names, racket=dict(q=[round(float(x), 6) for x in RQ], reach=round(REACH, 4)), streams=streams, strokes=strokes, rests=rests)
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4); raw = b'MOVE' + struct.pack('<I', len(h)) + h + blob; gz = gzip.compress(raw, 9, mtime=0); open(outf, 'wb').write(gz)
 from collections import Counter
 print('planted foot moves at most (m) p50/p99/max', np.percentile(slid, [50, 99, 100]).round(4))
+print('rests', Counter(r['k'] for r in rests), [(streams[r['s']]['id'], r['k'], round(r['t'][1] - r['t'][0], 1), r['go'], r['yaw']) for r in rests])
 print('streams', len(streams), 'strokes', len(strokes), Counter(s['g'] for s in strokes), 'sec', round(sec), 'frames', tot, 'fps', round(tot / sec, 1), 'raw', len(raw), 'gz', len(gz))

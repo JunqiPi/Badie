@@ -151,13 +151,18 @@ export interface Request {
   random: () => number;
 }
 
-/** 键盘、按钮选落点：side −1…1（自己的左右），far −1 近 … 1 远。返回对方的坐标。高远和挑球总是打到底，远近改成平快还是高慢 */
+/** 选落点：side −1…1（自己的左右），far −1 近 … 1 远。返回对方的坐标 */
 export function spotOf(stroke: Stroke, side: number, far = 0): Spot {
-  if (stroke === 'serve-low' || stroke === 'serve-high') return { r: -side * 1.9, d: stroke === 'serve-low' ? 2.2 : 6.2 };
   const span = DEPTH[stroke]!;
-  const lob = stroke === 'clear' || stroke === 'lift';
-  const d = lob || Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2];
-  return { r: -side * (COURT.halfSingles - 0.36), d };
+  return { r: -side * (COURT.halfSingles - 0.36), d: Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2] };
+}
+
+/** 发球的落点（对方的坐标）：斜对角的发球区里，左右、远近都能选。box = 自己站在哪一边 */
+export function serveSpot(box: number, high: boolean, side: number, far = 0): Spot {
+  const near = 0.35;
+  const out = COURT.halfSingles - 0.4;
+  const span = high ? [5.2, 6.1, 6.45] : [2.2, 2.2, 3.4];
+  return { r: box * (near + (out - near) * (0.5 + 0.5 * Math.max(-1, Math.min(1, -side * box)))), d: Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2] };
 }
 
 export interface Shot {
@@ -198,8 +203,8 @@ export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
 
 /** 每种打法落点能选的深浅：近、常用、远（离网多少米） */
 export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
-  smash: [3.2, 4.6, 5.7], 'jump-smash': [2.9, 4.4, 5.7], kill: [2.4, 3.7, 5.2], drive: [4.0, 5.4, 6.2], push: [4.2, 5.7, 6.35],
-  clear: [4.6, 6.4, 6.55], lift: [4.6, 6.35, 6.5], drop: [1.2, 1.75, 2.8], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
+  smash: [3.6, 5.4, 6.2], 'jump-smash': [3.4, 5.4, 6.2], kill: [2.4, 3.7, 5.2], drive: [4.0, 5.4, 6.2], push: [4.2, 5.7, 6.35],
+  clear: [5.2, 6.3, 6.5], lift: [5.0, 6.2, 6.45], drop: [1.4, 2.1, 3.0], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
 };
 
 /**
@@ -264,20 +269,20 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       net = 0.16;
       break;
     case 'clear':
-      // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间
-      up = 30 + 17 * Math.min(1, c.stretch + (1 - b.legs) * 0.4) + (q.flat === undefined ? 0 : 14 - 24 * q.flat);
+      // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间。真人的高远从出手到被接起来约 1.1 秒
+      up = 17 + 20 * Math.min(1, c.stretch + (1 - b.legs) * 0.4) + (q.flat === undefined ? 0 : 8 - 15 * q.flat);
       cap = 84 * might;
       d = COURT.halfLength - 0.3 - Math.min(2.2, bad * 1.7);
       break;
     case 'lift':
-      up = (me.d < 2.6 ? 50 + 12 * c.stretch : 44 + 14 * c.stretch) + (q.flat === undefined ? 0 : 8 - 24 * q.flat);
+      up = (me.d < 2.6 ? 40 + 14 * c.stretch : 31 + 16 * c.stretch) + (q.flat === undefined ? 0 : 6 - 12 * q.flat);
       // 又快又重的球只能借力挑，挑不远
       cap = 74 * (0.35 + 0.65 * might) * (1 - Math.min(0.5, Math.max(0, c.incoming - 22) * (0.032 - 0.022 * (q.defence ?? 0.5))));
       d = COURT.halfLength - 0.35 - Math.min(2.2, bad * 1.7);
       break;
     case 'drop':
-      cap = 26;
-      d = 1.75;
+      cap = 30;
+      d = 2.1;
       net = 0.1;
       break;
     case 'net':
@@ -338,17 +343,15 @@ function strongest(from: Vec, to: Vec, elevation: number, cap: number) {
 }
 
 /** 发球：反手小球贴网落在前发球线后面，或者发高远球 */
-export function serve(b: Body, from: Vec, high: boolean, aim: number, spread: number, random: () => number): Shot {
+export function serve(b: Body, from: Vec, high: boolean, aim: number, spread: number, random: () => number, deep = 0): Shot {
   const far = (-b.side) as Side;
   // 发到斜对角的发球区：自己站右边，就发到对方的右边
-  const box = Math.sign(b.r) || 1;
-  const near = 0.35;
-  const out = COURT.halfSingles - 0.4;
-  const r = box * (near + (out - near) * (0.5 + 0.5 * Math.max(-1, Math.min(1, -aim * box)))) + gauss(random) * 0.1 * spread;
-  const d = (high ? 6.2 : 2.2) + gauss(random) * (high ? 0.16 : 0.06) * spread;
+  const at = serveSpot(Math.sign(b.r) || 1, high, aim, deep);
+  const r = at.r + gauss(random) * 0.1 * spread;
+  const d = at.d + gauss(random) * (high ? 0.16 : 0.06) * spread;
   const target = { r, d };
   const to = toWorld(far, target);
-  const shot = high ? lob(from, to, 56 * DEG, 80) : flattest(from, to, { cap: 14, margin: 0.05 + Math.abs(gauss(random)) * 0.05 * spread });
+  const shot = high ? lob(from, to, 45 * DEG, 80) : flattest(from, to, { cap: deep > 0.3 ? 20 : 14, margin: 0.05 + Math.abs(gauss(random)) * 0.05 * spread });
   const used = shot ?? strongest(from, to, 45 * DEG, 30);
   return { stroke: high ? 'serve-high' : 'serve-low', intent: high ? 'deep' : 'soft', v: used.v, flight: used.flight, target };
 }

@@ -3,18 +3,18 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sound } from '../game/audio';
-import { toWorld, type Spot } from '../game/body';
-import { aimAt, type Device, type Dir, listen, standAt } from '../game/input';
-import type { GameEvent, LoggedShot, Match } from '../game/match';
+import { toWorld } from '../game/body';
+import { type Device, type Dir, listen, standAt } from '../game/input';
+import type { GameEvent, Match } from '../game/match';
 import { earned, type Outfit } from '../game/kit';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { level, overall } from '../game/ratings';
 import { RIVALS, type Rival } from '../game/rivals';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor } from '../game/roster';
 import type { Stage, View } from '../game/scene/stage';
-import { type Intent, spotOf } from '../game/strokes';
+import { type Intent, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, strokeName, tips } from '../game/words';
-import { type BarState, type Call, Callout, ControlBar, Energy, HudButton, levelText, PauseMenu, personName, PlayerCard, RallyMap, Score, Shirt, Teach } from './GameHud';
+import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { useGameSave } from './gameSave';
 import { Locker, Points } from './Locker';
 import { myName, newCode, Room, roomLink, roomOf, type Friend } from './online';
@@ -39,8 +39,7 @@ const loadKit = () =>
 type Lesson = Intent;
 /** 这一场的最好成绩；record = 哪几项破了自己的纪录 */
 type Best = { smash: number; rally: number; record: ('smash' | 'rally')[]; points: number };
-type Point = { mine: boolean; line: string; shots: LoggedShot[]; key: number };
-const REST: BarState = { turn: 'wait', strokes: null, canHold: false };
+type Point = { mine: boolean; line: string; key: number };
 /** 这个对手的名字怎么写：朋友自己起的名字不翻译 */
 const nameOf = (r: Rival) => (r.city ? personName(r.name) : r.name);
 const wide = () => innerWidth >= 1024;
@@ -66,8 +65,6 @@ const drawing = (): 'no' | 'slow' | 'yes' => {
 const clear = () => (innerWidth < 768 ? { x: 0, y: 0.27 } : { x: 0.17, y: 0.05 });
 /** 更衣室的选单：手机上在下半边，宽屏在球场两边、不挡人 */
 const aside = () => (wide() ? { x: 0, y: 0 } : { x: 0, y: Math.min(0.76, 560 / innerHeight) * 0.41 });
-/** 手机上按钮在右下角：球场往上挪一点，自己的脚不被挡住 */
-const lifted = () => (wide() ? { x: 0, y: 0 } : { x: 0, y: innerHeight > innerWidth ? 0.07 : 0 });
 /** 联机时两边的总评都拉到这么高：谁的球员贵不算数 */
 const EVEN = 82;
 const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
@@ -110,7 +107,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [server, setServer] = useState(1);
   const [point, setPoint] = useState<Point | null>(null);
   const [call, setCall] = useState<Call | null>(null);
-  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [lesson, setLesson] = useState<{ way: Lesson; stroke: Stroke } | null>(null);
   const [intro, setIntro] = useState(false);
   const [serving, setServing] = useState(false);
   const [rerun, setRerun] = useState(false);
@@ -123,23 +120,19 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const tries = useRef<Record<Lesson, number>>({ deep: 0, attack: 0, soft: 0 });
 
   // ———— 操作
-  const [device, setDevice] = useState<Device>(() => (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'));
-  const control = useRef<{ device: Device; dir: Dir; pointer: { side: 1 | -1; at: Spot } | null }>({ device, dir: { x: 0, y: 0 }, pointer: null });
+  const [device, setDevice] = useState<Device>(() => (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'));
+  const control = useRef<{ device: Device; dir: Dir }>({ device, dir: { x: 0, y: 0 } });
   const [dir, setDir] = useState<Dir>({ x: 0, y: 0 });
-  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
-  const [bar, setBar] = useState<BarState>(REST);
-  const barKey = useRef('');
-  const [run, setRun] = useState(0);
+  /** 刚才用的是哪种打法：底下那一行跟着跳一下 */
+  const [used, setUsed] = useState<{ intent: Intent; key: number } | null>(null);
   const [rush, setRush] = useState(0);
   const [menu, setMenu] = useState(false);
   const paused = useRef(false);
   /** 从暂停回来：先慢后快，来得及把手放回键上 */
   const ramp = useRef(1);
-  const [last, setLast] = useState<LoggedShot[]>([]);
   const myLegs = useRef<HTMLElement>(null);
-  const myLegs2 = useRef<HTMLElement>(null);
   const theirLegs = useRef<HTMLElement>(null);
-  const tags = useRef<Partial<Record<Intent | 'aim' | 'ring' | 'stand', HTMLElement | null>>>({});
+  const tags = useRef<Partial<Record<'ring' | 'stand', HTMLElement | null>>>({});
 
   const keep = useCallback((next: Progress) => {
     setProgress(next);
@@ -273,18 +266,15 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     lessonNow.current = null;
     tries.current = { deep: 0, attack: 0, soft: 0 };
     setLesson(null);
-    setLast([]);
-    setRun(0);
+    setUsed(null);
     setRush(0);
     setMenu(false);
     paused.current = false;
     ramp.current = 1;
     control.current.dir = { x: 0, y: 0 };
-    control.current.pointer = null;
-    barKey.current = '';
-    setBar(REST);
+    setDir({ x: 0, y: 0 });
     s.speed = 1;
-    s.shift = lifted();
+    s.shift = { x: 0, y: 0 };
     s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
     s.ring.strength = 1;
     s.play(m, { ...next, look: apart(next.look, lookOf(saved.outfit)) }, saved.view as View, t('You'), saved.outfit);
@@ -441,7 +431,6 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const perfect = e.quality > 0.9;
       const off = e.off !== null && Math.abs(e.off) > 0.1 ? (e.off < 0 ? t('Too early') : t('Too late')) : '';
       if (stroke === 'smash' || stroke === 'jump-smash') setBest((b) => ({ ...b, smash: Math.max(b.smash, kmh) }));
-      setRun(m.streak);
       const times = m.streak > 1 ? `×${m.streak}` : '';
       const key = m.clock;
       // 停顿、换方向，对方真的跑错了：大字下面带一句，没有大字就晚一点单独说
@@ -465,9 +454,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setLesson(null);
       lessonNow.current = null;
       setBest((b) => ({ ...b, rally: Math.max(b.rally, e.shots.length) }));
-      setLast(e.shots);
-      setRun(m.streak);
-      setPoint({ mine: e.to === 1, line: because[e.reason][e.to === 1 ? 0 : 1], shots: e.shots, key: m.clock });
+      setPoint({ mine: e.to === 1, line: because[e.reason][e.to === 1 ? 0 : 1], key: m.clock });
       sound.current?.tick(e.to === 1);
     }
     if (e.type === 'over') {
@@ -495,19 +482,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     for (const w of m.wires.splice(0)) room.current?.send(w);
   };
 
-  /** 这一拍会打到哪：鼠标指着哪就是哪；键盘和按钮看方向，没按方向就往对方空着的那边偏一点 */
-  const shotAt = (m: Match, intent: Intent, given: Dir | null = null) => {
+  /** 这一拍打到哪：按着 W A S D 就听它的，没按就看滑得往哪边斜，都没有就往对方空着的那边偏一点 */
+  const shotAt = (m: Match, intent: Intent, slant = 0) => {
     const strokes = m.choices;
-    const h = control.current;
-    if (h.device === 'mouse' && h.pointer?.side === -1 && !given) {
-      const a = aimAt(h.pointer.at);
-      // 指得越靠后、指着底线正中间都算高远；高慢还是平快看指得多深
-      return { aim: a.aim, target: a.target, flat: a.target.d > 6 ? 0.15 : 0.7 };
-    }
-    const d = given ?? h.dir;
-    const empty = m.foe.body.r > 0.25 ? 0.6 : m.foe.body.r < -0.25 ? -0.6 : 0;
-    const side = Math.abs(d.x) > 0.15 ? d.x : empty;
-    return { aim: side, target: strokes ? spotOf(strokes[intent], side, d.y) : undefined, flat: d.y > 0.3 ? 1 : d.y < -0.3 ? 0 : 0.4 };
+    const { dir: d } = control.current;
+    const empty = m.phase === 'ready' ? 0 : m.foe.body.r > 0.25 ? 0.6 : m.foe.body.r < -0.25 ? -0.6 : 0;
+    const side = d.x || (Math.abs(slant) > 0.15 ? slant : empty);
+    return { aim: side, target: strokes && m.phase === 'rally' ? spotOf(strokes[intent], side, d.y) : undefined, flat: d.y > 0 ? 0 : d.y < 0 ? 0.85 : 0.45, deep: d.y };
   };
   const put = (name: keyof typeof tags.current, p: { x: number; y: number } | null) => {
     const el = tags.current[name];
@@ -516,37 +497,16 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (p) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
   };
 
-  /** 每帧：场上的落点圈和标签、两边的体力条、操作条上的字 */
+  /** 每帧：对面场上的落点、时机圈旁边的字、两边的体力条 */
   const guide = (m: Match, s: Stage) => {
     const strokes = m.choices;
-    const h = control.current;
+    const { dir: d } = control.current;
     const live = !paused.current && !s.replaying;
-    const mouse = h.device === 'mouse' && h.pointer?.side === -1;
-    const show = live && strokes && m.phase === 'rally';
-    if (show && !mouse) {
-      const at = { attack: shotAt(m, 'attack').target!, soft: shotAt(m, 'soft').target!, deep: shotAt(m, 'deep').target! };
-      s.offer(at);
-      // 推和挑的落点差不多深：标签上下错开，不叠在一起
-      for (const k of ['attack', 'soft', 'deep'] as const) {
-        const p = s.project(toWorld(-1, at[k], 0));
-        put(k, { x: p.x, y: p.y + (k === 'deep' ? -1 : 1) * s.renderer.domElement.clientHeight * 0.022 });
-      }
-    } else {
-      s.offer(null);
-      for (const k of ['attack', 'soft', 'deep'] as const) put(k, null);
-    }
-    if (live && strokes && mouse) {
-      const a = aimAt(h.pointer!.at);
-      s.aimAt(a);
-      put('aim', s.project(toWorld(-1, a.target, 0)));
-      const el = tags.current.aim;
-      const name = t(strokeName[strokes[a.intent]]);
-      if (el && el.textContent !== name) el.textContent = name;
-      if (m.phase === 'rally') m.show(a.intent, a.aim);
-    } else {
-      s.aimAt(null);
-      put('aim', null);
-    }
+    // 按着 W A S D：对面场上亮出要打的那一块
+    const serve = m.phase === 'ready' && m.server === 1;
+    const aiming = live && (d.x || d.y) && (serve || m.phase === 'rally');
+    s.target.set(aiming ? toWorld(-1, serve ? serveSpot(Math.sign(m.me.home.r) || 1, d.y >= 0, d.x, d.y) : { r: -d.x * 2.1, d: d.y > 0 ? 5.9 : d.y < 0 ? 1.5 : 4 }, 0) : null, '#d4f33f');
+    if (aiming && strokes && m.phase === 'rally') m.show('attack', d.x);
     // 时机圈旁边：这一拍难在哪
     const c = m.me.contact;
     const word = !live || !s.ring.on || !c ? '' : c.cut ? t('Intercept') : m.me.dive ? t('Dive') : m.me.fooled ? t('Wrong side') : m.me.hard > 0.66 ? t('Hard to reach') : '';
@@ -563,24 +523,19 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     }
     const foot = waiting ? s.project(toWorld(1, wish, 0)) : null;
     put('stand', foot && { x: foot.x, y: foot.y + 26 });
-    for (const el of [myLegs.current, myLegs2.current]) if (el) el.style.transform = `scaleX(${m.me.body.legs.toFixed(3)})`;
+    if (myLegs.current) myLegs.current.style.transform = `scaleX(${m.me.body.legs.toFixed(3)})`;
     if (theirLegs.current) theirLegs.current.style.transform = `scaleX(${m.foe.body.legs.toFixed(3)})`;
-    const turn = m.phase === 'ready' ? (strokes ? 'serve' : 'wait') : m.phase !== 'rally' ? 'wait' : m.hitter === 1 ? 'place' : 'swing';
-    const key = `${turn} ${strokes ? Object.values(strokes).join() : ''} ${m.canPause}`;
-    if (key !== barKey.current) {
-      barKey.current = key;
-      setBar({ turn, strokes, canHold: m.canPause });
-    }
   };
 
-  const hit = (intent: Intent, given: Dir | null = null, ago = 0) => {
+  const hit = (intent: Intent, slant = 0, ago = 0) => {
     const m = match.current;
     if (!m || m.demo || paused.current) return;
     setIntro(false);
     if (stage.current?.replaying) return stage.current.skip();
     if (m.phase === 'dead') return m.skip();
-    const a = shotAt(m, intent, given);
-    const used = m.press(intent, a.aim, false, stage.current?.speed === 1 ? ago : 0, a.target, a.flat);
+    const a = shotAt(m, intent, slant);
+    const used = m.press(intent, a.aim, false, stage.current?.speed === 1 ? ago : 0, a.target, a.flat, a.deep);
+    if (used) setUsed({ intent, key: m.clock });
     if (used && m.phase === 'rally' && learned.current.size < 3) {
       // 按的不是提示的那种也算数，那一种下次再提示，最多两次
       if (lessonNow.current) {
@@ -596,8 +551,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const holdOn = () => {
     const m = match.current;
     if (!m || paused.current || !m.canPause) return;
-    const intent = control.current.device === 'mouse' && control.current.pointer ? aimAt(control.current.pointer.at).intent : 'deep';
-    if (m.pause(shotAt(m, intent).aim)) setCall({ text: t('Hold'), tone: 'surface', key: m.clock });
+    if (m.pause(shotAt(m, 'deep').aim)) setCall({ text: t('Hold'), tone: 'surface', key: m.clock });
   };
   const openMenu = (on: boolean) => {
     setMenu(on);
@@ -654,7 +608,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         const left = (['deep', 'attack', 'soft'] as Lesson[]).filter((l) => !learned.current.has(l));
         const fits: Lesson[] = c.p.y > 2 ? ['attack', 'soft', 'deep'] : ['deep', 'soft', 'attack'];
         lessonNow.current = fits.find((l) => left.includes(l)) ?? left[0];
-        setLesson(lessonNow.current);
+        setLesson({ way: lessonNow.current, stroke: m.choices![lessonNow.current] });
       }
       // 越靠近击球点越慢，到了就停住等你
       s.speed = due < 0.06 ? 0 : Math.max(0.14, (due - 0.06) / 0.44);
@@ -670,30 +624,21 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   useEffect(() => {
     if (mode !== 'play' || !canvas.current || !tools.current) return;
     const h = control.current;
-    const turn = () => (match.current?.phase === 'rally' && match.current.hitter === 1 ? 'place' : 'swing');
+    const flying = () => match.current?.phase === 'rally' && match.current.hitter === 1;
     const off = listen(canvas.current, {
-      swing: (intent, given, ago) => latest.current.hit(intent, given, ago),
-      steer(d, fresh) {
+      swing: (intent, slant, ago) => latest.current.hit(intent, slant, ago),
+      turn: () => (flying() ? 'stand' : 'swing'),
+      stand(d) {
+        const m = match.current;
+        // 刚打完那一下手还在滑，不算
+        if (m && !paused.current && m.since > 0.24) m.place(standAt(d));
+      },
+      steer(d) {
         h.dir = d;
         setDir(d);
-        // 自己的球还在飞：方向是选下一拍在哪等。选了就算数，松手也不收回
-        if (fresh && turn() === 'place' && (d.x || d.y)) match.current!.place(standAt(d));
-      },
-      point: (x, y) => {
-        h.pointer = stage.current?.pick(x, y) ?? null;
-      },
-      click() {
-        const m = match.current;
-        if (!m) return;
-        if (turn() === 'place') {
-          if (h.pointer?.side === 1) m.place(h.pointer.at);
-          return;
-        }
-        latest.current.hit(h.pointer?.side === -1 ? aimAt(h.pointer.at).intent : 'soft');
       },
       pause: () => latest.current.holdOn(),
       menu: () => latest.current.openMenu(!latest.current.menu),
-      stick: setStick,
       device(kind) {
         if (h.device === kind) return;
         h.device = kind;
@@ -725,12 +670,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   }, [call]);
 
   const playing = mode !== 'idle';
-  const coaching = lesson !== null;
+  const coaching = lesson !== null && mode === 'play';
   const next = OPPONENTS[Math.min(LAST, rival.level + 1) - 1];
   const me = playerOf(progress.outfit.player);
   const victory = score[0] > score[1];
-  const inMatch = mode === 'play' || mode === 'over';
-  const myRating = overall(online ? evened(progress.outfit) : ratingsOf(progress.outfit));
   const full = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void frame.current?.requestFullscreen?.().catch(() => {});
@@ -753,27 +696,44 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         tabIndex={mode === 'play' ? 0 : -1}
         aria-label={t('Badminton game')}
         onClick={mode === 'idle' ? play : undefined}
-        className={`absolute inset-0 size-full outline-none select-none ${mode === 'play' ? `touch-none ${device === 'mouse' ? 'cursor-crosshair' : ''}` : mode === 'idle' ? 'cursor-pointer' : ''} ${ready ? '' : 'opacity-0'} transition-opacity duration-500`}
+        className={`absolute inset-0 size-full outline-none select-none ${mode === 'play' ? 'cursor-grab touch-none active:cursor-grabbing' : mode === 'idle' ? 'cursor-pointer' : ''} ${ready ? '' : 'opacity-0'} transition-opacity duration-500`}
       />
 
       {mode === 'play' && (
         <div className="pointer-events-none absolute inset-0">
-          {(['attack', 'soft', 'deep'] as const).map((k) => (
-            <span key={k} hidden ref={(el) => { tags.current[k] = el; }} className={`game-tag ${k === 'attack' ? 'bg-[#ff7d6b]!' : k === 'soft' ? 'bg-lime!' : ''}`}>
-              {device !== 'touch' && <b>{{ attack: 'J', soft: 'K', deep: 'L' }[k]}</b>}
-              <span className={device === 'touch' ? '' : 'max-xl:hidden'}>{t(strokeName[bar.strokes?.[k] ?? 'net'])}</span>
-            </span>
-          ))}
-          <span hidden ref={(el) => { tags.current.aim = el; }} className="game-tag" />
           <span hidden ref={(el) => { tags.current.stand = el; }} className="game-tag bg-butter!" />
           <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[#ff7d6b]!" />
           {rush > 0 && <span key={rush} aria-hidden="true" className="game-rush" onAnimationEnd={() => setRush(0)} />}
           {wipe > 0 && <span key={wipe} aria-hidden="true" className="wipe" onAnimationEnd={(e) => e.target === e.currentTarget && setWipe(0)}><i /></span>}
-          {rerun && <p className="chip absolute top-4 left-4 bg-lime px-3! py-1! text-subhead! max-lg:top-20">{t('Replay')}</p>}
+          {rerun && <p className="chip absolute bottom-4 left-4 bg-lime px-3! py-1! text-subhead!">{t('Replay')}</p>}
           {call && !coaching && !rerun && <Callout call={call} />}
-          {stick && <span aria-hidden="true" className="game-stick" style={{ left: stick.x, top: stick.y }}><i style={{ transform: `translate(${Math.max(-34, Math.min(34, stick.dx))}px, ${Math.max(-34, Math.min(34, stick.dy))}px)` }} /></span>}
+          <div className="game-note">
+            {rerun ? null : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
+              : point ? <Recap key={point.key} point={point} />
+              : online?.status === 'left' ? <Hint>{t('Your friend has left.')}</Hint>
+              : <>{tip ? <Hint>{t(tip)}</Hint> : intro ? <Intro rival={rival} /> : null}{serving && <Serve device={device} />}</>}
+          </div>
           <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
         </div>
+      )}
+      {(mode === 'play' || mode === 'over') && (
+        <header className="game-top">
+          <Board rows={[
+            { name: progress.outfit.player === 'you' ? t('You') : personName(me.name), score: score[0], serving: server === 1, mine: true, legs: myLegs },
+            { name: nameOf(rival), score: score[1], serving: server === -1, mine: false, legs: theirLegs },
+          ]} />
+          <div className="ml-auto flex gap-2">
+            <HudButton
+              icon={progress.muted ? 'soundOff' : 'sound'}
+              label={progress.muted ? t('Turn sound on') : t('Turn sound off')}
+              onClick={() => {
+                keep({ ...progress, muted: !progress.muted });
+                sound.current?.mute(!progress.muted);
+              }}
+            />
+            {mode === 'play' ? <HudButton icon="list" label={t('Menu')} onClick={() => openMenu(true)} /> : <HudButton icon="x" label={t('Leave the game')} onClick={quit} />}
+          </div>
+        </header>
       )}
       </div>
 
@@ -813,66 +773,17 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       )}
       {mode === 'room' && online && <Lobby state={online} onClose={quit} onBack={lock} />}
 
-      {inMatch && (
-        <>
-          <header className="game-top pointer-events-none grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="flex gap-2">
-              {mode === 'play' ? (
-                <button type="button" onClick={() => openMenu(true)} className="button button-quiet pointer-events-auto rounded-full! max-lg:size-11 max-lg:min-h-0! max-lg:p-0!">
-                  <Icon name="list" className="size-5" /><span className="max-lg:sr-only">{t('Menu')}</span><kbd className="text-footnote font-bold text-ink-secondary max-lg:hidden">Esc</kbd>
-                </button>
-              ) : <HudButton icon="x" label={t('Leave the game')} onClick={quit} />}
-            </div>
-            <Score you={score[0]} them={score[1]} name={nameOf(rival)} serving={server === 1} />
-            <div className="flex justify-end gap-2">
-              <span className="max-lg:hidden"><HudButton icon="expand" label={t('Full screen')} onClick={full} /></span>
-              <HudButton
-                icon={progress.view === 'first' ? 'user' : 'eye'}
-                label={progress.view === 'first' ? t('See the whole court') : t('See through your own eyes')}
-                onClick={() => {
-                  const view = progress.view === 'first' ? 'behind' : 'first';
-                  keep({ ...progress, view });
-                  stage.current?.setView(view);
-                }}
-              />
-              <HudButton
-                icon={progress.muted ? 'soundOff' : 'sound'}
-                label={progress.muted ? t('Turn sound on') : t('Turn sound off')}
-                onClick={() => {
-                  keep({ ...progress, muted: !progress.muted });
-                  sound.current?.mute(!progress.muted);
-                }}
-              />
-            </div>
-          </header>
-
-          <PlayerCard side="me" name={personName(me.name)} line={t(me.line)} rating={myRating} look={lookOf(progress.outfit)} legs={myLegs} run={run} action={!online && <button type="button" onClick={() => (mode === 'play' ? openMenu(true) : lock())} className="button button-sm button-quiet">{t('Change player')}</button>}>
-            {point && mode === 'play' ? <Recap key={point.key} point={point} /> : tip && mode === 'play' ? <p className="sticker animate-pop bg-butter! p-3.5 text-subhead font-bold text-on-accent">{tip && t(tip)}</p> : null}
-          </PlayerCard>
-          <PlayerCard side="foe" name={nameOf(rival)} line={t(rival.line)} rating={rival.level} look={rival.look} legs={theirLegs} action={!online && <button type="button" onClick={() => (mode === 'play' ? openMenu(true) : lock())} className="button button-sm button-quiet">{t('Change opponent')}</button>}>
-            {last.length > 0 && (
-              <div className="sticker grid justify-items-center gap-2 p-3.5">
-                <p className="justify-self-start text-footnote font-bold text-ink-secondary">{t('Last rally')}</p>
-                <RallyMap shots={last} className="h-52" />
-              </div>
-            )}
-          </PlayerCard>
-        </>
-      )}
-
-      {mode === 'play' && (
-        <>
-          {/* 手机上没有两边的卡片：一分结束的小结和提示放在比分下面 */}
-          <div className="pointer-events-none absolute inset-x-3 top-[max(4.75rem,calc(env(safe-area-inset-top)+4rem))] grid justify-items-center gap-2 lg:hidden">
-            <div className={`flex w-full max-w-xs gap-3 rounded-full border-2${rerun ? ' invisible' : ''} border-stroke bg-surface px-3 py-1`}><div className="flex-1"><Energy legs={myLegs2} /></div>{run > 1 && <b className="text-footnote font-black tabular-nums">×{run}</b>}</div>
-            {!coaching && !rerun && (point ? <Recap key={point.key} point={point} /> : intro ? <Intro rival={rival} /> : tip ? <Hint>{t(tip)}</Hint> : null)}
-          </div>
-          {coaching && lesson && <div className="pointer-events-none absolute inset-x-3 bottom-[max(13.5rem,calc(env(safe-area-inset-bottom)+13rem))] z-10 grid justify-items-center lg:static lg:[grid-area:court] lg:mb-6 lg:self-end"><Teach lesson={lesson} stroke={bar.strokes?.[lesson] ?? null} device={device} /></div>}
-          {!coaching && intro && !point && <div className="pointer-events-none z-10 mb-6 hidden self-end justify-self-center [grid-area:court] lg:grid"><Intro rival={rival} /></div>}
-          {online?.status === 'left' && <div className="pointer-events-none z-10 self-center justify-self-center [grid-area:court]"><Hint>{t('Your friend has left.')}</Hint></div>}
-          <ControlBar bar={bar} device={device} dir={dir} lesson={lesson} onHit={(i) => hit(i)} onHold={holdOn} />
-          {menu && <PauseMenu online={Boolean(online)} touch={device === 'touch'} onResume={() => openMenu(false)} onChange={lock} onLeave={quit} />}
-        </>
+      {mode === 'play' && <Keys dir={dir} used={used} />}
+      {mode === 'play' && menu && (
+        <PauseMenu
+          online={Boolean(online)} touch={device === 'touch'} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={lock} onLeave={quit} onFull={full}
+          onView={() => {
+            const view = progress.view === 'first' ? 'behind' : 'first';
+            keep({ ...progress, view });
+            stage.current?.setView(view);
+            openMenu(false);
+          }}
+        />
       )}
       {mode === 'over' && (
         <div className="pointer-events-auto z-10 m-auto grid max-h-full w-full max-w-md overflow-y-auto overscroll-contain p-1.5 [grid-area:court] max-lg:-mx-1">
@@ -947,17 +858,13 @@ function Intro({ rival }: { rival: Rival }) {
   );
 }
 
-/** 一分结束：最后几拍的球路图 + 一句话 */
+/** 一分结束：为什么赢、为什么输，一句话 */
 function Recap({ point }: { point: Point }) {
   return (
-    <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3.5 p-3">
-      <RallyMap shots={point.shots} className="h-28 lg:hidden" />
-      <div className="grid min-w-0 gap-1">
-        <p className={`chip justify-self-start ${point.mine ? 'bg-lime' : 'bg-peach'}`}>{point.mine ? t('Your point') : t('Their point')}</p>
-        <p className="font-bold text-balance">{t(point.line)}</p>
-        <p className="text-footnote text-ink-secondary">{t('{n}-shot rally', { n: point.shots.length })}</p>
-      </div>
-    </div>
+    <p className="sticker animate-sheet flex max-w-xl items-center gap-3 px-3.5 py-2.5 text-subhead font-bold">
+      <span className={`chip shrink-0 ${point.mine ? 'bg-lime' : 'bg-peach'}`}>{point.mine ? t('Your point') : t('Their point')}</span>
+      <span className="text-balance">{t(point.line)}</span>
+    </p>
   );
 }
 

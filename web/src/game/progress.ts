@@ -39,7 +39,7 @@ export const TARGETS = [5, 11, 21] as const;
 /** 最后一个对手 */
 export const LAST = 15;
 
-const GUIDE = 2;
+const GUIDE = 3;
 const key = 'badie-game';
 const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
