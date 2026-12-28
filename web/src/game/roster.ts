@@ -18,7 +18,7 @@ export interface Player {
   ratings: Ratings;
   look: Look;
   /** 用哪位真实球员的动作：0 控制型，1 高个子重炮，2 弹跳型重炮 */
-  style: 0 | 1 | 2;
+  style: 0 | 1 | 2 | 3;
   /** 招牌反手杀：反手高点能打出正手几成力 */
   backhand?: number;
   price: number;
@@ -28,7 +28,7 @@ const r = (power: number, speed: number, stamina: number, touch: number, defence
 
 export const ROSTER: Player[] = [
   {
-    id: 'you', name: 'You', tier: 'club', hand: 1, style: 0, price: 0, line: 'Starts out like everyone else. Win points and train.', ratings: r(50, 52, 52, 50, 50, 44, 44),
+    id: 'you', name: 'You', tier: 'club', hand: 1, style: 3, price: 0, line: 'Starts out like everyone else. Win points and train.', ratings: r(50, 52, 52, 50, 50, 44, 44),
     look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
   },
   {

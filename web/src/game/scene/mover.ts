@@ -410,7 +410,7 @@ const WANT: Record<Grip, Record<string, number>> = {
   under: { back: 0.1, 'back-net': 0.1, fore: 0.3, 'fore-net': 0.3 },
 };
 /** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮 */
-const who = (id: string) => (id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
+const who = (id: string) => (id[0] === 'U' ? 3 : id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
 const DIVE = { fore: { 'dive-fore': 0, fore: 3.4 }, back: { 'dive-back': 0, back: 3.4 } };
 /** 扑出去人在空中，比跑着能多过去一截 */
@@ -451,7 +451,14 @@ export class Mover {
   eye = V();
   near = false;
   /** 挑动作时偏向哪一位真实球员；null = 都行 */
-  style: 0 | 1 | 2 | null = null;
+  style: 0 | 1 | 2 | 3 | null = null;
+
+  /** 这段动作不是自己的，要多花多少：先用自己的，不够再借。3 号（玩家那个人）的动作不借给别人 */
+  private strange(stream: number, cost: number) {
+    const by = who(this.lib.streams[stream].id);
+    if (by === 3) return this.style === 3 ? 0 : 99;
+    return this.style === null || by === this.style ? 0 : cost;
+  }
   private lib: MoveLibrary;
   private play: Play | null = null;
   private pose = new Pose();
@@ -534,7 +541,7 @@ export class Mover {
   /** 出场：真人朝网走过来的那几段，走完正好停在自己的位置上。pick 换着用，两个人走得不一样。返回走几秒 */
   parade(f: Fighter, pick: number) {
     this.reset();
-    const walks = this.lib.rests.filter((r) => r.k === 'after' && r.go[1] > 0.9 && r.t[1] - r.t[0] > 1.5 && r.yaw.every((y) => Math.abs(y) < 0.55));
+    const walks = this.lib.rests.filter((r) => r.k === 'after' && this.strange(r.s, 0) < 1 && r.go[1] > 0.9 && r.t[1] - r.t[0] > 1.5 && r.yaw.every((y) => Math.abs(y) < 0.55));
     const r = walks[pick % walks.length];
     // 有的一开头还在从弓步里站起来：从站直了的那一刻开始放
     const from = this.lib.streams[r.s];
@@ -626,7 +633,7 @@ export class Mover {
       // 跳不跳是定好的：要跳就挑跳得明显的，不跳就挑脚下稳的
       if (goal.y > 1.95) cost += leap ? Math.max(0, 0.3 - m.jump) * 6 : Math.max(0, m.jump - 0.1) * 4;
       // 进攻型和控制型的人，动作不一样
-      if (this.style !== null && who(this.lib.streams[m.s].id) !== this.style) cost += 1;
+      cost += this.strange(m.s, 1);
       const used = this.recent.indexOf(m);
       if (used >= 0) cost += 0.55 - used * 0.06;
       if (cost < low) {
@@ -729,7 +736,7 @@ export class Mover {
         const home = this.spot(f.home.r, f.home.d, V());
         const serving = match.server === f.side;
         // 站着等的那一段，后面要接得上发球或接发的起跳；长的更像在等
-        const list = this.lib.rests.map((r) => ({ r, m: this.after(r) })).filter(({ r, m }) => m && r.k === (serving ? 'serve' : 'wait') && (!serving || (m.h < 1.25 && m.hand! < 0.3)));
+        const list = this.lib.rests.filter((r) => this.strange(r.s, 0) < 1).map((r) => ({ r, m: this.after(r) })).filter(({ r, m }) => m && r.k === (serving ? 'serve' : 'wait') && (!serving || (m.h < 1.25 && m.hand! < 0.3)));
         const long = list.filter(({ r }) => r.t[1] - r.t[0] > 2);
         const pool = long.length && Math.random() < 0.8 ? long : list;
         const { r, m } = pool[Math.floor(Math.random() * pool.length)];
@@ -889,6 +896,7 @@ export class Mover {
       if (home) cost += c.still * STILL;
       const used = this.stepped.indexOf(c.m);
       if (used >= 0) cost += 0.5 - used * 0.08;
+      cost += this.strange(c.m.s, 0.3);
       if (cost < low) {
         low = cost;
         best = c;
@@ -931,7 +939,7 @@ export class Mover {
       const out = Math.max(0, Math.abs(x) - 3) + Math.max(0, 1.1 - d) * 3 + Math.max(0, d - 7.6);
       const turn = Math.abs(Math.atan2(Math.sin(r.yaw[0] - yaw), Math.cos(r.yaw[0] - yaw)));
       const used = this.walked.indexOf(r);
-      const cost = turn * 0.9 + out * 1.6 + (used >= 0 ? 1.2 - used * 0.1 : 0) + Math.random() * 0.35 - Math.min(2.4, r.t[1] - r.t[0]) * 0.12 + (this.style !== null && who(this.lib.streams[r.s].id) !== this.style ? 0.3 : 0);
+      const cost = turn * 0.9 + out * 1.6 + (used >= 0 ? 1.2 - used * 0.1 : 0) + Math.random() * 0.35 - Math.min(2.4, r.t[1] - r.t[0]) * 0.12 + this.strange(r.s, 0.3);
       if (cost < low) {
         low = cost;
         best = r;

@@ -75,7 +75,7 @@ export interface Rival {
   taste: Taste;
   look: Look;
   /** 动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有 */
-  style?: 0 | 1 | 2;
+  style?: 0 | 1 | 2 | 3;
   /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
   racket?: string;
   /** 赢了以后跳什么；没写就按等级轮着来 */

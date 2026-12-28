@@ -26,6 +26,8 @@ const pops: string[] = [];
 const runs: [number, string][] = [];
 const far: [number, string][] = [];
 let through = 0;
+/** 玩家那个人每一拍用的是谁的动作 */
+const own: Record<string, string[]> = {};
 let frames = 0;
 
 /** human：一个会按早按晚的玩家；不然两边都是电脑 */
@@ -38,6 +40,8 @@ function watch(start: number, human: boolean) {
     f, mover: new Mover(new Athlete(asset, i ? rival.look : RIVALS[3].look), library),
     rot: null as THREE.Quaternion[] | null, speed: [] as number[], hip: new THREE.Vector3(), toe: [new THREE.Vector3(), new THREE.Vector3()], held: [false, false], since: 0,
   }));
+  // 玩家默认用的那个人：先用 U 开头的动作
+  if (human) people[0].mover.style = 3;
   let wait = 0;
   let phase = '';
   for (let i = 0; i < SECONDS / D; i++) {
@@ -58,6 +62,8 @@ function watch(start: number, human: boolean) {
       if (e.type === 'point') people.forEach((w) => w.mover.react(e.to === w.f.side, match.clock));
       if (e.type !== 'hit') continue;
       const w = people[e.side === 1 ? 0 : 1];
+      const stream = w.mover.drag?.id.split(' ')[1] ?? 0;
+      if (human && e.side === 1) (own[library.streams[+stream].id[0] === 'U' ? library.streams[+stream].id : '借的'] ??= []).push(e.shot.stroke);
       w.mover.struck(e.p, e.grip, e.shot.stroke, match.clock);
       if (match.shots.length < 2) continue;
       w.mover.update(0, match, w.f);
@@ -110,4 +116,5 @@ console.log(`回合里一帧挪得太快（超过 8 米/秒）：${quick.length}
 console.log(`跑动：99% ${at(hips, 0.99).toFixed(1)}，最大 ${at(hips, 1).toFixed(1)} 米/秒\n${runs.toSorted((a, b) => b[0] - a[0]).slice(0, 8).map((r) => r[1]).join('\n')}`);
 console.log(`拍子穿过身体：${((through / frames) * 100).toFixed(2)}% 的帧`);
 console.log(`突跳 ${pops.length} 次\n${pops.filter((_, i) => i % Math.ceil(pops.length / 14) === 0).join('\n')}`);
+console.log(`玩家用自己的动作：${Object.entries(own).map(([k, v]) => `${k} ${v.length} 拍（${[...new Set(v)].join('、')}）`).join('，')}`);
 document.title = 'ready';
