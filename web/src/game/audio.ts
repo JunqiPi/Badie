@@ -343,13 +343,17 @@ export class Sound {
   }
 
   private phase = 0;
+  private breathing = 0;
   breath(tired: number) {
     const ctx = this.ctx;
     if (!ctx || !this.air || !this.airTone) return;
     this.phase += 0.055 + tired * 0.05;
     const wave = Math.max(0, Math.sin(this.phase));
-    const amount = Math.max(0, tired - 0.35) * 0.05 * wave;
-    this.air.gain.setTargetAtTime(this.muted ? 0 : amount, ctx.currentTime, 0.04);
+    const amount = this.muted ? 0 : Math.max(0, tired - 0.35) * 0.05 * wave;
+    // 每一帧都改，iPhone 上排队的音量变化越攒越多，声音线程越来越慢：变了才改
+    if (Math.abs(amount - this.breathing) < 0.0015 && (amount > 0 || this.breathing === 0)) return;
+    this.breathing = amount;
+    this.air.gain.setTargetAtTime(amount, ctx.currentTime, 0.04);
     this.airTone.frequency.setTargetAtTime(Math.sin(this.phase * 0.5) > 0 ? 900 : 1500, ctx.currentTime, 0.08);
   }
 

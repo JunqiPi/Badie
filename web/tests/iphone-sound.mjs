@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
 const site = process.env.SITE ?? 'https://badie.rsvp';
+const mac = process.env.TARGET === 'mac';
 const port = 4477;
 const driver = spawn('safaridriver', ['-p', String(port), '--diagnose'], { stdio: 'inherit' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +31,7 @@ const click = async (text, tries = 60) => {
   }
   throw new Error(`没找到按钮 ${text}`);
 };
-const swipe = (x, from, to) => at('/actions', { actions: [{ type: 'pointer', id: 'f', parameters: { pointerType: 'touch' }, actions: [
+const swipe = (x, from, to) => at('/actions', { actions: [{ type: 'pointer', id: 'f', parameters: { pointerType: mac ? 'mouse' : 'touch' }, actions: [
   { type: 'pointerMove', duration: 0, x, y: from }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', duration: 90, x: x + 4, y: to }, { type: 'pointerUp', button: 0 }] }] });
 const shot = async (name) => writeFileSync(`${name}.png`, Buffer.from(await at('/screenshot', undefined, 'GET'), 'base64'));
 
@@ -62,15 +63,17 @@ const hear = async (name) => {
   return r.r;
 };
 
+const phone = { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true };
+const wants = [{ ...phone, 'safari:deviceUDID': process.env.UDID }, phone, { ...phone, 'safari:deviceType': 'iPhone' }, { browserName: 'Safari', platformName: 'iOS' }];
 try {
   for (let i = 0; ; i++) {
     try {
-      const s = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS', 'safari:useSimulator': true, ...(process.env.UDID ? { 'safari:deviceUDID': process.env.UDID } : {}) } } });
+      const s = await call('POST', '/session', { capabilities: { alwaysMatch: mac ? { browserName: 'Safari' } : wants[i % wants.length] } });
       id = s.sessionId;
       break;
     } catch (e) {
-      console.log('开不了：', e.message);
-      if (i > 3) throw e;
+      console.log('开不了：', JSON.stringify(wants[i % wants.length]), e.message);
+      if (i > 7) throw e;
       await sleep(8000);
     }
   }
