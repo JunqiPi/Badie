@@ -88,7 +88,7 @@ begin
     void := true;
   elsif a_says is false or b_says is false then
     -- 刚连上就退出：还没打，不算
-    if case when d.a_how = 'i_left' then d.a_at when d.b_how = 'i_left' then d.b_at end < d.created_at + interval '25 seconds' then void := true; end if;
+    if (case when d.a_how = 'i_left' then d.a_at else d.b_at end) < d.created_at + interval '25 seconds' then void := true; end if;
     won := case when a_says is false then d.b else d.a end;
   else
     -- 只有一边报了，说自己赢了：等对方一分钟
