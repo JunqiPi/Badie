@@ -1,0 +1,351 @@
+using System;
+using Badie.Rules;
+using Badie.Scene;
+using UnityEngine;
+using UnityEngine.UIElements;
+using static Badie.App.T;
+
+namespace Badie.App
+{
+    /// <summary>整个 App：一个相机、一块界面，三维画面一直在后面，前面换页。场景里只有挂着它的一个空物体</summary>
+    public sealed class App : MonoBehaviour
+    {
+        public static App One { get; private set; }
+
+        public Save Save { get; private set; }
+        public Rival Rival;
+        public Stage Stage { get; private set; }
+        public Bout Bout { get; private set; }
+        public Hud Hud { get; private set; }
+        public readonly Touches Touches = new();
+        /// <summary>界面多大（点），安全区在哪（点，左上角是 0）</summary>
+        public Vector2 Size { get; private set; }
+        public Rect Safe { get; private set; }
+        public bool Lying { get; private set; }
+
+        /// <summary>测试用：三维画到 Paper、界面画到 Film 上，不看真的屏幕；存盘用别的名字；比赛的运气固定；每帧走固定的时间</summary>
+        public static RenderTexture Paper, Film;
+        public static float Step;
+        public static float PaperScale = 3;
+        public static Rect? PaperSafe;
+        public static string Slot = "badie";
+        public static uint? Seed;
+
+        Camera eye;
+        UIDocument sheet;
+        PanelSettings panel;
+        VisualElement root;
+        Page page;
+        float scale;
+        Vector2Int pixels;
+        Rect safePixels;
+        /// <summary>正在演出场；打完了、赢的人在跳</summary>
+        bool entering, curtain;
+        float curtainLeft;
+        string met = "";
+
+        /// <summary>打开到现在多少秒，按帧走</summary>
+        public static float Now { get; private set; }
+        /// <summary>测试用：用哪种语言；现在在哪一页</summary>
+        public static string Tongue;
+        public string Where => page?.GetType().Name;
+
+        enum Mode { Menu, Play, Over }
+        Mode mode;
+
+        void Awake()
+        {
+            One = this;
+            Application.targetFrameRate = 120;
+            QualitySettings.vSyncCount = 0;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Input.multiTouchEnabled = true;
+            T.Load(Tongue ?? T.Phone());
+            Save = new Save(Slot);
+            Rival = RosterRules.Opponents[Mathf.Clamp(Save.Progress.Open, 1, ProgressRules.Last) - 1];
+
+            eye = new GameObject("eye").AddComponent<Camera>();
+            eye.targetTexture = Paper;
+            Measure(true);
+            Stage = new Stage(eye, n => Resources.Load<TextAsset>(n == "props" ? "art/props" : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
+            Stage.CityName = c => Say(c);
+            Stage.Rehearse(Resources.Load<TextAsset>("game/cheers").bytes);
+            // 自动截图的时候不出声
+            if (!Film && !Asked("-quiet")) Stage.Sound = Badie.Sound.Sound.Create(Save.Muted);
+            Buzz.Ready();
+
+            panel = Instantiate(Resources.Load<PanelSettings>("ui/Panel"));
+            panel.scaleMode = PanelScaleMode.ConstantPixelSize;
+            panel.scale = scale;
+            panel.targetTexture = Film;
+            panel.clearColor = Film;
+            sheet = gameObject.AddComponent<UIDocument>();
+            sheet.panelSettings = panel;
+            root = sheet.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+            Hud = new Hud(() => Pause(true), Skip);
+            root.Add(Hud);
+            Hud.Resize(Size, Safe, Lying);
+            Hud.Show(false);
+            Apply();
+            Backstage();
+            Go(new Home(this));
+            Stage.Warm();
+        }
+
+#if UNITY_STANDALONE && !UNITY_EDITOR
+        // 电脑版只用来试：-quiet 不出声，-measure 不限帧数、每两秒记一次每帧多少毫秒
+        static bool Asked(string what) => Array.IndexOf(Environment.GetCommandLineArgs(), what) >= 0;
+        float since, worst;
+        int counted;
+        void LateUpdate()
+        {
+            if (!Asked("-measure")) return;
+            Application.targetFrameRate = -1;
+            var t = Time.unscaledDeltaTime;
+            (since, worst, counted) = (since + t, Mathf.Max(worst, t), counted + 1);
+            if (since < 2) return;
+            Debug.Log($"BADIE {mode} {since / counted * 1000:0.0} 毫秒一帧，最慢 {worst * 1000:0.0}");
+            (since, worst, counted) = (0, 0, 0);
+        }
+#else
+        static bool Asked(string what) => false;
+#endif
+
+        void OnDestroy()
+        {
+            Ui.Clear();
+            Stage?.Dispose();
+            One = null;
+        }
+
+        /// <summary>屏幕多大、一个点几个像素。转了方向就重排</summary>
+        void Measure(bool first = false)
+        {
+            var now = Paper ? new Vector2Int(Paper.width, Paper.height) : new Vector2Int(Screen.width, Screen.height);
+            var safe = Paper ? PaperSafe ?? new Rect(0, 0, now.x, now.y) : Screen.safeArea;
+            if (!first && now == pixels && safe == safePixels) return;
+            (pixels, safePixels) = (now, safe);
+            // 苹果手机：三倍屏 400 dpi 以上，别的都是两倍
+            var density = Paper ? PaperScale : Screen.dpi > 380 ? 3f : Screen.dpi > 200 ? 2f : 1f;
+            Stage.Density = density;
+            // 平板上放大一点，别让按钮缩在角落里
+            var big = Mathf.Clamp(Mathf.Min(now.x, now.y) / density / 430, 1, 1.5f);
+            scale = density * big;
+            Size = new Vector2(now.x, now.y) / scale;
+            Safe = new Rect(safe.x / scale, (now.y - safe.yMax) / scale, safe.width / scale, safe.height / scale);
+            Lying = now.x > now.y;
+            if (first) return;
+            panel.scale = scale;
+            Hud.Resize(Size, Safe, Lying);
+            if (page is Home) Go(new Home(this), false);
+            else if (page is Locker) Go(new Locker(this, 0), false);
+            else if (page is Ladder) Go(new Ladder(this), false);
+            else if (page is Over) Go(new Over(this, Bout, false), false);
+            else if (page is Options) Go(new Options(this, mode == Mode.Play), false);
+        }
+
+        /// <summary>设置改了</summary>
+        public void Apply()
+        {
+            Buzz.Off = Save.Still;
+            Stage.Sound?.Mute(Save.Muted);
+            var view = Save.FirstPerson ? View.First : View.Behind;
+            if (mode == Mode.Play && Stage.View != view) Stage.Show(view);
+        }
+
+        public static void Tap()
+        {
+            Buzz.Tick(0.35f);
+            One.Stage.Sound?.Tick();
+        }
+
+        // ———— 换页
+
+        public void Go(Page next, bool slide = true)
+        {
+            page?.RemoveFromHierarchy();
+            page = next;
+            root.Add(next);
+            if (!slide) Settle(next);
+            if (mode == Mode.Play) return;
+            Stage.MakeRoom(next.Cover);
+            if (mode == Mode.Menu)
+            {
+                Stage.Shift = new Vector2(-next.Cover.x / 2, next.Cover.y / 2);
+                if (next is Home) Undress();
+            }
+            else if (next is Home or Locker) Backstage();
+        }
+        /// <summary>同一页里换个样子：不再滑一遍</summary>
+        static void Settle(VisualElement e)
+        {
+            e.Still();
+            e.style.translate = new Translate(0, 0);
+            e.style.opacity = 1;
+            foreach (var c in e.Children()) Settle(c);
+        }
+        void Close()
+        {
+            page?.RemoveFromHierarchy();
+            page = null;
+        }
+
+        /// <summary>更衣室：三维画面里只留自己</summary>
+        void Backstage()
+        {
+            mode = Mode.Menu;
+            Bout = null;
+            curtain = entering = false;
+            Hud.Fresh();
+            Hud.Show(false);
+            Stage.OnEvent = null;
+            Stage.OnCut = null;
+            Stage.Speed = 1;
+            Stage.Play(new Match(Rival, new Badie.Rules.Options { Hand = RosterRules.PlayerOf(Save.Outfit.Player).Hand }), View.Locker, Say("You"), Save.Outfit);
+            if (page != null) Stage.Shift = new Vector2(-page.Cover.x / 2, page.Cover.y / 2);
+        }
+        void Undress()
+        {
+            Stage.Audition(null);
+            Stage.Detail = Detail.Player;
+            Stage.Wear(Save.Outfit);
+        }
+
+        /// <summary>穿上看看</summary>
+        public void Try(Outfit o, Shelf shelf)
+        {
+            Stage.Wear(o);
+            Stage.Detail = shelf.Detail;
+            Stage.Audition(shelf.Key == "win" ? o.Win : null);
+        }
+        public void Bought(Shelf shelf)
+        {
+            Coins();
+            Stage.Wear(Save.Outfit);
+            if (shelf.Key == "player") Stage.Audition(Save.Outfit.Win);
+        }
+        public void Spent() => Coins();
+        /// <summary>点数到了、换到东西了</summary>
+        public void Coins()
+        {
+            Buzz.Point(true);
+            Stage.Sound?.Coins();
+        }
+        /// <summary>说一句话，几秒后自己走</summary>
+        public void Tell(string text)
+        {
+            var s = new Slab(Tone.Cream, 2, 4).Pad(22, 12);
+            var l = Ui.Text(text, 16);
+            l.style.maxWidth = 280;
+            root.Add(new VisualElement { pickingMode = PickingMode.Ignore }.Pin(0, Safe.yMin + 60, 0).With(s.With(l)));
+            s.parent.style.alignItems = Align.Center;
+            s.Slide(0, -30);
+            s.schedule.Execute(() => s.parent?.RemoveFromHierarchy()).StartingIn(4200);
+        }
+
+        // ———— 打球
+
+        public void Play()
+        {
+            Close();
+            mode = Mode.Play;
+            Bout = new Bout(Rival, Stage, Hud, Save, Finished, Seed);
+            Touches.Reset();
+            Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
+            Hud.Show(true);
+            curtain = false;
+            // 同一个人再来一局就不再出场
+            if (met == Rival.Name) Hud.Playing(true);
+            else
+            {
+                entering = true;
+                Hud.Playing(false);
+                Stage.Enter(Entry);
+            }
+            met = Rival.Name;
+        }
+
+        void Entry(int? shot)
+        {
+            entering = shot != null;
+            if (shot is not { } n)
+            {
+                Hud.Plate("", "", "", default, false);
+                Hud.Playing(true);
+                return;
+            }
+            var o = Save.Outfit;
+            if (n == 0) Hud.Plate(Bout.NameOf(Rival.Name), Rival.Level <= 9 ? Say("Level {n}", ("n", Rival.Level)) : "", Rival.Level > 9 ? Say("World Tour") : Say(Rival.City), Tone.Of(Bout.Shown.Look.Shirt), false);
+            else Hud.Plate(Bout.MyName(o), "", Say("Overall {n}", ("n", (int)RatingsRules.Overall(RosterRules.RatingsOf(o, Save.Trained)))), Tone.Of(RosterRules.LookOf(o).Shirt), true);
+        }
+
+        void Finished(Bout b)
+        {
+            mode = Mode.Over;
+            Hud.Playing(false);
+            Hud.Nothing();
+            curtainLeft = Stage.Celebrate(b.Won ? 1 : -1, b.Cheer(b.Won));
+            curtain = true;
+            Hud.Plate(b.Won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(Rival.Name))), "", b.Match.Score(1) + "–" + b.Match.Score(-1), b.Won ? Tone.Lime : Tone.Coral, b.Won, true);
+        }
+
+        void Skip()
+        {
+            if (entering) Stage.Begin();
+            else if (curtain) curtainLeft = 0;
+        }
+
+        public void Pause(bool on)
+        {
+            if (mode != Mode.Play || Bout == null || entering) return;
+            Bout.Pause(on);
+            if (on) Go(new Options(this, true));
+            else Close();
+        }
+        public void Leave()
+        {
+            mode = Mode.Over;
+            met = "";
+            Go(new Home(this));
+        }
+        void OnApplicationPause(bool away)
+        {
+            if (away && mode == Mode.Play && Bout is { Paused: false }) Pause(true);
+        }
+
+        void Update()
+        {
+            Measure();
+            var real = Step > 0 ? Step : Mathf.Min(0.1f, Time.unscaledDeltaTime);
+            Now += real;
+            if (mode == Mode.Play)
+            {
+                if (!entering && !Bout.Paused)
+                {
+                    Touches.Tick(Bout, scale, Size, Hud.Pad.Shown() ? Hud.Pad.worldBound : default, Hud.Leap.Shown() ? Hud.Leap.worldBound : default, Hud.Leap.Shown(), at => Hud.Menu.Shown() && Grown(Hud.Menu.worldBound, 8).Contains(at));
+                    Bout.Pace(real);
+                }
+                else if (!entering) Bout.Pace(real);
+            }
+            Stage.Tick(real);
+            if (mode == Mode.Play) Bout.Guide(real, entering, ToPanel);
+            if (curtain && (curtainLeft -= real) <= 0)
+            {
+                curtain = false;
+                Hud.Plate("", "", "", default, false);
+                Hud.Show(false);
+                Go(new Over(this, Bout));
+            }
+            Ui.Tick(real);
+        }
+        static Rect Grown(Rect r, float by) => new(r.x - by, r.y - by, r.width + by * 2, r.height + by * 2);
+
+        /// <summary>场上一点 → 界面上的点</summary>
+        Vector2 ToPanel(Vector3 p)
+        {
+            var s = eye.WorldToViewportPoint(p);
+            return new Vector2(s.x * Size.x, (1 - s.y) * Size.y);
+        }
+    }
+}

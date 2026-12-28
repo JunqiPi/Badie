@@ -1,0 +1,6 @@
+{
+    "name": "Badie.Sound",
+    "rootNamespace": "Badie.Sound",
+    "references": ["Badie.Rules", "Badie.Motion", "Badie.Scene"],
+    "autoReferenced": true
+}

@@ -54,13 +54,7 @@ namespace Badie.Scene
             colors[3] = C("#e9e4f0", 0.6f);
             colors[4] = C(grip, 0);
             frame.SetVectorArray("_Colors", colors);
-            strings.SetColor("_Color", Scene.Paint.Of(net));
-        }
-
-        public void Mirror(bool on)
-        {
-            frame.SetFloat("_Cull", on ? 1 : 2);
-            frame.SetFloat("_CullInk", on ? 2 : 1);
+            strings.SetVector("_Color", Scene.Paint.Of(net));
         }
 
         public void Dispose()

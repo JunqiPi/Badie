@@ -1,6 +1,6 @@
 // 四周的挡板：字和边的位置在贴图里，颜色在这儿给，对面那条才能换成对手的颜色
 Shader "Badie/Boards" {
-    Properties { _Map ("Words", 2D) = "black" {} _Rival ("Rival", Color) = (1,0.44,0.36,1) _Glow ("Glow", Float) = 0.34 }
+    Properties { _Map ("Words", 2D) = "black" {} _Rival ("Rival", Vector) = (1,0.44,0.36,1) _Glow ("Glow", Float) = 0.34 }
     SubShader {
         Pass {
             Tags { "LightMode" = "Court" }

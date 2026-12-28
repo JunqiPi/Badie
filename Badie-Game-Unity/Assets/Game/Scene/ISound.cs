@@ -8,6 +8,8 @@ namespace Badie.Scene
     {
         /// <summary>挥拍的风声，wait 秒以后碰到球</summary>
         void Windup(Stroke stroke, float wait, in Vec p, bool mine);
+        /// <summary>连碰球那一下也一起排好，到点自己响，和风声中间没有缝。已经知道这一拍打得多准（Swing.Quality、Serving.Quality）时用这个；对面是联机的真人时不要用</summary>
+        void Windup(Stroke stroke, float wait, in Vec p, bool mine, float quality);
         void Hit(in GameEvent e, bool clean = false);
         void Whoosh();
         void Net(bool tape, in Vec p);
@@ -19,7 +21,18 @@ namespace Badie.Scene
         void Dip(float seconds);
         void Dance(string id, float beat, float loud);
         void Hush();
+        /// <summary>庆祝的曲子提前在后台合成好（几百毫秒）：快打完时先叫一声</summary>
+        void Score(string id, float beat);
         /// <summary>音乐放到第几拍（0–16），没在放是 null</summary>
         float? Beat { get; }
+
+        /// <summary>点数到了、换到东西了</summary>
+        void Coins();
+        /// <summary>界面的小声音：写分、按钮</summary>
+        void Tick(bool high = false);
+        void Mute(bool on);
+        /// <summary>菜单盖住、看不见的时候停下来，回来从停的地方接着响。切后台不用管，自己会停</summary>
+        void Suspend();
+        void Resume();
     }
 }

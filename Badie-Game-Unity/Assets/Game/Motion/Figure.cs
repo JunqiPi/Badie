@@ -46,6 +46,10 @@ namespace Badie.Motion
         /// <summary>握拍点：在握拍手自己的坐标里</summary>
         public readonly V3 Grip;
         public readonly Twist[] Twists;
+        /// <summary>体型数据；没有就人人一个身材</summary>
+        public Shapes Shapes;
+        /// <summary>按名字（front-…、back-…）拿一块头发，同一块给同一份；没有就都是光头</summary>
+        public Func<string, Model> Hairs;
 
         /// <summary>athlete.bin，压着的、解开的都行。只读骨头</summary>
         public Skeleton(byte[] file)
@@ -92,7 +96,7 @@ namespace Badie.Motion
         /// <summary>每根骨头现在的朝向（相对站姿）和关节位置，人自己的坐标</summary>
         public readonly Quat[] Rot = new Quat[Count];
         public readonly V3[] Pos = new V3[Count];
-        /// <summary>这个人的站姿：肩宽不一样，手臂的位置就不一样</summary>
+        /// <summary>这个人的站姿：每根骨头长短都不一样。标准身材的在 Skeleton.At，动作都是那样的人录的</summary>
         public readonly V3[] Rest = new V3[Count];
         /// <summary>分担扭转的骨头的朝向，次序和 Skeleton.Twists 一样；位置就是 Pos[Twists[i].At]</summary>
         public readonly Quat[] TwistRot;
@@ -129,9 +133,18 @@ namespace Badie.Motion
         public double EyesOpen { get; private set; } = 1;
         public double Gaze { get; private set; }
 
-        /// <summary>身高（米）；全身厚薄（米，正的更壮）</summary>
+        /// <summary>身高（米）</summary>
         public double Height { get; private set; }
-        public double Thick { get; private set; }
+        /// <summary>体型，算好的；没有体型数据就是 null。每换一次 Shaped 加一：画面层看它要不要重做网格</summary>
+        public readonly Form Form;
+        public int Shaped { get; private set; }
+        Shape shape;
+        /// <summary>比标准身材粗了多少（米）：躯干两侧、肚子、后背、大腿、小腿、上臂</summary>
+        public readonly double[] Thick;
+        /// <summary>头发；没有头发数据就是 null</summary>
+        public readonly Hair Hair;
+        /// <summary>晃过没有：没有的话（拍小图）头发直接垂好</summary>
+        bool moving;
 
         public Figure(Skeleton skeleton, Look look)
         {
@@ -141,26 +154,43 @@ namespace Badie.Motion
             Array.Fill(Rot, Quat.Identity);
             Array.Fill(TwistRot, Quat.Identity);
             for (var i = 0; i < bobs.Length; i++) bobs[i].Fresh = true;
+            Array.Copy(skeleton.At, Rest, Count);
+            if (skeleton.Shapes != null) Form = new Form(skeleton.Shapes);
+            Thick = Form?.Thick ?? new double[6];
+            if (skeleton.Hairs != null) Hair = new Hair(this);
             Dress(look);
         }
 
-        /// <summary>换一个人：身高、身板。衣服颜色归画面层管</summary>
-        public void Dress(Look look) => Build(look.Height, look.Thick, look.Shoulder);
-
-        public void Build(double height, double thick, double shoulder)
+        /// <summary>换一个人：身高、体型。衣服颜色归画面层管</summary>
+        public void Dress(Look look)
         {
-            Height = height;
-            Thick = thick;
-            for (var i = 0; i < Count; i++)
+            var reshaped = Reshape(look.Height, look.Shape);
+            if (Hair != null)
             {
-                Rest[i] = Skeleton.At[i];
-                // 肩宽：两条手臂整条往外（往里）挪，锁骨跟着挪一小半
-                var clavicle = i == Bone.LeftShoulder || i == Bone.RightShoulder;
-                if (clavicle || (i >= Bone.RightArm && i <= Bone.RightHand) || (i >= Bone.LeftArm && i <= Bone.LeftHand)) Rest[i].X += Sign(Rest[i].X) * shoulder * (clavicle ? 0.35 : 1);
+                var changed = Hair.Wear(look);
+                if (changed || reshaped) Hair.Fit();
+                if (changed) Hair.Hang();
             }
-            RootScale = new V3(1, 1, 1) * (height / 1.775);
+            RootScale = new V3(1, 1, 1) * (look.Height / Shapes.Standard);
             Draw(Mood.Calm, 1, 0);
         }
+
+        /// <summary>换体型：原地写，不要新内存。和上次一样就不算，返回 false</summary>
+        bool Reshape(double height, in Shape next)
+        {
+            var same = Shaped > 0 && height == Height && next.Same(shape);
+            Height = height;
+            if (Form == null || same) return false;
+            shape = next;
+            Shaped++;
+            Skeleton.Shapes.Build(height, next, Form);
+            var rest = Form.Rest;
+            for (var i = 0; i < Count; i++) Rest[i] = new V3(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]) + Skeleton.At[i];
+            return true;
+        }
+
+        /// <summary>站姿时长在标准的头上 at 那儿的东西，现在在哪（人自己的坐标）。头发、发带的骨头搁这儿，再放大 Form.Skull.Scale</summary>
+        public V3 Crown(in V3 at) => ((Form?.Skull ?? Skull.Plain).Onto(at) - Rest[Bone.Head]).Turn(Rot[Bone.Head]) + Pos[Bone.Head];
 
         public void Draw(Mood mood, double open, double gaze)
         {
@@ -170,14 +200,92 @@ namespace Badie.Motion
         }
 
         /// <summary>从骨盆往外，算出每个关节在哪</summary>
-        public void Chain()
+        public void Chain() => Chain(Rest);
+
+        /// <summary>同上，照别人的长短：标准身材是 Skeleton.At</summary>
+        internal void Chain(V3[] from)
         {
             var parents = Skeleton.Parents;
             for (var i = 1; i < Count; i++)
             {
                 var p = parents[i];
-                Pos[i] = (Rest[i] - Rest[p]).Turn(Rot[p]) + Pos[p];
+                Pos[i] = (from[i] - from[p]).Turn(Rot[p]) + Pos[p];
             }
+        }
+
+        /// <summary>标准身材的人摆这个姿势，两只脚踝在哪（0 右 1 左）</summary>
+        public readonly V3[] Trod = new V3[2];
+        /// <summary>标准身材的握拍手比自己的手多出去多少：击球前后补上，拍子才碰得到球</summary>
+        public V3 Gap;
+        static readonly int[] legs = { Bone.RightLeg, Bone.LeftLeg }, arms = { Bone.RightArm, Bone.LeftArm };
+
+        /// <summary>代替 Chain()：动作是标准身材的人录的，换到自己身上。腿长骨盆就抬高，肚子大手臂就让开。swing：正在击球几成</summary>
+        public void Fit(double swing = 0)
+        {
+            const int hand = Bone.RightHand;
+            Chain(Skeleton.At);
+            Trod[0] = Pos[Bone.RightFoot];
+            Trod[1] = Pos[Bone.LeftFoot];
+            Gap = Pos[hand];
+            // 手肘、手各让开多少：右手的，左手的
+            V3 elbow0 = Beside(Pos[Bone.RightForeArm], Thick[5]), hand0 = Beside(Pos[hand], 0);
+            V3 elbow1 = Beside(Pos[Bone.LeftForeArm], Thick[5]), hand1 = Beside(Pos[Bone.LeftHand], 0);
+            // 踩得低的那只脚说了算；两只脚差不多高就各算一半
+            double sum = 0, up = 0;
+            for (var k = 0; k < 2; k++)
+            {
+                int leg = legs[k], shin = leg + 1, foot = leg + 2;
+                var w = Exp(-(Trod[k].Y - Min(Trod[0].Y, Trod[1].Y)) / 0.06);
+                var y = (Rest[leg] - Rest[0]).Turn(Rot[0]).Y + (Rest[shin] - Rest[leg]).Turn(Rot[leg]).Y + (Rest[foot] - Rest[shin]).Turn(Rot[shin]).Y;
+                up += w * (Trod[k].Y - Pos[0].Y - y);
+                sum += w;
+            }
+            Pos[0].Y += up / sum;
+            Chain();
+            Give(arms[0], elbow0, hand0);
+            Give(arms[1], elbow1, hand1);
+            Gap -= Pos[hand];
+            // 手臂短，伸直了也够不着：差的那截身子送过去
+            var line = Pos[hand] + Gap - Pos[Bone.RightArm];
+            var lack = line.Length - (V3.Distance(Rest[Bone.RightArm], Rest[Bone.RightForeArm]) + V3.Distance(Rest[Bone.RightForeArm], Rest[hand])) * 0.995;
+            if (lack <= 0 || Gap.LengthSq < 1e-8) return;
+            line = line.Normalized * Min(lack, Gap.Length);
+            Gap -= line;
+            line *= swing;
+            for (var i = 0; i < Count; i++) Pos[i] += line;
+        }
+
+        /// <summary>这条手臂的手肘、手各往外让一点</summary>
+        void Give(int arm, in V3 elbowBy, in V3 handBy)
+        {
+            if (elbowBy.LengthSq + handBy.LengthSq < 1e-8) return;
+            int elbow = arm + 1, hand = arm + 2;
+            var wrist = Pos[hand] + handBy;
+            Aim(arm, elbow, Pos[elbow] + elbowBy);
+            Pos[elbow] = (Rest[elbow] - Rest[arm]).Turn(Rot[arm]) + Pos[arm];
+            Aim(elbow, hand, wrist);
+            Pos[hand] = (Rest[hand] - Rest[elbow]).Turn(Rot[elbow]) + Pos[elbow];
+        }
+
+        /// <summary>转一转骨头 i，让它的下一节朝着 to</summary>
+        void Aim(int i, int next, in V3 to) => Rot[i] = Quat.Between((Rest[next] - Rest[i]).Turn(Rot[i]).Normalized, (to - Pos[i]).Normalized) * Rot[i];
+
+        /// <summary>标准身材的人手臂离躯干多近，自己就照样多近：躯干粗了多少，贴着的手臂就往外让多少，离得远的不用让</summary>
+        V3 Beside(in V3 p, double own)
+        {
+            double side = Thick[0], front = Thick[1], back = Thick[2];
+            if (side + own <= 0 && front <= 0) return default;
+            var from = p - Pos[Bone.Chest];
+            var low = Pos[Bone.Spine1] - Pos[Bone.Chest];
+            var t = Min(1.9, Max(0, V3.Dot(from, low) / low.LengthSq));
+            var off = (from + low * -t).Turn(Rot[Bone.Spine2].Inverse());
+            off.Z += 0.02;
+            var far = Hypot(off.X / 0.19, off.Z / (off.Z > 0 ? 0.13 : 0.15)) - 1;
+            var near = 1 - Min(1, Max(0, far / 0.75));
+            var w = near * near * (3 - 2 * near);
+            var l = Hypot(off.X, off.Z);
+            if (l == 0) l = 1;
+            return new V3(off.X / l * Max(0, side + own) * w, 0, off.Z / l * Max(0, off.Z > 0 ? front : back) * w).Turn(Rot[Bone.Spine2]);
         }
 
         /// <summary>骨头都摆好以后：扭转分下去，算褶，拍子放到手里</summary>
@@ -200,6 +308,7 @@ namespace Badie.Motion
                 }
                 TwistRot[i] = Rot[t.At] * Quat.Around(t.Axis, angle * t.Part);
             }
+            if (!moving) Hair?.Hang();
             Wrinkle();
             RacketAt = Skeleton.Grip.Turn(Rot[Bone.RightHand]) + Pos[Bone.RightHand];
         }
@@ -256,6 +365,7 @@ namespace Badie.Motion
         public void Sway(double dt)
         {
             if (dt <= 0) return;
+            moving = true;
             var root = Frame.Compose(RootAt, RootRot, RootScale);
             var back = root.Inverse();
             var steps = (int)Min(8, Ceil(dt / 0.006));
@@ -284,6 +394,7 @@ namespace Badie.Motion
                 var lag = b.P - b.To;
                 Swaying[i] = back.ApplyFlat(lag * (s.Most / (s.Most + lag.Length)));
             }
+            Hair?.Sway(dt);
         }
 
         static void Pull(ref double p, ref double v, double to, double pace, double speed, double h, int left)

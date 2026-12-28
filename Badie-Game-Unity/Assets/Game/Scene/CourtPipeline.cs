@@ -5,13 +5,6 @@ using UnityEngine.Rendering.RendererUtils;
 
 namespace Badie.Scene
 {
-    [CreateAssetMenu(menuName = "Badie/Court pipeline")]
-    public class CourtPipelineAsset : RenderPipelineAsset<CourtPipeline>
-    {
-        protected override RenderPipeline CreatePipeline() => new CourtPipeline();
-        public override string renderPipelineShaderTag => "";
-    }
-
     /// <summary>太阳、影子、雾、倒影：整个场馆共用一份，由 Stage 每帧写</summary>
     public static class Light
     {
@@ -40,7 +33,7 @@ namespace Badie.Scene
         static readonly ShaderTagId Court = new("Court"), Ink = new("Ink"), Cast = new("Cast");
         static readonly int ShadeId = Shader.PropertyToID("_ShadeMap"), MatrixId = Shader.PropertyToID("_ShadeMatrix"), SizeId = Shader.PropertyToID("_ShadeSize"),
             SunId = Shader.PropertyToID("_Sun"), HazeId = Shader.PropertyToID("_HazeColor"), RangeId = Shader.PropertyToID("_HazeRange"), PaperId = Shader.PropertyToID("_Paper"),
-            HouseId = Shader.PropertyToID("_House"), GlassId = Shader.PropertyToID("_Glass"), MirrorId = Shader.PropertyToID("_Mirror"), MirrorDepth = Shader.PropertyToID("_MirrorDepth"), EyeId = Shader.PropertyToID("_WorldSpaceCameraPos");
+            HouseId = Shader.PropertyToID("_House"), GlassId = Shader.PropertyToID("_Glass"), MirrorId = Shader.PropertyToID("_Mirror"), MirrorDepth = Shader.PropertyToID("_MirrorDepth"), EyeId = Shader.PropertyToID("_WorldSpaceCameraPos"), FlipId = Shader.PropertyToID("_Flip");
         /// <summary>能映在地上的东西放这一层</summary>
         public const int Shiny = 8;
 
@@ -91,6 +84,7 @@ namespace Badie.Scene
             cmd.SetGlobalFloat(HouseId, Light.House);
             var glass = camera.cameraType == CameraType.Game && camera.transform.position.y > 0.1f ? Light.Glass : 0;
             cmd.SetGlobalFloat(GlassId, glass);
+            cmd.SetGlobalFloat(FlipId, camera.targetTexture == null && SystemInfo.graphicsUVStartsAtTop ? 1 : 0);
             if (glass > 0) Mirror(context, camera, look);
             else cmd.SetGlobalTexture(MirrorId, Texture2D.blackTexture);
 

@@ -313,30 +313,29 @@ export class Athlete {
       hem: () => toon('#fff', { shade: cloth }), shorts: () => toon('#fff', { shade: cloth, paint: 2, folded: 2 }), shortsTrim: () => toon('#fff', { shade: cloth, paint: 2 }), sock: () => toon('#fff', { shade: cloth, paint: 2 }),
       upper: () => toon('#fff', { shade: cloth, gloss: 0.25, dyed: 2 }), sole: () => toon('#fff', { shade: cloth, dyed: 3 }), lace: () => toon('#fff', { shade: cloth }), band: () => toon('#fff', { shade: cloth }), hair: () => toon('#fff', { shade: '#5d5470', paint: 3 }),
     };
-    // 第一人称只画手臂：把手臂和袖子单独切出来。用不到第一人称就不做
+    // 第一人称只画两只手和腕带。用不到第一人称就不做
     this.cut = () => {
       const old = this.arms;
       this.arms = [];
-      for (const name of ['skin', 'shirt', 'trim']) {
-        const g = limbs(this.shaped.get(name)!, head, this.rest, name === 'shirt');
+      const made = hands(this.shaped.get('skin')!, head, this.rest);
+      ['skin', 'wrist'].forEach((name, i) => {
         const was = old.splice(0, 2);
         if (was.length) {
           was[0].geometry.dispose();
-          for (const arm of was) arm.geometry = g;
+          for (const arm of was) arm.geometry = made[i];
           this.arms.push(...was);
-          continue;
+          return;
         }
         const line = inked();
         this.lines.push(line);
-        this.loosen(line, name);
         for (const m of [this.materials[name], line]) {
-          const arm = new THREE.SkinnedMesh(g, m);
+          const arm = new THREE.SkinnedMesh(made[i], m);
           arm.frustumCulled = false;
           this.root.add(arm);
           arm.bind(skeleton, new THREE.Matrix4());
           this.arms.push(arm);
         }
-      }
+      });
       this.cutFor = this.form;
     };
     for (const [name, common] of asset.parts) {
@@ -361,6 +360,7 @@ export class Athlete {
       this.meshes[name].push(ink);
     }
     this.materials.hair = make.hair();
+    this.materials.wrist = make.band();
     const line = inked();
     this.lines.push(line);
     this.loosen(line, 'hair');
@@ -436,6 +436,7 @@ export class Athlete {
     this.materials.shirt.uniforms.plateColor.value.set(contrast(look.shirt));
     set('shorts', lift(look.shorts));
     set('shortsTrim', look.shorts === look.trim ? look.shirt : look.trim);
+    set('wrist', lift(look.shirt));
     set('sock', '#ffffff');
     // 没有专门配过色的鞋：第二个颜色跟着球衣走，和鞋面一样就换成墨色
     const second = [look.accent, look.dye, look.shirt, look.trim, '#17140f'].find((c) => c && c !== look.shoes)!;
@@ -624,7 +625,7 @@ export class Athlete {
   /** 晃过没有：没有的话（拍小图）头发跟着头原样转 */
   private moving = false;
 
-  /** 第一人称：只画自己的手臂和球拍，影子还是整个人的 */
+  /** 第一人称：只画自己的两只手和球拍，影子还是整个人的 */
   headless(on: boolean) {
     this.hidden = on;
     if (on && (!this.arms.length || this.cutFor !== this.form)) this.cut();
@@ -657,94 +658,99 @@ export class Athlete {
   }
 }
 
-/** 把两只手臂从身上切下来：上臂一半的地方一刀切齐（再往上就切到腋下的布，会破），lid 给断口封上底 */
-function limbs(g: THREE.BufferGeometry, head: Header, rest: THREE.Vector3[], lid: boolean) {
+/** 腕带从哪到哪：手肘 = 0，手腕 = 1。手的断口藏在腕带里面 */
+const WRIST = [0.66, 0.9] as const;
+
+/** 第一人称只画两只手：小臂在腕带里面切断。镜头在头后面一点，整条手臂会露出断口，像飘着的 */
+function hands(g: THREE.BufferGeometry, head: Header, rest: THREE.Vector3[]) {
   const { position: from, skinIndex: bone, skinWeight: weight } = g.attributes;
-  const n = from.count;
-  const spots: number[] = [...(from.array as Float32Array)];
+  const spots = (from.array as Float32Array).slice();
   const index: number[] = [];
-  const rides = new Map<number, number>();
-  const lids: { ids: number[]; at: THREE.Vector3; axis: THREE.Vector3 }[] = [];
+  const bands: Bands = { spots: [], bones: [], weights: [], index: [] };
   const p = new THREE.Vector3();
   for (const side of ['Left', 'Right']) {
-    const mine = head.bones.map((b) => b.name.startsWith(side) && /^(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
-    const at = rest[B[`${side}Arm` as Bone]].clone();
-    const axis = rest[B[`${side}ForeArm` as Bone]].clone().sub(at);
-    at.addScaledVector(axis, 0.5);
+    const mine = head.bones.map((b) => b.name.startsWith(side) && /^(Left|Right)(ForeArm|Hand)/.test(b.name));
+    const elbow = rest[B[`${side}ForeArm` as Bone]];
+    const axis = rest[B[`${side}Hand` as Bone]].clone().sub(elbow);
+    const at = elbow.clone().addScaledVector(axis, WRIST[0] * 0.6 + WRIST[1] * 0.4);
+    const long = axis.length();
     axis.normalize();
     const past = (v: number) => p.fromBufferAttribute(from, v).sub(at).dot(axis);
     const held = (v: number) => {
       let sum = 0;
       for (let k = 0; k < 4; k++) if (mine[bone.getComponent(v, k)]) sum += weight.getComponent(v, k);
-      return sum > 0.2;
+      return sum > 0.5;
     };
-    // 刀口上的点 → 跟着哪个手臂上的点动
-    const edge = new Map<number, number>();
     const tri = g.index!.array;
+    const near = new Set<number>();
     for (let i = 0; i < tri.length; i += 3) {
       const t = [tri[i], tri[i + 1], tri[i + 2]];
-      if (!t.every(held) || t.every((v) => past(v) <= 0)) continue;
+      if (!t.every(held)) continue;
+      for (const v of t) if (Math.abs(past(v)) < long * 0.3) near.add(v);
+      if (t.every((v) => past(v) <= 0)) continue;
       index.push(...t);
       // 跨在刀口上的三角形：里面那头挪到刀口上，边就是齐的
-      const arm = t.reduce((a, b) => (past(b) > past(a) ? b : a));
-      for (const v of t) if (past(v) < 0 && !(past(edge.get(v) ?? v) > past(arm))) edge.set(v, arm);
+      for (const v of t) {
+        const short = past(v);
+        if (short < 0) p.fromBufferAttribute(from, v).addScaledVector(axis, -short).toArray(spots, v * 3);
+      }
     }
-    // 腋下那几个点离手臂远，收回来，断口才是圆的
-    const off = [...edge.keys()].map((v) => {
-      const short = past(v);
-      return [v, p.fromBufferAttribute(from, v).addScaledVector(axis, -short).sub(at).clone()] as const;
-    });
-    const wide = off.map(([, q]) => q.length()).sort((a, b) => a - b)[off.length >> 1] * 1.15;
-    for (const [v, q] of off) q.clampLength(0, wide).add(at).toArray(spots, v * 3);
-    for (const [v, arm] of edge) rides.set(v, arm);
-    lids.push({ ids: [...edge.keys()], at, axis });
-  }
-  const source = Array.from({ length: n }, (_, i) => i);
-  const flat = new Map<number, THREE.Vector3>();
-  if (lid) {
-    for (const { ids, at, axis } of lids) {
-      if (ids.length < 3) continue;
-      const u = new THREE.Vector3(0, 0, 1).cross(axis).normalize();
-      const w = u.clone().cross(axis);
-      const spot = (v: number) => new THREE.Vector3().fromArray(spots, v * 3);
-      const angle = (v: number) => Math.atan2(spot(v).sub(at).dot(w), spot(v).sub(at).dot(u));
-      const round = ids.map((v) => [angle(v), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-      const middle = round.reduce((s, v) => s.add(spot(v)), new THREE.Vector3()).divideScalar(round.length);
-      const out = axis.clone().negate();
-      const add = (v: number, q: THREE.Vector3) => {
-        flat.set(source.length, out);
-        spots.push(q.x, q.y, q.z);
-        return source.push(v) - 1;
-      };
-      const hub = add(round[0], middle);
-      const rim = round.map((v) => add(v, spot(v)));
-      rim.forEach((a, i) => {
-        const b = rim[(i + 1) % rim.length];
-        const [A, C] = [a, b].map((v) => new THREE.Vector3().fromArray(spots, v * 3).sub(middle));
-        if (A.cross(C).dot(out) > 0) index.push(hub, a, b);
-        else index.push(hub, b, a);
-      });
-    }
+    wrap(bands, g, [...near], elbow, axis, long);
   }
   const cut = new THREE.BufferGeometry();
-  cut.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(spots), 3));
-  for (const name in g.attributes) {
-    if (name === 'position') continue;
-    const a = g.attributes[name] as THREE.BufferAttribute;
-    const size = a.itemSize;
-    const data = new (a.array.constructor as Float32ArrayConstructor)(source.length * size);
-    const bones = name.startsWith('skin');
-    source.forEach((v, i) => {
-      const u = bones ? (rides.get(v) ?? v) : v;
-      for (let k = 0; k < size; k++) data[i * size + k] = a.array[u * size + k];
-      const f = flat.get(i);
-      if (f && name === 'normal') [f.x, f.y, f.z].forEach((x, k) => (data[i * size + k] = Math.round(x * 127)));
-      if (f && name === 'line') data[i] = 0;
-    });
-    cut.setAttribute(name, new THREE.BufferAttribute(data, size, a.normalized));
-  }
+  for (const name in g.attributes) if (name !== 'position') cut.setAttribute(name, g.attributes[name].clone());
+  cut.setAttribute('position', new THREE.BufferAttribute(spots, 3));
   cut.setIndex(index);
-  return cut;
+  const band = new THREE.BufferGeometry();
+  band.setAttribute('position', new THREE.Float32BufferAttribute(bands.spots, 3));
+  band.setAttribute('skinIndex', new THREE.Uint8BufferAttribute(bands.bones, 4));
+  band.setAttribute('skinWeight', new THREE.Float32BufferAttribute(bands.weights, 4));
+  band.setAttribute('line', new THREE.Float32BufferAttribute(new Float32Array(bands.spots.length / 3).fill(1), 1));
+  band.setIndex(bands.index);
+  band.computeVertexNormals();
+  return [cut, band];
+}
+
+type Bands = Record<'spots' | 'bones' | 'weights' | 'index', number[]>;
+const ROUND = 20;
+/** 照着手腕的粗细套一圈毛巾料的腕带：两头收圆，手肘那头封底。每个点跟着最近的皮肤动 */
+function wrap(out: Bands, g: THREE.BufferGeometry, near: number[], elbow: THREE.Vector3, axis: THREE.Vector3, long: number) {
+  const { position, skinIndex, skinWeight } = g.attributes;
+  const u = new THREE.Vector3(0, 0, 1).cross(axis).normalize();
+  const w = u.clone().cross(axis);
+  // 皮肤上的点：沿着小臂多远、往两边多远
+  const spots = near.map((v) => {
+    const q = new THREE.Vector3().fromBufferAttribute(position, v).sub(elbow);
+    return { v, s: q.dot(axis), x: q.dot(u), y: q.dot(w) };
+  });
+  const ring = (s: number, thick: number, shrink = 1) => {
+    const close = spots.filter((q) => Math.abs(q.s - s) < 0.014);
+    const some = close.length > 7 ? close : [...spots].sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s)).slice(0, 12);
+    const span = (k: 'x' | 'y') => (Math.min(...some.map((q) => q[k])) + Math.max(...some.map((q) => q[k]))) / 2;
+    const [cx, cy] = [span('x'), span('y')];
+    const start = out.spots.length / 3;
+    for (let i = 0; i < ROUND; i++) {
+      const [c, n] = [Math.cos((i / ROUND) * Math.PI * 2), Math.sin((i / ROUND) * Math.PI * 2)];
+      const r = (Math.max(...some.map((q) => (q.x - cx) * c + (q.y - cy) * n)) + thick) * shrink;
+      const [x, y] = [cx + c * r, cy + n * r];
+      const by = some.reduce((a, b) => (Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b)).v;
+      const at = elbow.clone().addScaledVector(axis, s).addScaledVector(u, x).addScaledVector(w, y);
+      out.spots.push(at.x, at.y, at.z);
+      for (let k = 0; k < 4; k++) {
+        out.bones.push(skinIndex.getComponent(by, k));
+        out.weights.push(skinWeight.getComponent(by, k));
+      }
+    }
+    return start;
+  };
+  const [from, to] = [WRIST[0] * long, WRIST[1] * long];
+  const rings = [ring(from, 0.002, 0.02), ring(from, 0.002, 0.8), ring(from + 0.002, 0.004), ring(from + 0.008, 0.0075), ring((from + to) / 2, 0.0085), ring(to - 0.008, 0.0075), ring(to - 0.002, 0.004), ring(to, -0.003)];
+  for (let k = 1; k < rings.length; k++)
+    for (let i = 0; i < ROUND; i++) {
+      const j = (i + 1) % ROUND;
+      const [a, b, c, d] = [rings[k - 1] + i, rings[k - 1] + j, rings[k] + i, rings[k] + j];
+      out.index.push(a, c, b, b, c, d);
+    }
 }
 
 const HIDDEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });

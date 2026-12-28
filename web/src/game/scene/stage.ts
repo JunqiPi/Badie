@@ -274,6 +274,8 @@ export class Stage {
     this.clock += real;
     e.t += real;
     who.update(real, m, f);
+    // 换了地方，头发和布从头来，不能留着更衣室里的样子
+    who.figure.sway(real);
     const u = clamp(e.t / e.long);
     const p = who.at;
     // 脸朝哪边
@@ -666,7 +668,6 @@ export class Stage {
     this.clock += dt;
     this.me.update(dt, match, match.me);
     this.foe.update(dt, match, match.foe);
-    this.me.figure.sway(dt);
     this.foe.figure.sway(dt);
     if (this.trial && this.view === 'locker') {
       this.keep(this.trial, real);
@@ -675,6 +676,8 @@ export class Stage {
       this.me.cheer(this.cheers!, this.trial.dance, this.trial.beat, { ...this.floor, yaw: Math.PI }, match.me.body.hand, 0.03);
       this.me.figure.face.draw('happy', 1, 0);
     } else this.floor = null;
+    // 试跳会把姿势换掉，头发等姿势定了再晃
+    this.me.figure.sway(dt);
     if (dt > 0 && match.phase !== 'ready') this.reel.record(match.clock, [this.me.figure, this.foe.figure], match.shuttle.p);
     this.sweep(this.clock, dt);
     // 脚步：击球前后让一让；一分打完就静下来，下一个球发出来再响

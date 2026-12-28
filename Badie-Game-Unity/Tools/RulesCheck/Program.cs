@@ -431,10 +431,14 @@ static class Units
         ? new List<object> { Json.Box(h.Clear), Json.Box(h.Drop), Json.Box(h.Smash), Json.Box(h.Lift), Json.Box(h.Soft), Json.Box(h.Drive), Json.Box(h.Jump), Json.Box(h.Cross), Json.Box(h.Body), Json.Box(h.Hold), Json.Box(h.Good) }
         : new List<object>();
 
-    static IEnumerable<object> Looks(Look l) => new object[]
+    static IEnumerable<object> Looks(Look l)
     {
-        l.Name, l.Number, l.Eye, l.Skin, l.Hair, l.Cut, l.Shirt, l.Trim, l.Shorts, l.Shoes, l.Print, l.Dye, l.Accent, l.Gum, l.Height, l.Thick, l.Shoulder, l.Face?.Eyes, l.Face?.Extra,
-    };
+        var r = new List<object> { l.Name, l.Number, l.Eye, l.Skin, l.Hair, l.Cut, l.Shirt, l.Trim, l.Shorts, l.Shoes, l.Print, l.Dye, l.Accent, l.Gum, l.Height, l.Front, l.Back, l.Streak, FeaturesRules.HairOf(l).Front, FeaturesRules.HairOf(l).Back };
+        for (var i = BodyPart.Weight; i <= BodyPart.Chin; i++) r.Add(l.Shape[i]);
+        r.Add(l.Face?.Eyes);
+        r.Add(l.Face?.Extra);
+        return r;
+    }
 
     static IEnumerable<object> Row(Ratings r) => Enumerable.Range(0, Ratings.Count).Select((i) => (object)r[i]);
 
@@ -517,12 +521,45 @@ static class Units
             }
             case "look":
             {
-                var face = FeaturesRules.Pack(FeaturesRules.Shuffle(new Seeded((uint)N(0)).Next));
+                Func<double> dice = new Seeded((uint)N(0)).Next;
+                var f = FeaturesRules.Shuffle(dice);
+                if (N(4) != 0) f = FeaturesRules.ShuffleBody(f, dice);
+                var face = FeaturesRules.Pack(f);
                 var o = new Outfit { Player = S(1), Shoes = S(2), Shirt = S(3), Face = face };
                 var l = RosterRules.LookOf(o);
                 r.Add(face);
                 r.AddRange(Looks(l));
                 r.Add(RosterRules.Apart(l, l).Shirt);
+                break;
+            }
+            case "hair":
+            {
+                var f = FeaturesRules.Unpack(S(0));
+                var i = (int)N(1);
+                var h = FeaturesRules.HairsOf(f);
+                r.AddRange(new object[]
+                {
+                    (double)h.Front, (double)h.Back, FeaturesRules.Pack(FeaturesRules.WithFront(f, i % FeaturesRules.Fronts.Length)), FeaturesRules.Pack(FeaturesRules.WithBack(f, i % FeaturesRules.Backs.Length)),
+                    FeaturesRules.Pack(FeaturesRules.WithBand(f, i % 2 == 0)), FeaturesRules.Pack(FeaturesRules.WithBuild(f, FeaturesRules.Builds[i % FeaturesRules.Builds.Length])),
+                });
+                break;
+            }
+            case "features":
+            {
+                foreach (var list in new[] { FeaturesRules.Fronts, FeaturesRules.FrontNames, FeaturesRules.Backs, FeaturesRules.BackNames, FeaturesRules.Streaks }) r.AddRange(list);
+                string Lower(BodyPart p) => p.ToString().ToLowerInvariant();
+                for (var i = BodyPart.Height; i <= BodyPart.Chin; i++) r.Add(Lower(i));
+                r.AddRange(FeaturesRules.Builds.Select((b) => b.Name));
+                foreach (var g in FeaturesRules.BodyGroups)
+                {
+                    r.Add(g.Name);
+                    r.Add(g.View);
+                    foreach (var (part, title) in g.Sliders)
+                    {
+                        r.Add(Lower(part));
+                        r.Add(title);
+                    }
+                }
                 break;
             }
             case "strength": r.AddRange(Skill(CloneRules.StrengthOf(N(0)))); break;

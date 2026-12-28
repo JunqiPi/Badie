@@ -12,6 +12,7 @@ Shader "Badie/Floor" {
             Texture2D _Word; SamplerState sampler_linear_clamp;
             Texture2D _Mirror;
             float _Glass;
+            float _Flip; // 直接画到屏幕上时，画布和屏幕上下是反的
             struct Mid { float4 at : SV_POSITION; float3 p : TEXCOORD0; float z : TEXCOORD1; };
             Mid vert(float3 p : POSITION) {
                 Mid o;
@@ -72,7 +73,9 @@ Shader "Badie/Floor" {
                 o += float3(1, 0.96, 0.86) * glow * graze * 1.15 * (1 - 0.35 * rub);
                 // 人和球在地上的倒影：越贴地越清楚，被地胶的纹理揉开一点
                 if (_Glass > 0) {
-                    float2 q = i.at.xy * _Paper.zw + (float2(scuff, Noise(g * 40)) - 0.4) * 0.006;
+                    float2 q = i.at.xy * _Paper.zw;
+                    q.y = lerp(q.y, 1 - q.y, _Flip);
+                    q += (float2(scuff, Noise(g * 40)) - 0.4) * 0.006;
                     float4 m = _Mirror.SampleLevel(sampler_linear_clamp, q, 0);
                     o = lerp(o, m.rgb / max(m.a, 1e-3), m.a * _Glass * (0.10 + 0.9 * graze) * (1 - 0.5 * scuff));
                 }

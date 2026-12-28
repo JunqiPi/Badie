@@ -1,0 +1,6 @@
+{
+    "name": "Badie.App",
+    "rootNamespace": "Badie.App",
+    "references": ["Badie.Rules", "Badie.Motion", "Badie.Draw", "Badie.Scene", "Badie.Sound"],
+    "autoReferenced": true
+}

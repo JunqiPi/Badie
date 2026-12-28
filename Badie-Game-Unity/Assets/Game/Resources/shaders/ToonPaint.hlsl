@@ -1,5 +1,5 @@
 Texture2D _Face, _Folds, _Lines, _Plate;
-SamplerState sampler_linear_clamp, sampler_trilinear_repeat_aniso4;
+SamplerState sampler_trilinear_clamp_aniso8, sampler_trilinear_repeat_aniso4;
 
 struct Mid {
     float4 at : SV_POSITION;
@@ -10,6 +10,9 @@ struct Mid {
     float4 paint : COLOR;
 #endif
     float z : TEXCOORD3;
+#if defined(_HEAD)
+    float2 face : TEXCOORD4;
+#endif
 };
 
 Mid vert(In i) {
@@ -18,6 +21,9 @@ Mid vert(In i) {
     o.p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz + Loose(i, n);
     o.n = n;
     o.r = i.r.xyz;
+#if defined(_HEAD)
+    o.face = i.more;
+#endif
 #if PAINT
     o.paint = i.paint;
 #endif
@@ -86,20 +92,19 @@ float FoldAt(float3 r, float sleeve, float lod) {
 }
 #endif
 
+#if defined(_HAIR)
+/// 每一束自己的几个随机数
+float Chance(float id, float k) { return frac(sin(id * 255 * 12.9898 + k * 78.233) * 43758.5453); }
+#endif
+
 float4 frag(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     float3 r = i.r;
-    // 第一视角只画自己的手臂：上臂一半以上的都不要
-    if (_Arms > 0) {
-        float side = r.x < 0 ? -1 : 1;
-        float3 a = float3(_Shoulder.x * side, _Shoulder.yz), ax = float3(_Elbow.x * side, _Elbow.yz) - a;
-        clip(dot(r - a, ax) / dot(ax, ax) - 0.5);
-    }
-    // 镜像的人正反面是反的
-    float3 n = normalize(i.n) * (front == (_Flip > 0) ? 1 : -1);
+    // 镜像的人 Unity 自己会把正反面换过来
+    float3 n = normalize(i.n) * (front ? 1 : -1);
     float3 base = _Color.rgb;
 #if defined(_HEAD)
     if (r.z > 0.03) {
-        float4 f = _Face.Sample(sampler_linear_clamp, 0.5 + (r.xy - float2(0, _Eye)) / 0.26);
+        float4 f = _Face.Sample(sampler_trilinear_clamp_aniso8, 0.5 + (i.face - float2(0, _Eye)) / 0.26);
         base = base * (1 - f.a) + f.rgb * f.a;
     }
 #endif
@@ -107,7 +112,7 @@ float4 frag(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     base = lerp(base, _Dye.rgb, Print(r));
     // 印在衣服上的字：左半张贴图是背后的名字和号码，右半张是胸口的小字
     float2 pq = r.z < -0.05 ? float2(0.25 - _Flip * r.x / 0.76, (r.y - 1.02) / 0.38) : float2(0.75 + _Flip * r.x / 0.76, (r.y - 1.02) / 0.38);
-    float ink = _Plate.Sample(sampler_linear_clamp, pq).r;
+    float ink = _Plate.Sample(sampler_trilinear_clamp_aniso8, pq).r;
     if (abs(r.x) < 0.185 && pq.y > 0 && pq.y < 1) base = lerp(base, _PlateColor.rgb, ink);
 #elif defined(_SHOE)
     float f0 = (r.z + 0.171) / 0.312, side0 = r.y - 0.034;
@@ -118,6 +123,12 @@ float4 frag(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     base = lerp(base, _Dye.rgb, max(max(toe, heel), wing));
 #elif defined(_SOLE)
     base = lerp(base, _Dye.rgb, Edge(0.011 - r.y));
+#endif
+#if defined(_HAIR)
+    // 头发上画的四样：x 横着在这一束的哪儿（中间 0，边上 1），y 遮蔽，z 束的编号，w 离发根多远
+    float id = floor(i.paint.z * 255 + 0.5) / 255;
+    float dip = _Streaks < 1.5 ? step(Chance(id, 1), 0.24) * step(0.5, _Streaks) : smoothstep(-0.01, 0.01, i.paint.w - 0.60 - 0.16 * Chance(id, 2) + 0.13 * abs(i.paint.x - 0.35));
+    base = lerp(base, _Streak.rgb, dip);
 #endif
     const float wrap = 0.52;
     float d = dot(n, _Sun) * 0.5 + 0.5;
@@ -144,15 +155,20 @@ float4 frag(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     float rimBand = smoothstep(wrap - 0.03 - w, wrap - 0.03 + w, d);
     float3 dark = base * lerp(_Shade.rgb, float3(1, 0.92, 0.86) * 0.84, rimBand * 0.45);
 #endif
-    dark *= lerp(0.84, 1, smoothstep(wrap - 0.27 - w, wrap - 0.27 + w, d));
+#if defined(_HAIR)
+    const float deep = 0.90;
+#else
+    const float deep = 0.84;
+#endif
+    dark *= lerp(deep, 1, smoothstep(wrap - 0.27 - w, wrap - 0.27 + w, d));
     float3 c = lerp(dark, base, lit);
-#if !defined(CLOTH)
+#if FLESH
     float cw = max(fwidth(i.paint.x), 0.02);
     c = lerp(c, base * _Shade.rgb * 0.62, smoothstep(0.5 - cw, 0.5 + cw, i.paint.x) * 0.85);
 #endif
 #if defined(_SKIN)
     float2 q0 = float2(abs(r.x), r.y - _Collar.y) / 0.24;
-    float k0 = _Lines.Sample(sampler_linear_clamp, float2(0.5 + q0.x, 0.5 - q0.y)).r * (r.y > 1.36 && abs(r.x) < 0.12 && r.z > _Collar.z - 0.02);
+    float k0 = _Lines.Sample(sampler_trilinear_clamp_aniso8, float2(0.5 + q0.x, 0.5 - q0.y)).r * (r.y > 1.36 && abs(r.x) < 0.12 && r.z > _Collar.z - 0.02);
     float kw = max(fwidth(k0), 0.02);
     c = lerp(c, base * _Shade.rgb * 0.80, smoothstep(0.42 - kw, 0.42 + kw, k0) * 0.9);
 #endif
@@ -178,11 +194,21 @@ float4 frag(Mid i, bool front : SV_IsFrontFace) : SV_Target {
     c += base * 0.35 * smoothstep(0.72 - rw, 0.72 + rw, rim) * step(0, n.y + 0.15) * lit;
     c += _Gloss * smoothstep(0.955, 0.965, max(0, dot(n, normalize(v + _Sun)))) * lit;
 #if defined(_HAIR)
-    // 头发：每束深浅略有不同；一圈高光顺着头顶绕过去，断成一截一截
-    c *= 0.90 + 0.20 * step(0.5, frac(i.paint.z * 6.7 + 0.01));
-    float3 hd = normalize(r - float3(0, 1.66, -0.02));
-    float ring = abs(hd.y - 0.80 - 0.05 * sin(i.paint.z * 40)), rg = fwidth(ring) + 1e-4;
-    c = lerp(c, base * 1.9 + 0.07, (1 - smoothstep(0.045 - rg, 0.045 + rg, ring)) * step(0.35, i.paint.z) * lit * step(0.22, i.paint.w) * 0.8);
+    // 头发：每束深浅略有不同
+    c *= 0.95 + 0.09 * step(0.5, Chance(id, 3));
+    // 束里面的发丝：从发根画出去、越来越细的一两笔。远了糊成一片，淡掉
+    float ua = fwidth(i.paint.x) + 1e-4;
+    float pen = 0.10 * (1 - smoothstep(0.15, 0.35 + 0.45 * Chance(id, 4), i.paint.w)) * step(0.35, Chance(id, 5));
+    float ink = (1 - smoothstep(pen - ua, pen + ua, abs(i.paint.x - 0.5))) * step(0.012, pen);
+    // 一束压着一束：上面那束的边描一道
+    float rimAt = 0.80 + 0.12 * abs(i.paint.w - 0.5) * 2;
+    ink = max(ink, smoothstep(rimAt - ua, rimAt + ua, i.paint.x) * smoothstep(0.03, 0.10, i.paint.w));
+    c = lerp(c, c * 0.52, ink * (1 - smoothstep(0.20, 0.55, ua)));
+    // 一圈高光绕着头顶，每束错开一点、中间高两边低，断成一截一截
+    float3 hd = normalize(r - float3(0, 1.70, -0.01));
+    float ring = abs(hd.y - 0.70 - 0.08 * Chance(id, 6) + 0.10 * i.paint.x), rg = fwidth(ring) + 1e-4;
+    float shine = (1 - smoothstep(0.055 - rg, 0.055 + rg, ring)) * step(0.22, Chance(id, 7)) * step(0.04, i.paint.w);
+    c = lerp(c, base * 1.6 + lerp(float3(0.075, 0.07, 0.105), base * float3(0.45, 0.30, 0.10), smoothstep(0.02, 0.09, dot(base, float3(0.3, 0.6, 0.1)))), shine * (0.30 + 0.55 * lit));
 #endif
     return float4(Fog(c, i.z), 1);
 }

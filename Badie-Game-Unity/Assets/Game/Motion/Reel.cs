@@ -127,6 +127,9 @@ namespace Badie.Motion
 
         public void Stop() => Playing = false;
 
+        /// <summary>打最后一拍的人现在在哪</summary>
+        V3 runner;
+
         /// <summary>往前放 real 秒（真实时间）。返回这一步是不是正好碰到球</summary>
         public bool Play(double real, Figure me, Figure foe)
         {
@@ -142,6 +145,8 @@ namespace Badie.Motion
             var u = Clamp01((at - times[a]) / Max(1e-4, times[b] - times[a]));
             Read(me, a * Size * 2, b * Size * 2, u, real * speed);
             Read(foe, a * Size * 2 + Size, b * Size * 2 + Size, u, real * speed);
+            var man = s.Side == 1 ? me : foe;
+            runner = Frame.Compose(man.RootAt, man.RootRot, man.RootScale).Apply(man.Pos[0]);
             var from = Ball;
             Ball = V3.Lerp(balls[a], balls[b], u);
             if (V3.DistanceSq(Ball, from) > 1e-7) Heading = (Ball - from).Normalized;
@@ -174,6 +179,10 @@ namespace Badie.Motion
             Lens c;
             c.At = new V3(Clamp(s.P.X + way * Sin(a) * far, -4.4, 4.4), 0.72, s.Side * Max(0.7, s.Side * (s.P.Z - s.Side * Cos(a) * far)));
             c.Look = new V3(s.P.X, 1.25 + Max(0, s.P.Y - 2) * 0.5, s.P.Z);
+            // 人还没跑到的时候镜头先对着人，跟着他过来
+            var late = Clamp01(-x / 0.6);
+            c.Look.X += (runner.X - c.Look.X) * late;
+            c.Look.Z += (runner.Z - c.Look.Z) * late;
             c.Fov = tall ? 62 : 46;
             c.Tilt = -way * 0.045;
             if (x > 0.16)
@@ -181,8 +190,9 @@ namespace Badie.Motion
                 // 换到落点旁边：看着球朝镜头飞过来、落地，后面是扑救的人。
                 // 不越过底线后面和边线外的司线员，不然椅子挡在镜头前
                 var land = balls[Slot(count - 1)];
-                c.At = new V3(Clamp(land.X + (land.X >= 0 ? 1.1 : -1.1), -3.2, 3.2), 0.55, Clamp(land.Z + Sign(land.Z != 0 ? land.Z : -s.Side) * 2.3, -8, 8));
-                c.Look = V3.Lerp(new V3(land.X * 0.6, 0.95, land.Z * 0.25), Ball, 0.35);
+                // 竖着拿的手机左右很窄：机位站到落点正后面，球和人才都在画面里
+                c.At = new V3(Clamp(land.X + (land.X >= 0 ? 1 : -1) * (tall ? 0.45 : 1.1), -3.2, 3.2), 0.55, Clamp(land.Z + Sign(land.Z != 0 ? land.Z : -s.Side) * 2.3, -8, 8));
+                c.Look = V3.Lerp(new V3(land.X * (tall ? 0.88 : 0.6), 0.95, land.Z * 0.25), Ball, 0.35);
                 c.Fov = tall ? 70 : 52;
                 c.Tilt = 0.04 * way;
             }

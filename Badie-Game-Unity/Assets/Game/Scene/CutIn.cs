@@ -77,6 +77,8 @@ namespace Badie.Scene
             f.Pos[0] = f.Rest[0];
             f.Chain();
             f.Apply();
+            // 头发按站直的样子垂好；正在甩的那一份不碰
+            f.Hair.Hang();
             who.Pose();
 
             var root = who.Root.transform;
@@ -111,6 +113,7 @@ namespace Badie.Scene
             Array.Copy(wasRot, f.Rot, wasRot.Length);
             Array.Copy(wasPos, f.Pos, wasPos.Length);
             f.Apply();
+            f.Hair.Place();
             who.Pose();
         }
         readonly Quat[] wasRot = new Quat[Figure.Count];
@@ -177,7 +180,7 @@ namespace Badie.Scene
             UnityEngine.Object.DestroyImmediate(material);
             UnityEngine.Object.DestroyImmediate(mesh);
             UnityEngine.Object.DestroyImmediate(holder);
-            UnityEngine.Object.DestroyImmediate(lens.gameObject);
+            if (lens) UnityEngine.Object.DestroyImmediate(lens.gameObject);
         }
     }
 }

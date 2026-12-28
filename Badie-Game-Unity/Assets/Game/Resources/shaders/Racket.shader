@@ -1,19 +1,17 @@
 // 球拍：点上写着是第几号颜色（拍框、第二色、深色、亮银、手胶），换拍子只换颜色表
 Shader "Badie/Racket" {
-    Properties { [HideInInspector] _Cull ("Cull", Float) = 2 [HideInInspector] _CullInk ("Ink cull", Float) = 1 }
     HLSLINCLUDE
     #pragma target 4.5
     #include "Court.hlsl"
     CBUFFER_START(UnityPerMaterial)
     float4 _Colors[5];
-    float _Cull, _CullInk;
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float2 u : TEXCOORD0; };
     ENDHLSL
     SubShader {
         Pass {
             Tags { "LightMode" = "Court" }
-            Cull [_Cull]
+            Cull Back
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -40,7 +38,7 @@ Shader "Badie/Racket" {
         }
         Pass {
             Tags { "LightMode" = "Ink" }
-            Cull [_CullInk]
+            Cull Front
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag

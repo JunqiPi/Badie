@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 声音层的对照测试：直接编译 Assets/Game/Sound 里的源文件（接 Unity 的那个除外），不引第三方包，不联网 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- Unity 6 只认 C# 9 -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseAppHost>false</UseAppHost>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreSources></RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Game/Rules/*.cs" LinkBase="Rules" />
+    <Compile Include="../../Assets/Game/Sound/*.cs" Exclude="../../Assets/Game/Sound/Sound.cs" LinkBase="Sound" />
+    <None Include="scenes.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="sample.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('sample.json')" />
+  </ItemGroup>
+</Project>

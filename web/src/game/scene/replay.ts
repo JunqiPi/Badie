@@ -72,6 +72,9 @@ export class Reel {
     this.playing = false;
   }
 
+  /** 打最后一拍的人现在在哪 */
+  private runner = new THREE.Vector3();
+
   /** 往前放。返回这一步是不是正好碰到球 */
   play(real: number, people: [Athlete, Athlete]): boolean {
     const s = this.shot!;
@@ -96,6 +99,8 @@ export class Reel {
       man.apply();
       man.sway(real * speed);
     });
+    const man = people[s.side === 1 ? 0 : 1];
+    man.root.localToWorld(this.runner.copy(man.pos[0]));
     const from = v0.copy(this.ball);
     this.ball.lerpVectors(a.ball, b.ball, u);
     if (this.ball.distanceToSquared(from) > 1e-7) this.heading.copy(this.ball).sub(from).normalize();
@@ -120,14 +125,19 @@ export class Reel {
       s.side * Math.max(0.7, s.side * (body.z - s.side * Math.cos(a) * far)),
     );
     v1.set(body.x, 1.25 + Math.max(0, s.p.y - 2) * 0.5, body.z);
+    // 人还没跑到的时候镜头先对着人，跟着他过来
+    const late = Math.min(1, Math.max(0, -x / 0.6));
+    v1.x += (this.runner.x - v1.x) * late;
+    v1.z += (this.runner.z - v1.z) * late;
     camera.fov = tall ? 62 : 46;
     let tilt = -out * 0.045;
     if (x > 0.16) {
       // 换到落点旁边：看着球朝镜头飞过来、落地，后面是扑救的人
       const land = this.frames[this.frames.length - 1].ball;
+      // 竖着拿的手机左右很窄：机位站到落点正后面，球和人才都在画面里。
       // 不越过底线后面和边线外的司线员，不然椅子挡在镜头前
-      camera.position.set(Math.max(-3.2, Math.min(3.2, land.x + (land.x >= 0 ? 1.1 : -1.1))), 0.55, Math.max(-8, Math.min(8, land.z + Math.sign(land.z || -s.side) * 2.3)));
-      v1.set(land.x * 0.6, 0.95, land.z * 0.25).lerp(this.ball, 0.35);
+      camera.position.set(Math.max(-3.2, Math.min(3.2, land.x + (land.x >= 0 ? 1 : -1) * (tall ? 0.45 : 1.1))), 0.55, Math.max(-8, Math.min(8, land.z + Math.sign(land.z || -s.side) * 2.3)));
+      v1.set(land.x * (tall ? 0.88 : 0.6), 0.95, land.z * 0.25).lerp(this.ball, 0.35);
       camera.fov = tall ? 70 : 52;
       tilt = 0.04 * out;
     }

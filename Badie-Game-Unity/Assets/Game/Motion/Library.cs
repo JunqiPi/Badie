@@ -355,7 +355,8 @@ namespace Badie.Motion
                 s.Sample(t, pose);
                 Array.Copy(pose.Q, a.Rot, Figure.Count);
                 a.Pos[0] = pose.Hips;
-                a.Chain();
+                // 起点表两个人共用，一律按标准身材算
+                a.Chain(a.Skeleton.At);
                 var still = 0;
                 for (var k = k0; k < slow.Count; k++) still += slow[k];
                 V3 hip = a.Pos[0], right = a.Pos[Bone.RightFoot], left = a.Pos[Bone.LeftFoot], hand = a.Pos[Bone.RightHand];

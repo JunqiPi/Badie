@@ -1,0 +1,136 @@
+// 把声音接到 Unity 上。真正的活在 Desk（该响什么）和 Mixer（怎么响），这里只管读素材、接声音线程、应付手机上的各种打断
+
+using Badie.Motion;
+using Badie.Rules;
+using Badie.Scene;
+using UnityEngine;
+
+namespace Badie.Sound
+{
+    [DisallowMultipleComponent]
+    public sealed class Sound : MonoBehaviour, ISound
+    {
+        /// <summary>声音线程一次要多少格：越小越不拖。256 = 5 毫秒，是 Unity 里“延迟最低”那一档</summary>
+        const int Buffer = 256;
+        const int Rate = 48000;
+
+        volatile Desk desk;
+        AudioSource source;
+        /// <summary>混音器算完，到耳朵听到，大概几秒</summary>
+        double delay;
+        bool asleep, away;
+
+        /// <summary>开局叫一次。会顺手把声音延迟调到最低；场景里没有耳朵（AudioListener）就补一个</summary>
+        public static Sound Create(bool muted)
+        {
+            var want = AudioSettings.GetConfiguration();
+            if (want.dspBufferSize != Buffer || want.sampleRate != Rate)
+            {
+                want.dspBufferSize = Buffer;
+                want.sampleRate = Rate;
+                AudioSettings.Reset(want);
+            }
+            var o = new GameObject("sound");
+            DontDestroyOnLoad(o);
+            if (!FindAnyObjectByType<AudioListener>()) o.AddComponent<AudioListener>();
+            var s = o.AddComponent<Sound>();
+            s.Begin(muted);
+            return s;
+        }
+
+        static Tape Load(string name) => Tape.Read(Resources.Load<TextAsset>("sound/" + name).bytes);
+
+        void Begin(bool muted)
+        {
+            Measure();
+            desk = new Desk(AudioSettings.outputSampleRate, Load("hits"), Load("steps"), Load("hall"), (uint)System.Environment.TickCount, muted);
+            source = gameObject.AddComponent<AudioSource>();
+            source.priority = 0;
+            source.spatialBlend = 0;
+            source.loop = true;
+            Open();
+            AudioSettings.OnAudioConfigurationChanged += Changed;
+        }
+
+        /// <summary>放一段空的，声音线程才会一直来要（OnAudioFilterRead）</summary>
+        void Open()
+        {
+            if (source.clip) Destroy(source.clip);
+            source.clip = AudioClip.Create("empty", 4800, 1, AudioSettings.outputSampleRate, false);
+            source.Play();
+        }
+
+        void Measure()
+        {
+            AudioSettings.GetDSPBufferSize(out var size, out var count);
+            var rate = AudioSettings.outputSampleRate;
+            delay = (size * count + Press.Ahead(rate)) / (double)rate;
+        }
+
+        /// <summary>插拔耳机、连蓝牙：采样率可能变了，放着的都停了</summary>
+        void Changed(bool device)
+        {
+            Measure();
+            if (AudioSettings.outputSampleRate != desk.Mixer.Rate) desk.Tune(AudioSettings.outputSampleRate);
+            Open();
+        }
+
+        void OnDestroy()
+        {
+            AudioSettings.OnAudioConfigurationChanged -= Changed;
+            if (source && source.clip) Destroy(source.clip);
+        }
+
+        void Update()
+        {
+            desk.Pump();
+            // 来过电话以后，系统会把它停掉
+            if (!source.isPlaying && !away) source.Play();
+        }
+
+        void OnApplicationPause(bool paused)
+        {
+            away = paused;
+            Rest();
+        }
+
+        void Rest()
+        {
+            if (desk != null) desk.Mixer.Paused = asleep || away;
+        }
+
+        /// <summary>在声音线程里</summary>
+        void OnAudioFilterRead(float[] data, int channels) => desk?.Mixer.Render(data, channels);
+
+        public void Suspend()
+        {
+            asleep = true;
+            Rest();
+        }
+
+        public void Resume()
+        {
+            asleep = false;
+            Rest();
+        }
+
+        public void Mute(bool on) => desk.Mute(on);
+
+        public void Windup(Stroke stroke, float wait, in Vec p, bool mine) => desk.Windup(stroke, wait, p, mine);
+        public void Windup(Stroke stroke, float wait, in Vec p, bool mine, float quality) => desk.Windup(stroke, wait, p, mine, quality);
+        public void Hit(in GameEvent e, bool clean = false) => desk.Hit(e.Shot.Stroke, e.P, e.Side == 1, e.Kmh, clean ? 1 : e.Quality);
+        public void Whoosh() => desk.Whoosh();
+        public void Net(bool tape, in Vec p) => desk.Net(tape, p);
+        public void Bounce(in Vec p, float speed) => desk.Bounce(p, speed);
+        public void Step(in Footstep s, bool mine, bool beside) => desk.Step(s.Weight, s.Brake, s.At, mine, beside);
+        public void Breath(float tired) => desk.Breath(tired);
+        public void Crowd(float amount, bool mine) => desk.Crowd(amount, mine);
+        public void Dip(float seconds) => desk.Dip(seconds);
+        public void Score(string id, float beat) => desk.Score(id, beat);
+        public void Dance(string id, float beat, float loud) => desk.Dance(id, beat, loud);
+        public void Hush() => desk.Hush();
+        public float? Beat => (float?)desk?.Beat(delay);
+        public void Coins() => desk.Coins();
+        public void Tick(bool high = false) => desk.Tick(high);
+    }
+}

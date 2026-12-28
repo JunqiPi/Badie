@@ -10,7 +10,7 @@ namespace Badie.Scene
     /// <summary>Locker = 更衣室：镜头绕到网前看自己选的球员</summary>
     public enum View { First, Behind, Watch, Locker }
     /// <summary>更衣室里在挑什么，镜头就凑近看什么</summary>
-    public enum Detail { Player, Racket, Shoes, Shirt, Face, Win }
+    public enum Detail { Player, Racket, Shoes, Shirt, Legs, Face, Hair, Back, Win }
 
     public struct Cut
     {
@@ -58,6 +58,7 @@ namespace Badie.Scene
         readonly Fx fx;
         readonly CutIn cut;
         readonly Signs signs;
+        readonly Skin skin;
         readonly GameObject shuttle, net, tape;
         readonly Material feather;
         readonly Reel reel = new();
@@ -107,13 +108,11 @@ namespace Badie.Scene
             cut = new CutIn();
             net = GameObject.Find("Hall/net");
             tape = GameObject.Find("Hall/tape");
-            var body = file("athlete");
-            var skin = new Skin(body);
-            var skeleton = new Skeleton(body);
+            skin = new Skin(file);
             var moves = new MoveLibrary(file("moves"));
             foreach (var s in new[] { me, foe })
             {
-                s.Person = new Person(skin, skeleton, RosterRules.LookOf(new Outfit()), gear, text);
+                s.Person = new Person(skin, RosterRules.LookOf(new Outfit()), gear, text);
                 s.Mover = new Mover(s.Person.Figure, moves);
             }
             me.Person.Root.name = "me";
@@ -250,6 +249,8 @@ namespace Badie.Scene
             clock += real;
             e.T += real;
             who.Mover.Update(real, m, f);
+            // 换了地方，头发和布从头来，不能留着更衣室里的样子
+            who.Person.Figure.Sway(real);
             var u = Mathf.Clamp01(e.T / e.Long);
             var p = who.At;
             // 脸朝哪边（网页的 z 方向）
@@ -335,6 +336,12 @@ namespace Badie.Scene
             var beat = (float)(dance.Long / dance.Beats);
             Sound?.Dance(dance.Id, beat, 1);
             return beat * 16;
+        }
+
+        /// <summary>快打完了：领先的人的曲子先在后台合成好</summary>
+        public void Overture(string id)
+        {
+            if (cheers?.Win(id) is { } d) Sound?.Score(d.Id, (float)(d.Long / d.Beats));
         }
 
         void Revel(float real)
@@ -497,6 +504,9 @@ namespace Badie.Scene
         }
 
         public Detail Detail = Detail.Player;
+        /// <summary>镜头绕着人转到哪了（弧度，0 是正面）：看后面的头发时从旁边绕过去，不从头里穿</summary>
+        float orbit;
+        float Round => Detail == Detail.Back ? 2.45f : Detail == Detail.Hair ? 0.55f : 0;
 
         /// <summary>捏脸：灯再压低、挪到脸的正前方，头发和发带的影子才不落在脸上，选的肤色看着就是那个颜色</summary>
         public void Portrait()
@@ -587,7 +597,6 @@ namespace Badie.Scene
             clock += step;
             me.Mover.Update(dt, match, match.Me);
             foe.Mover.Update(dt, match, match.Foe);
-            me.Person.Figure.Sway(dt);
             foe.Person.Figure.Sway(dt);
             if (trial != null && View == View.Locker)
             {
@@ -597,6 +606,8 @@ namespace Badie.Scene
                 me.Person.Figure.Draw(Motion.Mood.Happy, 1, 0);
             }
             else floor = null;
+            // 试跳会把姿势换掉，头发等姿势定了再晃
+            me.Person.Figure.Sway(dt);
             if (dt > 0 && match.Phase != Phase.Ready) reel.Record(match.Clock, me.Person.Figure, foe.Person.Figure, match.ShuttleP);
             Feet();
             Follow(real, false);
@@ -849,7 +860,7 @@ namespace Badie.Scene
                 done = id;
                 var p = f.Contact?.P ?? match.ShuttleP;
                 var stroke = serving ? (match.Serving.Value.High ? Stroke.ServeHigh : Stroke.ServeLow) : StrokesRules.StrokeFor(f.Swing.Value.Intent, p.Y, Math.Abs(p.Z));
-                Sound.Windup(stroke, (float)wait, p, f.Side == 1);
+                Sound.Windup(stroke, (float)wait, p, f.Side == 1, (float)(serving ? match.Serving.Value.Quality : f.Swing.Value.Quality));
             }
         }
 
@@ -935,8 +946,8 @@ namespace Badie.Scene
                 {
                     // 人占画面的一边，另一边留给选单
                     var h = (float)me.Person.Look.Height;
-                    var t = Mathf.Sin(clock * 0.25f) * 0.22f;
-                    var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Racket => (0.72f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), _ => (1f, 0.72f) };
+                    var t = Mathf.Sin(clock * 0.25f) * 0.22f + orbit;
+                    var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Legs => (0.62f, 0.42f), Detail.Racket => (0.72f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), Detail.Hair => (0.4f, 0.86f), Detail.Back => (0.48f, 0.9f), _ => (1f, 0.72f) };
                     var far = (tall ? (Detail is Detail.Player or Detail.Win ? 6 : 5) : 3.7f) * near;
                     return (new Vector3(b.x + Mathf.Sin(t) * far - 0.5f * near, h * up, b.z + Mathf.Cos(t) * far), tall ? 46 : 36);
                 }
@@ -985,8 +996,10 @@ namespace Badie.Scene
             {
                 case View.Locker:
                 {
-                    var y = Detail switch { Detail.Win => 0.5f, Detail.Shirt => 0.72f, Detail.Racket => 0.5f, Detail.Shoes => 0.09f, Detail.Face => 0.9f, _ => 0.52f };
+                    var y = Detail switch { Detail.Win => 0.5f, Detail.Shirt => 0.72f, Detail.Legs => 0.3f, Detail.Racket => 0.5f, Detail.Shoes => 0.09f, Detail.Face => Camera.aspect < 0.9f ? 0.84f : 0.9f, Detail.Hair => 0.91f, Detail.Back => 0.86f, _ => 0.52f };
                     want = new Vector3(b.x, (float)me.Person.Look.Height * y, b.z);
+                    // 人站着会晃、会弯腰：对着头本身，长发多留一点下面
+                    if (Detail is Detail.Hair or Detail.Back) want = me.Person.Root.transform.TransformPoint(World.Of(me.Person.Figure.Pos[Bone.Head])) + Vector3.up * (Detail == Detail.Back ? -0.02f : 0.05f);
                     if (Detail == Detail.Racket) want = Vector3.Lerp(want, me.Person.Racket.Root.transform.TransformPoint(new Vector3(0, 0.4f, 0)), 0.75f);
                     speed = 5;
                     break;
@@ -1070,6 +1083,7 @@ namespace Badie.Scene
         float shake;
         void Follow(float dt, bool snap)
         {
+            orbit += (Round - orbit) * (snap ? 1 : Smooth(dt, 5));
             var (goal, fov) = Goal();
             var first = View == View.First;
             var s = Smooth(dt, first ? 12 : 5);
@@ -1122,6 +1136,7 @@ namespace Badie.Scene
         {
             me.Person.Dispose();
             foe.Person.Dispose();
+            skin.Dispose();
             cut.Dispose();
             fx.Dispose();
             signs.Dispose();

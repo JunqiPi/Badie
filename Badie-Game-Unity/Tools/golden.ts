@@ -8,7 +8,7 @@
 
 import { type Body, base, move, newBody, timeTo } from '../../web/src/game/body.ts';
 import { cloneOf, EVEN, type Habit, HabitLog, strengthOf } from '../../web/src/game/clone.ts';
-import { pack, shuffle, unpack } from '../../web/src/game/features.ts';
+import { BACK_NAMES, BACKS, BODY, BODY_GROUPS, BUILDS, FRONT_NAMES, FRONTS, hairOf, hairs, pack, shuffle, shuffleBody, STREAKS, unpack, withBand, withBuild, withHair } from '../../web/src/game/features.ts';
 import { aimOf, padAim, standAt } from '../../web/src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../../web/src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../../web/src/game/line.ts';
@@ -389,7 +389,7 @@ export function units(small: boolean) {
   const many = small ? 6 : 200;
   const ratings = (): Ratings => Object.fromEntries(RATINGS.map((k) => [k, Math.floor(20 + r() * 80)])) as unknown as Ratings;
   const flat = (x: Ratings) => RATINGS.map((k) => x[k]);
-  const looks = (l: Look): Cell[] => [l.name ?? null, l.number ?? null, l.eye ?? null, l.skin, l.hair, l.cut, l.shirt, l.trim, l.shorts, l.shoes, l.print ?? null, l.dye ?? null, l.accent ?? null, l.gum ?? null, l.height, ...(l.build ?? [0, 0]), l.face?.eyes ?? null, l.face?.extra ?? null];
+  const looks = (l: Look): Cell[] => [l.name ?? null, l.number ?? null, l.eye ?? null, l.skin, l.hair, l.cut, l.shirt, l.trim, l.shorts, l.shoes, l.print ?? null, l.dye ?? null, l.accent ?? null, l.gum ?? null, l.height, l.front ?? null, l.back ?? null, l.streak ?? null, ...Object.values(hairOf(l)), ...BODY.slice(1).map((k) => (l.shape as Record<string, number> | undefined)?.[k] ?? 0), l.face?.eyes ?? null, l.face?.extra ?? null];
   OPPONENTS.forEach((o, i) => add('opponent', [i], [o.level, o.name, o.hand, o.line, o.style ?? null, ...looks(o.look), ...skillRow(o.skill), ...(['clear', 'smash', 'jump-smash', 'drop', 'drive', 'push', 'kill', 'lift', 'net', 'block', 'cross', 'body', 'repeat'] as const).map((k) => o.taste[k] ?? null)]));
   ROSTER.forEach((p, i) => add('player', [i], [p.id, p.name, p.tier, p.hand, p.line, p.style, p.price, p.backhand ?? null, overall(p.ratings), ...flat(p.ratings), ...looks(p.look)]));
   for (const x of RACKETS) add('racket', [x.id], [x.name, x.line, x.frame, x.accent, x.strings, x.grip, x.price, ...RATINGS.map((k) => x.add[k] ?? 0)]);
@@ -397,13 +397,18 @@ export function units(small: boolean) {
   for (const x of SHIRTS) add('shirt', [x.id], [x.name, x.shirt, x.dye, x.print, x.trim, x.shorts, x.price]);
   for (const k of Object.keys(strokeName) as Stroke[]) add('stroke', [k], [strokeName[k]]);
   for (const k of Object.keys(because) as (keyof typeof because)[]) add('because', [k], [...because[k]]);
+  add('features', [], [...FRONTS, ...FRONTS.map((k) => FRONT_NAMES[k]), ...BACKS, ...BACKS.map((k) => BACK_NAMES[k]), ...STREAKS, ...BODY, ...BUILDS.map((b) => b[0]), ...BODY_GROUPS.flatMap(([name, view, sliders]) => [name, view, ...sliders.flat()])]);
   for (let i = 0; i < many; i++) {
     const x = ratings();
     add('skill', flat(x), [...skillRow(skillOf(x)), overall(x), ...flat(level(x, 82))]);
     const seed = Math.floor(r() * 1e9);
-    const face = pack(shuffle(seeded(seed)));
+    const dice = seeded(seed);
+    const plain = shuffle(dice);
+    const man = i % 3 ? shuffleBody(plain, dice) : plain;
+    const face = pack(man);
+    add('hair', [face, i], [...hairs(man), pack(withHair(man, 'front', i % FRONTS.length)), pack(withHair(unpack(face), 'back', i % BACKS.length)), pack(withBand(man, i % 2 === 0)), pack(withBuild(man, BUILDS[i % BUILDS.length][1]))]);
     const o = { ...OUTFIT, player: ROSTER[i % ROSTER.length].id, shoes: SHOES[i % SHOES.length].id, shirt: SHIRTS[i % SHIRTS.length].id, face };
-    add('look', [seed, o.player, o.shoes, o.shirt], [face, ...looks(lookOf(o)), apart(lookOf(o), lookOf(o)).shirt]);
+    add('look', [seed, o.player, o.shoes, o.shirt, i % 3], [face, ...looks(lookOf(o)), apart(lookOf(o), lookOf(o)).shirt]);
     const rating = round(r() * 1700 - 100);
     add('strength', [rating], skillRow(strengthOf(rating)));
     const t = { from: 2 + r() * 5, jump: r() < 0.5, spring: r(), quality: r(), speed: 40 + r() * 100, wide: r() * 2.5, defence: r(), away: r() * 3, legs: r(), fooled: r() < 0.3, close: r() < 0.2, ready: r() };
@@ -441,7 +446,7 @@ export function units(small: boolean) {
     const home = base(INTENTS[i % 3], b.r, i % 2 === 0);
     add('body', [...args, i], [Number.isFinite(time) ? time : null, b.r, b.d, b.vr, b.vd, b.yaw, b.hips, b.legs, b.run, home.r, home.d]);
   }
-  for (const code of ['', 'x', '1.2.3', '2.0.0.1.0.0.0', '7.8.5.6.4.6.7', '8.0.0.0.0.0.0', '......', '1.1.1.1.1.1.-1', '1.1.1.1.1.1.1.5']) add('face', [code], [pack(unpack(code))]);
+  for (const code of ['', 'x', '1.2.3', '2.0.0.1.0.0.0', '7.8.5.6.4.6.7', '8.0.0.0.0.0.0', '......', '1.1.1.1.1.1.-1', '1.1.1.1.1.1.1.5', '1.2.3.4.4.5.6.99.3.0.10.10.10.10.10.10.10.10.10.10.10.10.10.10.10.10.10.10', '1.2.3.4.4.5.6.40.x.99.0.20.21.-1..5.10.10.10.10.10.10.10.10.10.10.10.10.3', '8.2.3.4.4.5.6.1.1.1.0.20.2.1.7.5.10.10.10.10.10.10.10.10.10.10.10.10.3']) add('face', [code], [pack(unpack(code))]);
   // JS 自己的函数，逐位比
   const M: [string, () => number[], (...a: number[]) => number][] = [
     ['sin', () => [r() * 12 - 6], Math.sin], ['cos', () => [r() * 12 - 6], Math.cos], ['exp', () => [r() * 40 - 30], Math.exp], ['log', () => [r()], Math.log],

@@ -19,7 +19,9 @@ namespace Badie.Editor
             Directory.CreateDirectory("Assets/Game/Settings");
             var into = "Assets/Game/Resources/game";
             Directory.CreateDirectory(into);
-            foreach (var f in Directory.GetFiles(Web, "*.bin")) File.Copy(f, Path.Combine(into, Path.GetFileNameWithoutExtension(f) + ".bytes"), true);
+            Directory.CreateDirectory(into + "/hair");
+            foreach (var from in new[] { "", "hair" })
+                foreach (var f in Directory.GetFiles(Path.Combine(Web, from), "*.bin")) File.Copy(f, Path.Combine(into, from, Path.GetFileNameWithoutExtension(f) + ".bytes"), true);
             AssetDatabase.Refresh();
 
             var court = AssetDatabase.LoadAssetAtPath<CourtPipelineAsset>(Asset);
@@ -42,7 +44,7 @@ namespace Badie.Editor
             PlayerSettings.companyName = "Badie";
             PlayerSettings.productName = "Badie Game";
             EditorSettings.serializationMode = SerializationMode.ForceText;
-            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp) })
+            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp), ("hair-fronts", TextureWrapMode.Clamp), ("hair-backs", TextureWrapMode.Clamp) })
             {
                 var im = (TextureImporter)AssetImporter.GetAtPath($"Assets/Game/Resources/art/{name}.png");
                 im.sRGBTexture = true;
@@ -66,8 +68,29 @@ namespace Badie.Editor
             return i >= 0 && i + 1 < a.Length ? a[i + 1] : or;
         }
 
+        static void Wear(Person who)
+        {
+            var look = who.Look.Copy();
+            var code = Arg("-look", "");
+            if (code != "") look = Badie.Rules.FeaturesRules.WithFace(look, Badie.Rules.FeaturesRules.Unpack(code));
+            var hair = Arg("-hair", "").Split('/');
+            if (hair.Length == 2) (look.Front, look.Back) = (hair[0], hair[1]);
+            look.Streak = Arg("-streak", look.Streak);
+            look.Cut = Arg("-cutof", look.Cut);
+            var body = Arg("-body", "");
+            if (body != "")
+            {
+                var rows = body.Split(',');
+                look.Height = double.Parse(rows[0], System.Globalization.CultureInfo.InvariantCulture);
+                look.Shape = default;
+                for (var i = 1; i < rows.Length; i++) look.Shape[(Badie.Rules.BodyPart)Enum.Parse(typeof(Badie.Rules.BodyPart), rows[i].Split('=')[0], true)] = double.Parse(rows[i].Split('=')[1], System.Globalization.CultureInfo.InvariantCulture);
+            }
+            who.Dress(look);
+        }
+
         /// <summary>
-        /// 打一段再拍：-out 前缀 -size 1440x810 -view behind|first|watch|locker -at 秒,秒,… -rival 第几个对手 -me 球员 -cut 1（拍特写） -party 1（拍庆祝）
+        /// 打一段再拍：-out 前缀 -size 1440x810 -view behind|first|watch|locker -at 秒,秒,… -rival 第几个对手 -me 球员 -cut 1（拍特写） -party 1（拍庆祝） -enter 1（拍出场） -trial 动作（更衣室试跳）
+        /// 换样子：-look 捏人的那串数 -hair 刘海/后发 -body 身高,weight=1,legs=-1… -streak 颜色 -cutof band；-who foe 换在对手身上。-detail Hair 更衣室里凑近看什么
         /// </summary>
         public static void Picture()
         {
@@ -84,8 +107,29 @@ namespace Badie.Editor
             var seed = new Badie.Rules.Seeded(uint.Parse(Arg("-seed", "7")));
             var outfit = new Badie.Rules.Outfit { Player = Arg("-me", "you") };
             // 让电脑替我打：画面照正式比赛的样子
-            var match = new Badie.Rules.Match(rival, new Badie.Rules.Options { Random = seed.Next, Demo = Arg("-play", "0") == "0" ? rivals[int.Parse(Arg("-with", "6"))] : null });
-            stage.Play(match, view, "You", outfit);
+            Badie.Rules.Match Fresh() => new Badie.Rules.Match(rival, new Badie.Rules.Options { Random = seed.Next, Demo = Arg("-play", "0") == "0" ? rivals[int.Parse(Arg("-with", "6"))] : null });
+            stage.Play(Fresh(), view, "You", outfit);
+            Wear(Arg("-who", "me") == "foe" ? stage.Foe : stage.Me);
+            stage.Detail = (Detail)Enum.Parse(typeof(Detail), Arg("-detail", "Player"), true);
+            var enter = Arg("-enter", "") != "";
+            var trial = Arg("-trial", "");
+            if (enter || trial != "")
+            {
+                // 先在更衣室里站一会儿：头发晃起来了再换地方
+                stage.Show(View.Locker);
+                for (var i = 0; i < 90; i++) stage.Tick(1 / 60f);
+                if (enter)
+                {
+                    stage.Play(Fresh(), view, "You", outfit);
+                    Wear(Arg("-who", "me") == "foe" ? stage.Foe : stage.Me);
+                    stage.Enter(null);
+                }
+                else
+                {
+                    stage.Rehearse(Resources.Load<TextAsset>("game/cheers").bytes);
+                    stage.Audition(trial);
+                }
+            }
             var party = Arg("-party", "");
             if (party != "")
             {

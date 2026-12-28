@@ -1,0 +1,6 @@
+{
+ "Off": { "zh-Hans": "关", "zh-Hant": "關", "ja": "オフ", "ko": "끔", "id": "Mati", "ms": "Mati", "th": "ปิด", "vi": "Tắt", "hi": "बंद" },
+ "On": { "zh-Hans": "开", "zh-Hant": "開", "ja": "オン", "ko": "켬", "id": "Nyala", "ms": "Hidup", "th": "เปิด", "vi": "Bật", "hi": "चालू" },
+ "Sound": { "zh-Hans": "声音", "zh-Hant": "聲音", "ja": "サウンド", "ko": "소리", "id": "Suara", "ms": "Bunyi", "th": "เสียง", "vi": "Âm thanh", "hi": "आवाज़" },
+ "Vibration": { "zh-Hans": "震动", "zh-Hant": "震動", "ja": "振動", "ko": "진동", "id": "Getar", "ms": "Getaran", "th": "การสั่น", "vi": "Rung", "hi": "कंपन" }
+}

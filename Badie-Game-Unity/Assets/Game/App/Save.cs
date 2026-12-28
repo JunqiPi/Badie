@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using Badie.Rules;
+using UnityEngine;
+
+namespace Badie.App
+{
+    /// <summary>这台手机上存着的：打到第几级、穿什么、有多少点数、练了多少</summary>
+    public sealed class Save
+    {
+        [Serializable]
+        class Paper
+        {
+            public int open = 1, smash, rally, wins, losses, days, target = 11, points, tips, aimed;
+            public int[] beaten = { };
+            public string last = "", player = "you", racket = "even", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind";
+            public string[] owned = { };
+            public int[] trained = new int[Ratings.Count];
+            public bool taught, muted, still;
+        }
+
+        public Progress Progress = new();
+        public Outfit Outfit = new();
+        public Ratings Trained;
+        public readonly HashSet<string> Owned = new();
+        public int Points, Target = 11, Tips, Aimed;
+        /// <summary>三种打法都教过了</summary>
+        public bool Taught;
+        public bool Muted;
+        /// <summary>不要震动</summary>
+        public bool Still;
+        public bool FirstPerson;
+        /// <summary>存盘的名字。测试用别的名字，不碰真的</summary>
+        readonly string slot;
+
+        public Save(string slot = "badie")
+        {
+            this.slot = slot;
+            var text = PlayerPrefs.GetString(slot, "");
+            if (text == "") return;
+            var p = JsonUtility.FromJson<Paper>(text);
+            Progress = new Progress { Open = p.open, Smash = p.smash, Rally = p.rally, Wins = p.wins, Losses = p.losses, Days = p.days, Last = p.last, Beaten = new List<int>(p.beaten) };
+            Outfit = new Outfit { Player = p.player, Racket = p.racket, Shoes = p.shoes, Shirt = p.shirt, Win = p.win, Face = p.face };
+            for (var i = 0; i < Ratings.Count && i < p.trained.Length; i++) Trained[i] = p.trained[i];
+            foreach (var x in p.owned) Owned.Add(x);
+            (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first");
+        }
+
+        public void Keep()
+        {
+            var g = Progress;
+            var trained = new int[Ratings.Count];
+            for (var i = 0; i < trained.Length; i++) trained[i] = (int)Trained[i];
+            var owned = new string[Owned.Count];
+            Owned.CopyTo(owned);
+            PlayerPrefs.SetString(slot, JsonUtility.ToJson(new Paper
+            {
+                open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
+                player = Outfit.Player, racket = Outfit.Racket, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
+                points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind",
+                owned = owned, trained = trained,
+            }));
+            PlayerPrefs.Save();
+        }
+
+        public bool Has(Shelf shelf, string id) => shelf.Price(id) == 0 || Owned.Contains(shelf.Key + ":" + id);
+    }
+
+    /// <summary>更衣室里的一类东西</summary>
+    public sealed class Shelf
+    {
+        public string Key, Name;
+        public string[] Ids;
+        public Func<string, string> Title;
+        public Func<string, string> Line;
+        public Func<string, int> Price;
+        public Func<Outfit, string> Worn;
+        public Action<Outfit, string> Wear;
+        public Badie.Scene.Detail Detail;
+
+        public static readonly Shelf[] All =
+        {
+            new() { Key = "player", Name = "Athlete", Ids = Array.ConvertAll(RosterRules.Roster, x => x.Id), Title = id => RosterRules.PlayerOf(id).Name, Line = id => RosterRules.PlayerOf(id).Line, Price = id => RosterRules.PlayerOf(id).Price, Worn = o => o.Player, Wear = (o, id) => o.Player = id, Detail = Scene.Detail.Player },
+            new() { Key = "racket", Name = "Racket", Ids = Array.ConvertAll(KitRules.Rackets, x => x.Id), Title = id => KitRules.RacketOf(id).Name, Line = id => KitRules.RacketOf(id).Line, Price = id => KitRules.RacketOf(id).Price, Worn = o => o.Racket, Wear = (o, id) => o.Racket = id, Detail = Scene.Detail.Racket },
+            new() { Key = "shoes", Name = "Shoes", Ids = Array.ConvertAll(KitRules.AllShoes, x => x.Id), Title = id => KitRules.ShoesOf(id).Name, Line = id => KitRules.ShoesOf(id).Line, Price = id => KitRules.ShoesOf(id).Price, Worn = o => o.Shoes, Wear = (o, id) => o.Shoes = id, Detail = Scene.Detail.Shoes },
+            new() { Key = "shirt", Name = "Shirt", Ids = Array.ConvertAll(KitRules.Shirts, x => x.Id), Title = id => KitRules.ShirtOf(id).Name, Line = _ => "", Price = id => KitRules.ShirtOf(id).Price, Worn = o => o.Shirt, Wear = (o, id) => o.Shirt = id, Detail = Scene.Detail.Shirt },
+            new() { Key = "win", Name = "Dance", Ids = Array.ConvertAll(KitRules.Cheers, x => x.Id), Title = id => KitRules.CheerOf(id).Name, Line = id => KitRules.CheerOf(id).Line, Price = id => KitRules.CheerOf(id).Price, Worn = o => o.Win, Wear = (o, id) => o.Win = id, Detail = Scene.Detail.Win },
+        };
+        public static Outfit Copy(Outfit o) => new() { Player = o.Player, Racket = o.Racket, Shoes = o.Shoes, Shirt = o.Shirt, Win = o.Win, Face = o.Face };
+    }
+}

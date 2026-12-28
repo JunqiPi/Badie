@@ -3,9 +3,11 @@
 //   dotnet run -c Release -- 网页的game目录 数据文件.jsonl……   比对，再量速度和内存
 //   dotnet run -c Release                                      用仓库里的小样（sample.jsonl）和 web/public/game
 //
-// 角度差不能过 1e-6 弧度，位置差不能过 1e-6 米。指纹一样，说明每一步的全部数字一位不差
+// 角度差不能过 1e-6 弧度，位置差不能过 1e-6 米。指纹一样，说明每一步的全部数字一位不差。
+// 体型那几行：同一组滑杆，每个点差不能过 0.01 毫米
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -19,6 +21,7 @@ using Badie.Rules;
 static class MotionCheck
 {
     public static Skeleton Bones;
+    public static Model Body;
     public static MoveLibrary Moves;
     public static CheerLibrary Cheers;
 
@@ -27,22 +30,33 @@ static class MotionCheck
         Console.OutputEncoding = Encoding.UTF8;
         var folder = args.Length > 0 ? args[0] : Web();
         var clock = Stopwatch.StartNew();
-        Bones = new Skeleton(File.ReadAllBytes(Path.Combine(folder, "athlete.bin")));
+        var athlete = File.ReadAllBytes(Path.Combine(folder, "athlete.bin"));
+        Bones = new Skeleton(athlete);
+        Body = new Model(athlete);
+        Bones.Shapes = new Shapes(File.ReadAllBytes(Path.Combine(folder, "shape.bin")), Body);
+        var hairs = new ConcurrentDictionary<string, Model>();
+        Bones.Hairs = (name) => hairs.GetOrAdd(name, (n) => new Model(File.ReadAllBytes(Path.Combine(folder, "hair", n + ".bin"))));
         Moves = new MoveLibrary(File.ReadAllBytes(Path.Combine(folder, "moves.bin")));
         Cheers = new CheerLibrary(File.ReadAllBytes(Path.Combine(folder, "cheers.bin")));
         var read = clock.Elapsed.TotalMilliseconds;
-        // 脚步表整个库只算一次，用的是默认那个人的身板：先算好，后面几场才能一起跑
+        // 脚步表整个库只算一次：先算好，后面几场才能一起跑
         _ = new Mover(new Figure(Bones, RosterRules.LookOf(new Outfit())), Moves);
-        Console.WriteLine($"读三个文件 {read:F0} 毫秒，切脚步 {clock.Elapsed.TotalMilliseconds - read:F0} 毫秒");
+        Console.WriteLine($"读四个文件 {read:F0} 毫秒，切脚步 {clock.Elapsed.TotalMilliseconds - read:F0} 毫秒");
 
         var files = args.Length > 1 ? args.Skip(1).ToArray() : new[] { Path.Combine(AppContext.BaseDirectory, "sample.jsonl") };
         var all = new Gaps();
+        var bodies = new Bodies();
         var gate = new object();
         int games = 0, exact = 0;
         // 几场一起比，但别把电脑跑满
         Parallel.ForEach(files.SelectMany(File.ReadLines), new ParallelOptions { MaxDegreeOfParallelism = 4 }, (text) =>
         {
             using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("thick", out _))
+            {
+                lock (gate) bodies.Row(doc.RootElement);
+                return;
+            }
             var g = new Stage(doc.RootElement);
             lock (gate)
             {
@@ -55,9 +69,10 @@ static class MotionCheck
         });
         Console.WriteLine($"{games} 场，{all.Steps} 步（每步两个人），逐项比了 {all.Samples} 份姿势、{all.Count} 个数；每一步都一位不差的 {exact} 场");
         Console.WriteLine($"最大差：角度 {all.Angle:E1} 弧度，位置 {all.Place:E1} 米，别的数 {all.Other:E1}；过界的 {all.Bad} 处");
+        bodies.Say();
         if (games == 0) return 1;
-        Pace.Run();
-        return all.Bad == 0 ? 0 : 1;
+        if (Environment.GetEnvironmentVariable("QUICK") == null) Pace.Run();
+        return all.Bad + bodies.Bad == 0 ? 0 : 1;
     }
 
     /// <summary>从编译出来的地方往上找仓库里的网页目录</summary>
@@ -127,6 +142,137 @@ sealed class Gaps
     }
 }
 
+/// <summary>体型：同一组滑杆，骨架、每个点、法线、切下来的手臂都要和网页一样</summary>
+sealed class Bodies
+{
+    public int Bad;
+    int people, spots, off;
+    long corners;
+    double far;
+    readonly Form form = new Form(MotionCheck.Bones.Shapes);
+    string first;
+
+    public static Shape Shape(JsonElement e)
+    {
+        var s = new Shape();
+        foreach (var p in e.EnumerateObject()) s[(BodyPart)Enum.Parse(typeof(BodyPart), p.Name, true)] = p.Value.GetDouble();
+        return s;
+    }
+
+    /// <summary>一个数差多少（米）；off 数的是有多少个数不是一位不差</summary>
+    void Spot(double want, double got, string where)
+    {
+        var gap = Math.Abs(want - got);
+        if (BitConverter.DoubleToInt64Bits(want + 0.0) != BitConverter.DoubleToInt64Bits(got + 0.0)) off++;
+        far = Math.Max(far, gap);
+        if (gap <= 1e-5) return;
+        Bad++;
+        first ??= $"{where}：应该是 {want:R}，算出来 {got:R}";
+    }
+    void Same(int want, int got, string where)
+    {
+        if (want == got) return;
+        off++;
+        Bad++;
+        first ??= $"{where}：应该是 {want}，算出来 {got}";
+    }
+    static float[] Floats(JsonElement e)
+    {
+        var b = e.GetBytesFromBase64();
+        var f = new float[b.Length / 4];
+        Buffer.BlockCopy(b, 0, f, 0, b.Length);
+        return f;
+    }
+
+    public void Row(JsonElement e)
+    {
+        var shapes = MotionCheck.Bones.Shapes;
+        var id = $"第 {people++} 副身材";
+        shapes.Build(e.GetProperty("height").GetDouble(), Shape(e.GetProperty("shape")), form);
+        var rest = new V3[MotionCheck.Bones.At.Length];
+        var own = e.GetProperty("rest").EnumerateArray().Select((x) => x.GetDouble()).ToArray();
+        for (var i = 0; i < Figure.Count; i++)
+        {
+            rest[i] = new V3(form.Rest[i * 3], form.Rest[i * 3 + 1], form.Rest[i * 3 + 2]) + MotionCheck.Bones.At[i];
+            for (var k = 0; k < 3; k++) Spot(own[i * 3 + k], k == 0 ? rest[i].X : k == 1 ? rest[i].Y : rest[i].Z, $"{id} 第 {i} 根骨头");
+        }
+        var skull = e.GetProperty("skull").EnumerateArray().Select((x) => x.GetDouble()).ToArray();
+        var mine = new[] { form.Skull.Scale, form.Skull.At.X, form.Skull.At.Y, form.Skull.At.Z };
+        for (var i = 0; i < 4; i++) Spot(skull[i], mine[i], id + " 的头");
+        var thick = e.GetProperty("thick").EnumerateArray().Select((x) => x.GetDouble()).ToArray();
+        for (var i = 0; i < 6; i++) Spot(thick[i], form.Thick[i], id + " 的粗细");
+
+        var every = e.GetProperty("every").GetInt32();
+        foreach (var p in e.GetProperty("parts").EnumerateArray())
+        {
+            var name = p.GetProperty("name").GetString();
+            float[] at = form[name].Spots, want = Floats(p.GetProperty("spots"));
+            var facing = form[name].Facing;
+            var turned = p.GetProperty("facing").GetBytesFromBase64();
+            for (var i = 0; i < want.Length; i++)
+            {
+                var k = i / 3 * every * 3 + i % 3;
+                Spot(want[i], at[k], $"{id} {name} 第 {k / 3} 个点");
+                Same((sbyte)turned[i], facing[k], $"{id} {name} 第 {k / 3} 个点的法线");
+            }
+            spots += want.Length / 3;
+        }
+        var skin = form["skin"];
+        var (hands, bands) = Arms.Cut(skin, rest, MotionCheck.Bones.Names);
+        foreach (var p in e.GetProperty("arms").EnumerateArray())
+        {
+            var name = p.GetProperty("name").GetString();
+            var band = name == "wrist";
+            var cut = band ? bands : hands;
+            Same(p.GetProperty("corners").GetInt32(), cut.Index.Count, $"{id} {name} 有几个角");
+            float[] want = Floats(p.GetProperty("spots")), line = Floats(p.GetProperty("line")), flat = band ? Floats(p.GetProperty("facing")) : null;
+            byte[] turned = p.GetProperty("facing").GetBytesFromBase64(), joints = p.GetProperty("joints").GetBytesFromBase64();
+            for (var i = 0; i < line.Length; i++)
+            {
+                if (i * every >= cut.Index.Count) break;
+                var v = cut.Index[i * every];
+                var where = $"{id} {name} 第 {i * every} 个角";
+                var q = cut.Spots[v];
+                var f = cut.Flat[v];
+                Spot(want[i * 3], (float)q.X, where);
+                Spot(want[i * 3 + 1], (float)q.Y, where);
+                Spot(want[i * 3 + 2], (float)q.Z, where);
+                Spot(line[i], band ? 1 : skin.Part.Ink[cut.From[v]], where + " 的墨线");
+                for (var k = 0; k < 3; k++)
+                    if (band) Spot(flat[i * 3 + k], (float)(k == 0 ? f.X : k == 1 ? f.Y : f.Z), where + " 的法线");
+                    else Same((sbyte)turned[i * 3 + k], skin.Facing[cut.From[v] * 3 + k], where + " 的法线");
+                for (var k = 0; k < 4; k++) Same(joints[i * 4 + k], skin.Part.Joints[cut.From[v] * 4 + k], where + " 的骨头");
+            }
+            corners += line.Length;
+        }
+    }
+
+    public void Say()
+    {
+        if (people == 0) return;
+        Console.WriteLine($"体型：{people} 副身材，{spots} 个点、手臂上 {corners} 个角；最大差 {far * 1000:E1} 毫米，不是一位不差的数 {off} 个，过界的 {Bad} 处{(first == null ? "" : "。" + first)}");
+        // 换一个人要多久、要不要新内存：两个人都穿过一次以后再量，头发的骨头头一回要造
+        Look a = RosterRules.LookOf(new Outfit()), b = RosterRules.Roster[3].Look.Copy();
+        b.Shape = default;
+        b.Shape[BodyPart.Weight] = 1;
+        b.Back = "long";
+        a.Back = "braids";
+        var man = new Figure(MotionCheck.Bones, a);
+        man.Dress(b);
+        var best = double.PositiveInfinity;
+        long bytes = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var from = Stopwatch.GetTimestamp();
+            man.Dress(i % 2 == 0 ? a : b);
+            best = Math.Min(best, (Stopwatch.GetTimestamp() - from) * 1000.0 / Stopwatch.Frequency);
+            bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Console.WriteLine($"换一个人（{man.Form.Parts.Sum((p) => p.Part.Count)} 个点、骨架、头发）{best:F2} 毫秒；换 60 次一共新要了 {bytes} 字节");
+    }
+}
+
 /// <summary>照着记录再演一场。先后和 motion.ts 的 perform 一样</summary>
 sealed class Stage
 {
@@ -159,15 +305,31 @@ sealed class Stage
 
         var seed = g.GetProperty("seed").GetUInt32();
         var random = new Seeded(seed ^ 0x2545f491).Next;
-        for (var i = 0; i < 2; i++) people[i] = new Mover(new Figure(MotionCheck.Bones, RosterRules.LookOf(new Outfit())), MotionCheck.Moves, random);
+        for (var i = 0; i < 2; i++)
+        {
+            var man = new Figure(MotionCheck.Bones, RosterRules.LookOf(new Outfit()));
+            man.Fit();
+            man.Apply();
+            people[i] = new Mover(man, MotionCheck.Moves, random);
+        }
         Mover me = people[0], foe = people[1];
         var outfit = g.TryGetProperty("me", out var own) ? Units.Outfit(own) : new Outfit();
         var near = scene.Flag("near");
+        JsonElement builds = scene.GetProperty("builds"), tails = scene.GetProperty("tails");
+        Look Worn(Look look, int i)
+        {
+            var l = look.Copy();
+            l.Back = tails[i].GetString() ?? l.Back;
+            if (builds[i].ValueKind == JsonValueKind.Null) return l;
+            l.Height = builds[i].GetProperty("height").GetDouble();
+            l.Shape = builds[i].TryGetProperty("shape", out var s) ? Bodies.Shape(s) : default;
+            return l;
+        }
         void Seat(Match m)
         {
-            foe.Figure.Dress(m.Rival.Look);
+            foe.Figure.Dress(Worn(m.Rival.Look, 1));
             foe.Style = m.Rival.Style;
-            me.Figure.Dress(m.Demo != null ? m.Demo.Look : RosterRules.LookOf(outfit));
+            me.Figure.Dress(Worn(m.Demo != null ? m.Demo.Look : RosterRules.LookOf(outfit), 0));
             me.Style = m.Demo != null ? m.Demo.Style : RosterRules.PlayerOf(outfit.Player).Style;
             me.Near = near;
             me.Reset();
@@ -382,7 +544,23 @@ sealed class Stage
         Put(V3.From(m.Stray));
         foreach (var x in new[] { a.PullTwist, a.PullLeft, a.PullRight, a.PullHip, m.Held.HasValue ? 1 : 0, m.Pinch, m.Miss ?? -1, m.Speed, m.SinceHit, m.Planted(0) ? 1 : 0, m.Planted(1) ? 1 : 0, (int)a.Mood, a.EyesOpen, a.Gaze }) row[at++] = x;
         foreach (var x in tally) row[at++] = x;
+        // 长头发的每一节：最多十节，短头发的全是 0
+        var n = 0;
+        foreach (var l in a.Hair.Worn)
+            foreach (var link in l.Model.Links)
+                foreach (var bone in link.Bones)
+                {
+                    Put(l.Rot[bone]);
+                    Put(l.Pos[bone]);
+                    n++;
+                }
+        for (; n < Links; n++)
+        {
+            Put(default(Quat));
+            Put(default(V3));
+        }
     }
+    const int Links = 10;
 
     void Compare(bool replay)
     {
@@ -411,6 +589,11 @@ sealed class Stage
             for (var k = 0; k < Turns; k++, i += 4) Gaps.Turn(want, row, i, $"{where} {(man == 0 ? "我" : "他")} 第 {k} 个朝向");
             for (var k = 0; k < Spots; k++, i += 3) Gaps.Spot(want, row, i, $"{where} {(man == 0 ? "我" : "他")} 第 {k} 个位置");
             for (var k = 0; k < 23; k++, i++) Gaps.Number(want[i], row[i], $"{where} {(man == 0 ? "我" : "他")} 第 {k} 个数");
+            for (var k = 0; k < Links; k++, i += 7)
+            {
+                Gaps.Turn(want, row, i, $"{where} {(man == 0 ? "我" : "他")} 第 {k} 节头发的朝向");
+                Gaps.Spot(want, row, i + 4, $"{where} {(man == 0 ? "我" : "他")} 第 {k} 节头发");
+            }
         }
         for (; i < n; i++) Gaps.Number(want[i], row[i], $"{where} 回放 {i}");
     }

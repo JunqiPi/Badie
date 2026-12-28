@@ -1,0 +1,237 @@
+// 头发：刘海一块、后发一块，随便搭，每块是一个小文件。短的跟着 Figure 里那根弹簧晃（着色器里动）；
+// 长的有自己的骨头链，算法在 Strands.cs。这里管三件事：套到这个人的头上、身体挡在哪、算好的位置写进骨头。
+//
+// 对应网页版的 hair.ts，算法的部分逐位相同
+
+using System;
+using System.Collections.Generic;
+using Badie.Rules;
+
+namespace Badie.Motion
+{
+    /// <summary>头上的一块头发，和它自己的骨头。换过的留着，再换回来不用重新造</summary>
+    public sealed class Lock
+    {
+        public readonly string Name;
+        public readonly Model Model;
+        /// <summary>每根骨头在哪、朝哪，人自己的坐标。0 号就是头，看 Figure.Crown，不写在这儿</summary>
+        public readonly V3[] Pos;
+        public readonly Quat[] Rot;
+        internal readonly Chain[] Chains;
+
+        internal Lock(string name, Model model)
+        {
+            Name = name;
+            Model = model;
+            Pos = new V3[model.Bones.Length];
+            Rot = new Quat[model.Bones.Length];
+            Array.Fill(Rot, Quat.Identity);
+            Chains = Array.ConvertAll(model.Links, (l) => new Chain(l, model));
+        }
+    }
+
+    /// <summary>一条链子：正在晃的一份，和站着不动时垂下来的一份</summary>
+    internal sealed class Chain
+    {
+        public readonly Link Link;
+        public readonly Strand Strand, Still;
+        /// <summary>每一节站姿时朝哪；每个点站姿时在哪（标准的头）</summary>
+        public readonly V3[] Rest, Spots;
+
+        public Chain(Link link, Model model)
+        {
+            Link = link;
+            var n = link.Bones.Length;
+            Spots = new V3[n + 1];
+            for (var i = 0; i < n; i++) Spots[i] = model.Bones[link.Bones[i]];
+            Spots[n] = link.End;
+            Rest = new V3[n];
+            for (var i = 0; i < n; i++) Rest[i] = (Spots[i + 1] - Spots[i]).Normalized;
+            Strand = new Strand(n + 1, link.Speed, link.Damp, link.Air);
+            Still = new Strand(n + 1, link.Speed, link.Damp, link.Air);
+        }
+    }
+
+    public sealed class Hair
+    {
+        /// <summary>挡头发的身体：从哪根骨头的哪儿到哪根骨头的哪儿、多粗。坐标是站姿时的（米）</summary>
+        static readonly (int A, V3 From, int B, V3 To, double Wide)[] blocks =
+        {
+            (Bone.Head, new V3(0, 1.712, -0.022), Bone.Head, new V3(0, 1.7, 0.01), 0.088),
+            (Bone.Neck1, new V3(0, 1.44, -0.075), Bone.Neck2, new V3(0, 1.575, -0.022), 0.062),
+            (Bone.LeftShoulder, new V3(0.145, 1.402, -0.062), Bone.Neck1, new V3(0.055, 1.452, -0.056), 0.057),
+            (Bone.RightShoulder, new V3(-0.145, 1.402, -0.062), Bone.Neck1, new V3(-0.055, 1.452, -0.056), 0.057),
+            (Bone.Chest, new V3(0.07, 1.375, -0.078), Bone.Spine2, new V3(0.06, 1.12, -0.066), 0.106),
+            (Bone.Chest, new V3(-0.07, 1.375, -0.078), Bone.Spine2, new V3(-0.06, 1.12, -0.066), 0.106),
+        };
+
+        readonly Figure man;
+        readonly Dictionary<string, Lock> known = new Dictionary<string, Lock>();
+        readonly List<Lock> worn = new List<Lock>(2);
+        readonly double[] caps = new double[blocks.Length * Strand.Capsule];
+        /// <summary>每根胶囊两头离骨头多远；现在多粗，胖瘦不一样</summary>
+        readonly V3[] from = new V3[blocks.Length], to = new V3[blocks.Length];
+        readonly double[] thick = new double[blocks.Length];
+        string front, back;
+
+        /// <summary>现在头上的：没有、一块或两块</summary>
+        public IReadOnlyList<Lock> Worn => worn;
+        /// <summary>没有刘海：后发自己带的那片头顶（top）要画出来</summary>
+        public bool Open { get; private set; }
+        /// <summary>两边推光了多少：头皮上画青茬</summary>
+        public double Shaved { get; private set; }
+        /// <summary>每换一次发型加一</summary>
+        public int Changed { get; private set; }
+
+        internal Hair(Figure man) => this.man = man;
+
+        /// <summary>换发型。和上次一样就不动，返回 false</summary>
+        internal bool Wear(Look look)
+        {
+            var (a, b) = FeaturesRules.HairOf(look);
+            if (a == front && b == back) return false;
+            (front, back) = (a, b);
+            worn.Clear();
+            if (a != "") worn.Add(Get("front-", a));
+            if (b != "") worn.Add(Get("back-", b));
+            Open = a == "";
+            // 只有刘海没有后发：两边算推光
+            Shaved = a != "" && b == "" ? 1 : 0;
+            foreach (var l in worn) Shaved = Math.Max(Shaved, l.Model.Shaved);
+            Changed++;
+            return true;
+        }
+
+        Lock Get(string kind, string name)
+        {
+            // 前后没有重名的，直接按短名字记
+            if (!known.TryGetValue(name, out var l) || !l.Name.StartsWith(kind, StringComparison.Ordinal)) known[name] = l = new Lock(kind + name, man.Skeleton.Hairs(kind + name));
+            return l;
+        }
+
+        /// <summary>头的大小、身子的胖瘦变了：发型套到新的头上，挡头发的身体也重新量一遍</summary>
+        internal void Fit()
+        {
+            var skull = man.Form?.Skull ?? Skull.Plain;
+            V3[] rest = man.Rest, still = man.Skeleton.At;
+            foreach (var l in worn)
+                foreach (var c in l.Chains)
+                {
+                    for (var i = 0; i < c.Spots.Length; i++)
+                    {
+                        c.Strand.At[i] = c.Still.At[i] = skull.Onto(c.Spots[i]) - rest[Bone.Head];
+                        c.Strand.Radius[i] = c.Still.Radius[i] = c.Link.Radius[i] * skull.Scale;
+                    }
+                    c.Strand.Fresh = c.Still.Fresh = true;
+                }
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                ref readonly var b = ref blocks[i];
+                from[i] = i > 0 ? b.From - still[b.A] : skull.Onto(b.From) - rest[Bone.Head];
+                to[i] = i > 0 ? b.To - still[b.B] : skull.Onto(b.To) - rest[Bone.Head];
+                thick[i] = i > 0 ? b.Wide + (man.Form == null ? 0 : More(b, rest[b.A], still[b.A])) : b.Wide * skull.Scale;
+            }
+        }
+
+        /// <summary>身上贴着这根胶囊的那些点，比标准身材往外挪了多少。挪得多的说话份量重，头发才不会陷进最鼓的那块</summary>
+        double More(in (int A, V3 From, int B, V3 To, double Wide) block, in V3 rest, in V3 still)
+        {
+            var a = block.From;
+            var l = block.To - a;
+            var size = l.X * l.X + l.Y * l.Y + l.Z * l.Z;
+            double sum = 0, all = 0;
+            foreach (var name in Shapes.Torso)
+            {
+                var own = man.Form[name];
+                if (own == null) continue;
+                float[] was = own.Part.Spots, now = own.Spots;
+                for (var p = 0; p < was.Length; p += 3)
+                {
+                    if (was[p + 1] < 1.1) continue;
+                    double x = was[p], y = was[p + 1], z = was[p + 2];
+                    var u = Math.Min(1, Math.Max(0, ((x - a.X) * l.X + (y - a.Y) * l.Y + (z - a.Z) * l.Z) / size));
+                    var v = new V3(x - a.X - l.X * u, y - a.Y - l.Y * u, z - a.Z - l.Z * u);
+                    var far = v.Length;
+                    if (Math.Abs(far - block.Wide) > 0.015 || v.Z > 0) continue;
+                    var more = V3.Dot(v, new V3(now[p] - x, now[p + 1] - y, now[p + 2] - z) - rest + still) / far;
+                    sum += more * Math.Abs(more);
+                    all += Math.Abs(more);
+                }
+            }
+            return all != 0 ? sum / all : 0;
+        }
+
+        /// <summary>站着不动会垂成什么样，直接摆好：拍照用。不碰正在晃的那一份，拍完调 Place() 摆回来</summary>
+        public void Hang()
+        {
+            if (!Long) return;
+            Gauge(out var frame);
+            foreach (var l in worn)
+                foreach (var c in l.Chains)
+                {
+                    c.Still.Fresh = true;
+                    c.Still.Swing(frame, caps, blocks.Length, 0);
+                }
+            Place(true);
+        }
+
+        /// <summary>往前走 dt 秒。人的姿势和位置都定好以后调</summary>
+        internal void Sway(double dt)
+        {
+            if (!Long) return;
+            Gauge(out var frame);
+            foreach (var l in worn) foreach (var c in l.Chains) c.Strand.Swing(frame, caps, blocks.Length, dt);
+            Place();
+        }
+
+        bool Long
+        {
+            get
+            {
+                foreach (var l in worn) if (l.Chains.Length > 0) return true;
+                return false;
+            }
+        }
+
+        Frame Root => Frame.Compose(man.RootAt, man.RootRot, man.RootScale);
+
+        /// <summary>头和身体现在在哪，世界坐标</summary>
+        void Gauge(out Frame frame)
+        {
+            var root = Root;
+            frame = root * Frame.Compose(man.Pos[Bone.Head], man.Rot[Bone.Head], new V3(1, 1, 1));
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                var c = i * Strand.Capsule;
+                var a = root.Apply(from[i].Turn(man.Rot[blocks[i].A]) + man.Pos[blocks[i].A]);
+                var b = root.Apply(to[i].Turn(man.Rot[blocks[i].B]) + man.Pos[blocks[i].B]);
+                (caps[c], caps[c + 1], caps[c + 2]) = (a.X, a.Y, a.Z);
+                (caps[c + 3], caps[c + 4], caps[c + 5]) = (b.X, b.Y, b.Z);
+                caps[c + 6] = thick[i] * man.RootScale.Y;
+            }
+        }
+
+        /// <summary>算好的位置写进骨头</summary>
+        public void Place(bool still = false)
+        {
+            var undo = Root.Undo(out var w);
+            var head = man.Rot[Bone.Head];
+            foreach (var l in worn)
+                foreach (var c in l.Chains)
+                {
+                    var s = still ? c.Still : c.Strand;
+                    if (s.Fresh) continue;
+                    var at = undo.Apply(s.Where(0)) * w;
+                    for (var i = 0; i < c.Rest.Length; i++)
+                    {
+                        var next = undo.Apply(s.Where(i + 1)) * w;
+                        var bone = c.Link.Bones[i];
+                        l.Pos[bone] = at;
+                        // 这一节原来朝哪、现在朝哪，差的那一点转角加在头的朝向上
+                        l.Rot[bone] = Quat.Between(c.Rest[i].Turn(head), (next - at).Normalized) * head;
+                        at = next;
+                    }
+                }
+        }
+    }
+}

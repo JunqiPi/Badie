@@ -1,6 +1,6 @@
 // 拍线：22 竖 23 横，在着色器里算。近看是一根一根的线，远看自然变成一层薄纱，不闪
 Shader "Badie/Strings" {
-    Properties { _Color ("Color", Color) = (0.97,0.96,0.91,1) }
+    Properties { _Color ("Color", Vector) = (0.97,0.96,0.91,1) }
     SubShader {
         Tags { "Queue" = "Transparent" }
         Pass {

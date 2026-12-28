@@ -62,6 +62,8 @@ namespace Badie.Scene
             mesh.SetIndexBufferData(pack.Bytes, pack.From + h.from, 0, h.indices * (h.wide ? 4 : 2));
             mesh.subMeshCount = 1;
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, h.indices));
+            // 不量一遍大小，镜头背对球场中心时整块看台、挡板都会被当成看不见
+            mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
             return mesh;
         }

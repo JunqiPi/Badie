@@ -84,11 +84,11 @@ namespace Badie.Motion
 
         /// <summary>拍子上的点：离握拍点多远、偏左右多少</summary>
         static readonly (double Reach, double Aside)[] probes = { (0.14, 0), (0.24, 0), (0.34, 0), (0.42, 0.075), (0.42, -0.075), (0.5, 0.09), (0.5, -0.09), (0.6, 0) };
-        /// <summary>身体的胶囊：从哪个关节到哪个关节、半径、延长多少</summary>
-        static readonly (int From, int To, double Size, double More)[] capsules =
+        /// <summary>身体的胶囊：从哪个关节到哪个关节、半径、延长多少、胖瘦看 Figure.Thick 的第几个（−1 = 不看）</summary>
+        static readonly (int From, int To, double Size, double More, int Thick)[] capsules =
         {
-            (Bone.RightLeg, Bone.RightShin, 0.092, 1), (Bone.LeftLeg, Bone.LeftShin, 0.092, 1), (Bone.RightShin, Bone.RightFoot, 0.062, 1), (Bone.LeftShin, Bone.LeftFoot, 0.062, 1),
-            (Bone.Hips, Bone.Chest, 0.15, 1), (Bone.Chest, Bone.Neck1, 0.12, 1), (Bone.Neck2, Bone.Head, 0.115, 2.2),
+            (Bone.RightLeg, Bone.RightShin, 0.092, 1, 3), (Bone.LeftLeg, Bone.LeftShin, 0.092, 1, 3), (Bone.RightShin, Bone.RightFoot, 0.062, 1, 4), (Bone.LeftShin, Bone.LeftFoot, 0.062, 1, 4),
+            (Bone.Hips, Bone.Chest, 0.15, 1, 1), (Bone.Chest, Bone.Neck1, 0.12, 1, -1), (Bone.Neck2, Bone.Head, 0.115, 2.2, -1),
         };
 
         static readonly int[] feetBones = { Bone.RightFoot, Bone.LeftFoot }, legBones = { Bone.RightLeg, Bone.LeftLeg }, shinBones = { Bone.RightShin, Bone.LeftShin }, toeBones = { Bone.RightToeBase, Bone.LeftToeBase };
@@ -344,7 +344,8 @@ namespace Badie.Motion
             cheers.Clips[d.S].Sample((turns - Floor(turns)) * d.Long, pose);
             Array.Copy(pose.Q, a.Rot, Figure.Count);
             a.Pos[0] = pose.Hips;
-            a.Chain();
+            a.Fit();
+            for (var k = 0; k < 2; k++) Tread(k, a.Trod[k]);
             a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
             a.Apply();
             double s = Sin(yaw), c = Cos(yaw);
@@ -368,7 +369,12 @@ namespace Badie.Motion
             {
                 var own = Own(m.S);
                 var kind = want[(int)m.Group];
-                if (double.IsNaN(kind) && own && goal.Y > 1.7 && m.H - goal.Y < 0.45) kind = want[(int)High(m.Group)];
+                if (double.IsNaN(kind) && own)
+                {
+                    if (goal.Y > 1.7 && m.H - goal.Y < 0.45) kind = want[(int)High(m.Group)];
+                    // 自己有一拍是往右前方跑、反手挑起来的：右边网前的低球也给它
+                    else if (m.Group == Group.BackNet && m.GoX + m.At.X < -0.3 && goal.Y < 1) kind = want[(int)Group.ForeNet];
+                }
                 if (double.IsNaN(kind)) continue;
                 var need = m.T1 - m.T0;
                 var gx = goal.X - m.At.X - here.X;
@@ -968,7 +974,8 @@ namespace Badie.Motion
             // 击球前后：差的那一点，身子高低先补一些，剩下的手臂补
             var x = p.Tau - p.Move.T1;
             var group = p.Move.Group;
-            var w = group == Group.Serve || group == Group.Rest || group == Group.Home ? 0 : x < 0 ? Smooth(1 + x / 0.28) : 1 - Smooth(x / 0.3);
+            var swing = group == Group.Rest || group == Group.Home ? 0 : x < 0 ? Smooth(1 + x / 0.28) : 1 - Smooth(x / 0.3);
+            var w = group == Group.Serve ? 0 : swing;
             var off = p.Target - p.Sweet;
             // 跳起来打的可以跳得更高一点；站着打的最多踮脚
             // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
@@ -989,10 +996,10 @@ namespace Badie.Motion
             lent += behind;
             was = new V3(pose.Hips.X + lent.X, 0, pose.Hips.Z + lent.Z);
             a.Pos[0] = pose.Hips + lent;
-            a.Chain();
+            a.Fit(swing);
 
             Stand(dt, p);
-            Aim(dt, p, off, w);
+            Aim(dt, p, off, w, swing);
             a.Apply();
             if (settled)
             {
@@ -1017,7 +1024,7 @@ namespace Badie.Motion
                 int foot = feetBones[k], leg = legBones[k], shin = shinBones[k];
                 ref var state = ref feet[k];
                 var down = p.Step(k, p.Tau, out var shift);
-                var g = a.Pos[foot] + (shift - p.Shift(p.Tau));
+                var g = a.Trod[k] + (shift - p.Shift(p.Tau));
                 g.X -= lent.X;
                 g.Z -= lent.Z;
                 if (lent.Y < 0 || down || p.Move.Jump <= 0.05) g.Y -= lent.Y;
@@ -1038,7 +1045,7 @@ namespace Badie.Motion
                 var sole = Sole(k, g);
                 if (sole < 0) g.Y -= sole;
                 goals[k] = g;
-                if (down && !state.Down && dt > 0) Tread(k, g);
+                if (down && !state.Down && dt > 0) Print(k, g);
                 state.Down = down;
                 var most = (V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot])) * 0.995;
                 var flat = Hypot(a.Pos[leg].X - g.X, a.Pos[leg].Z - g.Z);
@@ -1060,21 +1067,26 @@ namespace Badie.Motion
             // 腿不够长：重心低一点，慢慢低、慢慢起
             sag += (Min(pull, 0.2) - sag) * (dt > 0 ? 1 - Exp(-dt * 22) : 0);
             for (var i = 0; i < a.Pos.Length; i++) a.Pos[i].Y -= sag;
-            for (var k = 0; k < 2; k++)
-            {
-                int foot = feetBones[k], toe = toeBones[k];
-                Limb.Reach(a, legBones[k], shinBones[k], foot, goals[k], V3.Front.Turn(a.Rot[foot]));
-                a.Pos[toe] = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]) + a.Pos[foot];
-                ankle[k] = a.Pos[foot];
-            }
+            for (var k = 0; k < 2; k++) Tread(k, goals[k]);
+        }
+
+        /// <summary>这条腿踩到 at</summary>
+        void Tread(int k, in V3 at)
+        {
+            var a = Figure;
+            int foot = feetBones[k], toe = toeBones[k];
+            Limb.Reach(a, legBones[k], shinBones[k], foot, at, V3.Front.Turn(a.Rot[foot]));
+            a.Pos[toe] = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]) + a.Pos[foot];
+            ankle[k] = a.Pos[foot];
         }
 
         /// <summary>手臂：把拍面对到球上，再从身体里让出来</summary>
-        void Aim(double dt, Play p, in V3 off, double w)
+        void Aim(double dt, Play p, in V3 off, double w, double swing)
         {
             var a = Figure;
             a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
-            V3 move = default;
+            // 手臂长短和标准身材不一样：击球前后把差的补上，拍面还在球上
+            var move = a.Gap * swing;
             if (w > 0)
             {
                 if (settled)
@@ -1084,7 +1096,7 @@ namespace Badie.Motion
                 }
                 else
                 {
-                    move = off * w;
+                    move += off * w;
                     move.X -= tilt.X + behind.X;
                     move.Z -= tilt.Z + behind.Z;
                     move.Y -= lowered;
@@ -1096,7 +1108,7 @@ namespace Badie.Motion
                 if (l > 0.45) move *= 0.45 / l;
                 if (settled)
                 {
-                    last = move - (off * w - new V3(tilt.X, lowered, tilt.Z));
+                    last = move - ((off + a.Gap) * w - new V3(tilt.X, lowered, tilt.Z));
                     owed = 1;
                 }
             }
@@ -1138,12 +1150,13 @@ namespace Badie.Motion
                     for (var j = 0; j < capsules.Length; j++)
                     {
                         ref readonly var c = ref capsules[j];
+                        var thick = c.Thick < 0 ? c.Size : c.Size + Max(0, a.Thick[c.Thick]);
                         ref readonly var p0 = ref a.Pos[c.From];
                         var axis = (a.Pos[c.To] - p0) * c.More;
                         var from = q - p0;
                         var near = from + axis * -Clamp01(V3.Dot(from, axis) / axis.LengthSq);
                         var d = near.Length;
-                        if (d < c.Size && d > 1e-4) push += near * ((c.Size - d) / d);
+                        if (d < thick && d > 1e-4) push += near * ((thick - d) / d);
                     }
                 }
             }
@@ -1164,7 +1177,8 @@ namespace Badie.Motion
             return Min(heel, ball.Turn(a.Rot[foot]).Y + at.Y);
         }
 
-        void Tread(int k, in V3 at)
+        /// <summary>踩实了一步：记下来给声音用</summary>
+        void Print(int k, in V3 at)
         {
             var v = lastDt > 0 ? Hypot(now.Hips.X - before.Hips.X, now.Hips.Z - before.Hips.Z) / lastDt : 0;
             Steps.Add(new Footstep { Weight = Clamp01(0.3 + v * 0.16), Side = k == 1 ? 1 : -1, Brake = Clamp01((v - 1.6) / 2), At = new Vec(at.X * -side * hand * size, 0, at.Z * -side * size) });

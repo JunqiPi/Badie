@@ -75,7 +75,7 @@ namespace Badie.Scene
             own.Add(stick);
             fans = Make("Badie/Crowd", m => m.SetBuffer("_Seats", seats));
             sticks = Make("Badie/Crowd", m => { m.SetBuffer("_Seats", seats); m.SetFloat("_Stick", 1); });
-            Shader.SetGlobalColor(Lime, Paint.Of("#d4f33f"));
+            Shader.SetGlobalVector(Lime, Paint.Of("#d4f33f"));
             Fill(1);
             Wear("#ff7d6b");
             Shader.SetGlobalVector(Bulge, Vector4.zero);
@@ -85,8 +85,8 @@ namespace Badie.Scene
         public void Wear(string accent)
         {
             var c = Paint.Of(accent);
-            Shader.SetGlobalColor(Theirs, c);
-            boards.SetColor("_Rival", c);
+            Shader.SetGlobalVector(Theirs, c);
+            boards.SetVector("_Rival", c);
         }
         /// <summary>正在打的是第几位对手，他那面锦旗亮着</summary>
         public void Rival(int i) => pennants.SetFloat("_On", i);

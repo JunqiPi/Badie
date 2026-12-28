@@ -195,6 +195,53 @@ namespace Badie.Motion
         /// <summary>只转、只缩放，不挪</summary>
         public V3 ApplyFlat(in V3 v) => new V3(a * v.X + d * v.Y + g * v.Z, b * v.X + e * v.Y + h * v.Z, c * v.X + f * v.Y + i * v.Z);
 
+        /// <summary>搁在哪；头顶朝哪（带缩放）；放大了多少</summary>
+        public V3 Spot => new V3(x, y, z);
+        public V3 Up => new V3(d, e, f);
+        public double Tall => Math.Sqrt(d * d + e * e + f * f);
+
+        /// <summary>先 b 后 a，一起算成一个</summary>
+        public static Frame operator *(in Frame a, in Frame b)
+        {
+            V3 p = a.ApplyFlat(new V3(b.a, b.b, b.c)), q = a.ApplyFlat(b.Up), r = a.ApplyFlat(new V3(b.g, b.h, b.i)), s = a.Apply(b.Spot);
+            return new Frame { a = p.X, b = p.Y, c = p.Z, d = q.X, e = q.Y, f = q.Z, g = r.X, h = r.Y, i = r.Z, x = s.X, y = s.Y, z = s.Z };
+        }
+
+        /// <summary>十二个数各自插值：头发一步很短，不用管转动</summary>
+        public static Frame Lerp(in Frame a, in Frame b, double t) => new Frame
+        {
+            a = a.a + (b.a - a.a) * t, b = a.b + (b.b - a.b) * t, c = a.c + (b.c - a.c) * t, d = a.d + (b.d - a.d) * t, e = a.e + (b.e - a.e) * t, f = a.f + (b.f - a.f) * t,
+            g = a.g + (b.g - a.g) * t, h = a.h + (b.h - a.h) * t, i = a.i + (b.i - a.i) * t, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t,
+        };
+
+        /// <summary>整个反过来，连位置。three 的四乘四矩阵求逆，先乘哪个后乘哪个都照它的。
+        /// w：右下角那个数的倒数，差不多是 1；three 挪一个点最后还要乘它，末位才对得上</summary>
+        public Frame Undo(out double w)
+        {
+            // 四乘四里最后一行是 0 0 0 1，和它相乘的几项省掉
+            double t1 = a * e - b * d, t2 = a * f - c * d, t4 = b * f - c * e;
+            double t7 = g * y - h * x, t8 = g * z - i * x, t10 = h * z - i * y;
+            var det = t1 * i - t2 * h + t4 * g;
+            w = 1;
+            if (det == 0) return default;
+            var k = 1 / det;
+            Frame m;
+            m.a = (e * i - f * h) * k;
+            m.b = (c * h - b * i) * k;
+            m.c = t4 * k;
+            m.d = (f * g - d * i) * k;
+            m.e = (a * i - c * g) * k;
+            m.f = -t2 * k;
+            m.g = (d * h - e * g) * k;
+            m.h = (b * g - a * h) * k;
+            m.i = t1 * k;
+            m.x = (e * t8 - d * t10 - f * t7) * k;
+            m.y = (a * t10 - b * t8 + c * t7) * k;
+            m.z = (y * t2 - x * t4 - z * t1) * k;
+            w = 1 / ((g * t4 - h * t2 + i * t1) * k);
+            return m;
+        }
+
         /// <summary>转和缩放的那一块反过来</summary>
         public Frame Inverse()
         {

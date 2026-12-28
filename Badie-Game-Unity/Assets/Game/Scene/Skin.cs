@@ -6,130 +6,151 @@ using UnityEngine.Rendering;
 
 namespace Badie.Scene
 {
-    /// <summary>人的模型文件（网页版同一个 athlete.bin）：身体合成一个网格，每种布一段；头发和发带各是一个</summary>
-    public sealed class Skin
+    /// <summary>
+    /// 人的模型：网页版的 athlete.bin、shape.bin、hair 里的每一个。数由动作层拆好、算好（Motion/Model.cs、Shape.cs），这里只管变成网格。
+    /// 身体每人一份（Suit），换身材时原地改；发带和头发大家共用，靠骨头放大
+    /// </summary>
+    public sealed class Skin : IDisposable
     {
-        [Serializable]
-        class BoneHead { public string name; public int parent; public float[] at; }
-        [Serializable]
-        class FaceHead { public float[] eye, mouth, centre; }
-        [Serializable]
-        class PartHead { public string name; public int at, count, indices, lite; }
-        [Serializable]
-        class Head { public BoneHead[] bones; public int moving; public float[] lo; public float size; public FaceHead face; public PartHead[] parts; public int version; }
+        public readonly Skeleton Skeleton;
+        public readonly Model Model;
+        public readonly (Mesh Whole, Mesh Light) Band;
+        readonly Dictionary<(string, bool, bool), (Mesh Whole, Mesh Light)> locks = new();
 
-        public static readonly string[] Body = { "skin", "head", "shirt", "trim", "shorts", "shortsTrim", "sock", "upper", "sole", "lace" };
-        public readonly Mesh Whole, Light;
-        public readonly Dictionary<string, (Mesh whole, Mesh light)> Extra = new();
-        public readonly Vector3 Eye, Mouth;
-        public readonly int Bones;
-
-        public Skin(byte[] file)
+        /// <summary>file：按名字拿数据文件</summary>
+        public Skin(Func<string, byte[]> file)
         {
-            var pack = new Pack<Head>(file);
-            var h = pack.Head;
-            if (h.version != 3) throw new Exception("athlete.bin 不是第 3 版");
-            Eye = new Vector3(h.face.eye[0], h.face.eye[1], h.face.eye[2]);
-            Mouth = new Vector3(h.face.mouth[0], h.face.mouth[1], h.face.mouth[2]);
-            Bones = h.bones.Length;
-            var bind = new Matrix4x4[Bones];
-            for (var i = 0; i < Bones; i++) bind[i] = Matrix4x4.Translate(new Vector3(-h.bones[i].at[0], -h.bones[i].at[1], h.bones[i].at[2]));
-            (Whole, Light) = Build("body", Array.ConvertAll(Body, n => Array.Find(h.parts, p => p.name == n)), pack, h, bind);
-            foreach (var p in h.parts) if (Array.IndexOf(Body, p.name) < 0) Extra[p.name] = Build(p.name, new[] { p }, pack, h, bind);
+            var body = file("athlete");
+            Model = new Model(body);
+            Skeleton = new Skeleton(body) { Shapes = new Shapes(file("shape"), Model) };
+            var known = new Dictionary<string, Model>();
+            Skeleton.Hairs = name => known.TryGetValue(name, out var m) ? m : known[name] = new Model(file("hair/" + name));
+            Band = Both("band", Skeleton.At, new[] { Model["band"] }, false);
         }
 
-        static (Mesh, Mesh) Build(string name, PartHead[] parts, Pack<Head> pack, Head h, Matrix4x4[] bind)
+        /// <summary>一块头发的网格。open：没有刘海，连头顶那片一起；band：戴了发带，搭在额头上的垫高一点，盖在发带外面</summary>
+        public (Mesh Whole, Mesh Light) Lock(Lock l, bool open, bool band)
         {
-            var n = 0;
-            foreach (var p in parts) n += p.count;
-            var at = new Vector3[n];
-            var normal = new Vector3[n];
-            var paint = new Color32[n];
-            var rest = new Vector4[n];
-            var weights = new BoneWeight[n];
-            var full = new List<int[]>();
-            var lite = new List<int[]>();
-            var from = 0;
-            foreach (var p in parts)
+            var key = (l.Name, open, band);
+            if (locks.TryGetValue(key, out var made)) return made;
+            return locks[key] = Both(l.Name, l.Model.Bones, Array.FindAll(l.Model.Parts, p => p.Name != "top" || open), band);
+        }
+
+        static (Mesh, Mesh) Both(string name, V3[] bones, Part[] parts, bool band)
+        {
+            var d = new Draft(parts, band);
+            var bind = Array.ConvertAll(bones, Bind);
+            Mesh Make(string tail, Func<Part, ushort[]> index)
             {
-                var o = pack.From + p.at;
-                var c = p.count;
-                var spot = new int[c * 4];
-                Column(pack.Bytes, ref o, c, 4, 2, spot);
-                var nor = new int[c * 3];
-                Column(pack.Bytes, ref o, c, 3, 1, nor);
-                var joint = new int[c * 4];
-                Column(pack.Bytes, ref o, c, 4, 1, joint);
-                var weight = new int[c * 4];
-                Column(pack.Bytes, ref o, c, 4, 1, weight);
-                var tint = new int[c * 4];
-                Column(pack.Bytes, ref o, c, 4, 1, tint);
-                for (var i = 0; i < c; i++)
-                {
-                    float S(int k) => h.lo[k] + spot[i * 4 + k] / 65535f * h.size;
-                    var (x, y, z) = (S(0), S(1), S(2));
-                    var v = from + i;
-                    at[v] = new Vector3(x, y, -z);
-                    normal[v] = new Vector3((sbyte)nor[i * 3], (sbyte)nor[i * 3 + 1], -(sbyte)nor[i * 3 + 2]).normalized;
-                    rest[v] = new Vector4(x, y, z, spot[i * 4 + 3] / 65535f);
-                    paint[v] = new Color32((byte)tint[i * 4], (byte)tint[i * 4 + 1], (byte)tint[i * 4 + 2], (byte)tint[i * 4 + 3]);
-                    weights[v] = Sorted(joint, weight, i * 4);
-                }
-                full.Add(Fans(pack.Bytes, o, p.indices / 3, from));
-                lite.Add(p.lite > 0 ? Fans(pack.Bytes, o + p.indices * 2, p.lite / 3, from) : full[^1]);
-                from += c;
-            }
-            Mesh Make(List<int[]> index, string tail)
-            {
-                var m = new Mesh { name = name + tail, indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                m.vertices = at;
-                m.normals = normal;
-                m.colors32 = paint;
-                m.SetUVs(0, rest);
-                m.boneWeights = weights;
-                m.bindposes = bind;
-                m.subMeshCount = index.Count;
-                for (var i = 0; i < index.Count; i++) m.SetTriangles(index[i], i, false);
-                m.bounds = new Bounds(Vector3.zero, Vector3.one * 100);
+                var m = d.Make(name + tail, bind);
+                var all = new List<ushort>();
+                for (var i = 0; i < parts.Length; i++) Turned(index(parts[i]), d.From[i], all);
+                m.SetTriangles(all, 0, false);
                 m.UploadMeshData(true);
                 return m;
             }
-            return (Make(full, ""), Make(lite, "-lite"));
+            return (Make("", p => p.Full), Make("-lite", p => p.Lite ?? p.Full));
         }
 
-        /// <summary>一列一列存的差值，加回来</summary>
-        static void Column(byte[] b, ref int at, int rows, int columns, int wide, int[] into)
+        internal static Matrix4x4 Bind(V3 at) => Matrix4x4.Translate(-World.Of(at));
+        internal static Vector3 Of(float[] p, int i) => new(p[i * 3], p[i * 3 + 1], -p[i * 3 + 2]);
+        internal static Vector3 Of(sbyte[] p, int i) => new Vector3(p[i * 3], p[i * 3 + 1], -p[i * 3 + 2]) / 127f;
+
+        /// <summary>左手系里三角形的绕向要反过来</summary>
+        internal static void Turned(IReadOnlyList<ushort> index, int from, List<ushort> into)
         {
-            for (var k = 0; k < columns; k++)
+            for (var i = 0; i < index.Count; i += 3)
             {
-                var from = at + k * wide * rows;
-                var sum = 0;
-                for (var i = 0; i < rows; i++)
+                into.Add((ushort)(from + index[i]));
+                into.Add((ushort)(from + index[i + 2]));
+                into.Add((ushort)(from + index[i + 1]));
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var m in new List<(Mesh, Mesh)>(locks.Values) { Band })
+            {
+                UnityEngine.Object.DestroyImmediate(m.Item1);
+                UnityEngine.Object.DestroyImmediate(m.Item2);
+            }
+        }
+    }
+
+    /// <summary>几块零件拼成一张网格：点上的数都摆好</summary>
+    sealed class Draft
+    {
+        public readonly Vector3[] At, Normal;
+        /// <summary>标准站姿时的位置（网页的坐标，花纹、褶皱都按它对）和墨线粗细</summary>
+        public readonly Vector4[] Rest;
+        /// <summary>头：点在脸上的哪儿，头放大、挪动都除回去了。头发：这个点有几成跟着头（剩下的跟着骨头链甩）</summary>
+        public readonly Vector2[] More;
+        public readonly Color32[] Paint;
+        public readonly BoneWeight[] Weights;
+        /// <summary>每一块从第几个点开始</summary>
+        public readonly int[] From;
+
+        public Draft(int n)
+        {
+            At = new Vector3[n];
+            Normal = new Vector3[n];
+            Rest = new Vector4[n];
+            More = new Vector2[n];
+            Paint = new Color32[n];
+            Weights = new BoneWeight[n];
+        }
+
+        public Draft(Part[] parts, bool band) : this(Total(parts))
+        {
+            From = new int[parts.Length];
+            for (int i = 0, v = 0; i < parts.Length; i++)
+            {
+                var p = parts[i];
+                From[i] = v;
+                for (var k = 0; k < p.Count; k++, v++)
                 {
-                    sum = wide == 2 ? (sum + (b[from + i] | (b[from + rows + i] << 8))) & 0xffff : (sum + b[from + i]) & 0xff;
-                    into[i * columns + k] = sum;
+                    Put(v, p, k, k);
+                    At[v] = Skin.Of(p.Spots, k) + (band ? Lift(p, k) : default);
+                    Normal[v] = Skin.Of(p.Facing, k);
+                    var root = 0;
+                    for (var j = 0; j < 4; j++) if (p.Joints[k * 4 + j] == 0) root += p.Weights[k * 4 + j];
+                    More[v] = new Vector2(root / 255f, 0);
                 }
             }
-            at += rows * columns * wide;
         }
 
-        /// <summary>三角形：第一个点记和上一行的差，另两个点记和第一个点的差。左手系里绕向要反过来</summary>
-        static int[] Fans(byte[] b, int at, int rows, int from)
+        static int Total(Part[] parts)
         {
-            var into = new int[rows * 3];
-            var first = 0;
-            for (var i = 0; i < rows; i++)
-            {
-                first = (first + (b[at + i] | (b[at + rows + i] << 8))) & 0xffff;
-                into[i * 3] = from + first;
-                into[i * 3 + 2] = from + ((first + (b[at + 2 * rows + i] | (b[at + 3 * rows + i] << 8))) & 0xffff);
-                into[i * 3 + 1] = from + ((first + (b[at + 4 * rows + i] | (b[at + 5 * rows + i] << 8))) & 0xffff);
-            }
-            return into;
+            var n = 0;
+            foreach (var p in parts) n += p.Count;
+            return n;
+        }
+
+        /// <summary>第 v 个点：花纹、折痕抄这一块的第 from 个，骨头抄第 ride 个</summary>
+        public void Put(int v, Part p, int from, int ride)
+        {
+            Rest[v] = new Vector4(p.Spots[from * 3], p.Spots[from * 3 + 1], p.Spots[from * 3 + 2], p.Ink[from]);
+            Paint[v] = new Color32(p.Paint[from * 4], p.Paint[from * 4 + 1], p.Paint[from * 4 + 2], p.Paint[from * 4 + 3]);
+            Weights[v] = Sorted(p.Joints, p.Weights, ride * 4);
+        }
+
+        static readonly Vector3 crown = new(0, 1.7131f, -0.0058f);
+        /// <summary>戴发带的人，额头上那一圈头发往外垫多少</summary>
+        static Vector3 Lift(Part p, int k)
+        {
+            var up = (new Vector3(p.Spots[k * 3], p.Spots[k * 3 + 1], p.Spots[k * 3 + 2]) - crown).normalized;
+            var tall = Vector3.Dot(up, new Vector3(0, 0.9806f, 0.1961f));
+            var by = 0.007f * Step(0.12f, 0.24f, tall) * (1 - Step(0.46f, 0.60f, tall)) * Step(0.25f, 0.5f, p.Paint[k * 4 + 3] / 255f);
+            return new Vector3(up.x, up.y, -up.z) * by;
+        }
+        static float Step(float a, float b, float x)
+        {
+            x = Mathf.Clamp01((x - a) / (b - a));
+            return x * x * (3 - 2 * x);
         }
 
         /// <summary>Unity 要权重从大到小排、加起来是 1</summary>
-        static BoneWeight Sorted(int[] joint, int[] weight, int o)
+        static BoneWeight Sorted(byte[] joint, byte[] weight, int o)
         {
             Span<int> order = stackalloc int[] { 0, 1, 2, 3 };
             for (var i = 1; i < 4; i++) for (var j = i; j > 0 && weight[o + order[j]] > weight[o + order[j - 1]]; j--) (order[j], order[j - 1]) = (order[j - 1], order[j]);
@@ -141,6 +162,133 @@ namespace Badie.Scene
                 boneIndex2 = joint[o + order[2]], weight2 = weight[o + order[2]] / sum,
                 boneIndex3 = joint[o + order[3]], weight3 = weight[o + order[3]] / sum,
             };
+        }
+
+        public Mesh Make(string name, Matrix4x4[] bind)
+        {
+            var m = new Mesh { name = name, indexFormat = IndexFormat.UInt16, hideFlags = HideFlags.DontSave };
+            Write(m, bind);
+            return m;
+        }
+        public void Write(Mesh m, Matrix4x4[] bind)
+        {
+            m.vertices = At;
+            m.normals = Normal;
+            m.colors32 = Paint;
+            m.SetUVs(0, Rest);
+            m.SetUVs(1, More);
+            m.boneWeights = Weights;
+            m.bindposes = bind;
+            // 骨头跑到哪都画，不按大小剔除
+            m.bounds = new Bounds(Vector3.zero, Vector3.one * 100);
+        }
+    }
+
+    /// <summary>一个人自己的身体：每种布一段，换身材时点、法线、骨头原地改。还有第一视角用的两只手</summary>
+    public sealed class Suit : IDisposable
+    {
+        public readonly Mesh Body;
+        /// <summary>第一视角的两只手：手、腕带两段。用到才切</summary>
+        public readonly Mesh Arms = new() { name = "arms", hideFlags = HideFlags.DontSave };
+        public static readonly string[] ArmParts = { "skin", "wrist" };
+
+        readonly Figure figure;
+        readonly Draft draft;
+        readonly Matrix4x4[] bind;
+        readonly SubMeshDescriptor[] full, lite;
+        int shaped, cut;
+
+        public Suit(Figure figure)
+        {
+            this.figure = figure;
+            var parts = Array.ConvertAll(figure.Form.Parts, p => p.Part);
+            draft = new Draft(parts, false);
+            bind = new Matrix4x4[figure.Skeleton.At.Length];
+            Shape();
+            Body = draft.Make("body", bind);
+            // 省面数的那一档接在后面，换的时候只换从哪画到哪
+            var index = new List<ushort>();
+            SubMeshDescriptor[] Rows(Func<Part, ushort[]> of) => Array.ConvertAll(parts, p =>
+            {
+                var from = index.Count;
+                Skin.Turned(of(p), draft.From[Array.IndexOf(parts, p)], index);
+                return new SubMeshDescriptor(from, index.Count - from) { firstVertex = draft.From[Array.IndexOf(parts, p)], vertexCount = p.Count, bounds = Body.bounds };
+            });
+            full = Rows(p => p.Full);
+            lite = Rows(p => p.Lite ?? p.Full);
+            Body.SetIndexBufferParams(index.Count, IndexFormat.UInt16);
+            Body.SetIndexBufferData(index, 0, 0, index.Count);
+            Body.subMeshCount = parts.Length;
+            Lite = false;
+            shaped = figure.Shaped;
+        }
+
+        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+        public bool Lite { set => Body.SetSubMeshes(value ? lite : full, Quiet); }
+
+        void Shape()
+        {
+            var form = figure.Form;
+            var skull = form.Skull;
+            var v = 0;
+            foreach (var p in form.Parts)
+            {
+                var head = p.Part.Name == "head";
+                for (var k = 0; k < p.Part.Count; k++, v++)
+                {
+                    draft.At[v] = Skin.Of(p.Spots, k);
+                    draft.Normal[v] = Skin.Of(p.Facing, k);
+                    if (head) draft.More[v] = new Vector2((float)((p.Spots[k * 3] - skull.At.X) / skull.Scale), (float)((p.Spots[k * 3 + 1] - skull.At.Y) / skull.Scale));
+                }
+            }
+            for (var i = 0; i < bind.Length; i++) bind[i] = Skin.Bind(figure.Rest[i < Figure.Count ? i : figure.Skeleton.Twists[i - Figure.Count].At]);
+        }
+
+        /// <summary>这个人换过身材就照新的改</summary>
+        public void Fit()
+        {
+            if (shaped == figure.Shaped) return;
+            shaped = figure.Shaped;
+            Shape();
+            Body.SetVertices(draft.At, 0, draft.At.Length, Quiet);
+            Body.SetNormals(draft.Normal, 0, draft.Normal.Length, Quiet);
+            Body.SetUVs(1, draft.More, 0, draft.More.Length, Quiet);
+            Body.bindposes = bind;
+        }
+
+        /// <summary>照现在的身材切一次手；切过了就不切</summary>
+        public void Cut()
+        {
+            if (cut == figure.Shaped) return;
+            cut = figure.Shaped;
+            var own = figure.Form["skin"];
+            var (hands, bands) = Motion.Arms.Cut(own, figure.Rest, figure.Skeleton.Names);
+            var pieces = new[] { hands, bands };
+            var d = new Draft(hands.From.Count + bands.From.Count);
+            var index = new List<ushort>[pieces.Length];
+            var v = 0;
+            for (var i = 0; i < pieces.Length; i++)
+            {
+                var p = pieces[i];
+                Skin.Turned(p.Index.ConvertAll(x => (ushort)x), v, index[i] = new List<ushort>());
+                for (var k = 0; k < p.From.Count; k++, v++)
+                {
+                    d.Put(v, own.Part, p.From[k], p.From[k]);
+                    d.At[v] = World.Of(p.Spots[k]);
+                    d.Normal[v] = i == 1 ? World.Of(p.Flat[k]) : Skin.Of(own.Facing, p.From[k]);
+                    if (i == 1) d.Rest[v].w = 1;
+                }
+            }
+            Arms.Clear();
+            d.Write(Arms, bind);
+            Arms.subMeshCount = pieces.Length;
+            for (var i = 0; i < pieces.Length; i++) Arms.SetTriangles(index[i], i, false);
+        }
+
+        public void Dispose()
+        {
+            UnityEngine.Object.DestroyImmediate(Body);
+            UnityEngine.Object.DestroyImmediate(Arms);
         }
     }
 }
