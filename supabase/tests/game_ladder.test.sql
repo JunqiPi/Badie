@@ -1,7 +1,7 @@
 -- 小游戏排位：跟电脑升级、匹配、报分、对不上作废、走人判负、防刷、排行榜、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(38);
 
 insert into auth.users (id, email) select ('00000000-0000-0000-0000-00000000330' || n)::uuid, 'l' || n || '@test.local' from generate_series(1, 4) n;
 insert into public.profiles (id, nickname) select ('00000000-0000-0000-0000-00000000330' || n)::uuid, 'Lad ' || n from generate_series(1, 4) n on conflict (id) do update set nickname = excluded.nickname;
@@ -75,11 +75,13 @@ select pg_temp.login(2);
 select is((public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 8, 11))->>'change', '-18', '对方也说输了，马上算');
 select is((public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 11, 8))->>'rating', '332', '结了以后改口没用');
 select pg_temp.login(1);
-select is((public.game_standing()) - 'rank', '{"rating": 324, "level": 4, "peak": 324, "wins": 1, "losses": 0}'::jsonb, '赢的加 24');
+select is((public.game_standing()) - 'rank', '{"rating": 324, "level": 4, "peak": 400, "wins": 1, "losses": 0}'::jsonb, '赢的加 24');
 select pg_temp.login(4);
 select throws_ok($$ select public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 11, 0) $$, '22023', 'not_found', '不是自己的比赛不能报');
 
 -- 都说自己赢了：作废
+select pg_temp.login(3);
+select public.game_unseek();
 create temp table two on commit drop as select pg_temp.pair(1, 2) d;
 select public.game_duel_end(d, 'done', 11, 3) from two;
 select pg_temp.login(1);
@@ -93,7 +95,10 @@ select pg_temp.old('61 seconds');
 select cmp_ok(((public.game_standing())->>'rating')::int, '>', 333, '没人反对，算赢');
 -- 自己走了：马上判负
 create temp table four on commit drop as select pg_temp.pair(1, 2) d;
+select pg_temp.old('1 minute');
 select cmp_ok(((select public.game_duel_end(d, 'i_left', 0, 0) from four)->>'change')::int, '<', 0, '自己走了，马上判负');
+create temp table quick on commit drop as select pg_temp.pair(1, 2) d;
+select is((select public.game_duel_end(d, 'i_left', 0, 0) from quick)->>'change', '0', '刚连上就退出，不算输');
 -- 刚配上对方就没来
 create temp table five on commit drop as select pg_temp.pair(1, 2) d;
 select public.game_duel_end(d, 'they_left', 0, 0) from five;
@@ -106,6 +111,7 @@ select is((select g.winner from public.game_duels g join five on g.id = five.d),
 insert into public.game_duels (room, a, b, winner, settled_at) select 'abcdefg' || n, pg_temp.id(1), pg_temp.id(2), pg_temp.id(1), now() from generate_series(2, 6) n;
 select pg_temp.login(1);
 create temp table six on commit drop as select pg_temp.pair(1, 2) d;
+select pg_temp.old('1 minute');
 select is((select public.game_duel_end(d, 'i_left', 0, 0) from six)->>'change', '0', '同两个人打多了不算分');
 
 -- 拉黑的不配在一起，等久了才配差得多的

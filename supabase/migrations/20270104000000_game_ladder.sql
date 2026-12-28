@@ -2,7 +2,7 @@
 -- - 100 分一级，9 级从 800 分起，往上不封顶。双方能力拉平，拼的是手上的功夫
 -- - 跟电脑打也能升，最高升到 5 级（400 分），只加不减；再往上要赢真人
 -- - 真人对战：两边打完各报一次比分，对得上才算。自己认输（报的是输、或者中途走了）马上算；
---   说自己赢了、对方走了的，等对方一分钟，没有异议才算；两边说的不一样就作废
+--   说自己赢了、对方走了的，等对方一分钟，没有异议才算；两边说的不一样就作废。配上不到 25 秒就散了的不算
 -- - 同两个人一天最多算 5 场，防互相送分
 -- 没有定时任务：谁来看分数、找对手、看排行，就顺手把到时间的结掉
 
@@ -87,6 +87,8 @@ begin
     -- 都说自己赢了（比如两边都断了网）；都认输不会同时发生，真有也作废
     void := true;
   elsif a_says is false or b_says is false then
+    -- 刚连上就退出：还没打，不算
+    if case when d.a_how = 'i_left' then d.a_at when d.b_how = 'i_left' then d.b_at end < d.created_at + interval '25 seconds' then void := true; end if;
     won := case when a_says is false then d.b else d.a end;
   else
     -- 只有一边报了，说自己赢了：等对方一分钟
