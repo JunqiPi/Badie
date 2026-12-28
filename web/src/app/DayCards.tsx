@@ -224,8 +224,8 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
 
   function skip(item: Item) {
     next(item, 'left');
-    if (item.kind === 'day') void supabase!.rpc('skip_candidate', { p_ticket: item.card.ticket });
-    else void supabase!.rpc('skip_nearby', { p_user: item.card.user.id });
+    if (item.kind === 'day') void supabase!.rpc('skip_candidate', { p_ticket: item.card.ticket }).then(() => {});
+    else void supabase!.rpc('skip_nearby', { p_user: item.card.user.id }).then(() => {});
   }
 
   function like(item: Item) {
@@ -391,7 +391,6 @@ export function Deck({ date, days, onDate, profile, onProfile, onGroups }: {
       <header className="flex items-center gap-2.5">
         <h1 className="sr-only">{t('Discover')}</h1>
         <RangePicker open={ranging} onOpen={() => setRanging(true)} onClose={() => setRanging(false)} />
-        <IconButton icon="play" label={t('Badminton game')} to="/arena/" />
         <IconButton icon="building" label={t('Courts')} to="/courts/" />
         <IconButton icon="filter" label={filters ? t('Filters · {n}', { n: filters }) : t('Filters')} badge={filters} onClick={() => setEditing(true)} />
       </header>
