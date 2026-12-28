@@ -4,7 +4,7 @@ import { OUTFIT, type Outfit } from './kit.ts';
 import type { Rival } from './rivals.ts';
 
 export interface Progress {
-  /** 打得到的最高一级对手，1–9 是各地球馆的人，10–15 是世界巡回赛 */
+  /** 一级一级打，打到哪一级了：1–9 是各地球馆的人，10–15 是世界巡回赛。谁都可以直接挑来打，这个只管“下一个”是谁 */
   open: number;
   /** 赢过的对手 */
   beaten: number[];
@@ -23,6 +23,8 @@ export interface Progress {
   taught: boolean;
   /** 看过几条进阶提示 */
   tips: number;
+  /** 学的是哪一版操作：操作改了就重新教一遍 */
+  guide: number;
   view: 'behind' | 'first';
   /** 打到几分：5、11、21 */
   target: number;
@@ -37,14 +39,16 @@ export const TARGETS = [5, 11, 21] as const;
 /** 最后一个对手 */
 export const LAST = 15;
 
+const GUIDE = 2;
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
 export function loadProgress(): Progress {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Progress>;
     return {
       ...fresh, ...saved,
+      ...(saved.guide === GUIDE ? {} : { taught: false, tips: 0, guide: GUIDE }),
       open: Math.max(1, Math.min(LAST, Number(saved.open) || 1)),
       beaten: Array.isArray(saved.beaten) ? saved.beaten : [],
       target: TARGETS.includes(saved.target as 11) ? saved.target! : 11,

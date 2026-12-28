@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { archetypeInfo, axisNames, questions } from '../src/app/assessment.ts';
 import { faq } from '../src/app/faq.ts';
-import { RIVALS } from '../src/game/rivals.ts';
-import { because, lessons, strokeName } from '../src/game/words.ts';
+import { OPPONENTS, ROSTER } from '../src/game/roster.ts';
+import { because, controls, lessons, ratingName, strokeName, tips } from '../src/game/words.ts';
 import { languages, pathInLanguage, t, withoutLanguagePrefix } from '../src/app/i18n.ts';
 
 const app = new URL('../src/app/', import.meta.url);
@@ -32,8 +32,9 @@ const keys = new Set([
   ...['[lang]/index.astro', '[lang]/levels/index.astro', '[...lang]/levels/[tier].astro', '[...lang]/android/index.astro', 'og/levels/[lang]/[tier].png.ts']
     .map((file) => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), 'utf8'))
     .flatMap((code) => [...code.matchAll(/\bt\(\s*'((?:[^'\\\n]|\\.)*)'/g)].map((m) => unescape(m[1]))),
-  // 小游戏：对手的城市和打法、每一分的点评、球路名字、教学
-  ...RIVALS.flatMap((r) => [r.city, r.line]), ...Object.values(because).flat(), ...Object.values(strokeName), ...Object.values(lessons).flat(),
+  // 小游戏：对手的城市和打法、能选的球员、每一分的点评、球路名字、教学、操作说明；名字里只有“李”“程”要翻
+  ...OPPONENTS.flatMap((r) => [r.city, r.line]), ...ROSTER.map((p) => p.line), 'Li', 'Cheng', ...Object.values(because).flat(), ...Object.values(strokeName), ...Object.values(ratingName),
+  ...Object.values(lessons), ...tips.flat(), ...controls.map(([, text]) => text),
   // 每一档页面上 −、基础、+ 的意思
   'Just reached this level; some strokes aren’t consistent yet', 'Consistently does everything at this level', 'Solid at this level, with some next-level skills',
 ]);

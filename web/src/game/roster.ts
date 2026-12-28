@@ -55,27 +55,27 @@ export const ROSTER: Player[] = [
     look: { skin: '#dba67c', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#ffc98f', shorts: '#17140f', shoes: '#ffc98f', height: 1.86 },
   },
   {
-    id: 'momo', name: 'Momo Kent', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 98, 97, 97, 78),
+    id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 98, 97, 97, 78),
     look: { skin: '#eec3a0', hair: '#4a3021', cut: 'crop', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75 },
   },
   {
-    id: 'drake', name: 'Drake Long', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'A wall with a smash. Nothing gets through.', ratings: r(92, 88, 96, 90, 99, 88, 91),
+    id: 'cheng', name: 'Cheng', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'A wall with a smash. Nothing gets through.', ratings: r(92, 88, 96, 90, 99, 88, 91),
     look: { skin: '#e2ad84', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.87 },
   },
   {
-    id: 'wes', name: 'Wes Chong', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest feet in the game.', ratings: r(90, 99, 94, 95, 94, 88, 92),
+    id: 'wayne', name: 'Wayne', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest feet in the game.', ratings: r(90, 99, 94, 95, 94, 88, 92),
     look: { skin: '#d8a273', hair: '#17110e', cut: 'short', shirt: '#a8d8ff', trim: '#ffe36e', shorts: '#17140f', shoes: '#ffe36e', height: 1.72 },
   },
   {
-    id: 'vic', name: 'Vic Axel', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall and steep. Smashes from the very back.', ratings: r(97, 90, 91, 90, 93, 87, 90),
+    id: 'anders', name: 'Anders', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall and steep. Smashes from the very back.', ratings: r(97, 90, 91, 90, 93, 87, 90),
     look: { skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94 },
   },
   {
-    id: 'zed', name: 'Zed Jay', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Smashes hardest, even with the backhand. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
+    id: 'zack', name: 'Zack', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Smashes hardest, even with the backhand. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
     look: { skin: '#d9a57b', hair: '#17110e', cut: 'crop', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86 },
   },
   {
-    id: 'linus', name: 'Linus Dane', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
+    id: 'li', name: 'Li', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
     look: { skin: '#dca67d', hair: '#17110e', cut: 'crop', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78 },
   },
 ];
@@ -108,11 +108,11 @@ const tour = (id: string, level: number, taste: Taste): Rival => {
   return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(id, p.ratings), taste, look: p.look, style: p.style };
 };
 export const TOUR: Rival[] = [
-  tour('vic', 10, { smash: 1.9, 'jump-smash': 1.9, clear: 1.2 }),
-  tour('zed', 11, { smash: 2.2, 'jump-smash': 2.2, drive: 1.4 }),
-  tour('wes', 12, { net: 1.5, drop: 1.3, cross: 1.4 }),
-  tour('drake', 13, { smash: 1.5, 'jump-smash': 1.5, body: 1.6, clear: 1.2 }),
-  tour('momo', 14, { net: 1.8, drop: 1.4, lift: 1.2, repeat: 1.4 }),
-  tour('linus', 15, { smash: 1.4, 'jump-smash': 1.4, net: 1.4, cross: 1.5 }),
+  tour('anders', 10, { smash: 1.9, 'jump-smash': 1.9, clear: 1.2 }),
+  tour('zack', 11, { smash: 2.2, 'jump-smash': 2.2, drive: 1.4 }),
+  tour('wayne', 12, { net: 1.5, drop: 1.3, cross: 1.4 }),
+  tour('cheng', 13, { smash: 1.5, 'jump-smash': 1.5, body: 1.6, clear: 1.2 }),
+  tour('kirito', 14, { net: 1.8, drop: 1.4, lift: 1.2, repeat: 1.4 }),
+  tour('li', 15, { smash: 1.4, 'jump-smash': 1.4, net: 1.4, cross: 1.5 }),
 ];
 export const OPPONENTS: Rival[] = [...RIVALS, ...TOUR];

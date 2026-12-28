@@ -102,11 +102,13 @@ export class Spot {
   }
 }
 
-/** 击球爆花：几条短线从击球点放射出去，像漫画里的“啪” */
+type Pop = 'clean' | 'good' | 'floor' | 'smash' | 'shock' | 'feather';
+
+/** 击球爆花：几条短线从击球点放射出去，像漫画里的“啪”。完美杀球是一颗大的，带一圈冲击和几片羽毛 */
 export class Burst {
   group = new THREE.Group();
-  private items: { s: THREE.Sprite; t: number; life: number; size: number }[] = [];
-  private textures: Record<'clean' | 'good' | 'floor', THREE.Texture>;
+  private items: { s: THREE.Sprite; t: number; life: number; size: number; v?: THREE.Vector3; spin: number; grow: number }[] = [];
+  private textures: Record<Pop, THREE.Texture>;
 
   constructor() {
     const rays = (color: string, n: number, from: number, to: number, w: number) => (x: CanvasRenderingContext2D, s: number) => {
@@ -129,15 +131,71 @@ export class Burst {
       clean: sprite(256, rays('#d4f33f', 12, 0.24, 0.45, 9)),
       good: sprite(256, rays('#ffffff', 8, 0.27, 0.4, 7)),
       floor: sprite(256, rays('#f5f0e6', 7, 0.2, 0.36, 8)),
+      smash: sprite(512, (x, s) => {
+        // 长短不齐的尖角，外面一圈墨线，中间留白
+        x.translate(s / 2, s / 2);
+        x.lineJoin = 'round';
+        const star = (n: number, out: number, inn: number, turn: number) => {
+          x.beginPath();
+          for (let i = 0; i < n * 2; i++) {
+            const a = (i / (n * 2)) * Math.PI * 2 + turn;
+            const r = s * (i % 2 ? inn : out * (0.74 + 0.26 * Math.abs(Math.sin(i * 2.4))));
+            x.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          }
+          x.closePath();
+        };
+        star(13, 0.47, 0.25, 0.1);
+        x.strokeStyle = '#17140f';
+        x.lineWidth = 20;
+        x.stroke();
+        x.fillStyle = '#ff7d6b';
+        x.fill();
+        star(11, 0.34, 0.18, 0.4);
+        x.fillStyle = '#ffe36e';
+        x.fill();
+        star(9, 0.2, 0.1, 0.2);
+        x.fillStyle = '#ffffff';
+        x.fill();
+      }),
+      shock: sprite(256, (x, s) => {
+        for (const [style, w] of [['#17140f', 20], ['#ffffff', 11]] as const) {
+          x.strokeStyle = style;
+          x.lineWidth = w;
+          x.beginPath();
+          x.arc(s / 2, s / 2, s / 2 - 14, 0, 7);
+          x.stroke();
+        }
+      }),
+      feather: sprite(64, (x, s) => {
+        x.translate(s / 2, s / 2);
+        x.beginPath();
+        x.ellipse(0, 0, 8, 24, 0, 0, 7);
+        x.fillStyle = '#ffffff';
+        x.strokeStyle = '#17140f';
+        x.lineWidth = 4;
+        x.fill();
+        x.stroke();
+      }),
     };
   }
 
-  pop(p: Vec, kind: 'clean' | 'good' | 'floor', size: number) {
+  /** 完美杀球打在球上的那一下 */
+  smash(p: Vec, way: Vec, size: number) {
+    this.pop(p, 'smash', size, 0.26);
+    this.pop(p, 'shock', size * 2.2, 0.34, 0.12);
+    const n = Math.hypot(way.x, way.y, way.z) || 1;
+    for (let i = 0; i < 6; i++) {
+      const v = new THREE.Vector3((way.x / n) * 2.4 + (Math.random() - 0.5) * 3, 0.6 + Math.random() * 1.6, (way.z / n) * 2.4 + (Math.random() - 0.5) * 3);
+      this.pop(p, 'feather', 0.13, 0.75, 1, v);
+    }
+  }
+
+  pop(p: Vec, kind: Pop, size: number, life = 0.2, grow = 0.55, v?: THREE.Vector3) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textures[kind], transparent: true, depthTest: kind === 'floor', depthWrite: false, rotation: Math.random() * 6 }));
     s.position.set(p.x, p.y, p.z);
     s.renderOrder = 6;
     this.group.add(s);
-    this.items.push({ s, t: 0, life: 0.2, size });
+    this.items.push({ s, t: 0, life, size, v, grow, spin: v ? (Math.random() - 0.5) * 14 : 0 });
   }
 
   update(dt: number) {
@@ -149,25 +207,37 @@ export class Burst {
         i.s.material.dispose();
         return false;
       }
-      i.s.scale.setScalar(i.size * (0.55 + 0.65 * (1 - (1 - u) ** 3)));
+      i.s.scale.setScalar(i.size * (i.v ? 1 : i.grow + (1.2 - i.grow) * (1 - (1 - u) ** 3)));
+      if (i.v) {
+        i.v.multiplyScalar(Math.exp(-dt * 3.2));
+        i.v.y -= dt * 2.2;
+        i.s.position.addScaledVector(i.v, dt);
+        i.s.material.rotation += i.spin * dt;
+      }
       i.s.material.opacity = u < 0.4 ? 1 : 1 - (u - 0.4) / 0.6;
       return true;
     });
   }
 }
 
-/** 时机圈：一个圈往球上收，合上的那一刻挥 */
+/** 时机圈：外圈往里收，和里面的小圈合上的那一刻挥。球越难接，收得越快、颜色越红 */
 export class Ring {
-  sprite: THREE.Sprite;
-  private hot: THREE.Texture;
-  private cool: THREE.Texture;
+  group = new THREE.Group();
+  private outer: THREE.Sprite;
+  private inner: THREE.Sprite;
+  private maps: Record<'easy' | 'firm' | 'hard' | 'now', THREE.Texture>;
   /** 0 = 不画 */
   strength = 1;
+  /** 这一拍的圈从什么时候开始收 */
+  private lead = 0.7;
+  private last = -1;
+  /** 现在画着没有：标签跟着它 */
+  on = false;
 
   constructor() {
-    const ring = (color: string) =>
+    const ring = (color: string, line = 13, ink = 24) =>
       sprite(256, (x, s) => {
-        for (const [style, w] of [['#17140f', 24], [color, 13]] as const) {
+        for (const [style, w] of [['#17140f', ink], [color, line]] as const) {
           x.strokeStyle = style;
           x.lineWidth = w;
           x.beginPath();
@@ -175,26 +245,41 @@ export class Ring {
           x.stroke();
         }
       });
-    this.hot = ring('#d4f33f');
-    this.cool = ring('#ffffff');
-    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.cool, transparent: true, depthTest: false, depthWrite: false }));
-    this.sprite.renderOrder = 7;
-    this.sprite.visible = false;
+    this.maps = { easy: ring('#ffffff'), firm: ring('#ffe36e'), hard: ring('#ff7d6b'), now: ring('#d4f33f', 22, 34) };
+    const make = (map: THREE.Texture, order: number) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+      s.renderOrder = order;
+      this.group.add(s);
+      return s;
+    };
+    this.inner = make(ring('#ffffff', 10, 22), 7);
+    this.outer = make(this.maps.easy, 8);
+    this.group.visible = false;
   }
 
-  update(p: Vec, due: number | null, camera: THREE.PerspectiveCamera) {
-    const on = due !== null && due < 0.62 && due > -0.12 && this.strength > 0;
-    this.sprite.visible = on;
-    if (!on) return;
-    this.sprite.position.set(p.x, p.y, p.z);
+  /** hard：这一拍多难接；clean：差多少秒以内算完美 */
+  update(p: Vec, due: number | null, hard: number, clean: number, camera: THREE.PerspectiveCamera) {
+    if (due === null || due < -0.14 || this.strength <= 0) {
+      this.on = this.group.visible = false;
+      this.last = -1;
+      return;
+    }
+    const most = 0.78 - 0.44 * hard;
+    // 新的一拍：剩的时间不够，圈就从现在开始收，收得更快。停顿把时间推后了，也重新算
+    if (this.last < 0 || due > this.last + 0.02) this.lead = Math.max(0.12, Math.min(most, due));
+    this.last = Math.max(0, due);
+    this.on = this.group.visible = due <= this.lead;
+    if (!this.on) return;
+    this.group.position.set(p.x, p.y, p.z);
     // 屏幕上的大小固定，不受距离影响
-    const d = camera.position.distanceTo(this.sprite.position);
-    const unit = 2 * d * Math.tan((camera.fov * Math.PI) / 360);
-    const m = this.sprite.material;
-    const close = Math.max(0, due);
-    this.sprite.scale.setScalar(unit * (0.085 + close * 0.42));
-    m.map = Math.abs(due) < 0.075 ? this.hot : this.cool;
-    m.opacity = this.strength * Math.min(1, (0.62 - due) / 0.18);
+    const unit = 2 * camera.position.distanceTo(this.group.position) * Math.tan((camera.fov * Math.PI) / 360);
+    const small = 0.088;
+    const now = Math.abs(due) <= clean;
+    this.inner.scale.setScalar(unit * small);
+    this.outer.scale.setScalar(unit * (small + 0.2 * Math.max(0, due / this.lead)));
+    this.outer.material.map = now ? this.maps.now : hard > 0.66 ? this.maps.hard : hard > 0.36 ? this.maps.firm : this.maps.easy;
+    this.outer.material.opacity = this.strength * Math.min(1, 0.35 + (this.lead - due) / 0.1);
+    this.inner.material.opacity = this.strength * 0.85;
   }
 }
 
@@ -328,5 +413,29 @@ export class Marker {
     this.mesh.visible = m.opacity > 0.03;
     this.mesh.position.lerp(this.want, 1 - Math.exp(-dt * 30));
     this.mesh.scale.setScalar(this.size * (1.25 - 0.25 * m.opacity));
+  }
+}
+
+/** 地上炸开的一圈：完美杀球落地 */
+export class Shock {
+  mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  private t = 9;
+  constructor() {
+    this.mesh = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48), new THREE.MeshBasicMaterial({ color: '#ffe36e', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.renderOrder = 2;
+    this.mesh.visible = false;
+  }
+  pop(p: Vec) {
+    this.mesh.position.set(p.x, 0.008, p.z);
+    this.t = 0;
+  }
+  update(dt: number) {
+    this.t += dt;
+    const u = this.t / 0.42;
+    this.mesh.visible = u < 1;
+    if (u >= 1) return;
+    this.mesh.scale.setScalar(0.2 + 1.5 * (1 - (1 - u) ** 3));
+    this.mesh.material.opacity = 0.9 * (1 - u) ** 1.2;
   }
 }

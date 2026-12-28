@@ -1,15 +1,29 @@
-// 声音全部现场合成，没有录音文件。配方按真实比赛和影片实测来调：
-// - 击球：起音不到 2 毫秒，能量集中在 1–2 kHz，10 毫秒掉 10 分贝；杀球多一层低音，放网只有轻轻一“嗒”；
-// - 打正了清脆、打偏了发闷，不看字也听得出打得好不好；
-// - 两拍之间全是鞋底和地胶的声音：落脚、刹车、偶尔吱一声；
+// 声音都是合成的，没有录音：
+// - 击球是照真实比赛量出来的数字做好的二十八声（public/game/hits.flac，scripts/game/hits.py 拼的），
+//   杀球、高远、挑和防、网前各一组，轮着放，不连着重复；力道定多响，打偏了发闷；
+// - 其余（脚步、刹车、挥拍、观众）现场合成。两拍之间全是鞋底和地胶的声音；
 // - 观众只在得分和长回合时有反应，不一直鼓掌（同类游戏里玩家骂得最多的就是这个）
 
 import type { Vector3 } from 'three';
 import type { GameEvent } from './match.ts';
 import type { Vec } from './physics.ts';
 import type { Step } from './scene/mover.ts';
+import type { Stroke } from './strokes.ts';
 
 type Hit = Extract<GameEvent, { type: 'hit' }>;
+
+type Clip = 'smash' | 'clear' | 'lift' | 'net';
+/** hits.flac 里每一声从第几秒开始、多长。改了文件要重新跑 scripts/game/hits.py，把它打印的贴过来 */
+const CLIPS: Record<Clip, [number, number][]> = {
+  smash: [[0, 0.368], [0.3977, 0.42], [0.8477, 0.42], [1.2977, 0.42], [1.7477, 0.363], [2.1407, 0.42], [2.5905, 0.42], [3.0403, 0.42], [3.4903, 0.42]],
+  clear: [[3.9403, 0.36], [4.3303, 0.36], [4.7203, 0.36], [5.1103, 0.36], [5.5003, 0.36], [5.8903, 0.36], [6.2803, 0.36]],
+  lift: [[6.6703, 0.3], [7.0003, 0.3], [7.3303, 0.3], [7.6603, 0.3], [7.9903, 0.3], [8.3203, 0.3], [8.6503, 0.3]],
+  net: [[8.9803, 0.24], [9.2503, 0.24], [9.5203, 0.24], [9.7903, 0.24], [10.0603, 0.24]],
+};
+const clipOf = (stroke: Stroke, kmh: number): Clip =>
+  stroke === 'smash' || stroke === 'jump-smash' || stroke === 'kill' ? 'smash'
+  : stroke === 'clear' || stroke === 'serve-high' || (stroke === 'drive' && kmh > 110) ? 'clear'
+  : stroke === 'net' || stroke === 'drop' || stroke === 'serve-low' ? 'net' : 'lift';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -55,6 +69,7 @@ export class Sound {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = (this.ctx = new Ctx({ latencyHint: 'interactive' }));
+    void this.fetchHits();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -7;
     limiter.knee.value = 5;
@@ -167,8 +182,19 @@ export class Sound {
     o.stop(when + decay * 7 + 0.02);
   }
 
-  /** streak：连着打正了几拍，一声比一声高半个音 */
-  hit(e: Hit, ear: Vector3, streak = 0) {
+  /** 击球声下载好、解开了没有 */
+  private hits: AudioBuffer | null = null;
+  private async fetchHits() {
+    try {
+      const file = await fetch('/game/hits.flac');
+      if (file.ok && this.ctx) this.hits = await this.ctx.decodeAudioData(await file.arrayBuffer());
+    } catch {
+      // 没下载到就用现场合成的那一声
+    }
+  }
+  private lastClip: Partial<Record<Clip, number>> = {};
+
+  hit(e: Hit, ear: Vector3) {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const t = ctx.currentTime;
@@ -176,35 +202,31 @@ export class Sound {
     const far = Math.hypot(e.p.x - ear.x, e.p.y - ear.y, e.p.z - ear.z);
     // 力道：放网 0，杀球 1
     const power = Math.min(1, Math.max(0, (e.kmh - 25) / 210)) ** 0.75;
-    const soft = e.shot.intent === 'soft';
-    const level = (0.2 + 0.72 * power) * (own ? 1 : 1.5 / (1 + far * 0.16));
-    const out = this.at(e.p, own, 0.28 + 0.5 * power);
-    out.gain.value = level;
-    const c = e.quality;
-    const bright = 0.75 + 0.4 * c;
-    // 线床：打正了是一声脆响，音高随力道略高；打偏了发闷，还带一点拍框的“咔”
-    this.burst(out, t, 'bandpass', 1500 * bright, 1350, 0.9, 5.2, 0.0006, 0.0042 + 0.003 * power);
-    this.burst(out, t, 'highpass', 2600 * bright, 2600, 0.6, 0.85 * c * (0.35 + power), 0.0005, 0.0034);
-    this.burst(out, t, 'bandpass', 820, 700, 1.4, 1.5, 0.001, 0.008);
-    this.tone(out, t, 1240 * bright, 1010, 0.75 * c, 0.0075, 'triangle');
-    if (c < 0.62) {
-      this.tone(out, t, 410, 330, 0.8, 0.016, 'triangle');
-      this.burst(out, t, 'bandpass', 3300, 2500, 5, 2.4, 0.0006, 0.007);
+    const kind = clipOf(e.shot.stroke, e.kmh);
+    const out = this.at(e.p, own, 0.16 + 0.3 * power);
+    out.gain.value = (0.16 + 0.84 * power) * (kind === 'net' ? 0.8 : 1) * (own ? 1 : 1.45 / (1 + far * 0.1));
+    if (!this.hits) {
+      this.burst(out, t, 'bandpass', 1500, 1350, 0.9, 5.2, 0.0006, 0.0042 + 0.003 * power);
+      this.burst(out, t, 'bandpass', 640, 480, 0.8, 3.4 * power, 0.0008, 0.011);
+      return;
     }
-    if (power > 0.45) {
-      // 杀球：胸口能感觉到的那一下
-      this.tone(out, t, 170, 90, 0.17 * power, 0.02);
-      this.burst(out, t, 'bandpass', 560, 420, 0.8, 4.2 * power, 0.0008, 0.011);
-      // 厚的那一层：1000 赫兹上下，十来毫秒；后面拍线再余振一小会儿
-      this.burst(out, t, 'bandpass', 1080, 940, 1.1, 6.5 * power, 0.0008, 0.011);
-      this.tone(out, t + 0.004, 1120 * bright, 1060 * bright, 0.1 * power * c, 0.034);
-    }
-    if (soft) this.tone(out, t, 720, 660, 0.24, 0.02);
-    if (streak > 1) {
-      const f = 880 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, streak - 2)] / 12);
-      this.tone(out, t + 0.012, f, f, 0.2, 0.05);
-      this.tone(out, t + 0.012, f * 2, f * 2, 0.06, 0.04);
-    }
+    const list = CLIPS[kind];
+    let i = Math.floor(Math.random() * list.length);
+    if (i === this.lastClip[kind]) i = (i + 1) % list.length;
+    this.lastClip[kind] = i;
+    const [from, long] = list[i];
+    const s = ctx.createBufferSource();
+    s.buffer = this.hits;
+    s.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const g = ctx.createGain();
+    g.gain.value = 1.15;
+    if (e.quality < 0.62) {
+      // 没打在甜区：高的那一层没了，声音发闷
+      const dull = this.filter('lowpass', 1500 + 2200 * e.quality, 0.5);
+      s.connect(dull).connect(g);
+    } else s.connect(g);
+    g.connect(out);
+    s.start(t, from, long);
   }
 
   /** 自己挥拍的风声：越来越尖，碰到球那一刻断掉；挥空了就一直扫过去。over = 头顶抡，声音更大 */

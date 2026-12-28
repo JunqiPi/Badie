@@ -2,14 +2,14 @@
 
 import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
-import { type GameEvent, type Match } from '../match.ts';
+import { type GameEvent, type Match, windowOf } from '../match.ts';
 import type { Spot as Place } from '../body.ts';
 import { toWorld } from '../body.ts';
 import { type Outfit, OUTFIT, racketOf } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { type Arena, buildArena } from './arena.ts';
-import { Burst, Marker, Ring, Spot, Swoosh, Trail } from './effects.ts';
+import { Burst, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
@@ -48,14 +48,17 @@ export class Stage {
   /** 对面的落点、自己等球的位置 */
   private target = new Marker(1.25, true);
   private stand = new Marker(0.8, false);
+  /** 键盘、按钮：三种打法各落在哪 */
+  private offers = { attack: new Marker(0.95, true), soft: new Marker(0.95, true), deep: new Marker(0.95, true) };
+  private shock = new Shock();
   private shuttle = makeShuttle();
   private trail = new Trail();
   private spot = new Spot();
   private swoosh = [new Swoosh(), new Swoosh()];
   private reel = new Reel();
   private replayed = false;
-  /** 连着打正了几拍：球的拖尾变色，击球声一声比一声高 */
-  streak = 0;
+  /** 完美杀球还在飞：拖尾加粗，落地炸一圈 */
+  private blast = false;
   private burst = new Burst();
   ring = new Ring();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.7);
@@ -64,7 +67,10 @@ export class Stage {
   private frame = 0;
   private running = false;
   private stop = 0;
-  private shake = 0;
+  /** 定完帧，再慢放一小会儿 */
+  private linger = 0;
+  /** 震动的能量，0–1：画面抖多少按它的平方算，小击轻轻一动，完美杀球才明显 */
+  private trauma = 0;
   private kick = 0;
   private look = V(0, 1.3, -4);
   private eye = V(0, 1.6, 4);
@@ -131,7 +137,7 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.burst.group, this.ring.sprite);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...Object.values(this.offers).map((m) => m.mesh), this.shock.mesh, this.burst.group, this.ring.group);
   }
 
   /** 换一场 */
@@ -146,11 +152,13 @@ export class Stage {
     } else this.wear(outfit);
     this.target.set(null);
     this.stand.set(null);
+    this.offer(null);
+    this.stop = this.linger = this.trauma = 0;
+    this.blast = false;
     this.me.reset();
     this.foe.reset();
     this.arena.stands.fill(match.demo ? 0.8 : 0.22 + rival.level * 0.085);
     this.you = you;
-    this.streak = 0;
     this.replayed = false;
     this.reel.clear();
     this.trail.clear();
@@ -170,6 +178,33 @@ export class Stage {
   /** 对面场上的落点圈。颜色和三种打法一致 */
   aimAt(at: { intent: 'deep' | 'attack' | 'soft'; target: Place } | null) {
     this.target.set(at && toWorld(-1, at.target, 0), at ? { deep: '#ffffff', attack: '#ff7d6b', soft: '#d4f33f' }[at.intent] : undefined);
+  }
+
+  /** 三种打法现在各会落在哪；null = 都不画 */
+  offer(at: Record<'deep' | 'attack' | 'soft', Place> | null) {
+    this.offers.attack.set(at && toWorld(-1, at.attack), '#ff7d6b');
+    this.offers.soft.set(at && toWorld(-1, at.soft), '#d4f33f');
+    this.offers.deep.set(at && toWorld(-1, at.deep), '#ffffff');
+  }
+
+  /** 场上一点 → 画布上的像素。给界面贴标签用 */
+  project(p: { x: number; y: number; z: number }) {
+    const c = this.renderer.domElement;
+    const v = V(p.x, p.y, p.z).project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * c.clientWidth, y: (0.5 - v.y * 0.5) * c.clientHeight };
+  }
+
+  /** 画布上的像素 → 指着场地哪儿。指到天上的，算对面底线 */
+  pick(x: number, y: number): { side: 1 | -1; at: Place } {
+    const c = this.renderer.domElement;
+    const far = V((x / c.clientWidth) * 2 - 1, 1 - (y / c.clientHeight) * 2, 0.5).unproject(this.camera);
+    const eye = this.camera.position;
+    const d = far.sub(eye);
+    const k = d.y < -1e-4 ? -eye.y / d.y : Infinity;
+    const z = Math.max(-7, Number.isFinite(k) ? eye.z + d.z * k : -7);
+    const u = (z - eye.z) / d.z;
+    const side = z > 0 ? 1 : -1;
+    return { side, at: { r: (eye.x + d.x * u) * side, d: Math.abs(z) } };
   }
 
   /** 镜头直接就位，不从上一个位置飘过来 */
@@ -199,7 +234,7 @@ export class Stage {
     if (alone) {
       this.detail = 'player';
       const b = this.me.at;
-      sun.position.set(b.x - 2.6, 5.4, b.z - 6);
+      sun.position.set(b.x - 2.2, 3.1, b.z - 6);
       sun.target.position.set(b.x, 0.9, b.z);
     } else {
       sun.position.set(2.2, 12, 2.5);
@@ -271,16 +306,23 @@ export class Stage {
     const { match } = this;
     if (!match) return;
     let dt = real * this.speed;
+    // 联机时两边的时间要一样，不定帧、不慢放
     if (this.stop > 0) {
       this.stop -= real;
       dt = 0;
+    } else if (this.linger > 0) {
+      this.linger -= real;
+      dt *= 0.32;
+    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
+      // 最难接的球：身子扑出去的那一瞬间慢一点，看得清、来得及点
+      dt *= 0.62;
     }
     if (this.reel.playing) {
       this.rerun(real);
       return;
     }
     // 决定胜负的那一球要落地时放慢，让人看清楚
-    if (match.phase === 'rally' && match.flight && match.matchPoint && !match.demo && !match.online && !match.who(-match.hitter as 1 | -1).contact && match.flight.end - match.since < 0.7) dt *= 0.38;
+    if (match.phase === 'rally' && match.flight && match.matchPoint && !match.demo && !match.online && !match.who(-match.hitter as 1 | -1).contact && match.flight.end - match.since < 0.7 && this.linger <= 0) dt *= 0.38;
     if (dt > 0) {
       const n = Math.max(1, Math.ceil(dt * 120));
       for (let i = 0; i < n; i++) match.step(dt / n);
@@ -303,17 +345,24 @@ export class Stage {
       for (const s of a.steps) this.o.sound?.step(s, this.view === 'first' && s.side === 1);
       a.steps.length = 0;
     }
+    // 自己的启动步：落地时脚下一小圈
+    const near = match.phase === 'rally' && match.hitter === -1 && match.since < 0.32;
+    if (this.me.landed && near && this.view === 'behind') this.burst.pop({ ...this.me.landed, y: 0.03 }, 'floor', 0.62, 0.24, 0.8);
+    this.me.landed = this.foe.landed = null;
     this.o.sound?.breath(this.view === 'watch' ? 0 : 1 - match.me.body.legs);
     this.fly(dt);
     this.arena.net.update(dt);
     this.arena.stands.update(dt);
     this.burst.update(real);
+    this.shock.update(real);
+    for (const m of Object.values(this.offers)) m.update(real);
     const { wish } = match.me;
     this.stand.set(wish && !match.demo && match.phase === 'rally' && match.hitter === 1 ? toWorld(1, wish, 0) : null);
     this.target.update(real);
     this.stand.update(real);
     this.follow(real);
-    this.ring.update(match.shuttle.p, this.view === 'watch' || this.view === 'locker' ? null : match.due, this.camera);
+    const own = this.view !== 'watch' && this.view !== 'locker' && !match.me.swing;
+    this.ring.update(match.shuttle.p, own ? match.due : null, match.me.hard, windowOf(match.me.hard).clean, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
@@ -359,7 +408,7 @@ export class Stage {
     this.trail.update(reel.ball, this.clock, this.camera.position, true, 0.022);
     this.arena.stands.update(real * 0.4);
     this.burst.update(real * 0.45);
-    this.ring.sprite.visible = false;
+    this.ring.on = this.ring.group.visible = false;
     if (!reel.playing) {
       // 看完回放直接出结果
       if (this.match) this.match.wait = Math.min(this.match.wait, 0.35);
@@ -381,22 +430,33 @@ export class Stage {
       who.struck(e.p, e.grip, e.shot.stroke, match.clock);
       this.reel.struck(match.clock, e.p, e.side);
       this.lastHit = e;
-      if (e.side === 1 && match.shots.length > 1) this.streak = e.clean === 'clean' ? this.streak + 1 : 0;
       const hard = e.shot.stroke === 'smash' || e.shot.stroke === 'jump-smash' || e.shot.stroke === 'kill';
-      if (this.view !== 'watch') {
+      // 完美杀球：时机正好的重杀、扑球、拦截
+      const perfect = hard && e.quality > 0.9 && !match.demo;
+      this.blast = perfect;
+      if (perfect) this.burst.smash(e.p, e.shot.v, e.side === 1 ? 1.25 : 1.5);
+      else if (this.view !== 'watch') {
         if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
         else if (hard) this.burst.pop(e.p, 'good', 0.8);
       }
-      if (hard && e.clean === 'clean' && e.side === 1 && !calm) {
-        this.stop = 0.045;
-        this.shake = 0.5;
-        this.kick = 1;
-      } else if (hard && !calm) this.kick = 0.4;
-      const hot = e.side === 1 && !match.demo ? Math.min(3, Math.floor(this.streak / 3)) : 0;
-      this.trail.color.set(['', '#d4f33f', '#ffc24d', '#ff7d6b'][hot] || (hard ? '#ffe36e' : '#ffffff'));
+      if (!calm && this.view !== 'watch') {
+        if (perfect) {
+          if (!match.online) {
+            this.stop = e.side === 1 ? 0.075 : 0.045;
+            this.linger = e.side === 1 ? 0.16 : 0;
+          }
+          this.trauma = Math.min(1, this.trauma + (e.side === 1 ? 0.85 : 0.6));
+          this.kick = 1.5;
+        } else if (hard) {
+          this.trauma = Math.min(1, this.trauma + 0.4);
+          this.kick = 0.5;
+        } else if (e.side === 1 && e.clean === 'clean') this.trauma = Math.min(1, this.trauma + 0.16);
+      }
+      const hot = e.side === 1 && !match.demo ? match.hot : 0;
+      this.trail.color.set(['', '#d4f33f', '#ffc24d', '#ff7d6b'][hot] || (perfect ? '#ff7d6b' : hard ? '#ffe36e' : '#ffffff'));
       this.swoosh[e.side === 1 ? 0 : 1].color.set(['#ffffff', '#d4f33f', '#ffc24d', '#ff7d6b'][hot]);
-      this.trail.life = hard ? 0.2 : 0.27;
-      sound?.hit(e, this.camera.position, e.side === 1 && !match.demo ? this.streak : 0);
+      this.trail.life = perfect ? 0.3 : hard ? 0.2 : 0.27;
+      sound?.hit(e, this.camera.position);
       if (match.shots.length > 14) this.arena.stands.cheer(0.16);
     } else if (e.type === 'swing') sound?.whoosh(e.miss, (match.me.contact?.p.y ?? 1) > 2.1);
     else if (e.type === 'netted' || e.type === 'tape') {
@@ -404,10 +464,13 @@ export class Stage {
       this.arena.net.strike(e.p.x, e.p.y, (v ? -Math.sign(e.p.z || -match.hitter) : 1) * 1.6 * match.hitter * -1);
       sound?.net(e.type === 'tape', e.p);
     } else if (e.type === 'bounce') {
-      this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', 0.5);
+      this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
+      if (this.blast) {
+        this.shock.pop(e.p);
+        if (!calm && this.view !== 'watch') this.trauma = Math.min(1, this.trauma + 0.35);
+      }
       sound?.bounce(e.p, e.speed);
     } else if (e.type === 'point') {
-      if (e.to !== 1) this.streak = 0;
       this.me.react(e.to === 1, match.clock);
       this.foe.react(e.to === -1, match.clock);
       const thrill = clamp(0.45 + e.shots.length * 0.035);
@@ -422,6 +485,9 @@ export class Stage {
     const match = this.match!;
     const { p, v } = match.shuttle;
     this.shuttle.position.set(p.x, p.y, p.z);
+    // 拍面和球差一点的时候：球从拍面出发，十分之一秒里并回真正的球路
+    const last = match.phase === 'rally' && match.since < 0.12 && match.shots.length > 1 ? (match.hitter === 1 ? this.me : this.foe) : null;
+    if (last && last.miss !== null) this.shuttle.position.addScaledVector(V(last.stray.x, last.stray.y, last.stray.z), (1 - match.since / 0.12) ** 2);
     const s = Math.hypot(v.x, v.y, v.z);
     if (match.phase === 'ready') this.dir.set(match.server * 0.25, -0.25, -match.server).normalize();
     else if (s > 0.6) this.dir.lerp(V(v.x / s, v.y / s, v.z / s), 1 - Math.exp(-dt * 38)).normalize();
@@ -431,7 +497,7 @@ export class Stage {
     // 离得远时把球画大一点，看得清从哪来
     this.shuttle.scale.setScalar(1.35 * clamp(this.camera.position.distanceTo(this.shuttle.position) / 6, 1, 2));
     this.spot.update(p);
-    this.trail.update(p, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, 0.03 * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
+    this.trail.update(this.shuttle.position, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, (this.blast ? 0.075 : 0.03) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
   }
 
   // ———— 相机
@@ -456,6 +522,12 @@ export class Stage {
       // 近处的人退到底线，镜头跟着退、抬高，脚不出画
       const deep = Math.max(0, this.me.at.z - 3.2);
       return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4 + deep * 0.42, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5 + deep * 0.75), fov: tall ? 54 : 42 };
+    }
+    if (this.view === 'behind' && !tall) {
+      // 整个球场都在画面里，自己的底线也在；只轻轻跟着人左右走
+      const b = this.me.at;
+      const wide = clamp((1.75 - aspect) / 0.6);
+      return { eye: V(b.x * 0.34, 5.5 + wide * 0.9, 12.7 + wide * 2.6), fov: 42 + clamp((m.shuttle.p.y - 5.4) / 3) * 4 };
     }
     if (this.view === 'behind') {
       // 跟着自己走，退到底线也要看得见脚
@@ -493,6 +565,12 @@ export class Stage {
     if (this.view === 'watch') {
       const want = V(ball.x * 0.18, 1.1 + Math.max(0, ball.y - 2.5) * 0.1 - Math.max(0, this.me.at.z - 3.2) * 0.12, ball.z * 0.14 - 0.6);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 2.2));
+      this.camera.lookAt(this.look);
+      return;
+    }
+    if (this.view === 'behind' && this.camera.aspect >= 0.9) {
+      const want = V(this.me.at.x * 0.24 + ball.x * 0.06, 0.5 + clamp((ball.y - 4.6) / 3) * 0.7, -0.4);
+      this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 5));
       this.camera.lookAt(this.look);
       return;
     }
@@ -535,6 +613,7 @@ export class Stage {
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
 
+  private clockwise = 0;
   private follow(dt: number) {
     const g = this.goal();
     const smooth = this.view === 'first' ? 16 : 5;
@@ -547,10 +626,14 @@ export class Stage {
     this.camera.position.copy(this.eye);
     this.aim(dt);
     this.kick *= Math.exp(-dt * 11);
-    this.shake *= Math.exp(-dt * 13);
-    if (this.shake > 0.01) {
-      this.camera.position.x += (Math.random() - 0.5) * 0.02 * this.shake;
-      this.camera.position.y += (Math.random() - 0.5) * 0.02 * this.shake;
+    this.trauma = Math.max(0, this.trauma - dt * 2.6);
+    if (this.trauma > 0.01) {
+      // 只转角度，不挪位置：远近的东西一起动，不晕
+      const a = this.trauma ** 2;
+      const t = this.clockwise += dt * 60;
+      this.camera.rotateX(Math.sin(t * 1.31) * 0.011 * a);
+      this.camera.rotateY(Math.sin(t * 1.73 + 1) * 0.011 * a);
+      this.camera.rotateZ(Math.sin(t * 1.09 + 2) * 0.018 * a);
     }
     const fov = g.fov - this.kick * 2.6;
     if (Math.abs(fov - this.camera.fov) > 0.01) {

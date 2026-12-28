@@ -13,19 +13,30 @@ export const ratingName: Record<keyof Ratings, string> = {
   power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Touch', defence: 'Defence', craft: 'Deception', jump: 'Jump',
 };
 
-/** 三种打法都会了以后，每隔几分教一样更细的 */
-export const tips = [
-  'Hold and drag to pick the exact spot. Let go to hit.',
-  'Move the spot at the last moment and they go the wrong way.',
-  'While your shot is in the air, drag to choose where you wait.',
+/** 三种打法都会了以后，每隔几分教一样更细的：[键盘和鼠标, 手指] */
+export const tips: [string, string][] = [
+  ['Hold A or D as you hit to pick a side. W goes deeper, S shorter.', 'Slide your left thumb to pick a side before you hit.'],
+  ['Your shot is in the air: W takes the net, S drops back to smash.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
+  ['Space holds the shuttle. Change direction and they run the wrong way.', 'Tap Hold to keep the shuttle, change direction, and they run the wrong way.'],
+  ['Wait on the side you expect. Guess right and you get there sooner.', 'Wait on the side you expect. Guess right and you get there sooner.'],
 ];
 
-/** 教学：怎么划、会怎样 */
-export const lessons: Record<Intent, [string, string]> = {
-  deep: ['Swipe up', 'Sends it to the back of the court'],
-  attack: ['Swipe down', 'Hits it down hard'],
-  soft: ['Tap', 'Drops it short over the net'],
+/** 教学：三种球各会怎样 */
+export const lessons: Record<Intent, string> = {
+  deep: 'Sends it to the back of the court',
+  attack: 'Hits it down hard',
+  soft: 'Drops it short over the net',
 };
+
+/** 每个键干什么：[键, 说明] */
+export const controls: [string[], string][] = [
+  [['W', 'A', 'S', 'D'], 'Where it lands. While your shot is in the air, where you wait.'],
+  [['J'], 'Smash, push or net kill'],
+  [['K'], 'Drop, net shot or block'],
+  [['L'], 'Clear or lift. Add W for flat and fast, S for high and slow.'],
+  [['Space'], 'Hold the shuttle a moment. Change direction and they go the wrong way.'],
+  [['Mouse'], 'Point at a spot, click to hit. Right-click to hold.'],
+];
 
 /** [我赢了这一分, 我输了这一分] */
 export const because: Record<Reason, [string, string]> = {
@@ -43,5 +54,7 @@ export const because: Record<Reason, [string, string]> = {
   out: ['They hit it out.', 'Out. Aim a little inside the line.'],
   whiff: ['They missed it.', 'You didn’t swing in time.'],
   'short-clear': ['Their clear came up short. That’s the one to smash.', 'Your clear came up short, and they smashed it.'],
+  cut: ['They lifted it flat, and you cut it off.', 'You lifted it flat, and they cut it off. Go higher.'],
+  fooled: ['They went the wrong way.', 'You went the wrong way.'],
   stretched: ['You had them at full stretch, and they missed.', 'You were at full stretch. A high lift buys time.'],
 };

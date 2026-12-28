@@ -28,11 +28,11 @@ select is((public.game_finish(3, 11, 5, 11, 60))->>'points', '660', '20 秒内�
 select pg_temp.later();
 select is((public.game_finish(1, 5, 0, 5, 99999))->>'points', (660 + ceil((15 + 32 * power(5 / 11.0, 0.8)) * 1.6))::text, '报多了按上限给');
 select throws_ok($$ select public.game_finish(3, 4, 2, 11, 10) $$, '22023', 'invalid_result', '没打完的比分不收');
-select throws_ok($$ select public.game_buy('player:linus') $$, '22023', 'not_enough_points', '点数不够买不了');
+select throws_ok($$ select public.game_buy('player:li') $$, '22023', 'not_enough_points', '点数不够买不了');
 select throws_ok($$ select public.game_buy('player:nobody') $$, '22023', 'unknown_item', '没有这件东西');
 select is((public.game_buy('racket:hammer'))->'owned', '["racket:hammer"]'::jsonb, '买到了');
 select is(((public.game_buy('racket:hammer'))->>'points')::int, 160 + ceil((15 + 32 * power(5 / 11.0, 0.8)) * 1.6)::int, '买过的不再扣点数');
-select is((public.game_wear('{"player": "linus", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
+select is((public.game_wear('{"player": "li", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
 
 select pg_temp.login(2);
 select is((public.game_open())->>'points', '0', '别人的存档是自己的');

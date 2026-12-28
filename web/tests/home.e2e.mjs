@@ -1,4 +1,4 @@
-// 首页端到端：没登录打开首页 → 开始小游戏（线上的内容安全策略也生效）→ 发球、球真的飞出去 → 退出回到首页；
+// 首页端到端：没登录打开首页 → 选人、开始小游戏（线上的内容安全策略也生效）→ 发球、球真的飞出去 → 从菜单退出回到首页；
 // 地图下面有国家链接；登录过的人看不到这些，还是原来的发现页（app.e2e.mjs 会查）
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -22,17 +22,18 @@ await page.goto(`${base}/`);
 const game = page.locator('[data-game]');
 await page.getByRole('heading', { level: 1, name: /Play here/ }).waitFor();
 await page.getByRole('button', { name: 'Play the game' }).click();
+// 先选人、选对手，再开始
+await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: 45_000 });
 await page.locator('[data-game=play]').waitFor({ timeout: 45_000 });
 await page.waitForFunction(() => window.drawn > 100);
 
-// 等到能发球，往上划
-await page.getByText('Swipe up to serve long, tap to serve short').waitFor({ timeout: 30_000 });
-await page.mouse.move(195, 480);
-await page.mouse.down();
-await page.mouse.move(200, 400);
-await page.mouse.up();
-await page.getByText('Swipe up to serve long, tap to serve short').waitFor({ state: 'hidden', timeout: 15_000 });
+// 等到能发球，按下发高远球，球飞出去以后按钮就按不了了
+const serve = game.getByRole('button', { name: 'High serve' }).last();
+await serve.waitFor({ timeout: 30_000 });
+await serve.dispatchEvent('pointerdown');
+await serve.waitFor({ state: 'hidden', timeout: 15_000 });
 
+await game.getByRole('button', { name: 'Menu' }).click();
 await game.getByRole('button', { name: 'Leave the game' }).click();
 await page.locator('[data-game=idle]').waitFor();
 await page.getByRole('button', { name: 'Play the game' }).waitFor();

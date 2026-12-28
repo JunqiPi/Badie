@@ -1,12 +1,15 @@
-// 更衣室：选球员、球拍、球鞋、球衣，选打到几分。人物就是后面那个三维的人，点哪件马上穿上看
+// 赛前：左边选自己（球员、球拍、球鞋、球衣），右边选对手，下面选打到几分、开始。
+// 中间就是那个三维的人，点哪件马上穿上看。手机上左右两边合成一张，上面切换
 
 import { useState } from 'react';
 import { type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
 import { overall, RATINGS, type Ratings } from '../game/ratings';
-import { playerOf, ratingsOf, ROSTER, type Tier } from '../game/roster';
+import type { Rival } from '../game/rivals';
+import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier } from '../game/roster';
 import { ratingName } from '../game/words';
 import { itemId, type GameSave, type Kind } from './gameSave';
+import { HudButton, levelText, personName, Shirt } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { signInFirst } from './Shell';
@@ -20,7 +23,7 @@ const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', l
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onPlay, onFriend, onClose, playLabel }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onPlay, onFriend, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -38,8 +41,13 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   onPlay: () => void;
   onFriend: () => void;
   onClose: () => void;
-  playLabel: string;
+  rival: Rival;
+  /** 赢过哪几个 */
+  beaten: number[];
+  onRival: (r: Rival) => void;
 }) {
+  /** 手机上一次只看一边 */
+  const [side, setSide] = useState<'me' | 'foe'>('me');
   const [tab, setTab] = useState<Kind>('player');
   const [busy, setBusy] = useState(false);
   const player = playerOf(trying.player);
@@ -61,12 +69,13 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   }
 
   return (
-    <section aria-labelledby="locker" className="pointer-events-auto mt-auto grid max-h-[min(76svh,33rem)] w-full grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 rounded-[24px] border-2 border-stroke bg-surface p-3.5 shadow-card sm:p-4 md:my-auto md:ml-auto md:max-h-full md:w-[25rem]">
-      <div className="flex items-center gap-2">
-        <h2 id="locker" className="flex-1 text-title3">{t('Locker')}</h2>
-        <Points n={points} />
-        <button type="button" onClick={onClose} aria-label={t('Close')} className="button button-quiet size-9 min-h-0! rounded-full! p-0! shadow-none!"><Icon name="x" className="size-4" /></button>
-      </div>
+    <>
+    <header className="game-top pointer-events-none flex items-center justify-between gap-2">
+      <HudButton icon="x" label={t('Close')} onClick={onClose} />
+      <Points n={points} />
+    </header>
+    <section aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
+      <h2 id="locker" className="text-title3 max-lg:sr-only">{t('Your player')}</h2>
       <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-4 gap-1 rounded-full border-2 border-stroke bg-surface-muted p-1">
         {TABS.map(([id, name]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onLook(id); onTry(outfit); }}
@@ -75,16 +84,16 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
       </div>
 
       <div className="-mx-1 flex min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain px-1 md:gap-3">
-        <ul className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2">
+        <ul className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 lg:grid lg:grid-cols-5 lg:gap-1.5 lg:overflow-visible">
           {LISTS[tab].map((x) => {
             const on = trying[tab] === x.id;
             const have = owns(save, tab, x.id);
             return (
               <li key={x.id} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
-                        className={`press grid h-full w-[5.5rem] justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center md:gap-1 md:py-2 ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
+                        className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
                   <Swatch kind={tab} id={x.id} />
-                  <span className="w-full truncate text-footnote font-bold">{tab === 'player' && x.id !== 'you' ? x.name : t(x.name)}</span>
+                  <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
                     {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{x.price}</>}
                   </span>
@@ -98,7 +107,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 text-headline">
-                <span className="truncate">{tab === 'player' && item.id !== 'you' ? item.name : t(item.name)}</span>
+                <span className="truncate">{tab === 'player' ? personName(item.name) : t(item.name)}</span>
                 {tab === 'player' && <span className={`chip px-2! py-0! text-footnote! text-on-accent ${tierTint[player.tier]}`}>{t(tierName[player.tier])}</span>}
               </p>
               {'line' in item && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
@@ -109,33 +118,67 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
         </div>
       </div>
 
-      <div className="grid gap-2.5 border-t-2 border-divider pt-3">
-        {!mine ? (
-          !signedIn ? (
+      {!mine && (
+        <div className="border-t-2 border-divider pt-3">
+          {!signedIn ? (
             <a href={signInFirst('/arena/?locker')} className="button w-full">{t('Sign in to buy players and gear')}</a>
           ) : (
             <Button type="button" busy={busy} disabled={points < item.price} onClick={buy} className="w-full">
               {points < item.price ? t('{n} more points to go', { n: item.price - points }) : t('Buy for {n} points', { n: item.price })}
             </Button>
-          )
-        ) : (
-          <>
-            <div role="radiogroup" aria-label={t('Play to')} className="flex items-center gap-2">
-              <span className="flex-1 text-subhead font-bold">{t('Play to')}</span>
-              {TARGETS.map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={target === n} onClick={() => onTarget(n)}
-                        className={`press h-9 min-w-12 rounded-full border-2 text-subhead font-black tabular-nums ${target === n ? 'border-stroke bg-lime text-on-accent' : 'border-divider bg-surface'}`}>{n}</button>
-              ))}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={onFriend} className="button button-quiet px-3!"><Icon name="users" className="size-5 shrink-0" />{t('Play a friend')}</button>
-              <button type="button" onClick={onPlay} className="button px-3!"><Icon name="play" className="size-5 shrink-0" />{playLabel}</button>
-            </div>
-          </>
-        )}
-        {!signedIn && points > 0 && mine && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{t('Sign in to keep your points')}</a>}
-      </div>
+          )}
+        </div>
+      )}
+      {!signedIn && points > 0 && mine && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{t('Sign in to keep your points')}</a>}
     </section>
+
+    <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
+      <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
+      <div className="flex items-center gap-3 rounded-2xl border-2 border-stroke bg-lime p-3 text-on-accent">
+        <Shirt look={rival.look} n={rival.level} />
+        <div className="min-w-0">
+          <p className="truncate text-headline">{personName(rival.name)}</p>
+          <p className="text-footnote font-bold">{t(rival.line)}</p>
+        </div>
+      </div>
+      <ul role="radiogroup" aria-labelledby="opponent" className="-mx-1 grid min-h-0 content-start gap-1.5 overflow-y-auto overscroll-contain px-1 pb-1">
+        {OPPONENTS.map((r) => (
+          <li key={r.level}>
+            <button type="button" role="radio" aria-checked={r.level === rival.level} onClick={() => onRival(r)}
+                    className={`press flex w-full items-center gap-2.5 rounded-2xl border-2 px-2.5 py-1 text-left ${r.level === rival.level ? 'border-stroke bg-surface-muted' : 'border-divider bg-surface'}`}>
+              <Shirt look={r.look} n={r.level} small />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-subhead">{personName(r.name)}</b>
+                <span className="block truncate text-footnote text-ink-secondary">{levelText(r)}</span>
+              </span>
+              {beaten.includes(r.level) && <span className="chip bg-lime px-2! py-0! text-footnote!"><Icon name="check" className="size-3.5" />{t('Beaten')}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <div className="game-bar relative max-lg:mt-2 max-lg:grid max-lg:gap-2">
+      <div role="tablist" aria-label={t('Choose players')} className="grid grid-cols-2 gap-1 rounded-full border-2 border-stroke bg-surface p-1 lg:hidden">
+        {(['me', 'foe'] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={side === k} onClick={() => setSide(k)} className={`press min-h-9 truncate rounded-full px-2 text-footnote font-bold ${side === k ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>
+            {k === 'me' ? t('Your player') : `${t('Opponent')} · ${personName(rival.name)}`}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2 lg:contents">
+        <div role="radiogroup" aria-label={t('Play to')} className="flex items-center gap-2">
+          <span className="text-subhead font-bold max-lg:sr-only">{t('Play to')}</span>
+          {TARGETS.map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={target === n} onClick={() => onTarget(n)}
+                    className={`press h-11 min-w-11 rounded-full border-2 text-subhead font-black tabular-nums lg:min-w-14 ${target === n ? 'border-stroke bg-lime text-on-accent' : 'border-stroke bg-surface'}`}>{n}</button>
+          ))}
+        </div>
+        <button type="button" onClick={onFriend} className="button button-quiet px-3! max-lg:flex-1 lg:px-5!"><Icon name="users" className="size-5 shrink-0" />{t('Play a friend')}</button>
+      </div>
+      <button type="button" autoFocus onClick={onPlay} className="button button-lg px-3! lg:min-w-72"><Icon name="play" className="size-5 shrink-0" />{t('Play {name}', { name: personName(rival.name) })}</button>
+    </div>
+    </>
   );
 }
 
@@ -171,7 +214,7 @@ function Swatch({ kind, id }: { kind: Kind; id: string }) {
   if (kind === 'racket') {
     const r = RACKETS.find((x) => x.id === id)!;
     return (
-      <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9 md:size-11">
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9">
         <g transform="rotate(38 24 24)" fill="none">
           <path d="M24 24v13" stroke="#17140f" strokeWidth="3.4" />
           <path d="M24 35v11" stroke="#17140f" strokeWidth="7" strokeLinecap="round" />
@@ -186,7 +229,7 @@ function Swatch({ kind, id }: { kind: Kind; id: string }) {
   if (kind === 'shoes') {
     const s = SHOES.find((x) => x.id === id)!;
     return (
-      <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9 md:size-11">
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9">
         <path d="M6 15c4 3 9 2 11-1l9 8c4 3 10 3 14 6 2 1.5 2 5 2 6H6V15Z" fill={s.color} {...ink} />
         <path d="M6 34h36v4H6z" fill="#fff" {...ink} />
         <path d="m20 21 4-3.5M24 24.5l4-3.5" fill="none" {...ink} />
@@ -196,7 +239,7 @@ function Swatch({ kind, id }: { kind: Kind; id: string }) {
   const look = kind === 'player' ? playerOf(id).look : { ...SHIRTS.find((x) => x.id === id)! };
   const own = kind === 'shirt' && id === 'own';
   return (
-    <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9 md:size-11">
+    <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9">
       <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill={own ? '#ffffff' : look.shirt} stroke="#17140f" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray={own ? '4 3' : undefined} />
       {!own && <path d="M16 23.5V33M40 23.5V33" stroke={look.trim} strokeWidth="3" />}
       {kind === 'player' && <text x="28" y="37" textAnchor="middle" fontSize="16" fontWeight="900" fill={look.shirt === '#17140f' ? '#fff' : '#17140f'}>{overall(playerOf(id).ratings)}</text>}

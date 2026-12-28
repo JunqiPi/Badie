@@ -30,6 +30,8 @@ interface Move {
   back: [number, number];
   pos: [number, number];
   jump: number;
+  /** 启动步：对手出手前后、对手再出手前，两脚离地多久（秒） */
+  hop?: [number, number];
 }
 
 interface Stream {
@@ -69,7 +71,15 @@ export async function loadMoves(url: string): Promise<MoveLibrary> {
     const p = start + s.at;
     return { id: s.id, n: s.n, t0: s.t0, plants: s.plants, times: new Uint16Array(buffer, p, s.n), hips: new Int16Array(buffer, p + pad, s.n * 4), q: new Uint32Array(buffer, p + pad + s.n * 8, s.n * N) };
   });
+  for (const m of head.strokes as Move[]) m.hop = [air(streams[m.s], m.t[0] - 0.1, m.t[0] + 0.25), m.t[2] > 0 ? air(streams[m.s], m.t[2] - HOP, m.t[2] + 0.05) : 0];
   return { racket: Q().fromArray(head.racket.q), reach: head.racket.reach, streams, moves: head.strokes };
+}
+
+/** 这段时间里两只脚都离地多久 */
+function air(s: Stream, a: number, b: number) {
+  let n = 0;
+  for (let t = a; t < b; t += 0.01) if (!s.plants.some((side) => side.some((p) => t >= p[0] && t <= p[1]))) n++;
+  return n / 100;
 }
 
 const pick3 = [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]];
@@ -304,12 +314,17 @@ const BODY: [number, number, number, number][] = [
 
 /** 换片段用多久消掉差异 */
 const BLEND = 0.26;
+/** 启动步：真人在对手击球前这么久开始起跳，击球那一刻正好在空中，落地就蹬出去 */
+const HOP = 0.3;
 /** 玩家还没挥：停在击球前这么久的姿势（拍子已经架满） */
 const LOADED = 0.115;
 
 export class Mover {
   figure: Athlete;
   steps: Step[] = [];
+  /** 启动步刚落地：两脚中间的位置（场地坐标）。舞台拿去画一下就清掉 */
+  landed: Vec | null = null;
+  private aloft = 0;
   /** 眼睛的位置（场地坐标） */
   eye = V();
   near = false;
@@ -345,6 +360,8 @@ export class Mover {
   at = V();
   /** 测试用：拍面离球多远（米） */
   miss: number | null = null;
+  /** 碰球那一刻拍面偏了多少（场地坐标）：画面上的球从拍面出发，再并回真正的球路 */
+  stray: Vec = { x: 0, y: 0, z: 0 };
 
   constructor(figure: Athlete, lib: MoveLibrary) {
     this.figure = figure;
@@ -385,7 +402,9 @@ export class Mover {
       let cost = kind + Math.abs(tall) * 2.4 + Math.max(0, tall - 0.1) * (m.jump > 0.05 ? 2 : 6) + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
       cost += Math.abs(Math.log(need / Math.max(0.25, have))) * 0.7;
       cost += Math.abs(m.pos[1] + m.go[1] + m.at[2] - goal.z) * 0.08;
-      if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 0.5) * 0.25;
+      if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 1.6) * 0.25;
+      // 挑启动步看得清的
+      cost += 0.4 * (1 - Math.min(1, m.hop![0] / 0.14)) + 0.4 * (1 - Math.min(1, m.hop![1] / 0.16));
       if (hard && m.k === 'bhdrop') cost += 0.4;
       // 进攻型和控制型的人，动作不一样
       if (this.style !== null && who(this.lib.streams[m.s].id) !== this.style) cost += 1;
@@ -440,6 +459,12 @@ export class Mover {
     this.lastDt = dt > 0 ? dt : this.lastDt;
   }
 
+  /** 正在演哪一段、放多快：检查动作时看 */
+  get playing() {
+    const p = this.play;
+    return p ? `${p.move.g}/${p.move.k} ×${p.rate.toFixed(1)} 换了${this.seamAt.toFixed(2)} 到${(p.tau - p.move.t[1]).toFixed(2)}/${(p.until - p.move.t[1]).toFixed(2)}` : '';
+  }
+
   private other(match: Match, f: Fighter) {
     return f.side === 1 ? match.foe : match.me;
   }
@@ -480,7 +505,7 @@ export class Mover {
     const t = c ? c.t : Math.max(0.3, flight.end - 0.06);
     const p = c ? c.p : flightAt(flight, t).p;
     const goal = this.local(p, V());
-    const have = Math.max(0.2, t - match.since);
+    const have = Math.max(0.2, t - match.since - (!match.demo && f.side === 1 ? 0.06 : 0));
     // 够不着的杀球也会扑一下
     const left = goal.x > here.x;
     const lunge = c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
@@ -523,8 +548,13 @@ export class Mover {
         p.tau += clamp((tc - p.tau) / Math.max(dt, left), 0, 4) * dt;
         return;
       }
-      // 等球：在真人等球的那一小段里来回，幅度很小
       const serve = p.move.g === 'serve';
+      if (s && !serve) {
+        // 对方开始发球了：起跳，落地正好起动
+        p.tau += clamp((p.move.t[0] - p.tau) / Math.max(dt, s.at - match.clock), 0, 3) * dt;
+        return;
+      }
+      // 等球：在真人等球的那一小段里来回，幅度很小
       const a = serve ? Math.max(p.stream.t0, tc - 0.52) : Math.max(p.stream.t0, p.move.t[0] - 0.55);
       const b = serve ? tc - 0.24 : p.move.t[0] - 0.05;
       p.tau = b - (b - a) * (0.5 - 0.5 * Math.cos(this.idle * (serve ? 1.1 : 2.1)));
@@ -551,7 +581,7 @@ export class Mover {
       // 真人会按早按晚：人先到位、拍子先架好，再等球，按早了也不用最后一步瞬移过去
       const early = !match.demo && f.side === 1 ? 0.06 : 0;
       // 停在哪儿等：头顶球停在满弓，低手球要等弓步跨到位
-      const set = p.move.h > 1.75 ? LOADED : LOADED * 0.48;
+      const set = (p.move.h > 1.75 ? LOADED : LOADED * 0.48) * (early ? 0.8 : 1);
       const at = sw ? sw.t : Math.max(c.t - early, match.since + set * 0.75);
       const left = Math.max(dt * 0.5, at - match.since);
       const rest = tc - p.tau;
@@ -570,20 +600,30 @@ export class Mover {
     p.hit = true;
     const end = p.until;
     const other = this.other(match, f);
-    let k = 1;
-    if (p.tau > tc + 0.22 && match.phase === 'rally' && match.hitter === f.side && other.contact) {
-      const left = (other.swing ? other.swing.t : other.contact.t) - match.since;
-      k = left > 0.08 ? clamp((end - p.tau) / left, 0.72, p.move.k === 'dive' ? 1.9 : 1.3) : 1;
-    }
-    p.rate += (k - p.rate) * Math.min(1, dt * 10);
-    if (p.tau < end - 0.03) {
-      p.tau = Math.min(end, p.tau + p.rate * dt * clamp((end - p.tau) / 0.12, 0.25, 1));
+    const left = match.phase === 'rally' && match.hitter === f.side && other.contact ? (other.swing?.t ?? other.contact.t) - match.since : null;
+    // 有启动步的片段：先回到起跳前，等对手要打了再原速跳
+    const wait = p.move.t[2] > 0 ? end - HOP : end - 0.03;
+    if (left !== null && left <= HOP && p.move.t[2] > 0) {
+      p.rate += (clamp((end - p.tau) / Math.max(dt, left), 0, p.tau > wait - 0.05 ? 1.5 : 1.8) - p.rate) * Math.min(1, dt * 26);
+      p.tau = Math.min(end, p.tau + p.rate * dt);
       this.swayed = 0;
+      return;
+    }
+    let k = 1;
+    if (left !== null && p.tau > tc + 0.22) k = clamp((wait - p.tau) / Math.max(0.05, left - HOP), 0.72, p.move.k === 'dive' ? 1.9 : 1.35);
+    p.rate += (k - p.rate) * Math.min(1, dt * 10);
+    if (p.tau < wait) {
+      p.tau = Math.min(wait, p.tau + p.rate * dt * clamp((wait - p.tau) / 0.1, 0.3, 1));
+      this.swayed = 0;
+    } else if (p.tau > wait + 0.02 && p.move.t[2] > 0) {
+      // 对方停顿了：已经跳起来的，落下来钉住
+      p.rate += (0.35 - p.rate) * Math.min(1, dt * 20);
+      p.tau = Math.min(end, p.tau + dt * p.rate);
     } else {
-      // 对手还没打：在分腿前那一小段里轻轻起伏
+      // 对手还没打：重心轻轻起伏
       this.swayed += dt;
-      const a = Math.min(0.22, (end - tc) * 0.3);
-      p.tau = end - 0.03 - a * (0.5 - 0.5 * Math.cos(this.swayed * 4.2));
+      const a = Math.min(0.16, (wait - tc) * 0.3);
+      p.tau = wait - a * (0.5 - 0.5 * Math.cos(this.swayed * 4.6));
     }
   }
 
@@ -657,7 +697,9 @@ export class Mover {
     const w = p.move.g === 'serve' ? 0 : x < 0 ? smooth(1 + x / 0.28) : 1 - smooth(x / 0.3);
     const off = this.bump.copy(p.target).sub(p.sweet);
     // 跳起来打的可以跳得更高一点；站着打的最多踮脚
-    this.lowered = w * clamp(off.y * (off.y > 0 ? 0.9 : 0.5), -0.34, p.move.jump > 0.05 ? 0.3 : 0.07);
+    // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
+    const dip = off.y > 0 ? off.y * 0.9 : off.y * 0.5 + Math.min(0, off.y + 0.2) * 0.5;
+    this.lowered = w * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 : 0.07);
     const flat = Math.hypot(off.x, off.z);
     const lean = flat > 0 ? (w * Math.min(0.32, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
 
@@ -703,6 +745,14 @@ export class Mover {
       // 踩着地的脚才把重心往下拉；腾空的脚够不着就算了
       if (down) sag = Math.max(sag, a.pos[leg].y - g.y - high);
     }
+    // 启动步：对手出手前后两脚都离过地，再一落地
+    if (this.feet[0].down || this.feet[1].down) {
+      if (this.aloft > 0.09 && dt > 0) {
+        const at = V().copy(this.ankle[0]).add(this.ankle[1]).multiplyScalar(0.5);
+        this.landed = { x: at.x * -this.side * this.hand * this.size, y: 0, z: at.z * -this.side * this.size };
+      }
+      this.aloft = 0;
+    } else this.aloft += dt;
     // 腿不够长：重心低一点，慢慢低、慢慢起
     this.sag += (Math.min(sag, 0.2) - this.sag) * (dt > 0 ? 1 - Math.exp(-dt * 22) : 0);
     for (const q of a.pos) q.y -= this.sag;
@@ -743,7 +793,9 @@ export class Mover {
     if (move.lengthSq() > 1e-8) reach(a, B.RightArm, B.RightForeArm, B.RightHand, V().copy(a.pos[B.RightHand]).add(move), V(-0.5, -0.7, -0.4).applyQuaternion(a.rot[B.Chest]));
     a.apply();
     if (this.settled) {
-      this.miss = a.sweet(V(), this.lib.reach).distanceTo(p.target) * this.size;
+      const off = a.sweet(V(), this.lib.reach).sub(p.target);
+      this.miss = off.length() * this.size;
+      this.stray = { x: off.x * -this.side * this.hand * this.size, y: off.y * this.size, z: off.z * -this.side * this.size };
       this.settled = false;
     }
     this.at.set(a.pos[0].x * -this.side * this.hand, a.pos[0].y, a.pos[0].z * -this.side).multiplyScalar(this.size);

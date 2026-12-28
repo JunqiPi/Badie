@@ -39,9 +39,13 @@ export interface Contact {
   stretch: number;
   /** 有富余时间，可以起跳 */
   spare: number;
+  /** 封网：球还没飞过去就跳起来截住 */
+  cut?: boolean;
 }
 
 export const REACH_TOP = 2.62;
+/** 击球点高过这里，脚就离地了：跳杀只认真跳起来的 */
+export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
 /** arm：手臂已经伸出去多少（0–1）。球来得太快时手还没伸开，只够得着身边的 */
 export const spotFor = (hand: 1 | -1, side: Side, p: Vec, grip: Grip, arm = 1): Spot => {
@@ -66,50 +70,59 @@ function grips(b: Body, p: Vec): Grip[] {
  * 在这条来球上选一个打球的时刻：来得及的里面，越早、越高越好。
  * now = 已经过了多久（从对方出手算起），delay = 还要多久才能动（反应）。
  * eager 越大越抢点（等级高的对手）；玩家自己用小一点，多留一点看球的时间。
- * jump = 能跳多高（来得及才跳）；dive = 扑出去能多够多少米
+ * jump = 能跳多高（来得及才跳）；dive = 扑出去能多够多少米；
+ * cut = 守在网前、拍子已经举着：从头上过的平球能多跳多少去截
  */
-export function plan(b: Body, flight: Flight, now: number, delay: number, eager = 1, jump = 0, dive = 0): Contact | null {
+export function plan(b: Body, flight: Flight, now: number, delay: number, eager = 1, jump = 0, dive = 0, cut = 0): Contact | null {
   let best: Contact | null = null;
   let top = -Infinity;
   const last = flight.end - (dive ? 0.02 : 0.05);
-  const step = flight.end < 0.7 ? 0.012 : 0.025;
+  const step = flight.end < 0.7 ? 0.012 : 0.02;
   for (let t = Math.max(now + 0.06, (flight.crossing ?? 0) + 0.01); t <= last; t += step) {
     const { p, v } = at(flight, t);
     const s = toLocal(b.side, p);
-    const leap = b.legs > 0.3 ? jump * (0.6 + 0.4 * b.legs) : 0;
+    // 截球：身前三米半以内、头顶上飞过去的
+    const steal = cut > 0 && s.d < 3.7 && p.y > 1.75;
+    const leap = b.legs > 0.3 ? Math.max(jump, steal ? cut : 0) * (0.6 + 0.4 * b.legs) : 0;
     if (s.d < 0.12 || p.y > REACH_TOP + leap || p.y < (dive ? 0.08 : 0.18)) continue;
     // 扑出去的人贴着地，够不到高的球
     if (Math.abs(s.r) > 4.4 || s.d > 8.3 || (dive && p.y > 0.95)) continue;
     const have = t - now - delay;
     if (have < 0.03) continue;
-    const arm = stretchOut(have);
+    const arm = steal ? 1 : stretchOut(have);
+    const height = Math.min(1, Math.max(0, (p.y - 0.3) / 2.3));
+    // 网前冒高的球：抢在它掉下去之前扑
+    // 站得到球后面就跳起来打：早一点、高一点，角度大得多
+    const rush = (s.d < 1.7 && p.y > 1.6 ? 0.55 : 0) + (steal ? 1.3 : 0) + (airborne(p.y) && s.d > 2.3 ? 0.34 : 0);
+    const most = height * 1.7 + rush - (t - now) * (0.55 + 0.75 * eager);
+    // 再顺利也比不过已经找到的：不用往下算
+    if (most + 0.12 <= top) continue;
     for (const grip of grips(b, p)) {
       const pose = POSE[grip];
       const high = grip === 'over' || grip === 'round' || grip === 'back-over';
       // 头顶的球要抡起来打，来不及引拍就打不了
-      if (high && have < 0.26) continue;
+      if (high && have < (steal ? 0.1 : 0.26)) continue;
       const spot = spotFor(b.hand, b.side, p, grip, arm);
+      // 举着拍子截：身子不用全转过去
+      const yaw = steal ? pose.yaw * 0.35 : pose.yaw;
       // 先问“舒服地到位”要多久；不行再问“伸长了刚好够到”
-      const need = timeTo(b, spot, pose.yaw, have + 0.6);
+      const need = timeTo(b, spot, yaw, have + 0.6);
       let stretch = 0;
       let spare = have - need;
       if (need > have) {
         // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
         const slack = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
-        const least = timeTo(b, spot, pose.yaw, have, slack);
+        const least = timeTo(b, spot, yaw, have, slack);
         if (least > have) continue;
         stretch = Math.min(1, Math.max(0.12, (need - have) / 0.34));
         spare = 0;
       }
       // 跳起来打要先站到球下面
-      if (p.y > REACH_TOP && (spare < 0.16 || grip === 'back-over')) continue;
-      const height = Math.min(1, Math.max(0, (p.y - 0.3) / 2.3));
-      // 网前冒高的球：抢在它掉下去之前扑
-      const rush = s.d < 1.7 && p.y > 1.6 ? 0.55 : 0;
-      const score = height * 1.7 + rush - (t - now) * (0.55 + 0.75 * eager) - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
+      if (p.y > REACH_TOP && ((!steal && spare < 0.09) || grip === 'back-over')) continue;
+      const score = most - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
-        best = { t, p, incoming: speed(v), grip, spot, stretch, spare };
+        best = { t, p, incoming: speed(v), grip, spot, stretch: steal ? Math.min(0.3, stretch) : stretch, spare, cut: steal || undefined };
       }
     }
   }
@@ -132,8 +145,19 @@ export interface Request {
   defence?: number;
   /** 想打的具体落点（对方的坐标）；不给就按打法的常用落点 */
   target?: Spot;
+  /** 高远、挑球打多平：0 = 又高又慢，1 = 又平又快（会被守在网前的人截） */
+  flat?: number;
   /** 0–1 的随机数 */
   random: () => number;
+}
+
+/** 键盘、按钮选落点：side −1…1（自己的左右），far −1 近 … 1 远。返回对方的坐标。高远和挑球总是打到底，远近改成平快还是高慢 */
+export function spotOf(stroke: Stroke, side: number, far = 0): Spot {
+  if (stroke === 'serve-low' || stroke === 'serve-high') return { r: -side * 1.9, d: stroke === 'serve-low' ? 2.2 : 6.2 };
+  const span = DEPTH[stroke]!;
+  const lob = stroke === 'clear' || stroke === 'lift';
+  const d = lob || Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2];
+  return { r: -side * (COURT.halfSingles - 0.36), d };
 }
 
 export interface Shot {
@@ -153,10 +177,10 @@ const gauss = (random: () => number) => {
 const DEG = Math.PI / 180;
 
 /** 在这个位置、这个高度，想打的球实际会是哪种打法 */
-export function strokeFor(intent: Intent, y: number, d: number, jumped: boolean): Stroke {
+export function strokeFor(intent: Intent, y: number, d: number): Stroke {
   if (intent === 'attack') {
     if (d < 2.3) return y > 1.62 ? 'kill' : 'push';
-    if (y >= 2.05) return jumped ? 'jump-smash' : 'smash';
+    if (y >= 2.05) return airborne(y) ? 'jump-smash' : 'smash';
     return y > 1.0 ? 'drive' : 'push';
   }
   if (intent === 'deep') return y >= 1.9 ? 'clear' : 'lift';
@@ -178,13 +202,30 @@ export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
   clear: [4.6, 6.4, 6.55], lift: [4.6, 6.35, 6.5], drop: [1.2, 1.75, 2.8], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
 };
 
+/**
+ * 停顿：架住拍子，把球多放一会儿再打。返回晚一点的击球点；没有那点余地就是 null。
+ * 头顶的球只能多等一眨眼，网前和低手的球能等得久
+ */
+export function linger(b: Body, flight: Flight, now: number, c: Contact, most = 0.26): Contact | null {
+  const high = c.p.y > 1.95;
+  for (let t = Math.min(c.t + (high ? Math.min(0.14, most) : most), flight.end - 0.09); t > c.t + 0.045; t -= 0.02) {
+    const { p, v } = at(flight, t);
+    const s = toLocal(b.side, p);
+    if (s.d < 0.2 || p.y < (high ? 2.12 : 0.36)) continue;
+    const grip = high ? c.grip : s.d < 2.35 ? (c.grip.startsWith('back') ? 'back-net' : 'fore-net') : c.grip;
+    const spot = spotFor(b.hand, b.side, p, grip);
+    if (timeTo(b, spot, POSE[grip].yaw, t - now, 0.14) > t - now) continue;
+    return { ...c, t, p, grip, spot, incoming: speed(v), stretch: 0, spare: Math.max(0.06, c.spare) };
+  }
+  return null;
+}
+
 /** 出手。返回的球路已经带上了误差，可能下网、可能出界 */
 export function hit(b: Body, c: Contact, q: Request): Shot {
   const from = c.p;
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
-  const jumped = from.y > REACH_TOP + 0.04 || (c.grip === 'over' && c.spare > 0.22 && q.quality > 0.72 && b.legs > 0.35);
-  const stroke = strokeFor(q.intent, from.y, me.d, jumped);
+  const stroke = strokeFor(q.intent, from.y, me.d);
   const bad = trouble(b, c, q.quality, q.defence);
   const might = force(b, c, q.quality, q.strength);
   // 越勉强越往里打：谁都会给自己留余地
@@ -224,12 +265,12 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       break;
     case 'clear':
       // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间
-      up = 30 + 17 * Math.min(1, c.stretch + (1 - b.legs) * 0.4);
+      up = 30 + 17 * Math.min(1, c.stretch + (1 - b.legs) * 0.4) + (q.flat === undefined ? 0 : 14 - 24 * q.flat);
       cap = 84 * might;
       d = COURT.halfLength - 0.3 - Math.min(2.2, bad * 1.7);
       break;
     case 'lift':
-      up = me.d < 2.6 ? 50 + 12 * c.stretch : 44 + 14 * c.stretch;
+      up = (me.d < 2.6 ? 50 + 12 * c.stretch : 44 + 14 * c.stretch) + (q.flat === undefined ? 0 : 8 - 24 * q.flat);
       // 又快又重的球只能借力挑，挑不远
       cap = 74 * (0.35 + 0.65 * might) * (1 - Math.min(0.5, Math.max(0, c.incoming - 22) * (0.032 - 0.022 * (q.defence ?? 0.5))));
       d = COURT.halfLength - 0.35 - Math.min(2.2, bad * 1.7);

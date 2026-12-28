@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { base, newBody } from '../src/game/body.ts';
-import { targetOf } from '../src/game/input.ts';
+import { aimAt, standAt } from '../src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
-import { learn, Match, type Wire } from '../src/game/match.ts';
+import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { vec } from '../src/game/physics.ts';
 import { won } from '../src/game/progress.ts';
 import { level, overall, RATINGS, skillOf } from '../src/game/ratings.ts';
 import { RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor } from '../src/game/roster.ts';
-import { type Contact, DEPTH, hit, type Intent, plan } from '../src/game/strokes.ts';
+import { type Contact, DEPTH, hit, type Intent, plan, spotOf } from '../src/game/strokes.ts';
 
 learn(OPPONENTS);
 
@@ -52,7 +52,7 @@ test('杀球有没有用看离网多远：中场的杀球大多接不到，底�
   }
   assert.ok(unreachable(RIVALS[2].skill, 5.9) < 0.2);
   // 重炮手在后场也杀得死人
-  assert.ok(unreachable(skillOf(playerOf('zed').ratings), 5.4) > 0.4);
+  assert.ok(unreachable(skillOf(playerOf('zack').ratings), 5.4) > 0.4);
 });
 
 test('力气：人没到位、反手头顶，高远球打不到底；三级的后场杀球比顶尖慢一大截', () => {
@@ -63,7 +63,7 @@ test('力气：人没到位、反手头顶，高远球打不到底；三级的�
   assert.ok(deep({ ...over(6, 2.3, 0, 0.5), grip: 'back-over' }) < 4.6);
   const kmh = (s: Skill) => { const { v } = strike(s, over(5.8, 2.6 + s.jump * 0.8), 'attack'); return Math.hypot(v.x, v.y, v.z) * 3.6; };
   assert.ok(kmh(RIVALS[2].skill) < 190, `${kmh(RIVALS[2].skill)}`);
-  assert.ok(kmh(skillOf(playerOf('zed').ratings)) > 380);
+  assert.ok(kmh(skillOf(playerOf('zack').ratings)) > 380);
 });
 
 test('落点：拖到哪就往哪打，超出这种打法打得到的范围就打到边上', () => {
@@ -74,19 +74,20 @@ test('落点：拖到哪就往哪打，超出这种打法打得到的范围就�
     assert.ok(Math.abs(x - r) < 0.45 && Math.abs(z - d) < 0.9, `${intent} 想打 ${r},${d} 落在 ${x.toFixed(2)},${z.toFixed(2)}`);
   }
   assert.ok(DEPTH.clear![0] < DEPTH.clear![1]);
-  // 手指往上推得越多越深；往右拖就是打到右边（对方的左手边）
-  assert.equal(targetOf(0, 0, 400, 800).intent, 'soft');
-  assert.equal(targetOf(0, -200, 400, 800).intent, 'deep');
-  assert.ok(targetOf(60, -100, 400, 800).target.r < 0 && targetOf(60, -100, 400, 800).aim > 0);
+  // 鼠标指得越深，打得越远；指右边就是打到右边（对方的左手边）；指出界了收到线里
+  assert.equal(aimAt({ r: 0, d: 1 }).intent, 'soft');
+  assert.equal(aimAt({ r: 0, d: 6 }).intent, 'deep');
+  assert.ok(aimAt({ r: -1.5, d: 4 }).aim > 0.5 && aimAt({ r: -9, d: 9 }).target.r >= -2.45 && aimAt({ r: -9, d: 9 }).target.d < 6.7);
 });
 
+const THREAT = { from: 4.5, jump: false, quality: 1, speed: 60 };
 test('预判和假动作：猜对方向起动快，猜反了慢；最后一刻换落点，对方先跑错', () => {
   const m = new Match(RIVALS[4], { random: seeded(2), target: 11 });
   const shot = (x: number) => strike(RIVALS[6].skill, over(4.5), 'attack', seeded(3), { r: x, d: 4.4 });
   const react = (wish: number | null, x: number) => {
     m.me.wish = wish === null ? null : { r: wish, d: 3.6 };
     m.me.body.r = 0;
-    (m as unknown as { guess: (...a: unknown[]) => void }).guess(m.me, { ...shot(x), flight: { ...shot(x).flight, land: vec(x, 0, 4.4) } }, false);
+    (m as unknown as { guess: (...a: unknown[]) => void }).guess(m.me, { ...shot(x), flight: { ...shot(x).flight, land: vec(x, 0, 4.4) } }, false, undefined, THREAT);
     return m.me.react;
   };
   const plain = react(null, 1.8);
@@ -95,18 +96,20 @@ test('预判和假动作：猜对方向起动快，猜反了慢；最后一刻�
   m.place({ r: 9, d: -3 });
   assert.deepEqual(m.me.wish, { r: 2, d: 1.5 });
   // 晃向一边、最后换到另一边
-  const run = (feint: boolean) => {
+  const run = (held: boolean, feint: boolean) => {
     let fooled = 0;
     for (let i = 0; i < 40; i++) {
-      const g = new Match(RIVALS[2], { random: seeded(50 + i) });
+      const g = new Match(RIVALS[2], { random: seeded((50 + i) * 7919919) });
       const s = strike(g.me.skill, over(5), 'soft');
-      (g as unknown as { guess: (...a: unknown[]) => void }).guess(g.foe, s, true, feint ? { intent: 'deep', aim: -0.9 } : undefined);
+      (g as unknown as { guess: (...a: unknown[]) => void }).guess(g.foe, s, held, feint ? { intent: 'deep', aim: -0.9 } : undefined, { ...THREAT, speed: 12 });
       if (g.foe.decoy) fooled++;
     }
     return fooled;
   };
-  assert.equal(run(false), 0);
-  assert.ok(run(true) > 20);
+  // 不停顿骗不到；光停顿偶尔骗到；停的时候再换方向，多半骗到
+  assert.equal(run(false, false), 0);
+  const [plainHold, turned] = [run(true, false), run(true, true)];
+  assert.ok(plainHold > 2 && plainHold < 20 && turned > plainHold + 8, `${plainHold} ${turned}`);
 });
 
 test('招牌反手杀：只有这一位反手高点也能杀，别人反手只有一半力', () => {
@@ -116,9 +119,9 @@ test('招牌反手杀：只有这一位反手高点也能杀，别人反手只�
     const { v } = hit({ ...newBody(1, 1, s.agility, s.stamina), backhand: s.backhand }, back, { intent: 'attack', aim: 0, quality: 0.95, smash: s.smash, spread: 0, strength: s.strength, defence: s.defence, random: () => 0.5 });
     return Math.hypot(v.x, v.y, v.z) * 3.6;
   };
-  assert.ok(speed('zed') > 270, `${speed('zed')}`);
-  assert.ok(speed('vic') < speed('zed') * 0.75, `${speed('vic')}`);
-  assert.deepEqual(ROSTER.filter((p) => p.backhand).map((p) => p.id), ['zed']);
+  assert.ok(speed('zack') > 270, `${speed('zack')}`);
+  assert.ok(speed('anders') < speed('zack') * 0.75, `${speed('anders')}`);
+  assert.deepEqual(ROSTER.filter((p) => p.backhand).map((p) => p.id), ['zack']);
 });
 
 test('比分：5、11、21 都要领先两分，21 分制封顶 30', () => {
@@ -145,7 +148,7 @@ test('球员和装备：越贵越强，装备有加就有减；联机拉平以�
   }
   for (const p of ROSTER) assert.ok(Math.abs(overall(level(p.ratings, 82)) - 82) <= 1, p.id);
   // 平抑以后长处还在
-  const zed = level(playerOf('zed').ratings, 82);
+  const zed = level(playerOf('zack').ratings, 82);
   assert.ok(zed.power > zed.stamina + 10);
   for (const k of RATINGS) assert.ok(zed[k] >= 20 && zed[k] <= 99);
   // 撞衫了对手换一身
@@ -172,7 +175,7 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
 
 test('联机：两台机器各算各的，网络有延迟，比分和每一分的结果还是一样', () => {
   const random = seeded(77);
-  const [A, B] = [playerOf('you'), playerOf('zed')].map((p) => ({ ...p, even: level(p.ratings, 82) }));
+  const [A, B] = [playerOf('you'), playerOf('zack')].map((p) => ({ ...p, even: level(p.ratings, 82) }));
   const side = (me: typeof A, foe: typeof A, first: boolean) =>
     new Match({ ...RIVALS[5], hand: foe.hand, skill: skillOf(foe.even) }, { target: 5, random, human: humanSkill(me.even), hand: me.hand, online: { first } });
   const games = [side(A, B, true), side(B, A, false)];
@@ -210,4 +213,89 @@ test('联机：两台机器各算各的，网络有延迟，比分和每一分�
   assert.ok(games.every((g) => g.phase === 'over'), '两边都打完了');
   assert.deepEqual(said[0], said[1]);
   assert.deepEqual([games[0].score[1], games[0].score[-1]], [games[1].score[-1], games[1].score[1]]);
+});
+
+test('杀球的把握：中场七成，中后场三四成，底线要跳起来杀才有四成；完美时机更难接，打在身上就接得到', () => {
+  const base = { from: 4, jump: false, quality: 0.8, speed: 66, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
+  const p = (o: Partial<typeof base>) => killChance({ ...base, ...o });
+  assert.ok(p({}) > 0.55 && p({ quality: 1 }) > 0.68 && p({ quality: 1 }) < 0.9, `中场 ${p({})} ${p({ quality: 1 })}`);
+  assert.ok(p({ from: 4.9, jump: true }) > 0.27 && p({ from: 4.9, jump: true, quality: 1 }) < 0.6, `中后场 ${p({ from: 4.9, jump: true })}`);
+  assert.ok(p({ from: 5.9, quality: 1 }) < 0.2 && p({ from: 5.9, jump: true, quality: 1 }) > 0.33, `底线 ${p({ from: 5.9, quality: 1 })} ${p({ from: 5.9, jump: true, quality: 1 })}`);
+  assert.ok(p({ wide: 0.2 }) < p({}) - 0.25 && p({ fooled: true }) > p({}) + 0.1);
+});
+
+test('越难接的球，时机越窄；点准了照样算完美', () => {
+  const [easy, hard] = [windowOf(0), windowOf(1)];
+  for (const k of ['clean', 'good', 'early', 'late'] as const) assert.ok(hard[k] < easy[k] && hard[k] > 0.03, k);
+  assert.equal(timing(0.02, 1), 1);
+  assert.ok(timing(0.1, 0) > 0.7 && timing(0.08, 1) < 0.7);
+});
+
+/** 假装一个人来打：时机差几十毫秒，站位对错各半。返回来球里有多少一点机会都没有 */
+function human(level: number, games: number, stand: 'none' | 'net' = 'none') {
+  const got = { balls: 0, none: 0, blameless: 0, cuts: 0, dives: 0 };
+  for (let g = 1; g <= games; g++) {
+    const random = seeded(g * 77 + level);
+    const m = new Match(OPPONENTS[level - 1], { random: seeded(g * 131 + level), target: 11 });
+    let seen = -1;
+    let off = 0;
+    for (let i = 0; i < 60 * 600 && m.phase !== 'over'; i++) {
+      m.step(1 / 60);
+      const c = m.me.contact;
+      if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press(random() < 0.5 ? 'deep' : 'soft', random() * 2 - 1);
+      if (stand === 'net' && m.phase === 'rally' && m.hitter === 1 && m.me.last === 'soft' && !m.me.wish) m.place(standAt({ x: 0, y: 1 }));
+      if (m.phase === 'rally' && m.hitter === -1 && seen !== m.hitAt) {
+        seen = m.hitAt;
+        off = (random() - 0.5) * 0.12;
+        got.balls++;
+        if (!c) got.none++;
+        if (!c && !m.me.fooled) got.blameless++;
+        if (c?.cut) got.cuts++;
+        if (m.me.dive) got.dives++;
+      }
+      if (c && !m.me.swing && m.phase === 'rally' && m.hitter === -1 && m.since >= c.t - 0.02 + off) m.press(c.p.y > 2 ? 'attack' : random() < 0.5 ? 'soft' : 'deep', random() < 0.5 ? -1 : 1);
+      m.take();
+    }
+  }
+  return got;
+}
+
+test('每一球都给机会：不是被骗得跑反了，就一定有圈，再难也有一瞬间；够不着的会鱼跃', () => {
+  for (const l of [2, 6, 9]) {
+    const r = human(l, 3);
+    assert.ok(r.balls > 40 && r.none <= r.balls * 0.07 && r.blameless <= r.balls * 0.05, `${l} 级 ${JSON.stringify(r)}`);
+    if (l === 9) assert.ok(r.dives > 3, JSON.stringify(r));
+  }
+});
+
+test('放网以后往前压，对方挑平的球截得到；不往前压就没有', () => {
+  assert.ok(human(4, 3, 'net').cuts > 0);
+  assert.equal(human(4, 3).cuts, 0);
+});
+
+test('停顿：球晚一点才碰，一拍只能停一次；停的时候换方向就是假动作', () => {
+  for (let i = 1; i < 40; i++) {
+    const m = new Match(RIVALS[1], { random: seeded(i), target: 11 });
+    for (let k = 0; k < 6000; k++) {
+      m.step(1 / 120);
+      m.take();
+      if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 0);
+      if (!m.canPause || m.me.contact!.t - m.since > 0.15) continue;
+      const t = m.me.contact!.t;
+      assert.ok(m.pause(-0.9));
+      assert.ok(m.me.contact!.t > t + 0.03 && !m.canPause && !m.pause());
+      while (m.since < m.me.contact!.t - 0.02) m.step(1 / 120);
+      assert.ok(m.press('deep', 0.9));
+      assert.ok(m.me.swing!.held && m.me.swing!.shown!.aim < 0);
+      return;
+    }
+  }
+  assert.fail('一次都没停成');
+});
+
+test('方向定落点、定站位：按右就打到对方的左手边，高远和挑球总是到底', () => {
+  assert.ok(spotOf('smash', 1, 0).r < -2 && spotOf('smash', -1, 0).r > 2);
+  assert.ok(spotOf('smash', 0, 1).d > spotOf('smash', 0, -1).d + 1);
+  assert.ok(spotOf('clear', 0, -1).d > 6 && spotOf('lift', 0, 1).d > 6);
+  assert.ok(standAt({ x: 0, y: 1 }).d < 2.75 && standAt({ x: 0, y: -1 }).d > 4.4 && standAt({ x: 1, y: 0 }).r > 1);
 });

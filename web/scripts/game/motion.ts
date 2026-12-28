@@ -24,6 +24,7 @@ const slides: number[] = [];
 const hips: number[] = [];
 const pops: string[] = [];
 const runs: [number, string][] = [];
+const far: [number, string][] = [];
 let through = 0;
 let frames = 0;
 
@@ -61,6 +62,8 @@ function watch(start: number, human: boolean) {
       if (match.shots.length < 2) continue;
       w.mover.update(0, match, w.f);
       misses.push(w.mover.miss ?? 0);
+      const from = match.shots.at(-2)!;
+      far.push([w.mover.miss ?? 0, `${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} 差 ${((w.mover.miss ?? 0) * 100).toFixed(0)} 厘米 ${e.shot.stroke} 接 ${from.stroke} ${e.dive ? '鱼跃' : ''}${e.cut ? '截' : ''}${e.held ? '停' : ''} 难 ${e.hard.toFixed(2)} 高 ${e.p.y.toFixed(2)} 片段 ${w.mover.playing}`]);
     }
     for (const w of people) {
       const a = w.mover.figure;
@@ -73,8 +76,8 @@ function watch(start: number, human: boolean) {
       const v = Math.hypot(a.pos[0].x - w.hip.x, a.pos[0].z - w.hip.z) / D;
       if (w.since > 3) {
         hips.push(v);
-        if (v > 7) runs.push([v, `${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${v.toFixed(1)} ${match.phase} 离击球 ${w.mover.sinceHit.toFixed(2)}`]);
-        speed.forEach((s, j) => !swinging && Math.abs(s - w.speed[j]) > JERK && pops.push(`${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${MOVING[j]} ${w.speed[j].toFixed(0)}→${s.toFixed(0)} ${match.phase}`));
+        if (v > 7) runs.push([v, `${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${v.toFixed(1)} ${match.phase} 离击球 ${w.mover.sinceHit.toFixed(2)} ${w.mover.playing}`]);
+        speed.forEach((s, j) => !swinging && Math.abs(s - w.speed[j]) > JERK && pops.push(`${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${MOVING[j]} ${w.speed[j].toFixed(0)}→${s.toFixed(0)} ${match.phase} ${w.mover.playing}`));
         [B.RightToeBase, B.LeftToeBase].forEach((bone, k) => {
           const down = w.mover.planted(k as 0 | 1);
           if (down && w.held[k]) slides.push(Math.hypot(a.pos[bone].x - w.toe[k].x, a.pos[bone].z - w.toe[k].z) / D);
@@ -99,6 +102,7 @@ for (const s of [1, 2]) watch(s, false);
 for (const s of [4, 5]) watch(s, true);
 const cm = (x: number) => (x * 100).toFixed(1);
 console.log(`拍面离球：中位 ${cm(at(misses, 0.5))}，90% ${cm(at(misses, 0.9))}，最大 ${cm(at(misses, 1))} 厘米（${misses.length} 拍）`);
+console.log(far.toSorted((a, b) => b[0] - a[0]).slice(0, 9).map((r) => r[1]).join('\n'));
 console.log(`踩住的脚滑动：中位 ${at(slides, 0.5).toFixed(3)}，90% ${at(slides, 0.9).toFixed(2)} 米/秒`);
 console.log(`跑动：99% ${at(hips, 0.99).toFixed(1)}，最大 ${at(hips, 1).toFixed(1)} 米/秒\n${runs.toSorted((a, b) => b[0] - a[0]).slice(0, 8).map((r) => r[1]).join('\n')}`);
 console.log(`拍子穿过身体：${((through / frames) * 100).toFixed(2)}% 的帧`);
