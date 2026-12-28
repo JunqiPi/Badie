@@ -46,7 +46,7 @@ export interface Contact {
 }
 
 export const REACH_TOP = 2.62;
-/** 击球点高过这里，脚就离地了：跳杀只认真跳起来的 */
+/** 击球点高过这里，要跳起来才打得到 */
 export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
 /** arm：手臂已经伸出去多少（0–1）。球来得太快时手还没伸开，只够得着身边的 */
@@ -211,7 +211,8 @@ const DEG = Math.PI / 180;
 export function strokeFor(intent: Intent, y: number, d: number, leap = false): Stroke {
   if (intent === 'attack') {
     if (d < 2.3) return y > 1.72 ? 'kill' : 'push';
-    if (y >= 2.05) return leap || airborne(y) ? 'jump-smash' : 'smash';
+    // 点早了打得高一点，不算跳杀：跳没跳看的是脚
+    if (y >= 2.05) return leap ? 'jump-smash' : 'smash';
     return y > 1.0 ? 'drive' : 'push';
   }
   if (intent === 'deep') return y >= 1.9 ? 'clear' : 'lift';
@@ -263,7 +264,7 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   const from = c.p;
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
-  const stroke = strokeFor(q.intent, from.y, me.d, c.leap);
+  const stroke = strokeFor(q.intent, from.y, me.d, c.leap || c.cut);
   const skill = hands(q.spread);
   // 正在翻跟头的球（刚滚过网）拍面找不准，手上功夫好的影响小
   const rough = trouble(b, c, q.quality, q.defence) + (q.tumbling ? 0.5 - 0.3 * skill : 0);
@@ -387,10 +388,30 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     // 球贴着网快落地了：勾不到那么近，就勾远一点，先过去再说
     shot = flattest(from, to, scoop) ?? flattest(from, toWorld(far, { r, d: d + 0.6 }), scoop) ?? flattest(from, toWorld(far, { r, d: d + 1.4 }), scoop);
   }
-  else shot = flattest(from, to, { cap, margin: net + over }) ?? flattest(from, to, { cap: Math.max(cap, 30), margin: net + over });
+  else if (stroke === 'smash' || stroke === 'jump-smash') shot = down(from, far, target, Math.max(cap, 26), net + over);
+  else {
+    // 平抽、推、吊、挡：够不到就落得近一点
+    shot = flattest(from, to, { cap, margin: net + over });
+    for (let x = d; !shot && x > 0.8; x -= 0.5) shot = flattest(from, toWorld(far, { r, d: x }), { cap: Math.max(cap, 30), margin: net + over, highest: me.d > 2.3 ? 39 : 80 });
+  }
   shot ??= lob(from, to, 60 * DEG, 60) ?? strongest(from, to, 50 * DEG, 60);
 
   return { stroke, intent: q.intent, v: shot.v, flight: shot.flight, target, ...(cord && (shot.flight.clearance ?? 1) < 0.05 ? { cord } : {}) };
+}
+
+/**
+ * 往下压：力气够不到想打的地方，就落得近一点；离网太远、力气又小，就擦着网平平地过去。
+ * 杀球再没力气也不会往天上飞
+ */
+function down(from: Vec, far: Side, target: Spot, cap: number, margin: number) {
+  for (let d = target.d; d > 1.5; d -= 0.4) {
+    const shot = flattest(from, toWorld(far, { r: target.r, d }), { cap, margin, highest: 3 });
+    if (shot) return shot;
+  }
+  const to = toWorld(far, target);
+  let shot = strongest(from, to, 0, cap);
+  for (let e = 1; e <= 9 && (shot.flight.clearance ?? -1) < margin; e++) shot = strongest(from, to, e * DEG, cap);
+  return shot;
 }
 
 /** 力气不够打到底：用全力，能到哪算哪 */

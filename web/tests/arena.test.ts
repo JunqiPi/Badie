@@ -117,6 +117,22 @@ test('预判和假动作：猜对方向起动快，猜反了慢；最后一刻�
   assert.ok(plainHold > 2 && plainHold < 20 && turned > plainHold + 8, `${plainHold} ${turned}`);
 });
 
+test('杀球只往下走：新手没力气、没到位、累了，也是落得近一点，不会变成高远球', () => {
+  const random = seeded(11);
+  for (const id of ['you', 'nok', 'kai', 'li']) {
+    const s = humanSkill(playerOf(id).ratings, id);
+    for (let i = 0; i < 250; i++) {
+      const b = { ...newBody(1, 1, s.agility, s.stamina), legs: 0.1 + 0.9 * random() };
+      const c: Contact = { ...over(3 + 3.4 * random(), 2.06 + 0.7 * random()), stretch: random(), spare: 0.2 * random() };
+      const shot = hit(b, c, { intent: 'attack', aim: random() * 2 - 1, quality: 0.3 + 0.7 * random(), smash: s.smash, spread: s.spread, strength: s.strength, defence: s.defence, random });
+      const up = Math.atan2(shot.v.y, Math.hypot(shot.v.x, shot.v.z)) * 57.3;
+      assert.equal(shot.stroke, 'smash');
+      assert.ok(up < 10, `${id} 离网 ${c.p.z} 高 ${c.p.y}：仰角 ${up}`);
+      assert.ok(shot.flight.land.z < 0 && shot.flight.land.z > -COURT.halfLength - 0.6 || (shot.flight.clearance ?? 0) < 0.03, `${id} 落在 ${shot.flight.land.z}`);
+    }
+  }
+});
+
 test('招牌反手杀：只有这一位反手高点也能杀，别人反手只有一半力', () => {
   const back: Contact = { ...over(5.4, 2.7), grip: 'back-over' };
   const speed = (id: string) => {

@@ -488,7 +488,7 @@ export class Match {
     const c = f.contact;
     if (this.phase !== 'rally' || this.hitter === 1 || !c || f.swing) return null;
     const { d } = toLocal(1, c.p);
-    return { deep: strokeFor('deep', c.p.y, d), attack: strokeFor('attack', c.p.y, d, c.leap), soft: strokeFor('soft', c.p.y, d) };
+    return { deep: strokeFor('deep', c.p.y, d), attack: strokeFor('attack', c.p.y, d, c.leap || c.cut), soft: strokeFor('soft', c.p.y, d) };
   }
 
   /** 连着打正的火候，0–3：杀球重一点点 */
