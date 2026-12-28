@@ -30,6 +30,8 @@ export interface Skill {
   reads: number;
   /** 停顿、晃一下再出手的概率 */
   hold: number;
+  /** 反手高点能打出正手几成力。多数人五六成，招牌反手杀的人八成多 */
+  backhand?: number;
 }
 
 /** 各种球的偏好：1 = 不偏不倚 */
@@ -63,7 +65,7 @@ export interface Rival {
   taste: Taste;
   look: Look;
   /** 动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有 */
-  style?: 0 | 1;
+  style?: 0 | 1 | 2;
 }
 
 const skill = (agility: number, stamina: number, reaction: number, spread: number, touch: number, [smash, strength, jump]: [number, number, number], defence: number, eager: number, sense: number, reads: number, hold: number): Skill => ({

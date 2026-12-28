@@ -106,7 +106,7 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       const height = Math.min(1, Math.max(0, (p.y - 0.3) / 2.3));
       // 网前冒高的球：抢在它掉下去之前扑
       const rush = s.d < 1.7 && p.y > 1.6 ? 0.55 : 0;
-      const score = height * 1.7 + rush - (t - now) * (0.55 + 0.75 * eager) - stretch * 1.15 - (grip === 'back-over' ? 0.55 : 0) - (grip === 'round' ? 0.05 : 0);
+      const score = height * 1.7 + rush - (t - now) * (0.55 + 0.75 * eager) - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
         best = { t, p, incoming: speed(v), grip, spot, stretch, spare };
@@ -170,7 +170,7 @@ export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
 
 /** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
 export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
-  strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.88 + 0.12 * b.legs) * (0.74 + 0.26 * quality);
+  strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? b.backhand ?? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.88 + 0.12 * b.legs) * (0.74 + 0.26 * quality);
 
 /** 每种打法落点能选的深浅：近、常用、远（离网多少米） */
 export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
@@ -201,7 +201,7 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     case 'smash':
     case 'jump-smash': {
       const lift = stroke === 'jump-smash' ? 1.08 : 1;
-      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.45 * c.stretch) * (c.grip === 'back-over' ? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
+      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.45 * c.stretch) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
       // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
       d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
       net = 0.06;

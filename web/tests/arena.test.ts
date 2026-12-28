@@ -10,7 +10,7 @@ import { vec } from '../src/game/physics.ts';
 import { won } from '../src/game/progress.ts';
 import { level, overall, RATINGS, skillOf } from '../src/game/ratings.ts';
 import { RIVALS, type Skill } from '../src/game/rivals.ts';
-import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER } from '../src/game/roster.ts';
+import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor } from '../src/game/roster.ts';
 import { type Contact, DEPTH, hit, type Intent, plan } from '../src/game/strokes.ts';
 
 learn(OPPONENTS);
@@ -107,6 +107,18 @@ test('预判和假动作：猜对方向起动快，猜反了慢；最后一刻�
   };
   assert.equal(run(false), 0);
   assert.ok(run(true) > 20);
+});
+
+test('招牌反手杀：只有这一位反手高点也能杀，别人反手只有一半力', () => {
+  const back: Contact = { ...over(5.4, 2.7), grip: 'back-over' };
+  const speed = (id: string) => {
+    const s = skillFor(id, playerOf(id).ratings);
+    const { v } = hit({ ...newBody(1, 1, s.agility, s.stamina), backhand: s.backhand }, back, { intent: 'attack', aim: 0, quality: 0.95, smash: s.smash, spread: 0, strength: s.strength, defence: s.defence, random: () => 0.5 });
+    return Math.hypot(v.x, v.y, v.z) * 3.6;
+  };
+  assert.ok(speed('zed') > 270, `${speed('zed')}`);
+  assert.ok(speed('vic') < speed('zed') * 0.75, `${speed('vic')}`);
+  assert.deepEqual(ROSTER.filter((p) => p.backhand).map((p) => p.id), ['zed']);
 });
 
 test('比分：5、11、21 都要领先两分，21 分制封顶 30', () => {

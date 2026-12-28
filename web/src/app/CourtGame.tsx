@@ -6,9 +6,9 @@ import type { Sound } from '../game/audio';
 import type { GameEvent, LoggedShot, Match } from '../game/match';
 import { earned, type Outfit } from '../game/kit';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
-import { level, overall, skillOf } from '../game/ratings';
+import { level, overall } from '../game/ratings';
 import { RIVALS, type Rival } from '../game/rivals';
-import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf } from '../game/roster';
+import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor } from '../game/roster';
 import type { Stage, View } from '../game/scene/stage';
 import type { Intent } from '../game/strokes';
 import { because, lessons, strokeName, tips } from '../game/words';
@@ -67,7 +67,7 @@ const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
 /** 朋友也当成一个对手来画 */
 const rivalOf = (f: Friend): Rival => {
   const p = playerOf(f.outfit.player);
-  return { level: 6, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillOf(evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style };
+  return { level: 6, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style };
 };
 type RoomState = { code: string; status: 'waiting' | 'joining' | 'full' | 'failed' | 'left' | 'playing'; again: 'no' | 'me' | 'them' };
 /** 1–9 级是球馆里的人，后面是世界巡回赛 */
@@ -228,8 +228,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setOnline(null);
     }
     const m = friend
-      ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit)), hand, online: { first: friend.first } })
-      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit)), hand });
+      ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
+      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit), saved.outfit.player), hand });
     match.current = m;
     if (import.meta.env.DEV) Object.assign(window, { badieMatch: m });
     setRival(next);

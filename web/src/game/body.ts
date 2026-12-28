@@ -17,6 +17,8 @@ export interface Spot {
 }
 
 export interface Body {
+  /** 反手高点能打出正手几成力，不写就是一般人 */
+  backhand?: number;
   side: Side;
   /** 1 = 右手，−1 = 左手 */
   hand: 1 | -1;

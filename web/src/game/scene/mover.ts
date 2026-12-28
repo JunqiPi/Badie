@@ -282,13 +282,15 @@ export interface Step {
 const WANT: Record<Grip, Record<string, number>> = {
   over: { over: 0 },
   round: { over: 0.1, 'back-over': 1.6 },
-  'back-over': { 'back-over': 0, over: 0.7 },
+  'back-over': { 'back-over': 0, over: 2.6 },
   fore: { fore: 0, 'fore-net': 0.35 },
   back: { back: 0, 'back-net': 0.35 },
   'fore-net': { 'fore-net': 0, fore: 0.5 },
   'back-net': { 'back-net': 0, back: 0.5 },
   under: { back: 0.1, 'back-net': 0.1, fore: 0.3, 'fore-net': 0.3 },
 };
+/** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮 */
+const who = (id: string) => (id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
 const DIVE = { fore: { 'dive-fore': 0, fore: 2.2 }, back: { 'dive-back': 0, back: 2.2 } };
 
@@ -312,7 +314,7 @@ export class Mover {
   eye = V();
   near = false;
   /** 挑动作时偏向哪一位真实球员；null = 都行 */
-  style: 0 | 1 | null = null;
+  style: 0 | 1 | 2 | null = null;
   private lib: MoveLibrary;
   private play: Play | null = null;
   private pose = new Pose();
@@ -386,7 +388,7 @@ export class Mover {
       if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 0.5) * 0.25;
       if (hard && m.k === 'bhdrop') cost += 0.4;
       // 进攻型和控制型的人，动作不一样
-      if (this.style !== null && this.lib.streams[m.s].id.endsWith('O') !== (this.style === 1)) cost += 0.32;
+      if (this.style !== null && who(this.lib.streams[m.s].id) !== this.style) cost += 1;
       const used = this.recent.indexOf(m);
       if (used >= 0) cost += 0.55 - used * 0.06;
       if (cost < low) {

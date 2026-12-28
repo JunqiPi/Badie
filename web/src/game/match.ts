@@ -112,7 +112,7 @@ export interface Fighter {
 }
 
 const fighter = (side: Side, hand: 1 | -1, skill: Skill): Fighter => ({
-  side, body: newBody(side, hand, skill.agility, skill.stamina), skill, contact: null, dive: false, swing: null, stuck: 0, react: 0.17, last: 'none', shuttle: 0, air: 0, up: 0, hold: false, home: { r: 0, d: 3.4 }, wish: null, decoy: null, tight: false,
+  side, body: { ...newBody(side, hand, skill.agility, skill.stamina), backhand: skill.backhand }, skill, contact: null, dive: false, swing: null, stuck: 0, react: 0.17, last: 'none', shuttle: 0, air: 0, up: 0, hold: false, home: { r: 0, d: 3.4 }, wish: null, decoy: null, tight: false,
 });
 
 /** 没选球员时，玩家就是名单上的第一位 */

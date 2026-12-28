@@ -16,8 +16,10 @@ export interface Player {
   line: string;
   ratings: Ratings;
   look: Look;
-  /** 动作更像哪一类真实球员：0 控制型，1 进攻型 */
-  style: 0 | 1;
+  /** 用哪位真实球员的动作：0 控制型，1 高个子重炮，2 弹跳型重炮 */
+  style: 0 | 1 | 2;
+  /** 招牌反手杀：反手高点能打出正手几成力 */
+  backhand?: number;
   price: number;
 }
 
@@ -69,11 +71,11 @@ export const ROSTER: Player[] = [
     look: { skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94 },
   },
   {
-    id: 'zed', name: 'Zed Jay', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Jumps higher and hits harder than anyone. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
+    id: 'zed', name: 'Zed Jay', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Smashes hardest, even with the backhand. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
     look: { skin: '#d9a57b', hair: '#17110e', cut: 'crop', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86 },
   },
   {
-    id: 'linus', name: 'Linus Dane', tier: 'legend', hand: -1, style: 1, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
+    id: 'linus', name: 'Linus Dane', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
     look: { skin: '#dca67d', hair: '#17110e', cut: 'crop', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78 },
   },
 ];
@@ -83,8 +85,11 @@ export const playerOf = (id: string) => ROSTER.find((p) => p.id === id) ?? ROSTE
 /** 这一身上场时的能力值：球员 + 球拍 + 球鞋 */
 export const ratingsOf = (o: Outfit) => plus(plus(playerOf(o.player).ratings, racketOf(o.racket).add), shoesOf(o.shoes).add);
 
+/** 能力值加上这位球员的招牌球 */
+export const skillFor = (player: string, r: Ratings): Skill => ({ ...skillOf(r), backhand: playerOf(player).backhand });
+
 /** 玩家操作的人：选球归玩家，跑动和力气归球员；等球掉到舒服的高度再打，留出看球的时间 */
-export const humanSkill = (r: Ratings): Skill => ({ ...skillOf(r), eager: 0.45, sense: 0, hold: 0 });
+export const humanSkill = (r: Ratings, player = 'you'): Skill => ({ ...skillFor(player, r), eager: 0.45, sense: 0, hold: 0 });
 
 export function lookOf(o: Outfit): Look {
   const own = playerOf(o.player).look;
@@ -100,7 +105,7 @@ export const apart = (theirs: Look, mine: Look): Look =>
 /** 九级都打过了，还有六位顶尖球员等着 */
 const tour = (id: string, level: number, taste: Taste): Rival => {
   const p = playerOf(id);
-  return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillOf(p.ratings), taste, look: p.look, style: p.style };
+  return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(id, p.ratings), taste, look: p.look, style: p.style };
 };
 export const TOUR: Rival[] = [
   tour('vic', 10, { smash: 1.9, 'jump-smash': 1.9, clear: 1.2 }),
