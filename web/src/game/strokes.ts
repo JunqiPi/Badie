@@ -226,7 +226,7 @@ export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
 /** 每种打法落点能选的深浅：近、常用、远（离网多少米） */
 export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
   smash: [3.6, 5.4, 6.2], 'jump-smash': [3.4, 5.4, 6.2], kill: [2.4, 3.7, 5.2], drive: [4.0, 5.4, 6.2], push: [4.2, 5.7, 6.35],
-  clear: [5.2, 6.2, 6.42], lift: [5.0, 6.1, 6.4], drop: [1.4, 2.1, 3.0], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
+  clear: [5.2, 6.2, 6.42], lift: [5.0, 6.1, 6.4], drop: [1.4, 2.1, 3.0], net: [0.35, 0.55, 1.4], block: [0.4, 0.75, 1.9],
 };
 
 /**
@@ -253,7 +253,9 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
   const stroke = strokeFor(q.intent, from.y, me.d, c.leap);
-  const bad = trouble(b, c, q.quality, q.defence);
+  const rough = trouble(b, c, q.quality, q.defence);
+  // 挡网是借力：拍面对上就行，人再狼狈也能挡得很近。挡得好不好，先看点得准不准，再看反应
+  const bad = stroke === 'block' ? Math.min(rough, 0.9 * (1 - q.quality) + rough * (0.34 - 0.24 * (q.defence ?? 0.5))) : rough;
   const might = force(b, c, q.quality, q.strength);
   // 越勉强越往里打：谁都会给自己留余地
   const margin = EDGE + Math.min(0.5, bad * 0.55);
@@ -320,8 +322,8 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       break;
     case 'block':
       cap = 17;
-      d = 1.35 + bad * 0.6;
-      net = 0.13;
+      d = 0.75 + bad * 0.6;
+      net = 0.07;
       break;
     default:
       break;

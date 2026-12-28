@@ -496,3 +496,19 @@ test('新手：能力低、不会跳杀；赢点数加点，最多 90，越往�
   assert.ok(sql.includes('when n < 60 then 10 when n < 70 then 20 when n < 80 then 40 else 80') && sql.includes('> 90'));
   assert.deepEqual([59, 60, 69, 70, 79, 80].map((n) => trainCost(n, 1)), [10, 20, 20, 40, 40, 80]);
 });
+
+test('接杀挡网：人再狼狈，点准了也挡得到网前一米；点晚了、反应差才会飘出去', () => {
+  // 在离网 4 米、贴着膝盖接一记重杀，人已经跨到底了
+  const c: Contact = { t: 0.35, p: { x: 1.4, y: 0.6, z: 3.4 }, incoming: 34, grip: 'fore', spot: { r: 0.7, d: 4 }, stretch: 1, spare: 0 };
+  const land = (id: string, quality: number, near: number) => {
+    const p = playerOf(id);
+    const k = humanSkill(p.ratings, id);
+    const random = seeded(9);
+    const far = Array.from({ length: 80 }, () => -hit(newBody(1, 1, k.agility, k.stamina), c, { intent: 'soft', aim: 0.5, quality, smash: k.smash, spread: k.spread, strength: k.strength, defence: k.defence, target: { r: -1, d: near }, random }).flight.land.z).sort((a, b) => a - b);
+    return far[40];
+  };
+  const middle = DEPTH.block![1];
+  assert.ok(land('min-jun', 1, middle) < 1.15 && land('kirito', 1, middle) < 1.05, `${land('min-jun', 1, middle)} ${land('kirito', 1, middle)}`);
+  assert.ok(land('min-jun', 1, DEPTH.block![0]) < 0.8);
+  assert.ok(land('min-jun', 0.45, middle) > land('min-jun', 1, middle) + 0.15);
+});
