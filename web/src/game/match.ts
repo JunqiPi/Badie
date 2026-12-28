@@ -17,7 +17,7 @@ export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
  */
 export const windowOf = (hard: number, heavy = 0) => {
   const mix = (a: number, b: number) => a * (b / a) ** heavy;
-  return { clean: mix(0.065 - 0.021 * hard, 0.014), good: mix(0.142 - 0.053 * hard, 0.024), early: mix(0.5 - 0.236 * hard, 0.036), late: mix(0.295 - 0.195 * hard, 0.032) };
+  return { clean: mix(0.065 - 0.021 * hard, 0.018), good: mix(0.142 - 0.053 * hard, 0.03), early: mix(0.5 - 0.236 * hard, 0.045), late: mix(0.295 - 0.195 * hard, 0.04) };
 };
 /** 从对方出手到自己起动，秒。会接杀的人看对方架拍就准备好了；杀过来的球只有零点三四秒，谁都得提前半拍 */
 export const reactTo = (s: Pick<Skill, 'reaction' | 'defence'>, smash: boolean) => s.reaction * (smash ? 0.84 - 0.3 * s.defence : 1);

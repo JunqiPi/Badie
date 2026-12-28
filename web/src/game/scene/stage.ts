@@ -3,14 +3,16 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match, windowOf } from '../match.ts';
+import { pace } from '../pace.ts';
 import { type Flight, at as flightAt } from '../physics.ts';
 import { toWorld } from '../body.ts';
 import { type Outfit, OUTFIT, racketOf, RACKETS } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
-import { strokeFor } from '../strokes.ts';
+import { settled, strokeFor, type Stroke } from '../strokes.ts';
 import { type Arena, buildArena, reflect } from './arena.ts';
 import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
+import { CUT, CutIn, type CutKind } from './cutin.ts';
 import { Beam, Burst, Confetti, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
@@ -20,9 +22,6 @@ import { SUN, screen as paper } from './toon.ts';
 
 /** locker = 更衣室：镜头绕到网前看自己选的球员 */
 export type View = 'first' | 'behind' | 'watch' | 'locker';
-
-/** 球在飞的时候，整场比真实时间快多少 */
-const TEMPO = 1.18;
 
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const HAZE = new THREE.Color('#231c42');
@@ -38,6 +37,8 @@ export interface StageOptions {
   quality: number;
   onEvent(e: GameEvent): void;
   onFrame?(stage: Stage): void;
+  /** 切特写了：谁、哪一拍、多少秒 */
+  onCut?(cut: { kind: CutKind; mine: boolean; stroke: Stroke; kmh: number; long: number; shape: CutIn['shape'] }): void;
   /** 手机切到后台、内存紧张时，系统会把画面收走：gone = 没了；之后多半会还回来 */
   onLost?(gone: boolean): void;
 }
@@ -63,6 +64,12 @@ export class Stage {
   /** 两个人脚下的体力 */
   private gauge = [new Gauge(), new Gauge()];
 
+  private cut = new CutIn();
+  /** 看过的那一次挥拍；这一分切过特写没有；上一次是什么时候；切过的那一拍什么时候碰球 */
+  private swung: object | null = null;
+  private cutUsed = false;
+  private cutAt = -99;
+  private cutHit = -1;
   private shock = new Shock();
   private shuttle = makeShuttle();
   private trail = new Trail();
@@ -126,6 +133,7 @@ export class Stage {
     this.build(crowd.parts.get('fan')!, body, moves, accent);
     // 着色器先编译好，第一拍不会卡
     await this.renderer.compileAsync(this.scene, this.camera);
+    await this.cut.warm(this.renderer, this.scene, this.me.figure);
   }
 
   private build(fan: THREE.BufferGeometry, body: AthleteAsset, moves: MoveLibrary, accent: string) {
@@ -181,6 +189,9 @@ export class Stage {
     } else this.wear(outfit);
     this.target.set(null);
     this.stand.set(null);
+    this.cut.stop();
+    this.cutUsed = false;
+    this.cutHit = -1;
     this.stop = this.linger = this.trauma = 0;
     if (this.party || this.trial) this.o.sound?.hush();
     this.entry = this.party = this.trial = null;
@@ -576,6 +587,7 @@ export class Stage {
     c.removeEventListener('webglcontextlost', this.lost);
     c.removeEventListener('webglcontextrestored', this.found);
     this.arena?.dispose();
+    this.cut.dispose();
     this.renderer.dispose();
   }
 
@@ -595,10 +607,9 @@ export class Stage {
   tick(real: number) {
     const { match } = this;
     if (!match) return;
-    // 打起来比真实时间快一点（转播片子也是这么剪的）；分与分之间照原速，人走路才像走路
-    // 杀过来的球本来就快，照真实速度，不再加快
-    const smashed = match.phase === 'rally' && match.hitter === -1 && match.me.heavy > 0;
-    let dt = real * this.speed * (match.phase === 'dead' || match.phase === 'over' || smashed ? 1 : TEMPO);
+    this.closeUp();
+    this.cut.update(real);
+    let dt = real * this.speed * pace(match);
     // 联机时两边的时间要一样，不定帧、不慢放
     if (this.stop > 0) {
       this.stop -= real;
@@ -606,7 +617,7 @@ export class Stage {
     } else if (this.linger > 0) {
       this.linger -= real;
       dt *= 0.32;
-    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && match.me.heavy < 0.15 && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
+    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && !/smash|kill/.test(match.shots.at(-1)?.stroke ?? '') && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
       // 够不着、扑出去的那一瞬间慢一点，看得清、来得及点。杀过来的球不慢放：接不接得到看反应和预判
       dt *= 0.62;
     }
@@ -759,6 +770,7 @@ export class Stage {
       // 完美杀球：时机正好的重杀、扑球、拦截
       const perfect = hard && e.quality > 0.9 && !match.demo;
       this.blast = perfect;
+      if (perfect && e.side === -1 && !calm && this.view !== 'watch') this.show('smash', -1, e.shot.stroke, e.kmh);
       if (perfect) this.burst.smash(e.p, e.shot.v, e.side === 1 ? 1.25 : 1.5);
       else if (this.view !== 'watch') {
         if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
@@ -767,8 +779,10 @@ export class Stage {
       if (!calm && this.view !== 'watch') {
         if (perfect) {
           if (!match.online) {
-            this.stop = e.side === 1 ? 0.075 : 0.045;
-            this.linger = e.side === 1 ? 0.16 : 0;
+            // 出手前已经定过格的，碰到球就放开，让球一下子出去
+            const shown = e.side === 1 && Math.abs(this.cutHit - match.hitAt) < 0.06;
+            this.stop = shown ? 0.05 : e.side === 1 ? 0.075 : 0.045;
+            this.linger = e.side === 1 && !shown ? 0.16 : 0;
           }
           this.trauma = Math.min(1, this.trauma + (e.side === 1 ? 0.85 : 0.6));
           this.kick = 1.5;
@@ -803,12 +817,52 @@ export class Stage {
       }
       sound?.bounce(e.p, e.speed);
     } else if (e.type === 'point') {
+      // 一拍杀死的：赢的那个人的脸
+      const last = this.lastHit;
+      if (this.blast && last && last.side === e.to && !match.demo && !this.o.calm && this.view !== 'watch') this.show('finish', e.to, last.shot.stroke, last.kmh);
       this.me.react(e.to === 1, match.clock);
       this.foe.react(e.to === -1, match.clock);
       const thrill = clamp(0.45 + e.shots.length * 0.035);
       this.arena.stands.cheer(thrill);
       sound?.crowd(thrill * (match.demo ? 0 : 0.3 + match.rival.level * 0.08), e.to === 1);
     }
+  }
+
+  /** 自己打出完美杀球、极限救球：碰到球之前顿一下，边上切特写。一分里最多一次，隔几秒才有下一次，多了就烦了 */
+  private closeUp() {
+    const match = this.match!;
+    const { me } = match;
+    const s = me.swing;
+    if (match.phase === 'ready') this.cutUsed = false;
+    if (!s || s === this.swung) return;
+    this.swung = s;
+    const c = me.contact;
+    if (!c || match.demo || this.o.calm || this.view === 'watch' || this.speed !== 1 || match.phase !== 'rally') return;
+    const now = performance.now() / 1000;
+    if (this.cutUsed || now - this.cutAt < 5) return;
+    const good = s.quality / (me.dive ? 0.62 : 1) > 0.9;
+    const stroke = strokeFor(s.intent, c.p.y, Math.abs(c.p.z), me.leap > 0);
+    const kind = good && !me.dive && /smash|kill/.test(stroke) && settled(c) > 0.5 ? 'smash' : good && (me.dive || me.hard > 0.75) ? 'save' : null;
+    if (!kind) return;
+    this.cutAt = now;
+    this.cutUsed = true;
+    // 联机时两边的时间要一样，不顿
+    if (!match.online) {
+      this.stop = kind === 'smash' ? 0.1 : 0.05;
+      this.o.sound?.dip(this.stop - 0.04);
+    }
+    this.show(kind, 1, stroke, 0);
+    // 碰到球的时候 hitAt 就是这一刻：那时不用再定一次格
+    this.cutHit = match.hitAt + s.t;
+  }
+  private show(kind: CutKind, side: 1 | -1, stroke: Stroke, kmh: number) {
+    const who = side === 1 ? this.me : this.foe;
+    if (this.view === 'first' && side === 1) who.figure.headless(false);
+    who.figure.face.draw(kind === 'finish' ? 'happy' : 'effort', 1, 0);
+    this.cut.low = this.low;
+    this.cut.play(kind, who.figure, side === 1, this.renderer, this.scene);
+    if (this.view === 'first' && side === 1) who.figure.headless(true);
+    this.o.onCut?.({ kind, mine: side === 1, stroke, kmh, long: CUT[kind], shape: this.cut.shape });
   }
 
   /** 挥拍的风声从碰球前 0.15 秒就开始，和后面的击球是同一声 */
@@ -820,7 +874,7 @@ export class Stage {
       const serving = match.phase === 'ready' && match.serving && match.server === f.side;
       const left = serving ? match.serving!.at - match.clock : match.phase === 'rally' && match.hitter !== f.side && f.swing ? f.swing.t - match.since : 9;
       const id = serving ? match.serving!.at : match.hitAt;
-      const wait = left / (TEMPO * Math.max(0.2, this.speed));
+      const wait = left / (pace(match) * Math.max(0.2, this.speed)) + Math.max(0, this.stop);
       if (wait > 0.15 || wait < 0 || this.wound[f.side] === id) continue;
       this.wound[f.side] = id;
       const p = f.contact?.p ?? match.shuttle.p;
@@ -1034,5 +1088,6 @@ export class Stage {
     this.foe.figure.lite = !close;
     this.me.figure.lite = !close && this.o.quality <= 0.6;
     this.renderer.render(this.scene, this.camera);
+    this.cut.render(this.renderer);
   }
 }

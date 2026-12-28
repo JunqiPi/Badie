@@ -278,7 +278,7 @@ sealed class Replay
                 }
                 Tally.Row(want, row, $"第 {i} 帧 {want[1].GetString()}");
             }
-            for (; more && inputs.Current[0].GetInt32() == i; more = inputs.MoveNext()) Act(m, inputs.Current, i);
+            for (; more && inputs.Current[0].GetInt32() == i; more = inputs.MoveNext()) Act(m, inputs.Current, i, Tally);
             foreach (var w in m.Wires) Wired(ref wires, w, i);
             m.Wires.Clear();
         }
@@ -306,7 +306,7 @@ sealed class Replay
         Tally.Row(doc.RootElement, got, $"第 {i} 帧发出的 {w.K}");
     }
 
-    static Match Open(JsonElement g)
+    public static Match Open(JsonElement g)
     {
         Rival foe;
         if (g.TryGetProperty("twin", out var t))
@@ -340,11 +340,11 @@ sealed class Replay
         return new Match(foe, o);
     }
 
-    void Act(Match m, JsonElement a, int i)
+    public static void Act(Match m, JsonElement a, int i, Tally tally)
     {
         var name = a[1].GetString();
         var where = $"第 {i} 帧 {name}";
-        void Said(int at, bool got) => Tally.Same(a[at], Json.Flag(got), where);
+        void Said(int at, bool got) => tally.Same(a[at], Json.Flag(got), where);
         switch (name)
         {
             case "press":
@@ -361,8 +361,8 @@ sealed class Replay
             case "bound":
             {
                 var s = m.Bound(m.Who(a[2].GetInt32()), a[3].GetDouble());
-                Tally.Same(a[4], s.R, where);
-                Tally.Same(a[5], s.D, where);
+                tally.Same(a[4], s.R, where);
+                tally.Same(a[5], s.D, where);
                 break;
             }
             case "wire": m.Receive(a[2].Wire()); break;

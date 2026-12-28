@@ -419,6 +419,16 @@ export class Sound {
     return (ctx.currentTime - song.from - (ctx.outputLatency || ctx.baseLatency || 0)) / song.beat;
   }
 
+  /** 特写定格的那一下全场收声，再放开：后面那一拍才显得响 */
+  dip(long: number) {
+    const { ctx } = this;
+    if (!ctx || this.muted || long <= 0) return;
+    const g = this.master.gain, now = ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0.12, now, 0.018);
+    g.setTargetAtTime(0.9, now + long, 0.012);
+  }
+
   hush(fade = 0.35) {
     const { ctx, song } = this;
     this.song = null;

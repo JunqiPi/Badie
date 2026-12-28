@@ -150,16 +150,16 @@ export function Board({ rows }: { rows: { name: string; score: number; serving: 
   return (
     <div className="game-board">
       {rows.map((r) => (
-        <div key={r.mine ? 'me' : 'foe'} className="grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3 py-1.5 not-first:border-t-2 not-first:border-white/15">
+        <div key={r.mine ? 'me' : 'foe'} data-mine={r.mine || undefined} className="game-row">
           <span className={`size-2 rounded-full ${r.serving ? 'bg-lime' : ''}`} />
-          <span className="grid gap-1">
+          <span className="grid gap-1 py-1.5">
             <span className="truncate text-subhead font-bold">{r.name}</span>
             <span className="flex items-center gap-1">
               <Icon name="bolt" className="size-3 shrink-0 opacity-80" />
               <span ref={r.legs} role="meter" aria-label={t('Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="game-legs"><i /><i /></span>
             </span>
           </span>
-          <b key={r.score} className={`min-w-9 animate-pop text-right text-title font-black tabular-nums ${r.mine ? 'text-lime' : ''}`}>{r.score}</b>
+          <b key={r.score} className="game-score"><i>{r.score}</i></b>
         </div>
       ))}
     </div>
@@ -181,6 +181,25 @@ export const Callout = ({ call }: { call: Call }) => (
   <div key={call.key} className={`game-call ${call.big ? 'game-call-big' : ''}`}>
     <p className={TONE[call.tone]}>{call.text}</p>
     {call.more && <span>{call.more}</span>}
+  </div>
+);
+
+export interface CutText {
+  title: string;
+  name: string;
+  /** 时速，出手前还不知道就没有 */
+  more: string;
+  mine: boolean;
+  shape: string;
+  long: number;
+  key: number;
+}
+/** 特写上的字：贴着画面里那块色带的下沿，同一个斜度、同一个快慢（game/scene/cutin.ts 的 PLACE） */
+export const CutLine = ({ cut }: { cut: CutText }) => (
+  <div key={cut.key} aria-hidden="true" data-mine={cut.mine || undefined} data-shape={cut.shape} className="game-cut" style={{ animationDuration: `${cut.long}s` }}>
+    <span>{cut.name}</span>
+    <b>{cut.title}</b>
+    {cut.more && <i>{cut.more}</i>}
   </div>
 );
 

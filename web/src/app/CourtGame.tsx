@@ -14,10 +14,10 @@ import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } 
 import { canLeap, level, overall } from '../game/ratings';
 import { type Look, RIVALS, type Rival } from '../game/rivals';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained } from '../game/roster';
-import type { Stage, View } from '../game/scene/stage';
+import type { Stage, StageOptions, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, jumpTips, strokeName, tips } from '../game/words';
-import { AimPad, Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
+import { AimPad, Board, type Call, Callout, CutLine, type CutText, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { counts } from './counts';
 import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
@@ -144,6 +144,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [server, setServer] = useState(1);
   const [point, setPoint] = useState<Point | null>(null);
   const [call, setCall] = useState<Call | null>(null);
+  const [cut, setCut] = useState<CutText | null>(null);
+  const cutNow = useRef<CutText | null>(null);
+  cutNow.current = cut;
+  const onCut = useRef<NonNullable<StageOptions['onCut']>>(() => {});
   const [lesson, setLesson] = useState<{ way: Lesson; stroke: Stroke } | null>(null);
   const [intro, setIntro] = useState(false);
   /** 出场：0 = 对手走进来，1 = 你走进来；null = 没在演 */
@@ -170,7 +174,6 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [dir, setDir] = useState<Dir>({ x: 0, y: 0 });
   /** 刚才用的是哪种打法：底下那一行跟着跳一下 */
   const [used, setUsed] = useState<{ intent: Intent; key: number; jump?: boolean } | null>(null);
-  const [rush, setRush] = useState(0);
   const [menu, setMenu] = useState(false);
   const paused = useRef(false);
   /** 从暂停回来：先慢后快，来得及把手放回键上 */
@@ -216,6 +219,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
         onEvent: (e) => handler.current(e),
         onFrame: (x) => onFrame.current(x),
+        onCut: (c) => onCut.current(c),
         onLost: (gone) => lost.current(gone),
       });
       await s.load('/game/', '#ffe36e');
@@ -322,7 +326,6 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     tries.current = { deep: 0, attack: 0, soft: 0 };
     setLesson(null);
     setUsed(null);
-    setRush(0);
     setMenu(false);
     paused.current = false;
     ramp.current = 1;
@@ -676,8 +679,6 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     }
     if (e.type === 'hit' && e.side === -1) {
       setTip('');
-      // 对方打出完美杀球：四周的速度线
-      if (/smash|kill/.test(e.shot.stroke) && e.quality > 0.9) setRush(m.clock);
     }
     if (e.type === 'tape' && e.cord) setCall({ text: t('Over the tape'), tone: e.side === 1 ? 'lime' : 'peach', big: e.side === 1, key: m.clock });
     if (e.type === 'bet' && !m.me.dive) setCall({ text: e.right ? t('Read it') : t('Wrong side'), tone: e.right ? 'lime' : 'peach', key: m.clock });
@@ -696,15 +697,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       // 停顿、换方向，对方真的跑错了：大字下面带一句，没有大字就晚一点单独说
       const fooled = e.held && m.foe.fooled ? t('They went the wrong way.') : '';
       const big = e.cut || (heavy && perfect && !e.dive && !e.late);
-      if (e.cut) setCall({ text: t('Intercepted'), more: speed, tone: 'hot', big: true, key });
-      else if (heavy && perfect && !e.dive && !e.late) setCall({ text: stroke === 'jump-smash' ? t('Perfect jump smash') : stroke === 'kill' ? t('Perfect net kill') : t('Perfect smash'), more: [speed, fooled || times].filter(Boolean).join('  '), tone: 'hot', big: true, key });
+      // 边上的特写已经写着打法了，只把时速补上去，不再出大字
+      if (cutNow.current?.mine) {
+        if (heavy) setCut((x) => x && { ...x, more: speed });
+      }
+      else if (e.cut) setCall({ text: t('Intercepted'), more: speed, tone: 'hot', big: true, key });
+      else if (heavy && perfect && !e.dive && !e.late) setCall({ text: speed, more: [stroke === 'jump-smash' ? t('Perfect jump smash') : stroke === 'kill' ? t('Perfect net kill') : t('Perfect smash'), fooled || times].filter(Boolean).join('  '), tone: 'hot', big: true, key });
       else if (e.hard > 0.7 && e.clean !== 'rough') setCall({ text: t('Saved it'), more: e.dive ? t('Dive') : times, tone: 'lime', big: true, key });
       else if (e.dive) setCall({ text: t('Dive'), more: off || name, tone: off ? 'peach' : 'lime', key });
       else if (off) setCall({ text: `${name} · ${off}`, tone: 'peach', key });
       else if (e.late) setCall({ text: `${name} · ${t('Out of position')}`, more: speed, tone: 'peach', key });
       else if (perfect) setCall({ text: `${name} · ${t('Perfect')}`, more: times, tone: 'lime', key });
       else setCall({ text: heavy ? `${name} · ${speed}` : name, tone: 'surface', key });
-      if (heavy && perfect && !e.late) setRush(key);
       if (navigator.vibrate && heavy && perfect) navigator.vibrate(18);
       if (fooled && !big) window.setTimeout(() => match.current === m && m.phase === 'rally' && setCall({ text: fooled, tone: 'lime', key: key + 0.1 }), 420);
     }
@@ -915,6 +919,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   }, [mode, curtain]);
 
   // 第一场的教学：球到面前时放慢，告诉你这一球按哪个键。三种都打过就不再出现
+  onCut.current = (c) => {
+    const name = c.mine ? (progress.outfit.player === 'you' ? t('You') : personName(playerOf(progress.outfit.player).name)) : nameOf(rival);
+    const key = performance.now();
+    setCall(null);
+    setCut({ title: c.kind === 'save' ? t('Saved it') : t(strokeName[c.stroke]), name, more: c.kmh ? t('{n} km/h', { n: Math.round(c.kmh) }) : '', mine: c.mine, shape: c.shape, long: c.long, key });
+    window.setTimeout(() => setCut((x) => (x?.key === key ? null : x)), c.long * 1000);
+  };
   onFrame.current = (s) => {
     const m = match.current;
     if (!m) return;
@@ -1069,9 +1080,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[#ff7d6b]!" />
           <button type="button" hidden ref={(el) => { tags.current.jump = el; }} className="game-jump">{t('Take off')}</button>
           <AimPad pad={pad} teach={progress.aimed < 3} onAim={aimAt} onLift={() => { control.current.held = false; }} />
-          {rush > 0 && <span key={rush} aria-hidden="true" className="game-rush" onAnimationEnd={() => setRush(0)} />}
           {wipe > 0 && <span key={wipe} aria-hidden="true" className="wipe" onAnimationEnd={(e) => e.target === e.currentTarget && setWipe(0)}><i /></span>}
           {rerun && <p className="chip absolute bottom-4 left-4 bg-lime px-3! py-1! text-subhead!">{t('Replay')}</p>}
+          {cut && !rerun && <CutLine cut={cut} />}
           {call && !coaching && !rerun && <Callout call={call} />}
           <div className="game-note">
             {rerun ? null : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
@@ -1299,9 +1310,9 @@ function Intro({ rival }: { rival: Rival }) {
 /** 一分结束：为什么赢、为什么输，一句话 */
 function Recap({ point }: { point: Point }) {
   return (
-    <p className="sticker animate-sheet flex max-w-xl items-center gap-3 px-3.5 py-2.5 text-subhead font-bold">
-      <span className={`chip shrink-0 ${point.mine ? 'bg-lime' : 'bg-peach'}`}>{point.mine ? t('Your point') : t('Their point')}</span>
-      <span className="text-balance">{t(point.line)}</span>
+    <p className="game-recap animate-sheet" data-mine={point.mine || undefined}>
+      <span>{point.mine ? t('Your point') : t('Their point')}</span>
+      <b>{t(point.line)}</b>
     </p>
   );
 }

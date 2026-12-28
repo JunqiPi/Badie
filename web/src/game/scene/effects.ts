@@ -302,7 +302,7 @@ export class Burst {
   /** 完美杀球打在球上的那一下 */
   smash(p: Vec, way: Vec, size: number) {
     this.pop(p, 'smash', size, 0.26);
-    this.pop(p, 'shock', size * 2.2, 0.34, 0.12);
+    this.pop(p, 'shock', size * 1.25, 0.2, 0.2);
     const n = Math.hypot(way.x, way.y, way.z) || 1;
     for (let i = 0; i < 6; i++) {
       const v = new THREE.Vector3((way.x / n) * 2.4 + (Math.random() - 0.5) * 3, 0.6 + Math.random() * 1.6, (way.z / n) * 2.4 + (Math.random() - 0.5) * 3);

@@ -38,7 +38,7 @@ const skillRow = (s: Skill): Cell[] => [...SKILL.map((k) => s[k]), s.backhand ??
 
 // ———— 一场怎么开
 
-interface Setup {
+export interface Setup {
   id: string;
   seed: number;
   /** 对手：第几个；连输几场以后放水；或者别人的克隆体 */
@@ -70,7 +70,7 @@ const mineOf = (s: NonNullable<Setup['me']>) => {
   return humanSkill(s.even ? level(r, EVEN) : r, s.player);
 };
 
-function open(s: Setup): Match {
+export function open(s: Setup): Match {
   const random = seeded(s.seed);
   if (s.demo !== undefined) return new Match(foeOf(s), { random, target: s.target, demo: OPPONENTS[s.demo] });
   return new Match(foeOf(s), {

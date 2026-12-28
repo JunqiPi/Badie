@@ -329,10 +329,10 @@ namespace Badie.Rules
         /// </summary>
         public static Window WindowOf(double hard, double heavy = 0) => new Window
         {
-            Clean = Mix(0.065 - 0.021 * hard, 0.014, heavy),
-            Good = Mix(0.142 - 0.053 * hard, 0.024, heavy),
-            Early = Mix(0.5 - 0.236 * hard, 0.036, heavy),
-            Late = Mix(0.295 - 0.195 * hard, 0.032, heavy),
+            Clean = Mix(0.065 - 0.021 * hard, 0.018, heavy),
+            Good = Mix(0.142 - 0.053 * hard, 0.03, heavy),
+            Early = Mix(0.5 - 0.236 * hard, 0.045, heavy),
+            Late = Mix(0.295 - 0.195 * hard, 0.04, heavy),
         };
         static double Mix(double a, double b, double heavy) => a * Pow(b / a, heavy);
 

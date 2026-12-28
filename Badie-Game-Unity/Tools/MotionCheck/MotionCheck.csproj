@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 动作层的对照测试：直接编译 Assets/Game 里的源文件，不引第三方包，不联网。读数据、照着操作打比赛的那些借 RulesCheck 的 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>MotionCheck</StartupObject>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- Unity 6 只认 C# 9 -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseAppHost>false</UseAppHost>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestoreSources></RestoreSources>
+    <NuGetAudit>false</NuGetAudit>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Game/Rules/*.cs" LinkBase="Rules" />
+    <Compile Include="../../Assets/Game/Motion/*.cs" LinkBase="Motion" />
+    <Compile Include="../RulesCheck/Program.cs" Link="RulesCheck.cs" />
+    <None Include="sample.jsonl" CopyToOutputDirectory="PreserveNewest" Condition="Exists('sample.jsonl')" />
+  </ItemGroup>
+</Project>

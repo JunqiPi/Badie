@@ -1,0 +1,1182 @@
+// 让球员动起来：不编动作，只从真实比赛里取。
+//
+// 动作库（moves.bin）里是一整段一整段的单打比赛动作。每一拍这样接：
+//   对手出手 → 按“球在哪、多高、要跑多远、有多少时间”挑最像的一拍，从那一拍的对手出手处接上
+//   → 跑过去、击球 → 同一段里继续收拍、回位 → 对手再出手，再挑下一拍。
+// 真人那一拍和现在这一拍总有差别，这样补：
+//   时间：挥拍前后保持原速，只伸缩跑动的部分；位置：落点差在跑动里一点点分摊；
+//   脚：踩在地上的脚钉死不动，差出来的都在迈步时走掉，腿用两段反解；
+//   接缝：换片段时，新旧姿势的差在四分之一秒里平滑消掉（inertialization）；
+//   击球：手臂再微调一下，拍面正好在球上。
+//
+// 对应网页版的 mover.ts，改一边就要改另一边，改完跑 Tools/MotionCheck。
+// 打球的时候不要新内存：片段、列表都是固定的几块轮着用。随机数取的次数和先后也要和网页一样
+
+using System;
+using System.Collections.Generic;
+using Badie.Rules;
+using static Badie.Rules.JsMath;
+using static Badie.Motion.MoreMath;
+
+namespace Badie.Motion
+{
+    /// <summary>踩实了的一步：脚步声用</summary>
+    public struct Footstep
+    {
+        public double Weight;
+        public Vec At;
+        /// <summary>1 = 左脚，−1 = 右脚</summary>
+        public int Side;
+        /// <summary>急停有多狠</summary>
+        public double Brake;
+    }
+
+    public sealed class Mover
+    {
+        /// <summary>出场每个人至少几秒</summary>
+        const double ParadeLeast = 1.5;
+        /// <summary>扑出去人在空中，比跑着能多过去一截</summary>
+        const double Fly = 1.4;
+        /// <summary>换片段用多久消掉差异</summary>
+        const double Blend = 0.26;
+        const double Hop = MoveLibrary.HopTime;
+        /// <summary>回位时挑脚下一直在动的：几乎不动的片段加多少价</summary>
+        const double StillCost = 0.9;
+        /// <summary>跑动最慢放到几成速度：再慢就像在水里走</summary>
+        const double Slow = 0.82;
+        /// <summary>玩家还没挥：停在击球前这么久的姿势（拍子已经架满）</summary>
+        const double Loaded = 0.115;
+        /// <summary>身子最快多快（米/秒）：真人比赛里百分之九十九的时候不到 4.4。超出来的先欠着，下一帧再补</summary>
+        const double Fast = 4.8;
+        /// <summary>上身探出去最快多快（米/秒）</summary>
+        const double Lean = 5;
+        /// <summary>发球：碰到球前这么久，手才松开</summary>
+        const double LetGo = 0.09;
+
+        /// <summary>每种打法能用哪几类片段、多不情愿。NaN = 不能用</summary>
+        static readonly double[][] wants = Wants();
+        static readonly double[] diveFore = Want((Group.DiveFore, 0), (Group.Fore, 3.4)), diveBack = Want((Group.DiveBack, 0), (Group.Back, 3.4));
+
+        static double[] Want(params (Group Group, double Cost)[] list)
+        {
+            var w = new double[(int)Group.Other + 1];
+            Array.Fill(w, double.NaN);
+            foreach (var x in list) w[(int)x.Group] = x.Cost;
+            return w;
+        }
+
+        static double[][] Wants()
+        {
+            var w = new double[(int)Grip.Under + 1][];
+            w[(int)Grip.Over] = Want((Group.Over, 0));
+            w[(int)Grip.Round] = Want((Group.Over, 0.1), (Group.BackOver, 1.6));
+            w[(int)Grip.BackOver] = Want((Group.BackOver, 0), (Group.Over, 2.6));
+            w[(int)Grip.Fore] = Want((Group.Fore, 0), (Group.ForeNet, 0.35));
+            w[(int)Grip.Back] = Want((Group.Back, 0), (Group.BackNet, 0.35));
+            w[(int)Grip.ForeNet] = Want((Group.ForeNet, 0), (Group.Fore, 0.5));
+            w[(int)Grip.BackNet] = Want((Group.BackNet, 0), (Group.Back, 0.5));
+            w[(int)Grip.Under] = Want((Group.Back, 0.1), (Group.BackNet, 0.1), (Group.Fore, 0.3), (Group.ForeNet, 0.3));
+            return w;
+        }
+
+        /// <summary>胸口到头顶之间的球：自己的头顶拍、反手高点拍也算得上（只给 3 号用）。没有对应的是 Other，谁都不要它</summary>
+        static Group High(Group g) => g == Group.Over ? Group.Fore : g == Group.BackOver ? Group.Back : Group.Other;
+
+        /// <summary>拍子上的点：离握拍点多远、偏左右多少</summary>
+        static readonly (double Reach, double Aside)[] probes = { (0.14, 0), (0.24, 0), (0.34, 0), (0.42, 0.075), (0.42, -0.075), (0.5, 0.09), (0.5, -0.09), (0.6, 0) };
+        /// <summary>身体的胶囊：从哪个关节到哪个关节、半径、延长多少</summary>
+        static readonly (int From, int To, double Size, double More)[] capsules =
+        {
+            (Bone.RightLeg, Bone.RightShin, 0.092, 1), (Bone.LeftLeg, Bone.LeftShin, 0.092, 1), (Bone.RightShin, Bone.RightFoot, 0.062, 1), (Bone.LeftShin, Bone.LeftFoot, 0.062, 1),
+            (Bone.Hips, Bone.Chest, 0.15, 1), (Bone.Chest, Bone.Neck1, 0.12, 1), (Bone.Neck2, Bone.Head, 0.115, 2.2),
+        };
+
+        static readonly int[] feetBones = { Bone.RightFoot, Bone.LeftFoot }, legBones = { Bone.RightLeg, Bone.LeftLeg }, shinBones = { Bone.RightShin, Bone.LeftShin }, toeBones = { Bone.RightToeBase, Bone.LeftToeBase };
+
+        // ———— 给画面和声音看的
+
+        public readonly Figure Figure;
+        /// <summary>刚踩实的步子。画面层取走以后清空</summary>
+        public readonly List<Footstep> Steps = new List<Footstep>(32);
+        /// <summary>启动步刚落地：两脚中间的位置（场地坐标）。画面层拿去画一下就清成 null</summary>
+        public Vec? Landed;
+        /// <summary>眼睛的位置（场地坐标）</summary>
+        public V3 Eye;
+        /// <summary>骨盆在场地上的位置：镜头跟着它</summary>
+        public V3 At;
+        /// <summary>第一人称：看不见自己的脸，不算表情</summary>
+        public bool Near;
+        /// <summary>挑动作时偏向哪一位真实球员；null = 都行</summary>
+        public int? Style;
+        /// <summary>发球前球拿在手里：手指捏着的地方（场地坐标）；null = 手里没球</summary>
+        public Vec? Held;
+        /// <summary>1 = 捏着羽毛尖；0 = 已经到拍面上了</summary>
+        public double Pinch = 1;
+        /// <summary>碰球那一刻拍面离球多远（米）；还没碰过是 null。测试用</summary>
+        public double? Miss;
+        /// <summary>碰球那一刻拍面偏了多少（场地坐标）：画面上的球从拍面出发，再并回真正的球路</summary>
+        public Vec Stray;
+
+        // ———— 自己记的
+
+        readonly MoveLibrary lib;
+        readonly Func<double> random;
+        readonly Cue[] cues;
+        readonly Play[] plays = { new Play(), new Play(), new Play(), new Play() };
+        int turn;
+        Play play;
+        readonly Posture pose = new Posture();
+        readonly Seam[] seams = new Seam[Figure.Count];
+        double seamAt = 9;
+        /// <summary>这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地</summary>
+        double mix;
+        /// <summary>上两帧真正显示的姿势（反解之前），接缝要用</summary>
+        Posture now = new Posture(), before = new Posture();
+        double lastDt = 1.0 / 60;
+        double dropBy, dropAt = 9;
+        /// <summary>身子为了够球多移的那一截：换片段时接住，慢慢还回去</summary>
+        V3 lent;
+        V3 slip;
+        /// <summary>换片段那一刻，身子原来的速度比新片段快多少：慢慢消掉，身子不顿</summary>
+        V3 surge;
+        /// <summary>哪一段已经挑过往哪回了</summary>
+        int routed = -1;
+        /// <summary>上身探出去多少</summary>
+        V3 tilt;
+        /// <summary>身子还欠着多少没跟上，和上一帧真正在哪</summary>
+        V3 behind, was;
+        struct Foot
+        {
+            public V3 From;
+            public double T, Long;
+            public bool Down;
+        }
+        readonly Foot[] feet = { new Foot { T = 9, Long = 0.24, Down = true }, new Foot { T = 9, Long = 0.24, Down = true } };
+        readonly V3[] ankle = new V3[2], goals = new V3[2];
+        readonly Recent<Move> recent = new Recent<Move>(7), stepped = new Recent<Move>(5);
+        /// <summary>刚走过的那几段，不连着重复</summary>
+        readonly Recent<Rest> walked = new Recent<Rest>(6);
+        double seen = -1;
+        /// <summary>上次站好的是哪一场的哪一分</summary>
+        Match stoodIn;
+        int stood = -1;
+        double idle, swayed;
+        double aloft;
+        int side = 1, hand = 1;
+        double size = 1;
+        Mood mood = Mood.Calm;
+        double moodUntil;
+        double blink = 2;
+        double lowered, sag;
+        bool fresh = true;
+        /// <summary>正在出场：放多快；0 = 没在出场</summary>
+        double parading;
+        bool dancing;
+        Move next;
+        /// <summary>这一帧正好是碰到球的那一刻</summary>
+        bool settle, settled;
+        V3 last;
+        double owed;
+        V3 pushed;
+        /// <summary>去接高球：时间比一拍动作长，先用真人的脚步走一段，到 Until（这一球飞了多久）再接挥拍那一拍</summary>
+        double leadBall = -1, leadUntil;
+        V3 leadTo;
+        /// <summary>能用的等待动作，挑的时候临时用</summary>
+        readonly Rest[] pool, longer, owns;
+
+        /// <summary>random 不写就每次都不一样</summary>
+        public Mover(Figure figure, MoveLibrary library, Func<double> random = null)
+        {
+            Figure = figure;
+            lib = library;
+            this.random = random ?? new Seeded((uint)Environment.TickCount).Next;
+            cues = library.CuesOf(figure);
+            for (var i = 0; i < seams.Length; i++) seams[i] = Seam.New;
+            pool = new Rest[library.Rests.Length];
+            longer = new Rest[library.Rests.Length];
+            owns = new Rest[library.Rests.Length];
+        }
+
+        /// <summary>最近用过的几个，新的在前</summary>
+        sealed class Recent<T> where T : class
+        {
+            readonly T[] list;
+            int count;
+            public Recent(int most) => list = new T[most];
+
+            public int Find(T x)
+            {
+                for (var i = 0; i < count; i++) if (ReferenceEquals(list[i], x)) return i;
+                return -1;
+            }
+            public void Add(T x)
+            {
+                if (count < list.Length) count++;
+                for (var i = count - 1; i > 0; i--) list[i] = list[i - 1];
+                list[0] = x;
+            }
+            public void Drop()
+            {
+                for (var i = 1; i < count; i++) list[i - 1] = list[i];
+                count--;
+            }
+            public void Clear() => count = 0;
+        }
+
+        /// <summary>换一场、庆祝完：从头来</summary>
+        public void Reset()
+        {
+            play = null;
+            parading = 0;
+            if (dancing)
+            {
+                Figure.RootScale = new V3(1, 1, 1) * size;
+                dancing = false;
+            }
+            recent.Clear();
+            fresh = true;
+            Steps.Clear();
+            mood = Mood.Calm;
+            moodUntil = 0;
+        }
+
+        /// <summary>捏脸时换了一样：冲你乐一下</summary>
+        public void Grin(double clock)
+        {
+            mood = Mood.Happy;
+            moodUntil = clock + 0.7;
+        }
+
+        public void React(bool won, double clock)
+        {
+            mood = won ? Mood.Happy : Mood.Tired;
+            moodUntil = clock + 2.4;
+        }
+
+        /// <summary>这段动作不是自己的，要多花多少：先用自己的，不够再借。3 号（玩家那个人）的动作不借给别人</summary>
+        double Strange(int clip, double cost)
+        {
+            var by = lib.Clips[clip].Who;
+            if (by == 3) return Style == 3 ? 0 : 99;
+            return Style == null || by == Style ? 0 : cost;
+        }
+
+        /// <summary>玩家那个人，用的是他自己的动作</summary>
+        bool Own(int clip) => Style == 3 && lib.Clips[clip].Who == 3;
+
+        /// <summary>轮到的那一份，还没填</summary>
+        Play Spare()
+        {
+            turn++;
+            return plays[turn % plays.Length];
+        }
+        Play Start(Move m, double tau)
+        {
+            var p = Spare();
+            p.Begin(turn, lib, m, tau);
+            return p;
+        }
+        Play Start(Rest r, double tau)
+        {
+            var p = Spare();
+            p.Begin(turn, lib, r, tau);
+            p.Hit = true;
+            return p;
+        }
+
+        // ———— 出场、庆祝
+
+        /// <summary>出场：真人朝网走过来的那几段，走完正好停在自己的位置上。pick 换着用，两个人走得不一样。返回走几秒</summary>
+        public double Parade(Fighter f, int pick)
+        {
+            Reset();
+            var n = 0;
+            foreach (var x in lib.Rests) if (Walks(x)) n++;
+            pick %= n;
+            Rest r = null;
+            foreach (var x in lib.Rests)
+            {
+                if (!Walks(x) || pick-- > 0) continue;
+                r = x;
+                break;
+            }
+            // 有的一开头还在从弓步里站起来：从站直了的那一刻开始放
+            var from = lib.Clips[r.S];
+            from.Sample(r.To, pose);
+            var up = pose.Hips.Y * 0.965;
+            var t = r.From;
+            for (; t < r.To - 1; t += 1.0 / 60)
+            {
+                from.Sample(t, pose);
+                if (pose.Hips.Y > up) break;
+            }
+            var p = Start(r, t);
+            side = f.Side;
+            hand = f.Body.Hand;
+            size = Abs(Figure.RootScale.Y);
+            p.Clip.Sample(r.To, pose);
+            p.D0 = p.D1 = p.D2 = (Spot(f.Home) - pose.Hips).Flat();
+            Cut(p);
+            fresh = false;
+            // 走得短的放慢一点：来得及看清是谁
+            var time = Max(ParadeLeast, r.To - t);
+            parading = (r.To - t) / time;
+            return time;
+        }
+        bool Walks(Rest r) => r.Kind == RestKind.After && Strange(r.S, 0) < 1 && r.GoZ > 0.9 && r.To - r.From > 1.5 && Abs(r.Yaw0) < 0.55 && Abs(r.Yaw1) < 0.55;
+
+        /// <summary>
+        /// 庆祝、落寞：姿势和脚步都照片段，站在 (x, z)（场地坐标）、面朝 yaw（弧度，0 = 朝 +z）。
+        /// beat 是从开始到现在几拍；bob 是跟着拍子一伸一缩多少，动画片里的那种弹。表情由画面层自己画
+        /// </summary>
+        public void Cheer(CheerLibrary cheers, Dance d, double beat, double x, double z, double yaw, int hand, double bob = 0)
+        {
+            var a = Figure;
+            dancing = true;
+            size = a.Height / 1.775;
+            // 拍点上压低、变宽，拍子中间弹高
+            var up = 1 - bob * Cos(2 * Pi * beat);
+            var wide = Math.Sqrt(up);
+            a.RootScale = new V3(size * hand / wide, size * up, size / wide);
+            a.RootYaw = yaw;
+            a.RootAt = new V3(x, 0, z);
+            var turns = beat / d.Beats;
+            cheers.Clips[d.S].Sample((turns - Floor(turns)) * d.Long, pose);
+            Array.Copy(pose.Q, a.Rot, Figure.Count);
+            a.Pos[0] = pose.Hips;
+            a.Chain();
+            a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
+            a.Apply();
+            double s = Sin(yaw), c = Cos(yaw);
+            double px = pose.Hips.X * hand * size, pz = pose.Hips.Z * size;
+            At = new V3(x + px * c + pz * s, pose.Hips.Y * size, z - px * s + pz * c);
+        }
+
+        // ———— 场地坐标 ↔ 人自己的坐标（x = 自己的左、z 朝网、网在 0；左手的人镜像）
+
+        V3 Local(in Vec p) => new V3(-side * hand * p.X / size, p.Y / size, -side * p.Z / size);
+        V3 Spot(in Spot s) => new V3(-s.R * hand / size, 0, -s.D / size);
+        Vec Court(in V3 p) => new Vec(p.X * -side * hand * size, p.Y * size, p.Z * -side * size);
+
+        // ———— 挑片段
+
+        Move Choose(in V3 goal, double[] want, double have, in V3 here, double after, bool hard, double most, bool leap)
+        {
+            Move best = null;
+            var low = double.PositiveInfinity;
+            foreach (var m in lib.Moves)
+            {
+                var own = Own(m.S);
+                var kind = want[(int)m.Group];
+                if (double.IsNaN(kind) && own && goal.Y > 1.7 && m.H - goal.Y < 0.45) kind = want[(int)High(m.Group)];
+                if (double.IsNaN(kind)) continue;
+                var need = m.T1 - m.T0;
+                var gx = goal.X - m.At.X - here.X;
+                var gz = goal.Z - m.At.Z - here.Z;
+                var tall = goal.Y - m.H;
+                var miss = Hypot(gx - m.GoX, gz - m.GoZ);
+                // 够高了往下补容易，不够高往上补难。自己站着打的那几拍量过：高二十厘米以内拍面都够得到球，再高就差得远
+                var lift = m.Jump > 0.05 ? Max(0, tall - 0.1) * 2 : own ? Max(0, tall - 0.2) * 10 : Max(0, tall - 0.1) * 6;
+                var cost = kind + Abs(tall) * 2.4 + lift + Max(0, tall - 0.55) * 8 + miss * 1.05;
+                // 挪到头也够不着的，不挑
+                cost += Max(0, miss - most * (m.Dive ? Fly : 1)) * 5;
+                cost += Abs(Log(need / Max(0.25, have))) * 0.9;
+                // 片段短、要多挪的又远，就会像被拖着走：超过每秒一米就很贵
+                cost += Max(0, miss / Max(0.15, Min(have, need / Slow)) - 1) * 0.9;
+                cost += Abs(m.PosZ + m.GoZ + m.At.Z - goal.Z) * 0.08;
+                if (after > 0) cost += (m.T2 > 0 ? Abs(Log((m.T2 - m.T1) / after)) : 1.6) * 0.25;
+                // 挑启动步看得清的
+                cost += 0.4 * (1 - Min(1, m.Hop / 0.14)) + 0.4 * (1 - Min(1, m.NextHop / 0.16));
+                if (hard && m.Flick) cost += 0.4;
+                // 跳不跳是定好的：要跳就挑跳得明显的，不跳就挑脚下稳的
+                if (goal.Y > 1.95) cost += leap ? Max(0, 0.3 - m.Jump) * 6 : Max(0, m.Jump - 0.1) * 4;
+                // 进攻型和控制型的人，动作不一样
+                cost += Strange(m.S, 1);
+                var used = recent.Find(m);
+                // 自己的就那么几拍，轮着来，别老是同一拍
+                if (used >= 0) cost += own ? 1 - used * 0.1 : 0.55 - used * 0.06;
+                if (cost < low)
+                {
+                    low = cost;
+                    best = m;
+                }
+            }
+            if (best != null) recent.Add(best);
+            return best;
+        }
+
+        /// <summary>换到另一拍：现在的姿势和新姿势的差记下来，慢慢消掉</summary>
+        void Cut(Play p, double blend = Blend)
+        {
+            var first = fresh || play == null;
+            play = p;
+            mix = p.Move.Group == Group.Rest ? blend : 0;
+            p.Clip.Sample(p.Tau, pose);
+            seamAt = 0;
+            for (var i = 0; i < Figure.Count; i++)
+            {
+                if (first) seams[i].Clear();
+                else
+                {
+                    var back = pose.Q[i].Inverse();
+                    seams[i].Set(now.Q[i] * back, before.Q[i] * back, lastDt, blend);
+                }
+            }
+            dropBy = first ? 0 : now.Hips.Y - pose.Hips.Y;
+            dropAt = first ? 9 : 0;
+            if (first) slip = surge = default;
+            else
+            {
+                var d = p.Shift(p.Tau);
+                double x = pose.Hips.X + d.X, z = pose.Hips.Z + d.Z;
+                slip = new V3(now.Hips.X - x, 0, now.Hips.Z - z) + lent;
+                p.Clip.Sample(p.Tau + 0.03, pose);
+                var e = p.Shift(p.Tau + 0.03);
+                surge = new V3((now.Hips.X - before.Hips.X) / lastDt - (pose.Hips.X + e.X - x) / 0.03, 0, (now.Hips.Z - before.Hips.Z) / lastDt - (pose.Hips.Z + e.Z - z) / 0.03).ClampLength(0, 3);
+                p.Clip.Sample(p.Tau, pose);
+            }
+            tilt = default;
+            for (var i = 0; i < 2; i++)
+            {
+                feet[i].From = ankle[i];
+                feet[i].T = first ? 9 : 0;
+            }
+        }
+
+        // ———— 每一帧
+
+        public void Update(double dt, Match match, Fighter f)
+        {
+            side = f.Side;
+            hand = f.Body.Hand;
+            size = Abs(Figure.RootScale.Y);
+            Figure.RootScale.X = size * hand;
+            Figure.RootYaw = f.Side == 1 ? Math.PI : 0;
+            Figure.RootAt = default;
+
+            if (parading != 0) play.Tau = Min(play.Until, play.Tau + dt * parading);
+            else
+            {
+                Direct(match, f);
+                if (!settle) Pace(dt, match, f);
+            }
+            Compose(dt, match, f);
+            Express(dt, match, f);
+            lastDt = dt > 0 ? dt : lastDt;
+        }
+
+        /// <summary>正在演哪一段、放多快：检查动作时看</summary>
+        public string Playing => play == null ? "" : $"{play.Move.Group}/{play.Move.Kind} ×{play.Rate:F1} 换了{seamAt:F2} 到{play.Tau - play.Move.T1:F2}/{play.Until - play.Move.T1:F2}";
+
+        /// <summary>这一段比真人多拖了多快（米/秒）：跑去、回位。没在打球是 false。检查动作时看</summary>
+        public bool Drag(out int clip, out double go, out double back)
+        {
+            clip = 0;
+            go = back = 0;
+            var p = play;
+            if (p == null || p.Move.Group == Group.Rest) return false;
+            clip = p.Move.S;
+            var tc = p.Move.T1;
+            go = p.Move.Group == Group.Home ? 0 : V3.Distance(p.D1, p.D0) / Max(0.1, tc - p.From);
+            back = V3.Distance(p.D2, p.D1) / Max(0.1, p.Until - tc);
+            return true;
+        }
+
+        /// <summary>现在放映的快慢</summary>
+        public double Speed => play == null ? 1 : play.Rate;
+
+        /// <summary>离这一拍的击球还有（负）/ 过了（正）多久，秒</summary>
+        public double SinceHit => play == null ? 9 : play.Tau - play.Move.T1 + (play.Move.Group == Group.Home ? 1 : 0);
+
+        /// <summary>这只脚现在踩实了没有。0 = 右脚，1 = 左脚</summary>
+        public bool Planted(int k) => feet[k].Down && feet[k].T > feet[k].Long;
+
+        /// <summary>该演哪一段</summary>
+        void Direct(Match match, Fighter f)
+        {
+            var receiving = match.Phase == Phase.Rally && match.Hitter != f.Side;
+            if (match.Phase == Phase.Ready)
+            {
+                Ready(match, f);
+                return;
+            }
+            if (match.Phase != Phase.Rally || !receiving) Relax(match);
+            // 跑到一半决定起跳，也要重新挑
+            var ball = match.HitAt + (f.Leap != 0 ? 0.0005 : 0);
+            if (!receiving || seen == ball) return;
+            var here = now.Hips;
+            if (leadBall == ball && f.Contact != null && f.Swing == null && match.Since < leadUntil)
+            {
+                // 这一段走完了，还没到时候：再走一段
+                if (play.Tau >= play.Until - 0.02 && leadUntil - match.Since > 0.14) Walk(leadTo, leadUntil - match.Since, false);
+                return;
+            }
+            var first = leadBall != ball;
+            seen = ball;
+            // 对手出手了：挑一拍
+            var able = f.Contact != null;
+            var c = f.Contact.GetValueOrDefault();
+            var flight = match.Flight;
+            var t = able ? c.T : Max(0.3, flight.End - 0.06);
+            var p = able ? c.P : PhysicsRules.At(flight, t).P;
+            var goal = Local(p);
+            var have = Max(0.2, t - match.Since - (match.Demo == null && f.Side == 1 ? 0.06 : 0));
+            // 够不着的杀球也会扑一下
+            var left = goal.X > here.X;
+            var lunge = able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
+            var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
+            // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
+            var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1);
+            var m = Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0);
+            var need = m.T1 - m.T0;
+            var spare = have - need / 0.9;
+            if (first && able && f.Swing == null && !m.Dive && spare > 0.26)
+            {
+                // 球飞得高：不慢放，先走过去一部分，剩下的留给挥拍那一拍自己走
+                recent.Drop();
+                seen = -1;
+                leadBall = ball;
+                leadUntil = match.Since + spare;
+                leadTo = new V3(goal.X - m.At.X - m.GoX, 0, goal.Z - m.At.Z - m.GoZ);
+                Walk(leadTo, spare, false);
+                return;
+            }
+            // 时间不够就从中间接，时间多就晚点起动
+            var skip = Max(0, need - have * 1.32);
+            var q = Start(m, m.T0 + skip);
+            q.Clip.Sample(q.Tau, pose);
+            q.D0 = (here - pose.Hips).Flat();
+            q.Clip.Sample(m.T1, pose);
+            q.Target = goal;
+            q.D1 = new V3(goal.X - m.At.X - pose.Hips.X, 0, goal.Z - m.At.Z - pose.Hips.Z);
+            // 够不到的球：尽力追，但不滑过去
+            var extra = q.D1 - q.D0;
+            var far = most * (m.Dive ? Fly : 1);
+            if (extra.Length > far) q.D1 = q.D0 + extra.Normalized * far;
+            q.Sweet = new V3(pose.Hips.X + m.At.X, m.H, pose.Hips.Z + m.At.Z) + q.D1;
+            q.D2 = q.D1;
+            // 刚从地上爬起来：接得慢一点
+            Cut(q, here.Y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : Blend);
+        }
+
+        /// <summary>发球前：站好，等着，要发了就接到发球（或者接发的起跳）</summary>
+        void Ready(Match match, Fighter f)
+        {
+            // 每一分都要重新站位：发球直接得分时，发球的人这一分没接过球，光看 seen 会以为已经站好了。
+            // 网页认的是规则层每一分新给的那个站位，这里没有对象可认，认第几场、第几分
+            var rally = match.Score(1) + match.Score(-1);
+            if (fresh || seen != -2 || stood != rally || !ReferenceEquals(stoodIn, match))
+            {
+                seen = -2;
+                stood = rally;
+                stoodIn = match;
+                fresh = true;
+                var home = Spot(f.Home);
+                var serving = match.Server == f.Side;
+                // 站着等的那一段，后面要接得上发球或接发的起跳；长的更像在等
+                int n = 0, many = 0, mine = 0;
+                foreach (var x in lib.Rests)
+                {
+                    if (!(Strange(x.S, 0) < 1) || x.Next == null || x.Kind != (serving ? RestKind.Serve : RestKind.Wait) || (serving && !(x.Next.H < 1.25 && x.Next.Hand < 0.3))) continue;
+                    pool[n++] = x;
+                    if (x.To - x.From > 2) longer[many++] = x;
+                    if (Own(x.S)) owns[mine++] = x;
+                }
+                // 是自己的动作就多用自己的
+                var r = mine > 0 && random() < 0.7 ? Pick(owns, mine) : many > 0 && random() < 0.8 ? Pick(longer, many) : Pick(pool, n);
+                var q = Start(r, r.From);
+                q.Clip.Sample(q.Tau, pose);
+                q.D0 = (home - pose.Hips).Flat();
+                if (serving)
+                {
+                    var m = r.Next;
+                    q.Clip.Sample(m.T1, pose);
+                    q.Target = Local(match.ShuttleP);
+                    q.D0 = new V3(q.Target.X - m.At.X - pose.Hips.X, 0, q.Target.Z - m.At.Z - pose.Hips.Z);
+                }
+                q.D1 = q.D2 = q.D0;
+                next = r.Next;
+                idle = random() * (r.To - r.From);
+                Cut(q);
+                fresh = false;
+            }
+            var p = play;
+            if (match.Serving is Serving s && p.Move.Group == Group.Rest && next != null)
+            {
+                // 要发球了：从等待接到发球动作（对方接到起跳前），同一段比赛里接着往下放
+                var m = next;
+                var left = Max(0.05, s.At - match.Clock);
+                var q = Start(m, m.Group == Group.Serve ? m.T1 - left : Max(p.Clip.T0, m.T0 - left));
+                q.D0 = q.D1 = q.D2 = p.D0;
+                q.Target = p.Target;
+                Cut(q, 0.16);
+            }
+        }
+
+        Rest Pick(Rest[] list, int n) => list[(int)Floor(random() * n)];
+
+        /// <summary>这一分结束了：把手上的动作做完，再像真人一样转身走开，不停在原地</summary>
+        void Relax(Match match)
+        {
+            var p = play;
+            if (p == null || (match.Phase != Phase.Dead && match.Phase != Phase.Over)) return;
+            var tc = p.Move.T1;
+            if (p.Move.Group == Group.Rest ? p.Tau < p.Until - 0.06 : p.Move.Dive ? p.Tau < p.Until - 0.05 && (p.Hit || p.Tau < tc) : p.Hit && p.Tau < Min(tc + 0.45, p.Until - 0.08)) return;
+            Stroll();
+        }
+
+        /// <summary>
+        /// 收完拍了，离对手出手还有 left 秒：还差多远、还剩多久、现在什么姿势，照这三样挑一段真人的脚步接上。
+        /// 一段走不完就再接一段；到位了也接着小步调整，不会站住
+        /// </summary>
+        void Recover(Match match, Fighter f, double left)
+        {
+            var time = left - Hop;
+            if (time < 0.12) return;
+            routed = play.Id;
+            Walk(Spot(match.Bound(f, left)), time, true);
+        }
+
+        /// <summary>这一段脚步合不合适：go = 它走了多远，length = 它有多长</summary>
+        static double Fit(double needX, double needZ, double goX, double goZ, double length, bool hop, bool home, double T, double quick)
+        {
+            var end = (hop || !home) && T - length < 0.2;
+            var time = end ? T : length;
+            var rate = length / time;
+            if ((!end && T - length < 0.14) || rate > 1.35) return double.PositiveInfinity;
+            var part = Min(1, time / quick);
+            var drag = Hypot(needX * part - goX, needZ * part - goZ) / time;
+            return drag * 1.1 + Max(0, drag - 0.7) * 4 + (end ? Abs(Log(rate)) * 0.9 : 0) + (end ? 0 : 0.12 + Max(0, 0.45 - length) * 1.2);
+        }
+
+        /// <summary>用真人的脚步走到 to，一共有 T 秒。home = 回位：最后要接上启动步</summary>
+        void Walk(in V3 to, double T, bool home)
+        {
+            var p = play;
+            var here = now.Hips;
+            var need = (to - here).Flat();
+            var a = Figure;
+            var dt = Max(1e-3, lastDt);
+            var yaw = MoveLibrary.YawOf(now.Q[0]);
+            double vx = (here.X - before.Hips.X) / dt, vz = (here.Z - before.Hips.Z) / dt;
+            V3 right = Off(a, Bone.RightFoot), left = Off(a, Bone.LeftFoot), grip = Off(a, Bone.RightHand);
+            // 真人打完是马上跑回去，不会匀着时间慢慢挪
+            var quick = home ? Min(T, Max(0.3, need.Length / 2.2)) : T;
+            Move best = null;
+            double bestT = 0, bestEnd = 0, bestX = 0, bestZ = 0;
+            var bestHop = false;
+            var low = double.PositiveInfinity;
+            if (home && p.Tau < p.Until - Hop - 0.1 && p.Move.T2 > 0)
+            {
+                // 就用同一段接着放，不用换
+                p.Clip.Sample(p.Until - Hop, pose);
+                double ex = pose.Hips.X, ez = pose.Hips.Z;
+                p.Clip.Sample(p.Tau, pose);
+                bestX = ex - pose.Hips.X;
+                bestZ = ez - pose.Hips.Z;
+                double still = 0;
+                for (var i = p.Move.CueFrom; i < p.Move.CueTo; i++)
+                {
+                    if (!(cues[i].T >= p.Tau - 0.03)) continue;
+                    still = cues[i].Still;
+                    break;
+                }
+                low = Fit(need.X, need.Z, bestX, bestZ, p.Until - Hop - p.Tau, true, home, T, quick) - 0.15 + still * StillCost;
+                best = p.Move;
+                bestT = p.Tau;
+                bestEnd = p.Until - Hop;
+                bestHop = true;
+            }
+            for (var i = 0; i < cues.Length; i++)
+            {
+                ref readonly var q = ref cues[i];
+                if (home && q.Away) continue;
+                var cost = Fit(need.X, need.Z, q.GoX, q.GoZ, q.End - q.T, q.Hop, home, T, quick);
+                if (cost >= low) continue;
+                var gap = q.Yaw - yaw;
+                cost += Abs(q.Hip - here.Y) * 1.4 + Abs(Atan2(Sin(gap), Cos(gap))) * 0.6 + Hypot(q.Vx - vx, q.Vz - vz) * 0.24;
+                // 往下只加不减：已经比不过的不用算完
+                if (cost >= low) continue;
+                cost += Hypot(q.RightX - right.X, (q.RightY - right.Y) * 1.3, q.RightZ - right.Z) * 0.9;
+                cost += Hypot(q.LeftX - left.X, (q.LeftY - left.Y) * 1.3, q.LeftZ - left.Z) * 0.9;
+                cost += Hypot(q.HandX - grip.X, (q.HandY - grip.Y) * 1.3, q.HandZ - grip.Z) * 0.35;
+                if (home) cost += q.Still * StillCost;
+                var used = stepped.Find(q.M);
+                if (used >= 0) cost += 0.5 - used * 0.08;
+                cost += Strange(q.M.S, 0.3);
+                if (cost < low)
+                {
+                    low = cost;
+                    best = q.M;
+                    bestT = q.T;
+                    bestEnd = q.End;
+                    bestHop = q.Hop;
+                    bestX = q.GoX;
+                    bestZ = q.GoZ;
+                }
+            }
+            if (best == null) return;
+            // 临时拼的那一拍不在动作库里，记个空位就行
+            stepped.Add(best.Group == Group.Home ? null : best);
+            var walk = Spare();
+            walk.Begin(turn, lib, best, bestT, bestEnd, home && bestHop, bestX, bestZ);
+            walk.Hit = true;
+            walk.Rate = home ? p.Rate : 1;
+            walk.Clip.Sample(walk.Tau, pose);
+            walk.D0 = walk.D1 = (here - pose.Hips).Flat();
+            var length = bestEnd - bestT;
+            var time = (bestHop || !home) && T - length < 0.2 ? T : length;
+            var part = Min(1, time / quick);
+            // 差的那一点分摊到步子里，每秒最多多迈 0.9 米
+            walk.D2 = walk.D0 + new V3(need.X * part - bestX, 0, need.Z * part - bestZ).ClampLength(0, 0.9 * time);
+            swayed = 0;
+            Cut(walk, 0.24);
+            routed = walk.Id;
+        }
+        static V3 Off(Figure a, int b) => new V3(a.Pos[b].X - a.Pos[0].X, a.Pos[b].Y, a.Pos[b].Z - a.Pos[0].Z);
+
+        /// <summary>转身走开</summary>
+        void Stroll()
+        {
+            var here = now.Hips;
+            var z = V3.Front.Turn(now.Q[0]);
+            var yaw = Atan2(z.X, z.Z);
+            Rest best = null;
+            var low = double.PositiveInfinity;
+            foreach (var r in lib.Rests)
+            {
+                if (r.Kind != RestKind.After) continue;
+                var x = here.X + r.GoX;
+                var d = -(here.Z + r.GoZ);
+                // 别走出场地、别穿过网
+                var outside = Max(0, Abs(x) - 3) + Max(0, 1.1 - d) * 3 + Max(0, d - 7.6);
+                var gap = r.Yaw0 - yaw;
+                var turned = Abs(Atan2(Sin(gap), Cos(gap)));
+                var used = walked.Find(r);
+                var cost = turned * 0.9 + outside * 1.6 + (used >= 0 ? 1.2 - used * 0.1 : 0) + random() * 0.35 - Min(2.4, r.To - r.From) * 0.12 + Strange(r.S, 0.3);
+                if (cost < low)
+                {
+                    low = cost;
+                    best = r;
+                }
+            }
+            if (best == null) return;
+            walked.Add(best);
+            var p = Start(best, best.From);
+            p.Clip.Sample(p.Tau, pose);
+            p.D0 = p.D1 = p.D2 = (here - pose.Hips).Flat();
+            Cut(p, 0.42);
+        }
+
+        /// <summary>走多快：击球前后原速，跑动的部分伸缩</summary>
+        void Pace(double dt, Match match, Fighter f)
+        {
+            var p = play;
+            if (dt == 0) return;
+            var tc = p.Move.T1;
+            if (match.Phase == Phase.Ready)
+            {
+                idle += dt;
+                if (match.Serving is Serving s && match.Server == f.Side)
+                {
+                    var until = s.At - match.Clock;
+                    p.Tau += Clamp((tc - p.Tau) / Max(dt, until), 0, 4) * dt;
+                    return;
+                }
+                if (match.Serving is Serving o && p.Move.Group != Group.Rest)
+                {
+                    // 对方开始发球了：起跳，落地正好起动
+                    p.Tau += Clamp((p.Move.T0 - p.Tau) / Max(dt, o.At - match.Clock), 0, 3) * dt;
+                    return;
+                }
+                // 等着：真人站着等的那一段来回放，几乎是原速
+                double a = p.Move.T0, b = p.Move.T3;
+                p.Tau = b - (b - a) * (0.5 - 0.5 * Cos(idle * 2.2 / Max(0.6, b - a)));
+                return;
+            }
+            if (p.Move.Group == Group.Rest)
+            {
+                p.Rate += (1 - p.Rate) * Min(1, dt * 8);
+                p.Tau = Min(p.Until, p.Tau + p.Rate * dt);
+                return;
+            }
+            if (!p.Hit && p.Tau < tc)
+            {
+                Approach(dt, match, f, p, tc);
+                return;
+            }
+            if (p.Move.Group == Group.Home && match.Phase == Phase.Rally && match.Hitter != f.Side)
+            {
+                p.Rate += (1 - p.Rate) * Min(1, dt * 12);
+                p.Tau = Min(p.Until, p.Tau + p.Rate * dt);
+                return;
+            }
+            // 收拍、回位
+            p.Hit = true;
+            var end = p.Until;
+            var other = f.Side == 1 ? match.Foe : match.Me;
+            var mine = match.Phase == Phase.Rally && match.Hitter == f.Side;
+            var known = mine && other.Contact != null;
+            var left = known ? (other.Swing?.T ?? other.Contact.Value.T) - match.Since : 0;
+            // 有启动步的片段：先回到起跳前，等对手要打了再原速跳
+            var over = match.Phase == Phase.Dead || match.Phase == Phase.Over;
+            var hop = p.Move.T2 > 0;
+            var home = p.Move.Group == Group.Home;
+            // 有的片段对手回得很快，击球完马上就要起跳：时间够就先把拍子收完
+            var wait = hop && !over ? Max(end - Hop, home ? 0 : Min(end, tc + 0.22)) : end - 0.03;
+            if (known && left <= Hop && hop)
+            {
+                p.Rate += (Clamp((end - p.Tau) / Max(dt, left), 0, p.Tau > wait - 0.05 ? 1.5 : 1.8) - p.Rate) * Min(1, dt * 26);
+                p.Tau = Min(end, p.Tau + p.Rate * dt);
+                swayed = 0;
+                return;
+            }
+            if (mine)
+            {
+                var free = p.Move.Dive && !home ? p.Tau > wait - 0.02
+                    : home ? p.Tau > wait - 0.012
+                    : p.Tau > Min(tc + 0.2, wait - 0.012) && routed != p.Id && (feet[0].Down || feet[1].Down || p.Tau > Min(tc + 0.3, wait - 0.012));
+                var time = known ? left : match.Flight != null ? match.Flight.End - match.Since : 0;
+                if (free && time > Hop + 0.12)
+                {
+                    Recover(match, f, time);
+                    if (play != p)
+                    {
+                        Pace(dt, match, f);
+                        return;
+                    }
+                }
+            }
+            double k = 1;
+            if (known && (p.Tau > tc + 0.22 || home)) k = Clamp((wait - p.Tau) / Max(0.05, left - Hop), 0.72, p.Move.Dive ? 1.9 : 1.35);
+            p.Rate += (k - p.Rate) * Min(1, dt * 10);
+            if (p.Tau < wait)
+            {
+                p.Tau = Min(wait, p.Tau + p.Rate * dt * Clamp((wait - p.Tau) / 0.1, 0.3, 1));
+                swayed = 0;
+            }
+            else if (p.Tau > wait + 0.02 && hop)
+            {
+                // 对方停顿了：已经跳起来的，落下来钉住
+                p.Rate += (0.35 - p.Rate) * Min(1, dt * 20);
+                p.Tau = Min(end, p.Tau + dt * p.Rate);
+            }
+            else
+            {
+                // 重心轻轻起伏
+                swayed += dt;
+                var a = Min(0.24, (wait - tc) * 0.35);
+                p.Tau = wait - a * (0.5 - 0.5 * Cos(swayed * Min(4.8, 2 / Max(0.1, a))));
+            }
+        }
+
+        /// <summary>跑过去、挥拍</summary>
+        void Approach(double dt, Match match, Fighter f, Play p, double tc)
+        {
+            if (!(match.Phase == Phase.Rally && match.Hitter != f.Side && f.Contact is Contact c))
+            {
+                if (p.Move.Dive)
+                {
+                    // 扑出去就收不住：扑空也要落地
+                    p.Rate += (1 - p.Rate) * Min(1, dt * 14);
+                    p.Tau = Min(tc, p.Tau + p.Rate * dt);
+                    return;
+                }
+                // 够不到或者这一分已经结束：收住
+                var floor = tc - 0.16;
+                var slow = p.Tau < floor ? Clamp((floor - p.Tau) / 0.25, 0.4, 1) : 0;
+                p.Rate += (slow - p.Rate) * Min(1, dt * 9);
+                p.Tau = Min(tc, p.Tau + p.Rate * dt);
+                // 追到头了球还没落地：不追了，走开
+                if (p.Tau >= floor - 0.01) Stroll();
+                return;
+            }
+            var human = match.Demo == null && f.Side == 1;
+            var swinging = f.Swing != null;
+            // 真人会按早按晚：人先到位、拍子先架好，再等球，按早了也不用最后一步瞬移过去
+            var early = human ? 0.06 : 0;
+            // 停在哪儿等：头顶球停在满弓，低手球要等弓步跨到位
+            var set = (p.Move.H > 1.75 ? Loaded : Loaded * 0.48) * (human ? 0.8 : 1);
+            var at = swinging ? f.Swing.Value.T : Max(c.T - early, match.Since + set * 0.75);
+            var left = Max(dt * 0.5, at - match.Since);
+            var rest = tc - p.Tau;
+            var k = rest / left;
+            if (left > 0.4 && rest > 0.36) k = Clamp((rest - 0.34) / (left - 0.34), Slow, 1.7);
+            if (swinging && human) k = Clamp(k, 0.3, 5);
+            p.Rate += (k - p.Rate) * (swinging || left < 0.4 ? 1 : Min(1, dt * 14));
+            var to = p.Tau + p.Rate * dt;
+            // 还没决定挥：拍子架满，等着
+            if (!swinging) to = Min(to, Max(p.Tau, tc - set));
+            p.Tau = Min(tc, to);
+            // 玩家打早打晚，球不在原来说好的地方：身子和手跟过去
+            if (swinging || left < 0.12) p.Target = V3.Lerp(p.Target, Local(PhysicsRules.At(match.Flight, Min(match.Flight.End - 0.02, at)).P), 1 - Exp(-dt * 30));
+        }
+
+        /// <summary>碰到球了。p = 球在哪（场地坐标）</summary>
+        public void Struck(in Vec p, double clock)
+        {
+            if (play == null) return;
+            play.Target = Local(p);
+            var gap = play.Move.T1 - play.Tau;
+            play.Tau = Max(play.Tau, play.Move.T1);
+            // 打早了，动作还没挥到：跳过去的那一截要顺着接上，不能一帧就换了地方
+            if (gap > 0.035) Cut(play, 0.12);
+            play.Hit = true;
+            play.Rate = 1;
+            mood = Mood.Effort;
+            moodUntil = clock + 0.4;
+            settle = true;
+        }
+
+        /// <summary>打完往哪回</summary>
+        void Homeward(Fighter f)
+        {
+            var p = play;
+            p.Clip.Sample(p.Until, pose);
+            p.D2 = (Spot(BodyRules.Base(f.Last, f.Shuttle)) - pose.Hips).Flat();
+            var extra = p.D2 - p.D1;
+            var most = 1.0 * Max(0.2, p.Free);
+            if (extra.Length > most) p.D2 = p.D1 + extra.Normalized * most;
+        }
+
+        // ———— 拼出这一帧
+
+        void Compose(double dt, Match match, Fighter f)
+        {
+            var p = play;
+            var a = Figure;
+            if (settle)
+            {
+                settle = false;
+                settled = true;
+                Homeward(f);
+            }
+            p.Clip.Sample(p.Tau, pose);
+            seamAt += dt;
+            dropAt += dt;
+            for (var i = 0; i < Figure.Count; i++) pose.Q[i] = seams[i].At(seamAt) * pose.Q[i];
+            var moved = p.Shift(p.Tau);
+            pose.Hips.X += moved.X;
+            pose.Hips.Z += moved.Z;
+            pose.Hips.Y += dropBy * (1 - Smooth(dropAt / 0.24));
+            // 记下反解之前的姿势
+            var old = before;
+            before = now;
+            now = old;
+            now.CopyFrom(pose);
+
+            // 击球前后：差的那一点，身子高低先补一些，剩下的手臂补
+            var x = p.Tau - p.Move.T1;
+            var group = p.Move.Group;
+            var w = group == Group.Serve || group == Group.Rest || group == Group.Home ? 0 : x < 0 ? Smooth(1 + x / 0.28) : 1 - Smooth(x / 0.3);
+            var off = p.Target - p.Sweet;
+            // 跳起来打的可以跳得更高一点；站着打的最多踮脚
+            // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
+            var dip = off.Y > 0 ? off.Y * 0.9 : off.Y * 0.5 + Min(0, off.Y + 0.2) * 0.5;
+            lowered = (x > 0 && w != 0 ? 1 - Smooth(x / p.Land) : w) * Clamp(dip, -0.4, p.Move.Jump > 0.05 ? 0.3 : 0.07);
+            var flat = Hypot(off.X, off.Z);
+            var lean = flat > 0 ? w * Min(f.Dive ? 0.46 : 0.32, Max(0, flat - 0.08) * 0.7) / flat : 0;
+            // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
+            var further = new V3(off.X * lean, 0, off.Z * lean) - tilt;
+            tilt += further * (fresh ? 1 : Min(1, Lean * dt / Max(1e-6, further.Length)));
+
+            Array.Copy(pose.Q, a.Rot, Figure.Count);
+            var owe = seamAt < 0.3 ? 1 - Smooth(seamAt / 0.3) : 0;
+            lent = new V3(tilt.X, lowered, tilt.Z) + slip * owe + surge * Seam.Quintic(0, 1, 0.3, seamAt);
+            var go = new V3(pose.Hips.X + lent.X - was.X, 0, pose.Hips.Z + lent.Z - was.Z);
+            if (fresh || match.Phase == Phase.Ready || go.Length <= Fast * dt) behind = default;
+            else behind = (go * (Fast * dt / go.Length - 1)).ClampLength(0, 0.26);
+            lent += behind;
+            was = new V3(pose.Hips.X + lent.X, 0, pose.Hips.Z + lent.Z);
+            a.Pos[0] = pose.Hips + lent;
+            a.Chain();
+
+            Stand(dt, p);
+            Aim(dt, p, off, w);
+            a.Apply();
+            if (settled)
+            {
+                var gap = a.Sweet(lib.Reach) - p.Target;
+                Miss = gap.Length * size;
+                Stray = Court(gap);
+                settled = false;
+            }
+            At = new V3(a.Pos[0].X * -side * hand, a.Pos[0].Y, a.Pos[0].Z * -side) * size;
+            Carry(p);
+            var eye = new V3(0, 0.09, 0.1).Turn(a.Rot[Bone.Head]) + a.Pos[Bone.Head];
+            Eye = new V3(eye.X * -side * hand, eye.Y, eye.Z * -side) * size;
+        }
+
+        /// <summary>脚：踩着的钉住，迈着的抬起来，腿跟着弯</summary>
+        void Stand(double dt, Play p)
+        {
+            var a = Figure;
+            double pull = 0;
+            for (var k = 0; k < 2; k++)
+            {
+                int foot = feetBones[k], leg = legBones[k], shin = shinBones[k];
+                ref var state = ref feet[k];
+                var down = p.Step(k, p.Tau, out var shift);
+                var g = a.Pos[foot] + (shift - p.Shift(p.Tau));
+                g.X -= lent.X;
+                g.Z -= lent.Z;
+                if (lent.Y < 0 || down || p.Move.Jump <= 0.05) g.Y -= lent.Y;
+                if (dropAt < 0.24) g.Y -= dropBy * (1 - Smooth(dropAt / 0.24));
+                // 接到等待、走路的片段：混合还没完，脚就还没落地
+                if (state.T == 0) state.Long = Max(mix, Clamp(Hypot(state.From.X - g.X, state.From.Z - g.Z) / 3.4, 0.22, 0.36));
+                state.T += dt;
+                if (state.T < state.Long)
+                {
+                    // 换片段时脚的位置不一样：抬起来挪过去，不在地上蹭
+                    var u = Smooth(state.T / state.Long);
+                    var gap = state.From - g;
+                    var far = Hypot(gap.X, gap.Z);
+                    g += gap * (1 - u);
+                    g.Y += Min(0.09, far * 0.4) * Sin(Math.PI * u);
+                }
+                // 脚掌不进地
+                var sole = Sole(k, g);
+                if (sole < 0) g.Y -= sole;
+                goals[k] = g;
+                if (down && !state.Down && dt > 0) Tread(k, g);
+                state.Down = down;
+                var most = (V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot])) * 0.995;
+                var flat = Hypot(a.Pos[leg].X - g.X, a.Pos[leg].Z - g.Z);
+                var high = Math.Sqrt(Max(0, most * most - flat * flat));
+                // 踩着地的脚才把重心往下拉；腾空的脚够不着就算了
+                if (down) pull = Max(pull, a.Pos[leg].Y - g.Y - high);
+            }
+            // 启动步：对手出手前后两脚都离过地，再一落地
+            if (feet[0].Down || feet[1].Down)
+            {
+                if (aloft > 0.09 && dt > 0)
+                {
+                    var at = (ankle[0] + ankle[1]) * 0.5;
+                    Landed = new Vec(at.X * -side * hand * size, 0, at.Z * -side * size);
+                }
+                aloft = 0;
+            }
+            else aloft += dt;
+            // 腿不够长：重心低一点，慢慢低、慢慢起
+            sag += (Min(pull, 0.2) - sag) * (dt > 0 ? 1 - Exp(-dt * 22) : 0);
+            for (var i = 0; i < a.Pos.Length; i++) a.Pos[i].Y -= sag;
+            for (var k = 0; k < 2; k++)
+            {
+                int foot = feetBones[k], toe = toeBones[k];
+                Limb.Reach(a, legBones[k], shinBones[k], foot, goals[k], V3.Front.Turn(a.Rot[foot]));
+                a.Pos[toe] = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]) + a.Pos[foot];
+                ankle[k] = a.Pos[foot];
+            }
+        }
+
+        /// <summary>手臂：把拍面对到球上，再从身体里让出来</summary>
+        void Aim(double dt, Play p, in V3 off, double w)
+        {
+            var a = Figure;
+            a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
+            V3 move = default;
+            if (w > 0)
+            {
+                if (settled)
+                {
+                    // 碰球这一帧：按现在真正画出来的拍面算，一次对准
+                    move = (Handle() + new V3(0, lib.Reach, 0).Turn(a.RacketRot)) * -1 + p.Target;
+                }
+                else
+                {
+                    move = off * w;
+                    move.X -= tilt.X + behind.X;
+                    move.Z -= tilt.Z + behind.Z;
+                    move.Y -= lowered;
+                    // 碰球那帧多补的一点，慢慢还回去
+                    owed *= Exp(-dt * 16);
+                    if (p.Hit) move += last * owed;
+                }
+                var l = move.Length;
+                if (l > 0.45) move *= 0.45 / l;
+                if (settled)
+                {
+                    last = move - (off * w - new V3(tilt.X, lowered, tilt.Z));
+                    owed = 1;
+                }
+            }
+            if (!settled) Clear(ref move, dt);
+            if (move.LengthSq > 1e-8) Limb.Reach(a, Bone.RightArm, Bone.RightForeArm, Bone.RightHand, a.Pos[Bone.RightHand] + move, new V3(-0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]));
+        }
+
+        /// <summary>发球前：球捏在左手指尖上，碰球前一瞬间才松手，落到拍面上</summary>
+        void Carry(Play p)
+        {
+            var serve = p.Move.Group == Group.Serve;
+            if (serve ? p.Hit : !p.Serving)
+            {
+                Held = null;
+                return;
+            }
+            // 拇指尖和食指尖中间
+            var at = new V3(0.03, -0.108, 0.122).Turn(Figure.Rot[Bone.LeftHand]) + Figure.Pos[Bone.LeftHand];
+            Pinch = serve ? 1 - Smooth(1 + (p.Tau - p.Move.T1) / LetGo) : 1;
+            Held = Court(V3.Lerp(at, p.Target, 1 - Pinch));
+        }
+
+        /// <summary>握拍点现在在哪</summary>
+        V3 Handle() => Figure.Skeleton.Grip.Turn(Figure.Rot[Bone.RightHand]) + Figure.Pos[Bone.RightHand];
+
+        /// <summary>拍子不穿过身体：拍杆、拍头上取几个点，碰到腿、躯干、头就把手往外推</summary>
+        void Clear(ref V3 move, double dt)
+        {
+            var a = Figure;
+            V3 push = default;
+            var g = Handle() + move;
+            var up = V3.Up.Turn(a.RacketRot);
+            var wide = V3.Side.Turn(a.RacketRot);
+            for (var pass = 0; pass < 2; pass++)
+            {
+                for (var i = 0; i < probes.Length; i++)
+                {
+                    var q = g + up * probes[i].Reach + wide * probes[i].Aside + push;
+                    for (var j = 0; j < capsules.Length; j++)
+                    {
+                        ref readonly var c = ref capsules[j];
+                        ref readonly var p0 = ref a.Pos[c.From];
+                        var axis = (a.Pos[c.To] - p0) * c.More;
+                        var from = q - p0;
+                        var near = from + axis * -Clamp01(V3.Dot(from, axis) / axis.LengthSq);
+                        var d = near.Length;
+                        if (d < c.Size && d > 1e-4) push += near * ((c.Size - d) / d);
+                    }
+                }
+            }
+            if (push.Length > 0.22) push = push.Normalized * 0.22;
+            pushed = V3.Lerp(pushed, push, dt > 0 ? 1 - Exp(-dt * (push.LengthSq > pushed.LengthSq ? 32 : 12)) : 1);
+            move += pushed;
+        }
+
+        /// <summary>这只脚最低的地方离地多高（负的 = 进地了）</summary>
+        double Sole(int k, in V3 at)
+        {
+            var a = Figure;
+            int foot = feetBones[k], toe = toeBones[k];
+            var tall = -a.Rest[foot].Y;
+            var heel = new V3(0, tall, -0.055).Turn(a.Rot[foot]).Y + at.Y;
+            var ball = a.Rest[toe] - a.Rest[foot];
+            ball.Y = tall;
+            return Min(heel, ball.Turn(a.Rot[foot]).Y + at.Y);
+        }
+
+        void Tread(int k, in V3 at)
+        {
+            var v = lastDt > 0 ? Hypot(now.Hips.X - before.Hips.X, now.Hips.Z - before.Hips.Z) / lastDt : 0;
+            Steps.Add(new Footstep { Weight = Clamp01(0.3 + v * 0.16), Side = k == 1 ? 1 : -1, Brake = Clamp01((v - 1.6) / 2), At = new Vec(at.X * -side * hand * size, 0, at.Z * -side * size) });
+        }
+
+        /// <summary>表情：眨眼，累了喘，打球时盯着</summary>
+        void Express(double dt, Match match, Fighter f)
+        {
+            if (Near) return;
+            blink -= dt;
+            if (blink < -0.12) blink = 1.6 + random() * 3.2;
+            Figure.Draw(match.Clock < moodUntil ? mood : match.Phase != Phase.Rally ? Mood.Calm : f.Body.Legs < 0.4 ? Mood.Tired : Mood.Focus, blink < 0 ? 0 : 1, 0);
+        }
+    }
+}
