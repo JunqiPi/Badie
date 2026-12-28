@@ -6,7 +6,7 @@ import type { Sound } from '../game/audio';
 import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { cloneOf, EVEN, HabitLog } from '../game/clone';
-import { type Device, type Dir, listen, standAt } from '../game/input';
+import { type Device, type Dir, listen, padAim, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
 import { CHEERS, earned, OUTFIT, type Outfit } from '../game/kit';
 import { COURT } from '../game/physics';
@@ -17,7 +17,7 @@ import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, ty
 import type { Stage, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, jumpTips, strokeName, tips } from '../game/words';
-import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
+import { AimPad, Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { counts } from './counts';
 import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
@@ -164,7 +164,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   // ———— 操作
   const [device, setDevice] = useState<Device>(() => (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse'));
-  const control = useRef<{ device: Device; dir: Dir }>({ device, dir: { x: 0, y: 0 } });
+  /** held：拇指还按在小球场上。松开了落点也留着，打出这一拍才收回 */
+  const control = useRef<{ device: Device; dir: Dir; held: boolean }>({ device, dir: { x: 0, y: 0 }, held: false });
+  const pad = useRef<HTMLDivElement>(null);
   const [dir, setDir] = useState<Dir>({ x: 0, y: 0 });
   /** 刚才用的是哪种打法：底下那一行跟着跳一下 */
   const [used, setUsed] = useState<{ intent: Intent; key: number; jump?: boolean } | null>(null);
@@ -325,6 +327,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     paused.current = false;
     ramp.current = 1;
     control.current.dir = { x: 0, y: 0 };
+    control.current.held = false;
     setDir({ x: 0, y: 0 });
     s.speed = 1;
     s.shift = { x: 0, y: 0 };
@@ -806,6 +809,23 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const high = live && learned.current.size > 2 && m.canJump;
     const button = tags.current.jump;
     if (button) button.hidden = !(high && control.current.device === 'touch');
+    // 手机：小球场。三种打法都教过了才出来，一样一样学
+    const touch = control.current.device === 'touch';
+    const board = pad.current;
+    const show = live && touch && learned.current.size > 2 && m.phase !== 'over';
+    if (board && board.hidden === show) {
+      board.hidden = !show;
+      frame.current?.toggleAttribute('data-aim', show);
+    }
+    if (board && show) {
+      const chosen = d.x !== 0 || d.y !== 0;
+      board.toggleAttribute('data-on', chosen);
+      // 点画在线里面，和场上亮的那个圈是同一个地方
+      board.style.setProperty('--x', (0.5 + d.x * 0.35).toFixed(3));
+      board.style.setProperty('--y', d.y > 0 ? '0.2' : d.y < 0 ? '0.77' : '0.46');
+      board.style.setProperty('--fx', (0.5 - (m.foe.body.r / COURT.halfSingles) * 0.42).toFixed(3));
+      board.style.setProperty('--fy', (0.94 - (m.foe.body.d / COURT.halfLength) * 0.87).toFixed(3));
+    }
     const remind = high && control.current.device === 'mouse' && jumps.current < 2;
     if (stand && remind && stand.textContent !== t('Right button: take off')) stand.textContent = t('Right button: take off');
     const foot = waiting ? s.project(toWorld(1, wish, 0)) : remind ? s.project(toWorld(1, m.me.body, 0)) : null;
@@ -830,6 +850,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const a = shotAt(m, intent, slant);
     const used = m.press(intent, a.aim, false, stage.current?.speed === 1 ? ago : 0, a.target, a.flat, a.deep);
     if (used) setUsed({ intent, key: m.clock, jump: m.me.leap > 0 });
+    // 小球场上选的落点用掉了；拇指还按着就接着用
+    const c = control.current;
+    if (used && c.device === 'touch' && (c.dir.x || c.dir.y)) {
+      if (!c.held) c.dir = { x: 0, y: 0 };
+      if (progress.aimed < 3) keep({ ...progress, aimed: progress.aimed + 1 });
+    }
     if (used && m.phase === 'rally' && learned.current.size < 3) {
       // 按的不是提示的那种也算数，那一种下次再提示，最多两次
       if (lessonNow.current) {
@@ -854,6 +880,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       jumps.current += 1;
       setCall({ text: t('Take off'), tone: 'peach', key: m.clock });
     } else if (m.phase === 'rally' && m.hitter === -1 && m.me.body.legs <= 0.3 && (m.me.contact?.p.y ?? 0) > 2.05) setCall({ text: t('Too tired to jump'), tone: 'peach', key: m.clock });
+  };
+  const aimAt = (u: number, v: number) => {
+    const c = control.current;
+    const was = c.dir;
+    c.held = true;
+    c.dir = padAim(u, v);
+    if (Math.round(was.x) !== Math.round(c.dir.x) || Math.round(was.y) !== Math.round(c.dir.y)) navigator.vibrate?.(6);
   };
   const openMenu = (on: boolean) => {
     setMenu(on);
@@ -967,7 +1000,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         h.device = kind;
         setDevice(kind);
       },
-    });
+    }, tags.current.jump);
     // 切到别的窗口、别的标签：自动暂停
     const away = () => document.hidden && match.current?.phase !== 'over' && !match.current?.online && latest.current.openMenu(true);
     document.addEventListener('visibilitychange', away);
@@ -1034,7 +1067,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         <div className="pointer-events-none absolute inset-0">
           <span hidden ref={(el) => { tags.current.stand = el; }} className="game-tag bg-butter!" />
           <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[#ff7d6b]!" />
-          <button type="button" hidden ref={(el) => { tags.current.jump = el; }} onPointerDown={(e) => { e.preventDefault(); takeOff(); }} className="game-jump">{t('Take off')}</button>
+          <button type="button" hidden ref={(el) => { tags.current.jump = el; }} className="game-jump">{t('Take off')}</button>
+          <AimPad pad={pad} teach={progress.aimed < 3} onAim={aimAt} onLift={() => { control.current.held = false; }} />
           {rush > 0 && <span key={rush} aria-hidden="true" className="game-rush" onAnimationEnd={() => setRush(0)} />}
           {wipe > 0 && <span key={wipe} aria-hidden="true" className="wipe" onAnimationEnd={(e) => e.target === e.currentTarget && setWipe(0)}><i /></span>}
           {rerun && <p className="chip absolute bottom-4 left-4 bg-lime px-3! py-1! text-subhead!">{t('Replay')}</p>}

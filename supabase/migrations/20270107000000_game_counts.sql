@@ -23,7 +23,7 @@ begin
   if p_phone is null or p_day is null
      or not coalesce(p_event in ('seen', 'player', 'new', 'start', 'done', 'half', 'first_done', 'back1', 'back7'), false)
      or p_day > today + 1
-     or p_day < today - case when p_event in ('first_done', 'back1', 'back7') then 8 else 1 end then
+     or p_day < today - (case when p_event in ('first_done', 'back1', 'back7') then 8 else 1 end) then
     return;
   end if;
   insert into public.game_counts as c (day, event, phone, n) values (p_day, p_event, p_phone, 1)

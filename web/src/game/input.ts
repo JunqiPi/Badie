@@ -2,7 +2,8 @@
 // - 滑：往上 = 高远、挑到后场；往下 = 杀球、往下压；点一下 = 放到网前。滑过门槛就出手，不等松手
 // - W A S D 选落点：A 左边线、D 右边线、W 后场、S 前场，两个一起按就是四个角。没按的时候看滑得往哪边斜
 // - 空格停顿（手机上按住不动）
-// - 右键按住 = 起跳，接着往下滑 = 跳杀。左键往下滑就是站着杀。按晚了来不及跳，也当站着杀（键盘是 E，手机上是一个按钮）
+// - 右键按住 = 起跳，接着往下滑 = 跳杀。左键往下滑就是站着杀。按晚了来不及跳，也当站着杀（键盘是 E，手机上按住“起跳”往下滑）
+// - 手机上落点用左手选：左下角一块小球场，按哪儿就打哪儿（padAim），打出这一拍才收回；右手照旧滑和点
 // 自己的球飞过去的时候，滑一下是挪站位：往上 = 往前封网，往下 = 退到后面，横着 = 赌一边。不滑就自动回位。
 // 没有鼠标也能打：方向键上、下、左右就是往上滑、往下滑、点一下
 
@@ -43,10 +44,20 @@ export function aimOf(dx: number, dy: number) {
 /** 站位：方向 → 自己场上的位置 */
 export const standAt = (dir: Dir): Spot => ({ r: dir.x * 1.25, d: dir.y > 0.3 ? 2.2 : dir.y < -0.3 ? 4.9 : 3.5 });
 
+/**
+ * 小球场上按在哪（左上角是 0,0，右下角是 1,1；底边是球网）→ 落点。左右是连着的，远近分后场、中间、网前三档，和 W S 一样。
+ * 按出边了算压在边上；正中间也是自己选的，所以 x 不给 0（0 是“没选”，会自动往空的那边偏）
+ */
+export function padAim(u: number, v: number): Dir {
+  const x = Math.max(-1, Math.min(1, (u * 2 - 1) * 1.12));
+  return { x: Math.abs(x) < 0.14 ? 0.01 : x, y: v < 0.36 ? 1 : v > 0.68 ? -1 : 0 };
+}
+
 const SWINGS: Record<string, Intent> = { ArrowUp: 'deep', ArrowDown: 'attack', ArrowLeft: 'soft', ArrowRight: 'soft', Enter: 'soft' };
 const AXES: Record<string, [number, number]> = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 
-export function listen(element: HTMLElement, controls: Controls) {
+/** leap：手机上的“起跳”按钮，按住接着往下滑就是跳杀，和电脑上的右键一样 */
+export function listen(element: HTMLElement, controls: Controls, leap?: HTMLElement | null) {
   let id = -1;
   let x = 0;
   let y = 0;
@@ -65,7 +76,7 @@ export function listen(element: HTMLElement, controls: Controls) {
     controls.device(mouse ? 'mouse' : 'touch');
     // 新按下去的手指说了算：另一只手搭在屏幕上、上一下的松手没收到，都不能让后面的全不管用
     if (mouse && e.button !== 0 && e.button !== 2) return;
-    right = mouse && e.button === 2;
+    right = e.currentTarget === leap || (mouse && e.button === 2);
     if (right) {
       rightAt = performance.now();
       controls.jump();
@@ -81,7 +92,7 @@ export function listen(element: HTMLElement, controls: Controls) {
       // 指针已经抬起来了
     }
     window.clearTimeout(timer);
-    if (!mouse) timer = window.setTimeout(() => id !== -1 && !used && Math.hypot(lastX - x, lastY - y) < threshold() && controls.pause(), HOLD * 1000);
+    if (!mouse && !right) timer = window.setTimeout(() => id !== -1 && !used && Math.hypot(lastX - x, lastY - y) < threshold() && controls.pause(), HOLD * 1000);
   };
 
   const move = (e: PointerEvent) => {
@@ -157,6 +168,7 @@ export function listen(element: HTMLElement, controls: Controls) {
   };
 
   element.addEventListener('pointerdown', down);
+  leap?.addEventListener('pointerdown', down);
   element.addEventListener('pointermove', move);
   element.addEventListener('pointerup', up);
   element.addEventListener('pointercancel', cancel);
@@ -167,6 +179,7 @@ export function listen(element: HTMLElement, controls: Controls) {
   return () => {
     window.clearTimeout(timer);
     element.removeEventListener('pointerdown', down);
+    leap?.removeEventListener('pointerdown', down);
     element.removeEventListener('pointermove', move);
     element.removeEventListener('pointerup', up);
     element.removeEventListener('pointercancel', cancel);

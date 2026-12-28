@@ -579,9 +579,19 @@ html[data-playing] {
 @media (width >= 48rem), (height < 30rem) and (orientation: landscape) { .game-card { inset: 0 0 0 auto; width: min(26rem, 52%); max-height: none; display: grid; align-content: center; } }
 @media (width >= 64rem) { .game-card { grid-area: court; position: relative; inset: auto; justify-self: end; width: 25rem; max-height: 100%; padding: 1rem; margin-inline-end: max(0px, calc((100% - (100svh - 8rem * var(--ui)) * 1.7) / 2)); zoom: var(--ui); } }
 @keyframes game-legs { to { opacity: 0.45; } }
-.game-jump { position: absolute; bottom: max(5.5rem, env(safe-area-inset-bottom)); left: 1rem; display: grid; place-items: center; width: 5rem; height: 5rem; border: 3px solid #17140f; border-radius: 999px; background: var(--color-peach); box-shadow: 3px 4px 0 #17140f; color: #17140f; font-size: 1.0625rem; font-weight: 900; pointer-events: auto; touch-action: none; user-select: none; }
+.game-jump { position: absolute; bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 1.25rem); right: max(1.25rem, env(safe-area-inset-right)); display: grid; place-items: center; width: 5rem; height: 5rem; border: 3px solid #17140f; border-radius: 999px; background: var(--color-peach); box-shadow: 3px 4px 0 #17140f; color: #17140f; font-size: 1.0625rem; font-weight: 900; pointer-events: auto; touch-action: none; user-select: none; }
 .game-jump[hidden] { display: none; }
 .game-jump:active { translate: 2px 3px; box-shadow: 1px 1px 0 #17140f; }
+/* 手机上选落点的小球场：对面半场，底边是网 */
+.game-aim { position: absolute; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: max(1.25rem, env(safe-area-inset-left)); width: 6.5rem; height: 7.75rem; border: 3px solid #17140f; border-radius: 18px; background: #1fa97b; box-shadow: 3px 4px 0 #17140f; pointer-events: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; animation: pop 220ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+.game-aim[hidden] { display: none; }
+.game-aim i { position: absolute; left: calc(var(--x, 0.5) * 100%); top: calc(var(--y, 0.5) * 100%); translate: -50% -50%; border: 2.5px solid #17140f; border-radius: 999px; pointer-events: none; }
+.game-aim i[data-dot='foe'] { left: calc(var(--fx, 0.5) * 100%); top: calc(var(--fy, 0.5) * 100%); width: 0.875rem; height: 0.875rem; background: #ffffff; }
+.game-aim i[data-dot='aim'] { width: 1.875rem; height: 1.875rem; background: var(--color-lime); opacity: 0; scale: 1.6; transition: top 90ms, opacity 90ms, scale 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.game-aim[data-on] i[data-dot='aim'] { opacity: 1; scale: 1; }
+.game-aim b { position: absolute; left: 0; bottom: calc(100% + 0.5rem); width: max-content; max-width: 11rem; border: 2px solid #17140f; border-radius: 12px; padding: 0.25rem 0.625rem; background: var(--color-lime); color: #17140f; font-size: 0.9375rem; line-height: 1.25; font-weight: 800; pointer-events: none; }
+/* 竖着拿：提示让到小球场上面 */
+@media (width < 40rem) { [data-aim] .game-note { bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 11.5rem); } }
 .game-note { position: absolute; inset: auto 0.75rem max(1rem, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 0.5rem; }
 .game-keys { display: none; }
 .game-panel {

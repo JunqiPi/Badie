@@ -1,6 +1,7 @@
 // 小游戏里球员、装备、点数、落点、预判、假动作、联机的规则
 import { ahead, gaze, onScreen, toward } from '../src/game/scene/gaze.ts';
 import assert from 'node:assert/strict';
+import { padAim } from '../src/game/input.ts';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.ts';
@@ -714,4 +715,21 @@ test('克隆体写明是克隆体；存档里缺东西、有怪数字也打得�
       assert.equal(r.clone, true);
       for (const [k, v] of [...Object.entries(r.skill), ...Object.entries(r.taste)].filter(([, v]) => v !== undefined)) assert.ok(Number.isFinite(v) && v >= 0, `${p.id} ${rating} ${k} ${v}`);
     }
+});
+
+test('手机上的小球场：按哪儿打哪儿，九个地方都选得到', () => {
+  const at = (u: number, v: number) => { const a = padAim(u, v); return [Math.round(a.x), a.y]; };
+  assert.deepEqual([at(0.1, 0.1), at(0.5, 0.1), at(0.9, 0.1)], [[-1, 1], [0, 1], [1, 1]]);
+  assert.deepEqual([at(0.1, 0.5), at(0.5, 0.5), at(0.9, 0.5)], [[-1, 0], [0, 0], [1, 0]]);
+  assert.deepEqual([at(0.1, 0.9), at(0.5, 0.9), at(0.9, 0.9)], [[-1, -1], [0, -1], [1, -1]]);
+  // 拇指滑出去了：压在边上，不会选到界外
+  assert.deepEqual([at(-3, 9), at(5, -4)], [[-1, -1], [1, 1]]);
+  // 选正中间也算选了，不会被当成没选、自动往空的那边打
+  assert.ok(padAim(0.5, 0.5).x !== 0);
+  // 三种球落点都跟着走：左上角比右下角更靠左、更深
+  for (const stroke of ['clear', 'smash', 'drop'] as const) {
+    const a = padAim(0.1, 0.1), b = padAim(0.9, 0.9);
+    const far = spotOf(stroke, a.x, a.y), near = spotOf(stroke, b.x, b.y);
+    assert.ok(far.d > near.d && far.r > 2 && near.r < -2, stroke);
+  }
 });

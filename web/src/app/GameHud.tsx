@@ -1,6 +1,6 @@
 // 打球时画面上的东西：记分牌、底下一行操作、大字、暂停菜单。规则和三维都不在这里
 
-import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, type PointerEvent, type ReactNode, type Ref } from 'react';
 import type { Device } from '../game/input';
 import type { Look, Rival } from '../game/rivals';
 import type { Intent, Stroke } from '../game/strokes';
@@ -64,6 +64,33 @@ export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { int
         <b>{t('Where it lands')}</b>
       </span>
       <span className="flex items-center gap-2"><Key wide>{t('Space')}</Key><b>{t('Hold')}</b></span>
+    </div>
+  );
+}
+
+/**
+ * 手机上选落点：对面半场的缩小版，左手拇指按哪儿就打哪儿。对手站在哪也画在上面，好往空的地方打。
+ * 两个点的位置每帧由 CourtGame 的 guide 写进 --x --y（0–1），不走 React
+ */
+export function AimPad({ pad, teach, onAim, onLift }: { pad: Ref<HTMLDivElement>; teach: boolean; onAim: (u: number, v: number) => void; onLift: () => void }) {
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    onAim((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+  };
+  return (
+    <div
+      ref={pad} hidden aria-hidden="true" className="game-aim"
+      onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); at(e); }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && at(e)}
+      onPointerUp={onLift} onPointerCancel={onLift}
+    >
+      <svg viewBox="0 0 104 124" className="absolute inset-0 size-full" fill="none" stroke="#fff" strokeWidth="2">
+        <path d="M8 8h88v108M8 116V8M8 17h88M8 84h88M52 8v76" opacity="0.8" />
+        <path d="M3 116h98" strokeWidth="5" />
+      </svg>
+      <i data-dot="foe" />
+      <i data-dot="aim" />
+      {teach && <b>{t('Touch where it should land')}</b>}
     </div>
   );
 }

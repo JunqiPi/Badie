@@ -23,6 +23,8 @@ export interface Progress {
   taught: boolean;
   /** 看过几条进阶提示 */
   tips: number;
+  /** 手机上用小球场选过几次落点：会用了就不再写着说明 */
+  aimed: number;
   /** 学的是哪一版操作：操作改了就重新教一遍 */
   guide: number;
   view: 'behind' | 'first';
@@ -41,7 +43,7 @@ export const LAST = 15;
 
 const GUIDE = 3;
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
 export function loadProgress(): Progress {
   try {

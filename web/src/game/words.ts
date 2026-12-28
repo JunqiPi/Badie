@@ -15,7 +15,7 @@ export const ratingName: Record<keyof Ratings, string> = {
 
 /** 三种打法都会了以后，每隔几分教一样：[键盘和鼠标, 手指] */
 export const tips: [string, string][] = [
-  ['Hold A or D to send it to a side. W goes deep, S goes short.', 'Slide at an angle to send it to a side.'],
+  ['Hold A or D to send it to a side. W goes deep, S goes short.', 'Left thumb on the small court picks the spot. Right thumb hits.'],
   ['Press Space to hold the shuttle. They move first, then you hit.', 'Press and hold to keep the shuttle. They move first, then you hit.'],
   ['On a high ball, hold the right button to jump, then slide down for a jump smash.', 'On a high ball, tap Take off, then slide down for a jump smash.'],
   ['A jump smash costs energy and you land late. If it comes back short, you may not get there.', 'A jump smash costs energy and you land late. If it comes back short, you may not get there.'],
