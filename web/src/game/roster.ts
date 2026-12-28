@@ -29,55 +29,55 @@ const r = (power: number, speed: number, stamina: number, touch: number, defence
 export const ROSTER: Player[] = [
   {
     id: 'you', name: 'You', tier: 'club', hand: 1, style: 3, price: 0, line: 'Starts out like everyone else. Win points and train.', ratings: r(50, 52, 52, 50, 50, 44, 44),
-    look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
+    look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76, number: '7' },
   },
   {
     id: 'nok', name: 'Nok', tier: 'club', hand: 1, style: 0, price: 400, line: 'Soft hands, light arm. Wins at the net.', ratings: r(56, 67, 66, 78, 63, 68, 54),
-    look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65 },
+    look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65, number: '3', build: [-0.008, -0.022] },
   },
   {
     id: 'min-jun', name: 'Min-jun', tier: 'club', hand: 1, style: 1, price: 600, line: 'Flat and fast. Hates long rallies.', ratings: r(74, 71, 60, 63, 74, 58, 66),
-    look: { skin: '#edc19d', hair: '#201a17', cut: 'short', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78 },
+    look: { skin: '#edc19d', hair: '#201a17', cut: 'short', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78, number: '4' },
   },
   {
     id: 'priya', name: 'Priya', tier: 'club', hand: -1, style: 0, price: 800, line: 'Left-handed. Every angle comes from the other side.', ratings: r(70, 74, 70, 72, 69, 70, 67),
-    look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72 },
+    look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72, number: '5', build: [-0.007, -0.016] },
   },
   {
     id: 'kai', name: 'Kai Luo', tier: 'national', hand: 1, style: 0, price: 2200, line: 'Trained since seven. Runs down everything.', ratings: r(74, 90, 88, 78, 84, 74, 74),
-    look: { skin: '#e6b48c', hair: '#17110e', cut: 'crop', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.75 },
+    look: { skin: '#e6b48c', hair: '#17110e', cut: 'crop', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.75, number: '21', build: [-0.004, -0.006] },
   },
   {
     id: 'miao', name: 'Miao Sun', tier: 'national', hand: 1, style: 0, price: 2400, line: 'Holds the racket still until you move.', ratings: r(70, 82, 82, 90, 80, 90, 66),
-    look: { skin: '#f0c9a8', hair: '#17110e', cut: 'tail', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7 },
+    look: { skin: '#f0c9a8', hair: '#17110e', cut: 'tail', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7, number: '12', build: [-0.008, -0.02] },
   },
   {
     id: 'yang', name: 'Yang Zhao', tier: 'national', hand: 1, style: 1, price: 2600, line: 'Lift it short and the rally is over.', ratings: r(90, 80, 78, 76, 74, 72, 90),
-    look: { skin: '#dba67c', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#ffc98f', shorts: '#17140f', shoes: '#ffc98f', height: 1.86 },
+    look: { skin: '#dba67c', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#ffc98f', shorts: '#17140f', shoes: '#ffc98f', height: 1.86, number: '16', build: [0.004, 0.012] },
   },
   {
     id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 100, 97, 97, 78),
-    look: { skin: '#eec3a0', hair: '#4a3021', cut: 'crop', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75 },
+    look: { skin: '#eec3a0', hair: '#4a3021', cut: 'crop', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75, number: '2', eye: '#5a3a26', build: [-0.003, -0.004] },
   },
   {
     id: 'cheng', name: 'Cheng', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'A wall with a smash. Nothing gets through.', ratings: r(92, 88, 96, 90, 99, 88, 91),
-    look: { skin: '#e2ad84', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.87 },
+    look: { skin: '#e2ad84', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.87, number: '9', build: [0.007, 0.016] },
   },
   {
     id: 'wayne', name: 'Wayne', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest feet in the game.', ratings: r(90, 99, 94, 95, 94, 88, 92),
-    look: { skin: '#d8a273', hair: '#17110e', cut: 'short', shirt: '#a8d8ff', trim: '#ffe36e', shorts: '#17140f', shoes: '#ffe36e', height: 1.72 },
+    look: { skin: '#d8a273', hair: '#17110e', cut: 'short', shirt: '#a8d8ff', trim: '#ffe36e', shorts: '#17140f', shoes: '#ffe36e', height: 1.72, number: '8', build: [-0.003, -0.002] },
   },
   {
     id: 'anders', name: 'Anders', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall and steep. Smashes from the very back.', ratings: r(97, 90, 91, 90, 93, 87, 90),
-    look: { skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94 },
+    look: { skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94, number: '10', eye: '#3f7fa8', build: [0.003, 0.014] },
   },
   {
     id: 'zack', name: 'Zack', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Smashes hardest, even with the backhand. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
-    look: { skin: '#d9a57b', hair: '#17110e', cut: 'crop', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86 },
+    look: { skin: '#d9a57b', hair: '#17110e', cut: 'crop', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86, number: '11', build: [0.006, 0.012] },
   },
   {
     id: 'li', name: 'Li', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
-    look: { skin: '#dca67d', hair: '#17110e', cut: 'crop', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78 },
+    look: { skin: '#dca67d', hair: '#17110e', cut: 'crop', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78, number: '1', build: [0.003, 0.006] },
   },
 ];
 
@@ -106,7 +106,7 @@ export function lookOf(o: Outfit): Look {
   const own = o.player === 'you' && o.face ? withFace(look, unpack(o.face)) : look;
   const shirt = shirtOf(o.shirt);
   const shoes = shoesOf(o.shoes);
-  return { ...own, ...(shirt.shirt ? { shirt: shirt.shirt, trim: shirt.trim, shorts: shirt.shorts, print: shirt.print, dye: shirt.dye } : {}), ...(o.shoes === 'court' ? { shoes: own.shoes } : { shoes: shoes.color, accent: shoes.accent, gum: shoes.gum }) };
+  return { name: o.player === 'you' ? '' : playerOf(o.player).name, number: '1', ...own, ...(shirt.shirt ? { shirt: shirt.shirt, trim: shirt.trim, shorts: shirt.shorts, print: shirt.print, dye: shirt.dye } : {}), ...(o.shoes === 'court' ? { shoes: own.shoes } : { shoes: shoes.color, accent: shoes.accent, gum: shoes.gum }) };
 }
 
 /** 两个人撞衫了：对手换客场球衣 */

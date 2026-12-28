@@ -1,12 +1,54 @@
 // 画风：两档明暗的平涂 + 墨线描边，和网站的 Court Pop 一个样子。人、球拍、球都用它
 
 import * as THREE from 'three';
+import { folds, lines } from './folds.ts';
 
 export const INK = '#17140f';
 
 /** 太阳方向（从地面指向光），平涂的明暗分界按它算 */
 /** 光从哪边来。所有平涂材质共用这一个，换灯时改它 */
 export const SUN = new THREE.Vector3(2.6, 12, 4.4).normalize();
+
+/** 布和头发慢半拍跟上：离身体越远的地方晃得越多。往身体里去的那一半收掉，不会穿进去。描边用同一段，线才贴得住 */
+const swing = /* glsl */ `
+// 布的里层法线朝里，搬动时按外层的方向算
+#if defined(SWAY) && SWAY < 3
+#define LAYER (1.0 - 2.0 * paint.x)
+#else
+#define LAYER 1.0
+#endif
+#ifdef BULK
+// 身板：顺着法线加厚或削薄。头、手、脚不动，和它们接着的地方慢慢过渡
+uniform float bulk;
+uniform float wrist;
+vec3 grown(vec3 r, vec3 n) {
+  float w = (1.0 - smoothstep(1.50, 1.565, r.y)) * (1.0 - smoothstep(wrist - 0.07, wrist, abs(r.x))) * smoothstep(0.17, 0.34, r.y);
+  return n * bulk * w;
+}
+#endif
+#ifdef SWAY
+// 0 下摆，1 左袖，2 右袖，3 左裤腿，4 右裤腿，5 头发
+uniform vec3 sway[6];
+uniform vec3 swayFrom;
+uniform vec3 swayTo;
+vec3 swung(vec3 r, vec4 paint_, vec3 n) {
+  vec3 s;
+  #if SWAY == 1 // 上衣和它的滚边
+  vec3 a = vec3(swayFrom.x * sign(r.x), swayFrom.yz), ax = vec3(swayTo.x * sign(r.x), swayTo.yz) - a;
+  float sleeve = smoothstep(0.165, 0.215, abs(r.x)) * smoothstep(1.02, 1.10, r.y);
+  float hem = smoothstep(1.17, 0.88, r.y);
+  float cuff = clamp(dot(r - a, ax) / dot(ax, ax) * 1.5, 0.0, 1.0);
+  s = mix(sway[0] * hem * hem, (r.x > 0.0 ? sway[1] : sway[2]) * cuff * cuff, sleeve);
+  #elif SWAY == 2 // 短裤
+  float leg = smoothstep(0.88, 0.62, r.y);
+  s = mix(sway[4], sway[3], smoothstep(-0.03, 0.03, r.x)) * leg * leg;
+  #else // 头发：第四个数是离发根多远
+  s = sway[5] * paint_.w * paint_.w * (r.y < 1.60 ? 2.2 : 1.0);
+  #endif
+  return s - n * min(0.0, dot(s, n)) * 0.92;
+}
+#endif
+`;
 
 const vertex = /* glsl */ `
 #include <common>
@@ -18,11 +60,26 @@ varying vec3 vN;
 varying vec3 vView;
 varying vec2 vFace;
 varying vec3 vRest;
+#ifdef PLATE
+varying float vFlip;
+#endif
+#ifdef PAINT
+attribute vec4 paint;
+varying vec4 vPaint;
+#endif
 #ifdef FACE
 uniform float eye;
 #endif
+${swing}
 void main() {
   vRest = position;
+  #ifdef PLATE
+  // 左手的人整个是镜像的，字要再翻回来
+  vFlip = determinant(mat3(modelMatrix)) < 0.0 ? -1.0 : 1.0;
+  #endif
+  #ifdef PAINT
+  vPaint = paint;
+  #endif
   #ifdef FACE
   vFace = 0.5 + (position.xy - vec2(0.0, eye)) / 0.26;
   #endif
@@ -32,6 +89,12 @@ void main() {
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
+  #ifdef BULK
+  transformed += grown(position, normalize(objectNormal) * LAYER);
+  #endif
+  #ifdef SWAY
+  transformed += swung(position, paint, normalize(objectNormal) * LAYER);
+  #endif
   #include <project_vertex>
   #include <worldpos_vertex>
   #include <shadowmap_vertex>
@@ -55,6 +118,56 @@ uniform float gloss;
 uniform float wrap;
 #ifdef FACE
 uniform sampler2D face;
+uniform vec3 stubble;
+uniform float shaved;
+#endif
+#ifdef PAINT
+varying vec4 vPaint;
+#endif
+#ifdef FOLDS
+uniform sampler2D folds;
+// 转身（带正负）、左手举多高、右手举多高、抬腿
+uniform vec4 pull;
+#if FOLDS == 1
+uniform vec3 shoulder;
+uniform vec3 elbow;
+#endif
+vec2 foldAt(vec3 r) {
+  #if FOLDS == 1
+  if (vPaint.w > 0.5) { // 袖子
+    vec3 a = vec3(shoulder.x * sign(r.x), shoulder.yz), e = vec3(elbow.x * sign(r.x), elbow.yz);
+    vec3 ax = normalize(e - a), q = r - a; float u = dot(q, ax); q -= u * ax;
+    vec3 dn = normalize(vec3(-sign(r.x), -0.6, 0.0) - ax * dot(vec3(-sign(r.x), -0.6, 0.0), ax));
+    float an = atan(dot(q, cross(ax, dn)) * -sign(r.x), dot(q, dn));
+    float up = r.x > 0.0 ? pull.y : pull.z;
+    vec3 f = texture2D(folds, vec2(an / 6.28318 + 0.5, 0.8 + 0.2 * clamp(u / 0.20, 0.02, 0.98))).rgb;
+    return vec2(max(f.r * 0.95, f.b * up), 0.0);
+  }
+  float an = atan(r.x, r.z + 0.035) / 6.28318;
+  float v = (1.5 - r.y) / 0.65 * 0.5;
+  vec3 f = texture2D(folds, vec2(0.5 + an, v)).rgb;
+  float g = texture2D(folds, vec2(0.5 + an * sign(pull.x), v)).g;
+  float up = an > 0.0 ? pull.y : pull.z;
+  return vec2(max(max(f.r * (1.0 - 0.35 * abs(pull.x)), g * abs(pull.x)), f.b * up), 0.0);
+  #else
+  vec2 uv = vec2((r.z > -0.03 ? 0.0 : 0.5) + (clamp(r.x, -0.215, 0.215) + 0.22) / 0.44 * 0.5, 0.5 + clamp((1.0 - r.y) / 0.4, 0.01, 0.99) * 0.3);
+  vec3 f = texture2D(folds, uv).rgb;
+  return vec2(max(f.r * 0.95, f.b * pull.w), 0.0);
+  #endif
+}
+#endif
+#ifdef LINES
+uniform sampler2D lines;
+uniform vec3 collar;
+float lineAt(vec3 r) {
+  vec2 q = vec2(abs(r.x), r.y - collar.y) / 0.24;
+  return r.y > 1.36 && abs(r.x) < 0.12 && r.z > collar.z - 0.02 ? texture2D(lines, vec2(0.5 + q.x, 0.5 - q.y)).r : 0.0;
+}
+#endif
+#ifdef PLATE
+uniform sampler2D plate;
+varying float vFlip;
+uniform vec3 plateColor;
 #endif
 #ifdef DYED
 uniform vec3 dye;
@@ -113,13 +226,72 @@ void main() {
   #endif
   #endif
   base = mix(base, dye, k);
+  #ifdef PLATE
+  // 印在衣服上的字：左半张贴图是背后的名字和号码，右半张是胸口的小字
+  vec2 pq = r.z < -0.05 ? vec2(0.25 - vFlip * r.x / 0.76, (r.y - 1.02) / 0.38) : vec2(0.75 + vFlip * r.x / 0.76, (r.y - 1.02) / 0.38);
+  if (abs(r.x) < 0.185 && pq.y > 0.0 && pq.y < 1.0) base = mix(base, plateColor, texture2D(plate, pq).r);
+  #endif
   #endif
   float d = dot(n, sun) * 0.5 + 0.5;
+  #ifdef PAINT
+  // 画在模型上的四样：x 折痕（布料上是“里层”的记号），y 遮蔽（下巴底下、领口里），z 离缝线多远，w 泛红（膝盖、手肘、指节、耳朵）
+  d += (vPaint.y - 0.6) * 0.55;
+  #if PAINT == 1
+  base = mix(base, base * vec3(1.03, 0.80, 0.76), vPaint.w * 0.55);
+  #ifdef FACE
+  // 推短的两鬓：两层青茬，边是齐的
+  float fz = fwidth(vPaint.z) + 1e-4;
+  float fuzz = 0.42 * smoothstep(0.10 - fz, 0.10 + fz, vPaint.z) + 0.34 * smoothstep(0.52 - fz, 0.52 + fz, vPaint.z);
+  base = mix(base, stubble, fuzz * shaved);
+  #endif
+  #endif
+  #endif
   float w = fwidth(d) + 0.004;
   float lit = smoothstep(wrap - w, wrap + w, d);
   float s = getShadowMask();
   lit *= smoothstep(0.35, 0.65, s);
+  #ifdef PAINT
+  // 暗部不是一块死色：靠近明暗交界的一道更艳，最背光的地方再沉一层
+  #if PAINT == 1
+  float edgeBand = smoothstep(wrap - 0.05 - w, wrap - 0.05 + w, d);
+  #else
+  float edgeBand = smoothstep(wrap - 0.03 - w, wrap - 0.03 + w, d);
+  #endif
+  float deep = 1.0 - smoothstep(wrap - 0.27 - w, wrap - 0.27 + w, d);
+  #if PAINT == 1
+  vec3 dark = base * mix(shade, vec3(0.86, 0.50, 0.44), edgeBand * 0.75);
+  #else
+  vec3 dark = base * mix(shade, vec3(1.0, 0.92, 0.86) * 0.84, edgeBand * 0.45);
+  #endif
+  dark *= mix(1.0, 0.84, deep);
+  vec3 c = mix(dark, base, lit);
+  // 折痕：一笔有粗细的深色线，不是黑的
+  #if PAINT != 2
+  float cw = max(fwidth(vPaint.x), 0.02);
+  float line = smoothstep(0.5 - cw, 0.5 + cw, vPaint.x);
+  c = mix(c, base * shade * 0.62, line * 0.85);
+  #endif
+  #ifdef LINES
+  float k0 = lineAt(vRest), kw = max(fwidth(k0), 0.02);
+  c = mix(c, base * shade * 0.80, smoothstep(0.42 - kw, 0.42 + kw, k0) * 0.9);
+  #endif
+  #ifdef FOLDS
+  // 褶：宽的一片是暗面，中间一道是墨线。暗面往下错开一点，看着是鼓起来的
+  float f0 = foldAt(vRest).x, f1 = foldAt(vRest + vec3(0.0, 0.0045, 0.0)).x;
+  float fw = max(fwidth(f0), 0.02);
+  c = mix(c, min(c, dark), smoothstep(0.30 - fw, 0.30 + fw, f1));
+  c = mix(c, base * shade * 0.52, smoothstep(0.60 - fw, 0.60 + fw, f0) * 0.92);
+  #endif
+  #if PAINT == 2
+  // 缝线：离得近才看得见，远了淡掉
+  float far = fwidth(vRest.y) + fwidth(vRest.x) + 1e-6;
+  float seam = abs(vPaint.z - 0.5) * 0.12;
+  float sw = fwidth(seam) + 1e-6;
+  c = mix(c, c * 0.72, (1.0 - smoothstep(0.0007, 0.0007 + sw, seam)) * (1.0 - smoothstep(0.0012, 0.004, far)));
+  #endif
+  #else
   vec3 c = mix(base * shade, base, lit);
+  #endif
   // 逆光的一道亮边：把人从场地里托出来
   vec3 v = normalize((vec4(vView, 0.0) * viewMatrix).xyz);
   float rim = 1.0 - max(0.0, dot(n, v));
@@ -127,6 +299,14 @@ void main() {
   c += base * 0.35 * smoothstep(0.72 - rw, 0.72 + rw, rim) * step(0.0, n.y + 0.15) * lit;
   float h = max(0.0, dot(n, normalize(v + sun)));
   c += gloss * smoothstep(0.955, 0.965, h) * lit;
+  #if defined(PAINT) && PAINT == 3
+  // 头发：每束深浅略有不同；一圈高光顺着头顶绕过去，断成一截一截
+  c *= 0.90 + 0.20 * step(0.5, fract(vPaint.z * 6.7 + 0.01));
+  vec3 hd = normalize(vRest - vec3(0.0, 1.66, -0.02));
+  float ring = abs(hd.y - 0.80 - 0.05 * sin(vPaint.z * 40.0));
+  float rg = fwidth(ring) + 1e-4;
+  c = mix(c, base * 1.9 + 0.07, (1.0 - smoothstep(0.045 - rg, 0.045 + rg, ring)) * step(0.35, vPaint.z) * lit * step(0.22, vPaint.w) * 0.8);
+  #endif
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -136,20 +316,23 @@ export interface Toon extends THREE.ShaderMaterial {
   uniforms: { color: { value: THREE.Color }; shade: { value: THREE.Color }; [name: string]: THREE.IUniform };
 }
 
-export function toon(color: string, { shade = '#9a8fb8', gloss = 0, wrap = 0.52, face, dyed, side = THREE.FrontSide }: { shade?: string; gloss?: number; wrap?: number; face?: THREE.Texture; dyed?: 1 | 2 | 3; side?: THREE.Side } = {}): Toon {
+export function toon(color: string, { shade = '#9a8fb8', gloss = 0, wrap = 0.52, face, dyed, paint, plate, folded, lined, side = THREE.FrontSide }: { shade?: string; gloss?: number; wrap?: number; paint?: 1 | 2 | 3; plate?: THREE.Texture; folded?: 1 | 2; lined?: boolean; face?: THREE.Texture; dyed?: 1 | 2 | 3; side?: THREE.Side } = {}): Toon {
   const m = new THREE.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
     lights: true,
     fog: true,
     side,
-    defines: { ...(face ? { FACE: '' } : {}), ...(dyed ? { DYED: dyed } : {}) },
+    defines: { ...(face ? { FACE: '' } : {}), ...(dyed ? { DYED: dyed } : {}), ...(paint ? { PAINT: paint } : {}) },
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog, { color: { value: new THREE.Color(color) }, shade: { value: new THREE.Color(shade) }, sun: { value: SUN }, gloss: { value: gloss }, wrap: { value: wrap } }]),
   });
   // merge 会把向量复制一份，换回共用的那个
   m.uniforms.sun = { value: SUN };
-  if (face) m.uniforms.face = { value: face };
+  if (face) Object.assign(m.uniforms, { face: { value: face }, stubble: { value: new THREE.Color('#3d3239') }, shaved: { value: 0 } });
   // 第二个颜色和花纹：1 球衣，2 鞋面，3 鞋底
+  if (folded) { m.defines.FOLDS = folded; Object.assign(m.uniforms, { folds: { value: folds() }, pull: { value: new THREE.Vector4() }, shoulder: { value: new THREE.Vector3() }, elbow: { value: new THREE.Vector3() } }); }
+  if (lined) { m.defines.LINES = ''; Object.assign(m.uniforms, { lines: { value: lines() }, collar: { value: new THREE.Vector3() } }); }
+  if (plate) { m.defines.PLATE = ''; Object.assign(m.uniforms, { plate: { value: plate }, plateColor: { value: new THREE.Color(INK) } }); }
   if (dyed) Object.assign(m.uniforms, { dye: { value: new THREE.Color(color) }, print: { value: 0 } });
   return m as Toon;
 }
@@ -161,6 +344,10 @@ const lineVertex = /* glsl */ `
 attribute float line;
 uniform float width;
 uniform vec2 screen;
+#ifdef SWAY
+attribute vec4 paint;
+#endif
+${swing}
 void main() {
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
@@ -168,6 +355,12 @@ void main() {
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
+  #ifdef BULK
+  transformed += grown(position, normalize(objectNormal) * LAYER);
+  #endif
+  #ifdef SWAY
+  transformed += swung(position, paint, normalize(objectNormal) * LAYER);
+  #endif
   #include <project_vertex>
   #include <fog_vertex>
   // 画背面时 three 会把法线翻过来，这里翻回去往外推。粗细按屏幕像素算，近了略粗、远了略细，永远看得清轮廓

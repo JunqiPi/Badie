@@ -94,6 +94,7 @@ export class Reel {
       }
       man.racket.quaternion.copy(q0.fromArray(da, N * 7)).slerp(q1.fromArray(db, N * 7), u);
       man.apply();
+      man.sway(real * speed);
     });
     const from = v0.copy(this.ball);
     this.ball.lerpVectors(a.ball, b.ball, u);

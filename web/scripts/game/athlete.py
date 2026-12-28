@@ -2,6 +2,7 @@
 衣服是从身体表面往外放出来的，权重和身体同源，动起来跟着走；被衣服盖住的皮肤直接去掉，所以不会穿出来。
 
 坐标（米）：x = 自己的左边（右手在 −x），y 上，z 朝前。
+三角形少、衣服没褶皱的底稿；真正进游戏的由 tailor.py → drape.py → dress.py 接着做（用法见 dress.py）。
 用法：python athlete.py <skin.npz> <hands.json> <SOMA_neutral.npz> <shoe 模块所在目录> <输出.bin> [体型.npz]"""
 import gzip, json, struct, sys
 import numpy as np
@@ -58,6 +59,11 @@ def normals(X, T):
     for i in range(3): np.add.at(n, T[:, i], f)
     return nz(n)
 tri = lambda Q: np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
+# 运动员的身形：三角肌、小臂、小腿肚
+_N = normals(co, tri(QF)); _g = lambda c, r: np.exp(-(np.linalg.norm(co - c, axis=1) / r) ** 2)[:, None]
+for q in ('Right', 'Left'):
+    _s = np.sign(HEAD[q + 'Arm'][0]); A_, F_, H_ = HEAD[q + 'Arm'], HEAD[q + 'ForeArm'], HEAD[q + 'Hand']; K_, T2_ = HEAD[q + 'Shin'], HEAD[q + 'Foot']
+    co = co + _N * (_g(A_ + [_s * .035, -.02, .0], .075) * .010 + _g(F_ + (H_ - F_) * .22, .06) * .005 + _g(K_ + (T2_ - K_) * .24 + [_s * .01, 0, -.045], .085) * .007 + _g(K_ + (HEAD[q + 'Leg'] - K_) * .35 + [_s * .02, 0, .06], .11) * .005)
 T_ = tri(QF); N_ = normals(co, T_)
 E_ = np.unique(np.sort(np.concatenate([QF[:, [i, (i + 1) % 4]] for i in range(4)]), 1), axis=0)
 

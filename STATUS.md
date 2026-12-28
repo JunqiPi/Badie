@@ -407,3 +407,10 @@
 - 访客报名上线前：Supabase → Edge Functions → Secrets 加 `TURNSTILE_SECRET_KEY`（见上面“球群的访客报名”）。
 - Cloudflare 打开 Web Analytics（网站已经接好代码）。
 - 删掉不用的环境变量 `SUPABASE_READONLY_DB_URL`。
+
+### 球员换成新模型（2026-12-28，分支 `claude/game-real-motion`，没推 main）
+
+- **人物重做**（`athlete.bin` 第 3 版，806 KB，原来 526 KB）：衣服是真布料模拟垂出来的，头发一束一束，脸重画，背后有名字和号码。每位球员有自己的身板（`Look.build`：厚薄、肩宽）。做法和从头做一遍的命令写在 `web/scripts/game/dress.py` 开头：`tailor.py` 裁片 → `drape.py`（Blender 5.2 无窗口）垂布 → `dress.py` 组装打包。
+- **褶皱**（`scene/folds.ts`）是画出来的：站着有几道，转身、举手、抬腿时按幅度多出来几道。**下摆、袖口、裤腿、头发**会慢半拍（`Athlete.sway`），跑起来往后飘。
+- **两档面数**：近景用全的，打球时对手和弱一点的手机用三成的（`Athlete.lite`，和全的共用同一批点）。
+- 对标的游戏和目标数字在 `docs/game-benchmark.md`。

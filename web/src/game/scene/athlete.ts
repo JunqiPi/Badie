@@ -23,12 +23,42 @@ interface Header {
   size: number;
   grip: [number, number, number];
   face: { eye: number[]; mouth: number[]; centre: number[] };
-  parts: { name: string; at: number; count: number; indices: number }[];
+  parts: { name: string; at: number; count: number; indices: number; lite?: number }[];
+  /** 3：每个点多 4 个字节 paint = 折痕、遮蔽、缝线、泛红；多一份省面数的索引；按差值分字节存。观众那个文件没有版本号 */
+  version?: number;
 }
 
 export interface AthleteAsset {
   head: Header;
   parts: Map<string, THREE.BufferGeometry>;
+  /** 同样的点，三成的三角形：远处的人和弱一点的手机用 */
+  lite: Map<string, THREE.BufferGeometry>;
+}
+
+/** 一列一列存的差值，加回来 */
+function unpack(bytes: Uint8Array, at: number, rows: number, columns: number, wide: 1 | 2, size: number) {
+  const out = wide === 2 ? new Uint16Array(rows * size) : new Uint8Array(rows * size);
+  for (let k = 0; k < columns; k++) {
+    const from = at + k * wide * rows;
+    let sum = 0;
+    for (let i = 0; i < rows; i++) {
+      sum += wide === 2 ? bytes[from + i] | (bytes[from + rows + i] << 8) : bytes[from + i];
+      out[i * size + k] = sum;
+    }
+  }
+  return out;
+}
+
+/** 三角形：第一个点记和上一行的差，另两个点记和第一个点的差 */
+function fans(bytes: Uint8Array, at: number, rows: number) {
+  const out = new Uint16Array(rows * 3);
+  let first = 0;
+  for (let i = 0; i < rows; i++) {
+    first += bytes[at + i] | (bytes[at + rows + i] << 8);
+    out[i * 3] = first;
+    for (let k = 1; k < 3; k++) out[i * 3 + k] = first + (bytes[at + k * 2 * rows + i] | (bytes[at + (k * 2 + 1) * rows + i] << 8));
+  }
+  return out;
 }
 
 /** 文件自己压过（gzip），到浏览器里再解 */
@@ -43,14 +73,33 @@ export async function loadAthlete(url: string): Promise<AthleteAsset> {
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length))) as Header;
   const parts = new Map<string, THREE.BufferGeometry>();
+  const lite = new Map<string, THREE.BufferAttribute>();
   for (const p of head.parts) {
     let at = 8 + length + p.at;
     const n = p.count;
-    const packed = new Uint16Array(buffer.slice(at, (at += n * 8)));
-    const normal = new Int8Array(buffer.slice(at, (at += n * 4)));
-    const joints = new Uint8Array(buffer.slice(at, (at += n * 4)));
-    const weights = new Uint8Array(buffer.slice(at, (at += n * 4)));
-    const index = new Uint16Array(buffer.slice(at, at + p.indices * 2));
+    let packed: Uint16Array, normal: Int8Array, joints: Uint8Array, weights: Uint8Array, index: Uint16Array;
+    let paint: Uint8Array | null = null;
+    if (head.version === 3) {
+      const bytes = new Uint8Array(buffer);
+      const next = (rows: number, columns: number, wide: 1 | 2, size = columns) => {
+        const out = unpack(bytes, at, rows, columns, wide, size);
+        at += rows * columns * wide;
+        return out;
+      };
+      packed = next(n, 4, 2) as Uint16Array;
+      normal = new Int8Array(next(n, 3, 1, 4).buffer);
+      joints = next(n, 4, 1) as Uint8Array;
+      weights = next(n, 4, 1) as Uint8Array;
+      paint = next(n, 4, 1) as Uint8Array;
+      index = fans(bytes, at, p.indices / 3);
+      if (p.lite) lite.set(p.name, new THREE.BufferAttribute(fans(bytes, at + p.indices * 2, p.lite / 3), 1));
+    } else {
+      packed = new Uint16Array(buffer.slice(at, (at += n * 8)));
+      normal = new Int8Array(buffer.slice(at, (at += n * 4)));
+      joints = new Uint8Array(buffer.slice(at, (at += n * 4)));
+      weights = new Uint8Array(buffer.slice(at, (at += n * 4)));
+      index = new Uint16Array(buffer.slice(at, at + p.indices * 2));
+    }
     const position = new Float32Array(n * 3);
     const line = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -61,6 +110,7 @@ export async function loadAthlete(url: string): Promise<AthleteAsset> {
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
     g.setAttribute('line', new THREE.BufferAttribute(line, 1));
+    if (paint) g.setAttribute('paint', new THREE.BufferAttribute(paint, 4, true));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
     // 观众没有描边，这一格记的是“裤子 / 衣服 / 皮肤 / 头发”
@@ -68,12 +118,65 @@ export async function loadAthlete(url: string): Promise<AthleteAsset> {
     g.setIndex(new THREE.BufferAttribute(index, 1));
     parts.set(p.name, g);
   }
-  return { head, parts };
+  const small = [...lite].map(([name, index]) => {
+    const g = parts.get(name)!;
+    const s = new THREE.BufferGeometry();
+    for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);
+    return [name, s.setIndex(index)] as const;
+  });
+  return { head, parts, lite: new Map(small) };
 }
+
+/** 衣服上印的字：背后名字和号码，胸口一行小字 */
+class Plate {
+  private canvas = document.createElement('canvas');
+  map: THREE.CanvasTexture;
+  private key = '-';
+  constructor() {
+    this.canvas.width = 1024;
+    this.canvas.height = 512;
+    this.map = new THREE.CanvasTexture(this.canvas);
+    this.map.anisotropy = 8;
+  }
+  draw(name: string, number: string) {
+    if (this.key === name + number) return;
+    this.key = name + number;
+    const c = this.canvas.getContext('2d')!;
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, 1024, 512);
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const font = (px: number) => { c.font = `900 ${px}px Nunito, 'PingFang SC', 'Microsoft YaHei', sans-serif`; };
+    font(76);
+    c.letterSpacing = '6px';
+    c.fillText(name.toUpperCase(), 259, 118, 380);
+    c.letterSpacing = '0px';
+    font(250);
+    c.fillText(number, 256, 300, 330);
+    font(44);
+    c.fillText('badie', 768 + 118, 118);
+    this.map.needsUpdate = true;
+  }
+}
+
+/** 印字用什么颜色：浅衣服上用墨色，深衣服上用白色 */
+const contrast = (shirt: string) => {
+  const c = new THREE.Color(shirt);
+  return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b > 0.18 ? '#17140f' : '#ffffff';
+};
 
 const q0 = new THREE.Quaternion();
 const q1 = new THREE.Quaternion();
 const v0 = new THREE.Vector3();
+const v1 = new THREE.Vector3();
+const m3 = new THREE.Matrix3();
+const v2 = new THREE.Color();
+
+/** 会晃的六处：跟得多快（弧度/秒）、最多落后多远（米） */
+const LOOSE: [speed: number, most: number][] = [[16, 0.06], [21, 0.032], [21, 0.032], [19, 0.042], [19, 0.042], [23, 0.034]];
+const BODY = ['skin', 'head', 'shirt', 'trim', 'shorts', 'shortsTrim'];
+const SWAYS: Record<string, 1 | 2 | 3> = { shirt: 1, trim: 1, shorts: 2, shortsTrim: 2, hair: 3 };
 
 export class Athlete {
   /** 放到场上的位置和朝向；左手的人整个左右镜像 */
@@ -94,10 +197,20 @@ export class Athlete {
   private arms: THREE.SkinnedMesh[] = [];
   private cut: () => void;
   face: Face;
+  private plate = new Plate();
   look: Look;
   private hidden = false;
+  private bulk = { value: 0 };
+  /** 标准身材的肩、腕、肘（左边）：贴图和布都按它对位置 */
+  private wide = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  private base: THREE.Vector3[] = [];
+  /** 布和头发：六个小弹簧，各追着身上的一个点 */
+  private bobs = LOOSE.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), lag: new THREE.Vector3(), fresh: true }));
+
+  private asset: AthleteAsset;
 
   constructor(asset: AthleteAsset, look: Look) {
+    this.asset = asset;
     const { head } = asset;
     this.look = look;
     this.face = new Face(look, head.face);
@@ -117,6 +230,8 @@ export class Athlete {
         this.bones.push(bone);
       }
     });
+    this.base = this.rest.map((v) => v.clone());
+    [B.LeftArm, B.LeftHand, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.base[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
     head.bones.slice(head.moving).forEach((b, i) => {
@@ -139,13 +254,13 @@ export class Athlete {
     const skin = '#a57a92';
     const cloth = '#8f86b4';
     const make: Record<string, () => Toon> = {
-      skin: () => toon('#fff', { shade: skin }), head: () => {
-        const m = toon('#fff', { shade: skin, face: this.face.map, wrap: 0.31 });
+      skin: () => toon('#fff', { shade: skin, paint: 1, lined: true }), head: () => {
+        const m = toon('#fff', { shade: skin, face: this.face.map, paint: 1 });
         m.uniforms.eye = { value: head.face.eye[1] };
         return m;
-      }, shirt: () => toon('#fff', { shade: cloth, dyed: 1 }), trim: () => toon('#fff', { shade: cloth }),
-      hem: () => toon('#fff', { shade: cloth }), shorts: () => toon('#fff', { shade: cloth }), shortsTrim: () => toon('#fff', { shade: cloth }), sock: () => toon('#fff', { shade: cloth }),
-      upper: () => toon('#fff', { shade: cloth, gloss: 0.25, dyed: 2 }), sole: () => toon('#fff', { shade: cloth, dyed: 3 }), lace: () => toon('#fff', { shade: cloth }), band: () => toon('#fff', { shade: cloth }), hair: () => toon('#fff', { shade: '#6f6794', wrap: 0.5, gloss: 0.035 }),
+      }, shirt: () => toon('#fff', { shade: cloth, dyed: 1, paint: 2, plate: this.plate.map, folded: 1 }), trim: () => toon('#fff', { shade: cloth, paint: 2 }),
+      hem: () => toon('#fff', { shade: cloth }), shorts: () => toon('#fff', { shade: cloth, paint: 2, folded: 2 }), shortsTrim: () => toon('#fff', { shade: cloth, paint: 2 }), sock: () => toon('#fff', { shade: cloth, paint: 2 }),
+      upper: () => toon('#fff', { shade: cloth, gloss: 0.25, dyed: 2 }), sole: () => toon('#fff', { shade: cloth, dyed: 3 }), lace: () => toon('#fff', { shade: cloth }), band: () => toon('#fff', { shade: cloth }), hair: () => toon('#fff', { shade: '#5d5470', paint: 3 }),
     };
     // 第一人称只画手臂：把手臂和袖子单独切出来。用不到第一人称就不做
     this.cut = () => {
@@ -153,6 +268,7 @@ export class Athlete {
         const g = limbs(asset.parts.get(name)!, head, name === 'shirt');
         const line = inked();
         this.lines.push(line);
+        this.loosen(line, name);
         for (const m of [this.materials[name], line]) {
           const arm = new THREE.SkinnedMesh(g, m);
           arm.frustumCulled = false;
@@ -176,18 +292,71 @@ export class Athlete {
       if (name === 'lace') continue;
       const line = inked();
       this.lines.push(line);
+      this.loosen(line, kind);
       const ink = new THREE.SkinnedMesh(geometry, line);
       ink.frustumCulled = false;
       this.root.add(ink);
       ink.bind(skeleton, new THREE.Matrix4());
       this.meshes[name].push(ink);
     }
+    for (const kind in this.materials) this.loosen(this.materials[kind], kind);
+    const own = this.materials.skin.uniforms;
+    own.collar?.value.copy(this.rest[B.Neck1]).add(v0.set(0, -0.005, 0.05));
+    this.materials.shirt.uniforms.shoulder?.value.copy(this.wide[0]);
+    this.materials.shirt.uniforms.elbow?.value.copy(this.wide[2]);
     this.root.add(this.racket);
     this.dress(look);
   }
 
+  /** 会晃的、跟身板走的，都在这儿挂上 */
+  private loosen(m: THREE.ShaderMaterial, kind: string) {
+    if (BODY.includes(kind)) {
+      m.defines = { ...m.defines, BULK: '' };
+      m.uniforms.bulk = this.bulk;
+      m.uniforms.wrist = { value: this.wide[1].x };
+    }
+    if (!SWAYS[kind]) return;
+    m.defines = { ...m.defines, SWAY: SWAYS[kind] };
+    m.uniforms.sway = { value: this.bobs.map((b) => b.lag) };
+    m.uniforms.swayFrom = { value: this.wide[0] };
+    m.uniforms.swayTo = { value: this.wide[2] };
+  }
+
+  /** 布和头发往前走 dt 秒。姿势和位置都定好以后调；一下子换了地方就从头来 */
+  sway(dt: number) {
+    if (dt <= 0) return;
+    this.root.updateMatrix();
+    const spots: [at: Bone, to: Bone, far: number][] = [['Hips', 'Spine1', 0], ['LeftArm', 'LeftForeArm', 0.6], ['RightArm', 'RightForeArm', 0.6], ['LeftLeg', 'LeftShin', 0.5], ['RightLeg', 'RightShin', 0.5], ['Head', 'Neck2', -1.4]];
+    const steps = Math.min(8, Math.ceil(dt / 0.006));
+    const h = Math.min(dt, 0.05) / steps;
+    m3.setFromMatrix4(this.root.matrix).invert();
+    this.bobs.forEach((b, i) => {
+      const [at, to, far] = spots[i];
+      const [speed, most] = LOOSE[i];
+      v0.lerpVectors(this.pos[B[at]], this.pos[B[to]], far).applyMatrix4(this.root.matrix);
+      if (b.fresh || b.to.distanceToSquared(v0) > 0.36) {
+        b.p.copy(b.to.copy(v0));
+        b.v.set(0, 0, 0);
+        b.fresh = false;
+      }
+      v1.copy(v0).sub(b.to).divideScalar(dt);
+      b.to.copy(v0);
+      for (let k = 0; k < steps; k++) {
+        // 弹簧拉着；阻尼大半跟着身体走、一小半是空气，跑起来衣服才会往后飘
+        const q = (x: 'x' | 'y' | 'z') => { b.v[x] += h * (speed * speed * (b.to[x] - v1[x] * h * (steps - 1 - k) - b.p[x]) - 0.8 * speed * (b.v[x] - 0.8 * v1[x])); b.p[x] += h * b.v[x]; };
+        q('x'); q('y'); q('z');
+      }
+      b.lag.copy(b.p).sub(b.to);
+      b.lag.multiplyScalar(most / (most + b.lag.length())).applyMatrix3(m3);
+    });
+  }
+
   dress(look: Look) {
     this.look = this.face.look = look;
+    const [thick, shoulder] = look.build ?? [0, 0];
+    this.bulk.value = thick;
+    // 肩宽：两条手臂整条往外（往里）挪，锁骨跟着挪一小半
+    MOVING.forEach((n, i) => { this.rest[i].copy(this.base[i]); if (/(Shoulder|Arm|Hand)$/.test(n)) this.rest[i].x += Math.sign(this.base[i].x) * shoulder * (n.endsWith('Shoulder') ? 0.35 : 1); });
     const set = (name: string, color: string) => this.materials[name].uniforms.color.value.set(color);
     set('skin', look.skin);
     set('head', look.skin);
@@ -198,8 +367,10 @@ export class Athlete {
     set('shirt', lift(look.shirt));
     dye('shirt', look.dye || look.shirt);
     this.materials.shirt.uniforms.print.value = print;
-    set('hem', print === 1 ? look.dye! : lift(look.shirt));
+    if (this.materials.hem) set('hem', print === 1 ? look.dye! : lift(look.shirt));
     set('trim', look.trim);
+    this.plate.draw(look.name ?? '', look.number ?? '');
+    this.materials.shirt.uniforms.plateColor.value.set(contrast(look.shirt));
     set('shorts', lift(look.shorts));
     set('shortsTrim', look.shorts === look.trim ? look.shirt : look.trim);
     set('sock', '#ffffff');
@@ -216,6 +387,11 @@ export class Athlete {
     hair.getHSL(l);
     if (l.l < 0.05) hair.set('#3d3239');
     this.materials.hair.uniforms.color.value.copy(hair);
+    // 金发的暗面偏棕，黑发的暗面偏紫
+    hair.getHSL(l);
+    this.materials.hair.uniforms.shade.value.set('#5d5470').lerp(v2.set('#c07f63'), Math.min(1, l.l * 2.6));
+    this.materials.head.uniforms.stubble.value.copy(hair);
+    this.materials.head.uniforms.shaved.value = look.cut === 'crop' ? 1 : 0;
     set('band', look.trim === '#17140f' ? look.shirt : look.trim);
     this.face.draw('calm', 1, 0);
     this.show();
@@ -248,8 +424,29 @@ export class Athlete {
       t.bone.quaternion.copy(this.rot[t.at]).multiply(q1.setFromAxisAngle(t.axis, t.state.angle * t.part));
       t.bone.position.copy(this.pos[t.at]);
     }
+    this.wrinkle();
     this.racket.position.copy(this.gripAt).applyQuaternion(this.rot[B.RightHand]).add(this.pos[B.RightHand]);
   }
+
+  /** 动作拉出来的褶：转身、举手、抬腿各多少 */
+  private wrinkle() {
+    const turned = (from: number, at: number, child: number) => v1.copy(this.rest[child]).sub(this.rest[at]).normalize().applyQuaternion(this.rot[at]).applyQuaternion(q0.copy(this.rot[from]).invert());
+    const step = (x: number) => Math.min(1, Math.max(0, x));
+    // 胸口的朝向相对骨盆转了多少
+    v1.set(0, 0, 1).applyQuaternion(this.rot[B.Chest]).applyQuaternion(q0.copy(this.rot[B.Hips]).invert());
+    const twist = Math.max(-1, Math.min(1, Math.atan2(v1.x, v1.z) / 0.62));
+    const left = step((turned(B.Chest, B.LeftArm, B.LeftForeArm).y + 0.25) / 0.95), right = step((turned(B.Chest, B.RightArm, B.RightForeArm).y + 0.25) / 0.95);
+    const hip = step(Math.max(turned(B.Hips, B.LeftLeg, B.LeftShin).z, turned(B.Hips, B.RightLeg, B.RightShin).z) / 0.7);
+    for (const m of [this.materials.shirt, this.materials.shorts]) m.uniforms.pull?.value.set(twist, left, right, hip);
+  }
+
+  /** 离得远、机器弱：换成省面数的那一档 */
+  set lite(on: boolean) {
+    if (on === this.saving) return;
+    this.saving = on;
+    for (const name in this.meshes) for (const m of this.meshes[name]) m.geometry = (on && this.asset.lite.get(name)) || this.asset.parts.get(name)!;
+  }
+  private saving = false;
 
   /** 第一人称：只画自己的手臂和球拍，影子还是整个人的 */
   headless(on: boolean) {
@@ -283,7 +480,7 @@ export class Athlete {
   }
 }
 
-/** 把两只手臂从身上切下来：上臂三成的地方一刀切齐，lid 给断口封上底 */
+/** 把两只手臂从身上切下来：上臂一半的地方一刀切齐（再往上就切到腋下的布，会破），lid 给断口封上底 */
 function limbs(g: THREE.BufferGeometry, head: Header, lid: boolean) {
   const { position: from, skinIndex: bone, skinWeight: weight } = g.attributes;
   const n = from.count;
@@ -296,7 +493,7 @@ function limbs(g: THREE.BufferGeometry, head: Header, lid: boolean) {
     const mine = head.bones.map((b) => b.name.startsWith(side) && /^(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
     const at = new THREE.Vector3(...head.bones.find((b) => b.name === `${side}Arm`)!.at);
     const axis = new THREE.Vector3(...head.bones.find((b) => b.name === `${side}ForeArm`)!.at).sub(at);
-    at.addScaledVector(axis, 0.3);
+    at.addScaledVector(axis, 0.5);
     axis.normalize();
     const past = (v: number) => p.fromBufferAttribute(from, v).sub(at).dot(axis);
     const held = (v: number) => {

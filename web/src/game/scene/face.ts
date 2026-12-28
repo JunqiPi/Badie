@@ -9,7 +9,7 @@ export type Mood = 'calm' | 'focus' | 'effort' | 'happy' | 'tired';
 
 /** 画布一边对应头上多少米 */
 export const SPAN = 0.26;
-const SIZE = 512;
+const SIZE = 1024;
 const PLAIN: Drawn = { eyes: 'plain', brows: 'plain', mouth: 'plain', extra: 'none' };
 
 export class Face {
@@ -25,7 +25,7 @@ export class Face {
     this.canvas.width = this.canvas.height = SIZE;
     this.map = new THREE.CanvasTexture(this.canvas);
     this.map.colorSpace = THREE.SRGBColorSpace;
-    this.map.anisotropy = 4;
+    this.map.anisotropy = 8;
     this.map.premultiplyAlpha = true;
   }
 
@@ -48,7 +48,7 @@ export class Face {
     const dark = this.look.skin < '#c0';
     for (const s of [-1, 1]) {
       const r = c.createRadialGradient(s * ex * 1.35, u(0.03), 0, s * ex * 1.35, u(0.03), u(0.026));
-      const flush = kind.extra === 'blush' ? 2.2 : 1;
+      const flush = kind.extra === 'blush' ? 2.2 : 0.42;
       r.addColorStop(0, dark ? `rgba(214,92,70,${0.2 * flush})` : `rgba(255,120,104,${0.34 * flush})`);
       r.addColorStop(1, dark ? 'rgba(214,92,70,0)' : 'rgba(255,120,104,0)');
       c.fillStyle = r;
@@ -61,13 +61,30 @@ export class Face {
     c.fillStyle = shadeOf(this.look.hair);
     const thick = kind.brows === 'thick' || kind.brows === 'mono' ? 1.75 : 1;
     if (kind.brows !== 'none') for (const s of [-1, 1]) {
-      const y = -u(0.0235 + lift + tall);
+      const y = -u(0.0205 + lift + tall);
       const t = u(kind.brows === 'worried' ? tilt - 0.0085 : tilt);
+      const inn = s * ex * (kind.brows === 'mono' ? -0.02 : 0.40);
+      // 眉头方、眉峰有角、眉尾收尖
       c.beginPath();
-      c.moveTo(s * ex * (kind.brows === 'mono' ? -0.02 : 0.42), y + t + u(0.0036) - u(0.004 * (thick - 1)));
-      c.quadraticCurveTo(s * ex * 0.95, y - u(0.0085 * thick), s * ex * 1.62, y - t * 0.4 + u(0.003));
-      c.quadraticCurveTo(s * ex * 0.95, y - u(0.0005), s * ex * (kind.brows === 'mono' ? -0.02 : 0.44), y + t + u(0.0105));
+      c.moveTo(inn, y + t - u(0.0012) - u(0.004 * (thick - 1)));
+      c.lineTo(s * ex * 1.22, y - u(0.0088 * thick) + t * 0.1);
+      c.quadraticCurveTo(s * ex * 1.52, y - u(0.0062) - t * 0.3, s * ex * 1.80, y + u(0.0022) - t * 0.5);
+      c.quadraticCurveTo(s * ex * 1.45, y - u(0.0012) - t * 0.2, s * ex * 1.18, y - u(0.0012));
+      c.lineTo(inn + s * u(0.0010), y + t + u(0.0066));
       c.closePath();
+      c.fill();
+    }
+    // 鼻子：底下一小块影子，侧面一笔
+    const skinShade = shadow(this.look.skin, 0.74);
+    if (kind === PLAIN || kind.extra === 'none' || true) {
+      const ny = u(this.spot.eye[1] - 1.612);
+      c.fillStyle = skinShade;
+      c.beginPath();
+      c.moveTo(-u(0.0095), ny - u(0.0008));
+      c.quadraticCurveTo(-u(0.004), ny + u(0.0034), 0, ny + u(0.0022));
+      c.quadraticCurveTo(u(0.004), ny + u(0.0034), u(0.0095), ny - u(0.0008));
+      c.quadraticCurveTo(u(0.0055), ny + u(0.0072), 0, ny + u(0.0066));
+      c.quadraticCurveTo(-u(0.0055), ny + u(0.0072), -u(0.0095), ny - u(0.0008));
       c.fill();
     }
     // 嘴
@@ -177,45 +194,64 @@ export class Face {
       }
       return big - 0.012;
     }
-    const lid = open * (mood === 'happy' ? 0 : mood === 'effort' ? 0.55 : mood === 'focus' ? 0.86 : mood === 'tired' ? 0.6 : 1) * (kind.eyes === 'sleepy' ? 0.62 : 1);
-    const more = kind.eyes === 'shiny' ? 1.3 : 1;
-    const w = u(0.0165) * (kind.eyes === 'shiny' ? 1.1 : 1);
-    const h = u(0.0135) * lid * more;
+    const lid = open * (mood === 'happy' ? 0 : mood === 'effort' ? 0.52 : mood === 'focus' ? 0.80 : mood === 'tired' ? 0.6 : 1) * (kind.eyes === 'sleepy' ? 0.62 : 1);
+    const more = kind.eyes === 'shiny' ? 1.25 : 1;
+    const w = u(0.0182) * (kind.eyes === 'shiny' ? 1.08 : 1);
+    const h = u(0.0128) * lid * more;
+    const iris = new THREE.Color(this.look.eye ?? '#4a2d1c');
+    const css = (k: number) => `#${iris.clone().multiplyScalar(k).getHexString()}`;
     for (const s of [-1, 1]) {
-      const x = s * ex;
+      const x = s * (ex + u(0.0012));
       c.strokeStyle = INK;
       if (lid < 0.2) {
-        c.lineWidth = u(0.0055);
-        c.beginPath();
         const up = mood === 'happy' ? -1 : 1;
-        c.moveTo(x - w * 0.85, up * -u(0.001));
-        c.quadraticCurveTo(x, up * u(0.0105), x + w * 0.85, up * -u(0.001));
-        c.stroke();
+        c.fillStyle = INK;
+        c.beginPath();
+        c.moveTo(x - w * 0.95, up * -u(0.001));
+        c.quadraticCurveTo(x, up * u(0.0125), x + w * 0.95, up * -u(0.001));
+        c.quadraticCurveTo(x, up * u(0.0055), x - w * 0.95, up * -u(0.001));
+        c.fill();
         continue;
       }
+      // 眼白的形状：内眼角低、外眼角略高，上眼皮的最高点偏外
+      const inX = x - s * w * 0.98, inY = u(0.0036), outX = x + s * w * 1.02, outY = -u(0.0012);
+      const lids = () => { c.moveTo(inX, inY); c.bezierCurveTo(x - s * w * 0.62, -h * 1.05, x + s * w * 0.42, -h * 1.42, outX, outY); };
       c.save();
       c.beginPath();
-      c.moveTo(x - s * w * 0.95, u(0.003));
-      c.bezierCurveTo(x - s * w * 0.6, -h * 1.15, x + s * w * 0.5, -h * 1.35, x + s * w * 1.05, -h * 0.25);
-      c.bezierCurveTo(x + s * w * 0.7, h * 0.95, x - s * w * 0.4, h * 1.05, x - s * w * 0.95, u(0.003));
-      c.fillStyle = '#fffdf6';
+      lids();
+      c.bezierCurveTo(x + s * w * 0.72, h * 0.72, x - s * w * 0.38, h * 0.98 + u(0.001), inX, inY);
+      c.fillStyle = '#fbf8f1';
       c.fill();
       c.clip();
+      const ix = x + gaze * u(0.0052) - s * u(0.0004), iy = -h * 0.10, rx = u(0.0096) * more, ry = u(0.0114) * more;
+      const g = c.createLinearGradient(0, iy - ry, 0, iy + ry);
+      g.addColorStop(0, css(0.28)); g.addColorStop(0.5, css(0.8)); g.addColorStop(1, css(1.9));
+      c.fillStyle = g;
+      c.beginPath(); c.ellipse(ix, iy, rx, ry, 0, 0, 7); c.fill();
+      c.lineWidth = u(0.0014); c.strokeStyle = css(0.22); c.stroke();
+      c.fillStyle = '#120c0a';
+      c.beginPath(); c.ellipse(ix, iy, rx * 0.46, ry * 0.48, 0, 0, 7); c.fill();
+      // 上眼皮落在眼球上的影子
+      c.strokeStyle = 'rgba(58,44,84,.38)'; c.lineWidth = u(0.0072);
+      c.beginPath(); lids(); c.stroke();
+      c.fillStyle = '#fff';
+      c.beginPath(); c.ellipse(ix - rx * 0.36, iy - ry * 0.34, u(0.0027) * more, u(0.0033) * more, 0.3, 0, 7); c.fill();
+      c.beginPath(); c.arc(ix + rx * 0.42, iy + ry * 0.46, u(0.0013) * more, 0, 7); c.fill();
+      if (kind.eyes === 'shiny') { c.beginPath(); c.arc(ix + rx * 0.3, iy + ry * 0.4, u(0.0022), 0, 7); c.fill(); }
+      c.restore();
+      // 上睫毛：里细外粗，尾巴挑出去一点
       c.fillStyle = INK;
       c.beginPath();
-      c.ellipse(x + gaze * u(0.0052), -h * 0.06, u(0.0092) * more, u(0.0118) * more, 0, 0, 7);
+      lids();
+      c.lineTo(outX + s * u(0.0052), outY - u(0.0030));
+      c.bezierCurveTo(x + s * w * 0.60, -h * 1.42 - u(0.0052), x - s * w * 0.52, -h * 1.05 - u(0.0040), inX - s * u(0.0010), inY - u(0.0004));
+      c.closePath();
       c.fill();
-      c.fillStyle = '#fff';
-      c.beginPath();
-      c.arc(x + gaze * u(0.0052) - u(0.0032), -u(0.0046) * more, u(0.0028) * more, 0, 7);
-      if (kind.eyes === 'shiny') c.arc(x + gaze * u(0.0052) + u(0.0042), u(0.0052), u(0.0019), 0, 7);
-      c.fill();
-      c.restore();
-      c.lineWidth = u(0.0052);
-      c.beginPath();
-      c.moveTo(x - s * w * 0.95, u(0.003));
-      c.bezierCurveTo(x - s * w * 0.6, -h * 1.15, x + s * w * 0.5, -h * 1.35, x + s * w * 1.16, -h * 0.35);
-      c.stroke();
+      // 双眼皮和下眼线：都是细的
+      c.strokeStyle = shadow(this.look.skin, 0.62); c.lineWidth = u(0.0017);
+      c.beginPath(); c.moveTo(x - s * w * 0.60, -h * 0.98 - u(0.0052)); c.quadraticCurveTo(x + s * w * 0.35, -h * 1.22 - u(0.0088), outX + s * u(0.002), outY - u(0.0072)); c.stroke();
+      c.strokeStyle = INK; c.lineWidth = u(0.0015);
+      c.beginPath(); c.moveTo(outX - s * u(0.0008), outY + u(0.0010)); c.quadraticCurveTo(x + s * w * 0.62, h * 0.66, x + s * w * 0.12, h * 0.80); c.stroke();
     }
     return kind.eyes === 'shiny' ? 0.004 : 0;
   }
@@ -347,8 +383,19 @@ export class Face {
         c.stroke();
         break;
       default:
-        c.moveTo(-u(0.0135), y + (firm ? u(0.0012) : -u(0.001)));
-        c.quadraticCurveTo(u(0.002), y + u(firm ? 0.0002 : 0.005), u(0.0145), y - u(firm ? 0.0004 : 0.003));
+        // 一笔有粗细的线：中间重、两头轻，一边嘴角微微上去；下面一点唇影
+        c.fillStyle = INK;
+        c.moveTo(-u(0.0165), y - u(firm ? -0.0008 : 0.0012));
+        c.quadraticCurveTo(-u(0.004), y + u(firm ? -0.0008 : 0.0026), 0, y + u(firm ? 0.0002 : 0.0022));
+        c.quadraticCurveTo(u(0.006), y + u(firm ? -0.0006 : 0.0022), u(0.0178), y - u(firm ? 0.0002 : 0.0036));
+        c.quadraticCurveTo(u(0.006), y + u(firm ? 0.0036 : 0.0056), 0, y + u(firm ? 0.0040 : 0.0054));
+        c.quadraticCurveTo(-u(0.006), y + u(firm ? 0.0034 : 0.0056), -u(0.0165), y - u(firm ? -0.0008 : 0.0012));
+        c.fill();
+        c.beginPath();
+        c.lineWidth = u(0.0026);
+        c.strokeStyle = shadow(this.look.skin, 0.80);
+        c.moveTo(-u(0.0062), y + u(0.0108));
+        c.quadraticCurveTo(0, y + u(0.0126), u(0.0062), y + u(0.0108));
         c.stroke();
     }
   }
@@ -442,4 +489,10 @@ function shadeOf(hair: string, most = 0.3) {
   const l = { h: 0, s: 0, l: 0 };
   c.getHSL(l);
   return `#${c.setHSL(l.h, l.s * 0.8, Math.min(l.l * 0.62, most)).getHexString()}`;
+}
+
+/** 皮肤的影子色：往暖里压 */
+function shadow(skin: string, k: number) {
+  const c = new THREE.Color(skin);
+  return `#${c.multiply(new THREE.Color(k, k * 0.68, k * 0.60)).getHexString()}`;
 }

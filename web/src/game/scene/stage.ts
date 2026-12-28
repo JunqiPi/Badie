@@ -170,7 +170,7 @@ export class Stage {
   /** 换一场 */
   play(match: Match, rival: Rival, view: View, you: string, outfit: Outfit = OUTFIT) {
     this.match = match;
-    this.foe.figure.dress(rival.look);
+    this.foe.figure.dress({ name: rival.name, number: `${rival.level}`, ...rival.look });
     this.foe.style = rival.style ?? null;
     // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
     const { shirt, trim, dye } = rival.look;
@@ -416,6 +416,8 @@ export class Stage {
     this.camera.fov = (tall ? 50 : 38) - 2.5 * big;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(this.look);
+    who.figure.sway(real);
+    if (other.figure.root.visible) other.figure.sway(real);
     this.slide(real);
     this.house = 0.4 + 0.12 * flash;
     this.lights();
@@ -645,6 +647,8 @@ export class Stage {
     this.clock += dt;
     this.me.update(dt, match, match.me);
     this.foe.update(dt, match, match.foe);
+    this.me.figure.sway(dt);
+    this.foe.figure.sway(dt);
     if (this.trial && this.view === 'locker') {
       this.keep(this.trial, real);
       const { x, z } = this.me.at;
@@ -1025,6 +1029,10 @@ export class Stage {
   }
 
   render() {
+    // 近景用全的模型；打球的时候，网那边的人和弱机器上的自己用省面数的，看不出差别
+    const close = Boolean(this.party || this.entry || this.replaying || this.view === 'locker');
+    this.foe.figure.lite = !close;
+    this.me.figure.lite = !close && this.o.quality <= 0.6;
     this.renderer.render(this.scene, this.camera);
   }
 }
