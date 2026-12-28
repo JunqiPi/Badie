@@ -3,22 +3,24 @@
 import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match } from '../match.ts';
+import type { Spot as Place } from '../body.ts';
+import { toWorld } from '../body.ts';
+import { type Outfit, OUTFIT, racketOf } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
+import { lookOf, playerOf } from '../roster.ts';
 import { type Arena, buildArena } from './arena.ts';
-import { Burst, Ring, Spot, Swoosh, Trail } from './effects.ts';
+import { Burst, Marker, Ring, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
 import { Reel } from './replay.ts';
 import { screen as paper } from './toon.ts';
 
-export type View = 'first' | 'behind' | 'watch';
+/** locker = 更衣室：镜头绕到网前看自己选的球员 */
+export type View = 'first' | 'behind' | 'watch' | 'locker';
 
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-
-/** 自己的样子：Badie 的柠檬绿球衣 */
-export const MY_LOOK = { skin: '#d9a273', hair: '#1d1613', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.75 } as const;
 
 export interface StageOptions {
   sound?: Sound;
@@ -42,7 +44,10 @@ export class Stage {
   private arena!: Arena;
   me!: Mover;
   foe!: Mover;
-  private racket!: ReturnType<typeof makeRacket>;
+  private rackets: ReturnType<typeof makeRacket>[] = [];
+  /** 对面的落点、自己等球的位置 */
+  private target = new Marker(1.25, true);
+  private stand = new Marker(0.8, false);
   private shuttle = makeShuttle();
   private trail = new Trail();
   private spot = new Spot();
@@ -116,25 +121,31 @@ export class Stage {
     sun.shadow.radius = 5;
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
-      const figure = new Athlete(body, MY_LOOK);
+      const figure = new Athlete(body, lookOf(OUTFIT));
       const racket = makeRacket(side === 1 ? '#d4f33f' : '#ffffff', side === 1 ? '#ffffff' : '#17140f');
       figure.racket.add(racket.group);
       scene.add(figure.root);
-      if (side === -1) this.racket = racket;
+      this.rackets[side === 1 ? 0 : 1] = racket;
       return new Mover(figure, moves);
     };
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.burst.group, this.ring.sprite);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.burst.group, this.ring.sprite);
   }
 
   /** 换一场 */
-  play(match: Match, rival: Rival, view: View, you: string) {
+  play(match: Match, rival: Rival, view: View, you: string, outfit: Outfit = OUTFIT) {
     this.match = match;
     this.foe.figure.dress(rival.look);
-    this.racket.frame.uniforms.color.value.set(rival.look.shirt === '#17140f' ? rival.look.trim : rival.look.shirt);
-    this.me.figure.dress(match.demo ? match.demo.look : MY_LOOK);
+    this.foe.style = rival.style ?? null;
+    this.rackets[1].frame.uniforms.color.value.set(rival.look.shirt === '#17140f' ? rival.look.trim : rival.look.shirt);
+    if (match.demo) {
+      this.me.figure.dress(match.demo.look);
+      this.me.style = match.demo.style ?? null;
+    } else this.wear(outfit);
+    this.target.set(null);
+    this.stand.set(null);
     this.me.reset();
     this.foe.reset();
     this.arena.stands.fill(match.demo ? 0.8 : 0.22 + rival.level * 0.085);
@@ -145,6 +156,20 @@ export class Stage {
     this.trail.clear();
     for (const s of this.swoosh) s.clear();
     this.setView(view);
+  }
+
+  /** 换上选的球员、球衣、球鞋和球拍 */
+  wear(outfit: Outfit) {
+    this.me.figure.dress(lookOf(outfit));
+    this.me.style = playerOf(outfit.player).style;
+    const { frame, grip } = racketOf(outfit.racket);
+    this.rackets[0].frame.uniforms.color.value.set(frame);
+    this.rackets[0].grip.uniforms.color.value.set(grip);
+  }
+
+  /** 对面场上的落点圈。颜色和三种打法一致 */
+  aimAt(at: { intent: 'deep' | 'attack' | 'soft'; target: Place } | null) {
+    this.target.set(at && toWorld(-1, at.target, 0), at ? { deep: '#ffffff', attack: '#ff7d6b', soft: '#d4f33f' }[at.intent] : undefined);
   }
 
   /** 镜头直接就位，不从上一个位置飘过来 */
@@ -164,6 +189,10 @@ export class Stage {
     this.view = view;
     this.me.figure.headless(view === 'first');
     this.me.near = view === 'first';
+    const alone = view === 'locker';
+    this.foe.figure.root.visible = !alone;
+    this.shuttle.visible = !alone;
+    this.arena.net.group.visible = !alone;
     this.trail.clear();
     if (this.match) this.snap();
   }
@@ -237,7 +266,7 @@ export class Stage {
       return;
     }
     // 决定胜负的那一球要落地时放慢，让人看清楚
-    if (match.phase === 'rally' && match.flight && match.matchPoint && !match.demo && !match.who(-match.hitter as 1 | -1).contact && match.flight.end - match.since < 0.7) dt *= 0.38;
+    if (match.phase === 'rally' && match.flight && match.matchPoint && !match.demo && !match.online && !match.who(-match.hitter as 1 | -1).contact && match.flight.end - match.since < 0.7) dt *= 0.38;
     if (dt > 0) {
       const n = Math.max(1, Math.ceil(dt * 120));
       for (let i = 0; i < n; i++) match.step(dt / n);
@@ -265,8 +294,12 @@ export class Stage {
     this.arena.net.update(dt);
     this.arena.stands.update(dt);
     this.burst.update(real);
+    const { wish } = match.me;
+    this.stand.set(wish && !match.demo && match.phase === 'rally' && match.hitter === 1 ? toWorld(1, wish, 0) : null);
+    this.target.update(real);
+    this.stand.update(real);
     this.follow(real);
-    this.ring.update(match.shuttle.p, this.view === 'watch' ? null : match.due, this.camera);
+    this.ring.update(match.shuttle.p, this.view === 'watch' || this.view === 'locker' ? null : match.due, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
@@ -393,6 +426,15 @@ export class Stage {
     const m = this.match!;
     const { aspect } = this.camera;
     const tall = aspect < 0.9;
+    if (this.view === 'locker') {
+      // 人占画面的一边，另一边留给选单
+      const b = this.me.at;
+      const h = this.me.figure.look.height;
+      const t = Math.sin(this.clock * 0.25) * 0.22;
+      return tall
+        ? { eye: V(b.x + Math.sin(t) * 5 - 0.5, 1.5, b.z - Math.cos(t) * 5), fov: 46 }
+        : { eye: V(b.x + Math.sin(t) * 3.7 - 0.6, h * 0.72, b.z - Math.cos(t) * 3.7), fov: 36 };
+    }
     if (this.view === 'watch') {
       const t = this.clock * 0.05;
       const wide = tall ? 1.35 : 1;
@@ -404,7 +446,7 @@ export class Stage {
       // 跟着自己走，退到底线也要看得见脚
       const b = this.me.at;
       const deep = Math.max(0, b.z - 3.6);
-      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.7), 3.4 + deep * 0.24, Math.min(12.4, b.z + (tall ? 4.6 : 5.1) + deep * 0.05)), fov: tall ? 64 : 47 };
+      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.6), (tall ? 4.5 : 4.35) + deep * 0.2, Math.min(13, b.z + (tall ? 4.7 : 5.3) + deep * 0.3)), fov: tall ? 64 : 46 };
     }
     // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
     const eye = this.me.eye.clone();
@@ -419,6 +461,12 @@ export class Stage {
     const m = this.match!;
     const eye = this.camera.position;
     const ball = m.shuttle.p;
+    if (this.view === 'locker') {
+      const b = this.me.at;
+      this.look.lerp(V(b.x, this.me.figure.look.height * 0.52, b.z), snap ? 1 : 1 - Math.exp(-k * 5));
+      this.camera.lookAt(this.look);
+      return;
+    }
     if (this.view === 'watch') {
       const want = V(ball.x * 0.18, 1.1 + Math.max(0, ball.y - 2.5) * 0.1 - Math.max(0, this.me.at.z - 3.2) * 0.12, ball.z * 0.14 - 0.6);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 2.2));
@@ -426,7 +474,7 @@ export class Stage {
       return;
     }
     if (this.view === 'behind') {
-      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.95 : 0.4) + Math.max(0, ball.y - 3) * 0.26, -2.4);
+      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.6 : 0.1) + Math.max(0, ball.y - 3) * 0.3, -2.4);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 6));
       this.camera.lookAt(this.look);
       return;

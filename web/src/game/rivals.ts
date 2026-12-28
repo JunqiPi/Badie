@@ -16,6 +16,12 @@ export interface Skill {
   touch: number;
   /** 杀球出手速度上限，米/秒 */
   smash: number;
+  /** 力气：后场能不能把球打到底线，0.5–1.1 */
+  strength: number;
+  /** 起跳能多够多高，米 */
+  jump: number;
+  /** 接杀，0–1 */
+  defence: number;
   /** 抢点：0 等球掉下来打，1 见高就打 */
   eager: number;
   /** 选球有多清醒：0 随手打，1 每次都打最难受的 */
@@ -56,73 +62,78 @@ export interface Rival {
   skill: Skill;
   taste: Taste;
   look: Look;
+  /** 动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有 */
+  style?: 0 | 1;
 }
 
-const skill = (agility: number, stamina: number, reaction: number, spread: number, touch: number, smash: number, eager: number, sense: number, reads: number, hold: number): Skill => ({
-  agility, stamina, reaction, spread, touch, smash, eager, sense, reads, hold,
+const skill = (agility: number, stamina: number, reaction: number, spread: number, touch: number, [smash, strength, jump]: [number, number, number], defence: number, eager: number, sense: number, reads: number, hold: number): Skill => ({
+  agility, stamina, reaction, spread, touch, smash, strength, jump, defence, eager, sense, reads, hold,
 });
 
 export const RIVALS: Rival[] = [
   {
     level: 1, name: 'Aino', city: 'Helsinki', at: [60.17, 24.94], country: 'FI', path: '/courts/fi/helsinki-uusimaa/', hand: 1,
     line: 'First month on court. Puts everything back down the middle.',
-    skill: skill(0.7, 0.8, 0.36, 1.5, 0.64, 36, 0.1, 0.0, 0, 0),
+    skill: skill(0.68, 0.8, 0.36, 1.5, 0.64, [34, 0.62, 0], 0.05, 0.1, 0.0, 0, 0),
     taste: { clear: 1.6, lift: 1.6, smash: 0.15, drop: 0.4, net: 0.5, cross: 0.3, body: 2.2 },
     look: { skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7 },
   },
   {
     level: 2, name: 'Tom', city: 'London', at: [51.5, -0.1], country: 'GB', path: '/courts/gb/london-southwark/', hand: 1,
     line: 'Lifts everything high and waits for you to miss.',
-    skill: skill(0.8, 0.95, 0.31, 1.22, 0.74, 44, 0.25, 0.18, 0, 0),
+    skill: skill(0.75, 0.95, 0.31, 1.22, 0.74, [42, 0.72, 0], 0.2, 0.25, 0.18, 0, 0),
     taste: { clear: 2.4, lift: 2.2, smash: 0.2, drop: 0.5, drive: 0.4, net: 0.5, cross: 0.7 },
     look: { skin: '#e8b48f', hair: '#7a4b2a', cut: 'curly', shirt: '#ffc98f', trim: '#17140f', shorts: '#3a4a6b', shoes: '#ffffff', height: 1.82 },
   },
   {
     level: 3, name: 'Nok', city: 'Bangkok', at: [13.75, 100.52], country: 'TH', path: '/courts/th/', hand: 1,
     line: 'Soft hands. Drops it short the moment you step back.',
-    skill: skill(0.86, 0.95, 0.28, 1.05, 0.79, 50, 0.45, 0.38, 0.1, 0.05),
+    skill: skill(0.81, 0.95, 0.28, 1.05, 0.79, [48, 0.74, 0.05], 0.3, 0.45, 0.38, 0.1, 0.05),
     taste: { drop: 2.6, net: 1.6, block: 1.6, clear: 1.0, smash: 0.35, cross: 1.2 },
     look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65 },
   },
   {
     level: 4, name: 'Min-jun', city: 'Seoul', at: [37.55, 126.98], country: 'KR', path: '/courts/kr/seoul/', hand: 1,
     line: 'Plays doubles all week. Everything comes back flat and fast.',
-    skill: skill(0.92, 1.0, 0.24, 1.0, 0.83, 60, 0.8, 0.45, 0.2, 0),
+    style: 1,
+    skill: skill(0.88, 1.0, 0.25, 1, 0.83, [58, 0.82, 0.12], 0.45, 0.7, 0.45, 0.2, 0),
     taste: { drive: 2.6, push: 2.4, smash: 1.5, clear: 0.6, lift: 0.6, net: 0.7, body: 2.0 },
     look: { skin: '#edc19d', hair: '#201a17', cut: 'short', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78 },
   },
   {
     level: 5, name: 'Priya', city: 'Bangalore', at: [12.97, 77.59], country: 'IN', path: '/courts/in/bangalore-karnataka/', hand: -1,
     line: 'Left-handed. Your usual corner is her best one.',
-    skill: skill(0.96, 1.05, 0.235, 0.96, 0.845, 61, 0.65, 0.6, 0.3, 0.1),
+    skill: skill(0.94, 1.05, 0.24, 0.96, 0.845, [62, 0.85, 0.16], 0.5, 0.65, 0.6, 0.3, 0.1),
     taste: { smash: 1.2, drop: 1.3, cross: 1.5 },
     look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72 },
   },
   {
     level: 6, name: 'Wei', city: 'Kuala Lumpur', at: [3.14, 101.69], country: 'MY', path: '/courts/my/kuala-lumpur/', hand: 1,
     line: 'Owns the net. Make him lift and you have a chance.',
-    skill: skill(0.97, 1.05, 0.225, 0.92, 0.85, 62, 0.75, 0.64, 0.35, 0.15),
+    skill: skill(1.0, 1.05, 0.22, 0.92, 0.85, [66, 0.87, 0.18], 0.58, 0.75, 0.64, 0.4, 0.15),
     taste: { net: 2.0, drop: 1.4, block: 1.4, kill: 1.6, lift: 0.7, repeat: 1.3 },
     look: { skin: '#d8a273', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
   },
   {
     level: 7, name: 'Freja', city: 'Copenhagen', at: [55.68, 12.57], country: 'DK', path: '/courts/dk/', hand: 1,
     line: 'Jumps on anything short. Keep it deep.',
-    skill: skill(0.975, 1.05, 0.22, 0.9, 0.86, 70, 0.75, 0.66, 0.35, 0.12),
+    style: 1,
+    skill: skill(1.04, 1.1, 0.21, 0.9, 0.86, [84, 0.94, 0.34], 0.58, 0.75, 0.66, 0.45, 0.12),
     taste: { smash: 1.9, 'jump-smash': 1.9, clear: 0.9, drop: 1.0, net: 1.2 },
     look: { skin: '#f0c6a6', hair: '#e2c27a', cut: 'band', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.84 },
   },
   {
     level: 8, name: 'Rafi', city: 'Jakarta', at: [-6.2, 106.83], country: 'ID', path: '/courts/id/dki-jakarta-jakarta-raya/', hand: 1,
     line: 'Holds the racket still, then sends it where you just left.',
-    skill: skill(0.985, 1.05, 0.215, 0.85, 0.875, 66, 0.8, 0.7, 0.45, 0.3),
+    skill: skill(1.07, 1.12, 0.2, 0.85, 0.875, [78, 0.92, 0.28], 0.68, 0.8, 0.7, 0.55, 0.3),
     taste: { repeat: 1.8, net: 1.4, push: 1.3, drop: 1.3 },
     look: { skin: '#b57a4e', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', shoes: '#d4f33f', height: 1.74 },
   },
   {
     level: 9, name: 'Haruka', city: 'Tokyo', at: [35.68, 139.7], country: 'JP', path: '/courts/jp/', hand: 1,
     line: 'Gets everything back. You have to win it twice.',
-    skill: skill(1.0, 1.15, 0.205, 0.8, 0.89, 67, 0.85, 0.76, 0.5, 0.2),
+    style: 0,
+    skill: skill(1.12, 1.25, 0.19, 0.8, 0.89, [80, 0.94, 0.28], 0.8, 0.85, 0.76, 0.65, 0.2),
     taste: {},
     look: { skin: '#f0cba9', hair: '#1b1614', cut: 'bun', shirt: '#ffffff', trim: '#d22f35', shorts: '#d22f35', shoes: '#ffffff', height: 1.68 },
   },

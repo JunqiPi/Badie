@@ -1,9 +1,10 @@
 // 打到第几级、最好成绩、开关设置：只存在这个浏览器里
 
+import { OUTFIT, type Outfit } from './kit.ts';
 import type { Rival } from './rivals.ts';
 
 export interface Progress {
-  /** 打得到的最高一级对手，1–9 */
+  /** 打得到的最高一级对手，1–9 是各地球馆的人，10–15 是世界巡回赛 */
   open: number;
   /** 赢过的对手 */
   beaten: number[];
@@ -20,17 +21,36 @@ export interface Progress {
   last: string;
   /** 三种打法都教过了 */
   taught: boolean;
+  /** 看过几条进阶提示 */
+  tips: number;
   view: 'behind' | 'first';
+  /** 打到几分：5、11、21 */
+  target: number;
+  outfit: Outfit;
+  /** 没登录时攒的点数：登录后并到账号里 */
+  points: number;
   muted: boolean;
 }
 
+/** 打到几分。21 分是正式比赛，11 分是平时球馆里常打的 */
+export const TARGETS = [5, 11, 21] as const;
+/** 最后一个对手 */
+export const LAST = 15;
+
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, view: 'behind', muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
 export function loadProgress(): Progress {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Partial<Progress>;
-    return { ...fresh, ...saved, open: Math.max(1, Math.min(9, Number(saved.open) || 1)), beaten: Array.isArray(saved.beaten) ? saved.beaten : [] };
+    return {
+      ...fresh, ...saved,
+      open: Math.max(1, Math.min(LAST, Number(saved.open) || 1)),
+      beaten: Array.isArray(saved.beaten) ? saved.beaten : [],
+      target: TARGETS.includes(saved.target as 11) ? saved.target! : 11,
+      outfit: { ...OUTFIT, ...(saved.outfit ?? {}) },
+      points: Math.max(0, Number(saved.points) || 0),
+    };
   } catch {
     return { ...fresh };
   }
@@ -69,6 +89,6 @@ export function ease(rival: Rival, losses: number): Rival {
 
 /** 赢了一场：开下一级。赢得很轻松就多开一级，会打球的人不用从头一级一级磨 */
 export function won(p: Progress, level: number, mine: number, theirs: number): Progress {
-  const jump = mine - theirs >= 4 ? 2 : 1;
-  return { ...p, open: Math.max(p.open, Math.min(9, level + jump)), beaten: p.beaten.includes(level) ? p.beaten : [...p.beaten, level] };
+  const jump = level < 8 && theirs <= mine * 0.35 ? 2 : 1;
+  return { ...p, open: Math.max(p.open, Math.min(LAST, level + jump)), beaten: p.beaten.includes(level) ? p.beaten : [...p.beaten, level] };
 }

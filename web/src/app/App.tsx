@@ -10,7 +10,7 @@ import { LedgerPage, LedgerSessionPage } from './Ledger';
 import { GuestSignup } from './GuestSignup';
 import { startLocale, t, useLocale } from './i18n';
 import { Groups } from './Groups';
-import { Home } from './Home';
+import { Arena, Home } from './Home';
 import { type IconName } from './icons';
 import { Empty, LargeTitle, type Tint } from './kit';
 import { About, LevelGuide } from './Levels';
@@ -122,6 +122,7 @@ export default function App() {
   }
   // 登录后的首页是发现页（一叠卡片），没登录是介绍 Badie 的首页
   if (path === '/') return shell(profile ? <Discover profile={profile} onProfile={setProfile} /> : <Home />);
+  if (path.startsWith('/arena/')) return shell(<Arena />);
   if (path.startsWith('/levels/')) return shell(<LevelGuide profile={profile ?? null} />);
   if (path.startsWith('/about/')) return shell(<About />);
   if (path.startsWith('/contact/')) return shell(<Contact signedIn={Boolean(profile)} />);

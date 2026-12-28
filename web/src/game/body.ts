@@ -48,12 +48,12 @@ export const toWorld = (side: Side, s: Spot, y = 0): Vec => vec(s.r * side, y, s
 export const toLocal = (side: Side, p: Vec): Spot => ({ r: p.x * side, d: p.z * side });
 
 /** 腿还剩多少 → 各项能力。速度掉得少，准头掉得多 */
-export const pace = (b: Body) => b.agility * (0.84 + 0.16 * b.legs);
+export const pace = (b: Body) => b.agility * (0.76 + 0.24 * b.legs);
 export const power = (b: Body) => 0.92 + 0.08 * b.legs;
 export const wobble = (b: Body) => 1 + 1.1 * (1 - b.legs);
 
-const MAX_V = 4.0;
-const MAX_A = 11;
+const MAX_V = 4.5;
+const MAX_A = 10;
 /** 新鲜时每秒能转多少度 */
 export const TURN = 400;
 
@@ -132,8 +132,9 @@ export function timeTo(b: Body, to: Spot, yaw: number, limit = 3, slack = 0.1): 
 }
 
 /** 单打的回位点：打完什么球，站哪等下一拍（以自己的直线那边为主） */
-export function base(last: 'deep' | 'attack' | 'soft' | 'none', shuttle: number): Spot {
-  const d = last === 'deep' ? 3.75 : last === 'soft' ? 2.95 : last === 'attack' ? 3.2 : 3.45;
+export function base(last: 'deep' | 'attack' | 'soft' | 'none', shuttle: number, tight = false): Spot {
+  // 网前搓得贴，就留在网前等着扑；后场要是被挑过来，那是自己选的
+  const d = last === 'deep' ? 3.95 : last === 'soft' ? (tight ? 2.45 : 2.95) : last === 'attack' ? 3.1 : 3.45;
   return { r: Math.max(-0.42, Math.min(0.42, shuttle * 0.17)), d };
 }
 

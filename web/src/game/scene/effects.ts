@@ -279,3 +279,54 @@ export class Swoosh {
     this.mesh.geometry.setDrawRange(0, Math.max(0, k - 1) * 6);
   }
 }
+
+/** 地上的圈：对面的落点、自己等球的位置。画在地胶上，和界面一样墨色描边 */
+export class Marker {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private want = new THREE.Vector3();
+  private on = false;
+  private size: number;
+
+  constructor(size: number, cross: boolean) {
+    this.size = size;
+    const map = sprite(256, (x, s) => {
+      for (const [style, w] of [['#17140f', 30], ['#ffffff', 15]] as const) {
+        x.strokeStyle = style;
+        x.lineWidth = w;
+        x.lineCap = 'round';
+        x.beginPath();
+        x.arc(s / 2, s / 2, s / 2 - 20, 0, 7);
+        x.stroke();
+        if (!cross) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          x.beginPath();
+          x.moveTo(s / 2 + dx * 26, s / 2 + dy * 26);
+          x.lineTo(s / 2 + dx * 58, s / 2 + dy * 58);
+          x.stroke();
+        }
+      }
+    });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = 0.006;
+    this.mesh.renderOrder = 2;
+    this.mesh.visible = false;
+  }
+
+  set(at: { x: number; z: number } | null, color = '#ffffff') {
+    if (at) {
+      this.want.set(at.x, 0.006, at.z);
+      if (!this.on) this.mesh.position.copy(this.want);
+      this.mesh.material.color.set(color);
+    }
+    this.on = !!at;
+  }
+
+  update(dt: number) {
+    const m = this.mesh.material;
+    m.opacity += ((this.on ? 1 : 0) - m.opacity) * (1 - Math.exp(-dt * 18));
+    this.mesh.visible = m.opacity > 0.03;
+    this.mesh.position.lerp(this.want, 1 - Math.exp(-dt * 30));
+    this.mesh.scale.setScalar(this.size * (1.25 - 0.25 * m.opacity));
+  }
+}

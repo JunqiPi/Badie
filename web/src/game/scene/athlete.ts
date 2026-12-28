@@ -91,7 +91,7 @@ export class Athlete {
   private twists: { bone: THREE.Bone; at: number; from: number; child: number; axis: THREE.Vector3; part: number; reverse: boolean; state: { angle: number } }[] = [];
   private meshes: Record<string, THREE.SkinnedMesh[]> = {};
   face: Face;
-  private look: Look;
+  look: Look;
   private hidden = false;
 
   constructor(asset: AthleteAsset, look: Look) {

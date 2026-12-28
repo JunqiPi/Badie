@@ -33,6 +33,7 @@ interface Move {
 }
 
 interface Stream {
+  id: string;
   n: number;
   t0: number;
   plants: [number, number][][];
@@ -63,10 +64,10 @@ export async function loadMoves(url: string): Promise<MoveLibrary> {
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length)));
   const start = 8 + length;
-  const streams: Stream[] = head.streams.map((s: { n: number; at: number; t0: number; plants: [number, number][][] }) => {
+  const streams: Stream[] = head.streams.map((s: { id: string; n: number; at: number; t0: number; plants: [number, number][][] }) => {
     const pad = (s.n * 2 + 3) & ~3;
     const p = start + s.at;
-    return { n: s.n, t0: s.t0, plants: s.plants, times: new Uint16Array(buffer, p, s.n), hips: new Int16Array(buffer, p + pad, s.n * 4), q: new Uint32Array(buffer, p + pad + s.n * 8, s.n * N) };
+    return { id: s.id, n: s.n, t0: s.t0, plants: s.plants, times: new Uint16Array(buffer, p, s.n), hips: new Int16Array(buffer, p + pad, s.n * 4), q: new Uint32Array(buffer, p + pad + s.n * 8, s.n * N) };
   });
   return { racket: Q().fromArray(head.racket.q), reach: head.racket.reach, streams, moves: head.strokes };
 }
@@ -308,6 +309,8 @@ export class Mover {
   /** 眼睛的位置（场地坐标） */
   eye = V();
   near = false;
+  /** 挑动作时偏向哪一位真实球员；null = 都行 */
+  style: 0 | 1 | null = null;
   private lib: MoveLibrary;
   private play: Play | null = null;
   private pose = new Pose();
@@ -380,6 +383,8 @@ export class Mover {
       cost += Math.abs(m.pos[1] + m.go[1] + m.at[2] - goal.z) * 0.08;
       if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 0.5) * 0.25;
       if (hard && m.k === 'bhdrop') cost += 0.4;
+      // 进攻型和控制型的人，动作不一样
+      if (this.style !== null && this.lib.streams[m.s].id.endsWith('O') !== (this.style === 1)) cost += 0.32;
       const used = this.recent.indexOf(m);
       if (used >= 0) cost += 0.55 - used * 0.06;
       if (cost < low) {

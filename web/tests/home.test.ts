@@ -36,12 +36,13 @@ test('手势：竖着划打中间，斜着划打两边，过了 34 度就是边�
   assert.ok(aimOf(20, -80) > 0.3 && aimOf(20, -80) < 0.6);
 });
 
-test('升级：赢一场开下一级，大比分赢多开一级，最高 9 级', () => {
+test('升级：赢一场开下一级，大比分赢多开一级；9 级以后是巡回赛，最高 15', () => {
   const fresh = loadProgress();
   assert.equal(fresh.open, 1);
   assert.equal(won(fresh, 1, 5, 3).open, 2);
   assert.equal(won(fresh, 1, 5, 0).open, 3);
-  assert.equal(won({ ...fresh, open: 9 }, 9, 5, 0).open, 9);
+  assert.equal(won({ ...fresh, open: 9 }, 9, 11, 0).open, 10);
+  assert.equal(won({ ...fresh, open: 15 }, 15, 11, 0).open, 15);
   assert.equal(won({ ...fresh, open: 6 }, 2, 5, 3).open, 6);
   assert.deepEqual(won({ ...fresh, beaten: [1] }, 1, 5, 3).beaten, [1]);
 });

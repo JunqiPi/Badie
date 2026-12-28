@@ -125,6 +125,15 @@ function Welcome() {
   );
 }
 
+/** /arena/：登录以后首页是发现页，小游戏从这里进 */
+export function Arena() {
+  return (
+    <CourtGame open={/[?&](locker|room=)/.test(location.search)}>
+      <h1 className="display text-[2rem] sm:text-[2.5rem]">{t('Badminton game')}</h1>
+    </CourtGame>
+  );
+}
+
 const heading = 'text-title text-balance lg:text-[2.5rem]';
 
 /** 世界各地的球馆：地图、搜索、附近的、按国家看 */

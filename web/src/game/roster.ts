@@ -1,0 +1,113 @@
+// 能选的球员。名字都是编的；顶尖那几位写的是打法类型，不用任何真人的名字、长相、国籍和赞助。
+// 买球员只用打球挣的点数，不卖钱。
+
+import { type Outfit, racketOf, shirtOf, shoesOf } from './kit.ts';
+import { type Ratings, plus, skillOf } from './ratings.ts';
+import { type Look, RIVALS, type Rival, type Skill, type Taste } from './rivals.ts';
+
+export type Tier = 'club' | 'national' | 'legend';
+
+export interface Player {
+  id: string;
+  name: string;
+  tier: Tier;
+  hand: 1 | -1;
+  /** 一句话说打法（英文原文 = 翻译的 key） */
+  line: string;
+  ratings: Ratings;
+  look: Look;
+  /** 动作更像哪一类真实球员：0 控制型，1 进攻型 */
+  style: 0 | 1;
+  price: number;
+}
+
+const r = (power: number, speed: number, stamina: number, touch: number, defence: number, craft: number, jump: number): Ratings => ({ power, speed, stamina, touch, defence, craft, jump });
+
+export const ROSTER: Player[] = [
+  {
+    id: 'you', name: 'You', tier: 'club', hand: 1, style: 0, price: 0, line: 'Your own game. A bit of everything.', ratings: r(66, 66, 66, 66, 66, 60, 62),
+    look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
+  },
+  {
+    id: 'nok', name: 'Nok', tier: 'club', hand: 1, style: 0, price: 400, line: 'Soft hands, light arm. Wins at the net.', ratings: r(56, 67, 66, 78, 63, 68, 54),
+    look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65 },
+  },
+  {
+    id: 'min-jun', name: 'Min-jun', tier: 'club', hand: 1, style: 1, price: 600, line: 'Flat and fast. Hates long rallies.', ratings: r(74, 71, 60, 63, 74, 58, 66),
+    look: { skin: '#edc19d', hair: '#201a17', cut: 'short', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78 },
+  },
+  {
+    id: 'priya', name: 'Priya', tier: 'club', hand: -1, style: 0, price: 800, line: 'Left-handed. Every angle comes from the other side.', ratings: r(70, 74, 70, 72, 69, 70, 67),
+    look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72 },
+  },
+  {
+    id: 'kai', name: 'Kai Luo', tier: 'national', hand: 1, style: 0, price: 2200, line: 'Trained since seven. Runs down everything.', ratings: r(74, 90, 88, 78, 84, 74, 74),
+    look: { skin: '#e6b48c', hair: '#17110e', cut: 'crop', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.75 },
+  },
+  {
+    id: 'miao', name: 'Miao Sun', tier: 'national', hand: 1, style: 0, price: 2400, line: 'Holds the racket still until you move.', ratings: r(70, 82, 82, 90, 80, 90, 66),
+    look: { skin: '#f0c9a8', hair: '#17110e', cut: 'tail', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7 },
+  },
+  {
+    id: 'yang', name: 'Yang Zhao', tier: 'national', hand: 1, style: 1, price: 2600, line: 'Lift it short and the rally is over.', ratings: r(90, 80, 78, 76, 74, 72, 90),
+    look: { skin: '#dba67c', hair: '#17110e', cut: 'short', shirt: '#17140f', trim: '#ffc98f', shorts: '#17140f', shoes: '#ffc98f', height: 1.86 },
+  },
+  {
+    id: 'momo', name: 'Momo Kent', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left hand, no mistakes. Lets you beat yourself.', ratings: r(82, 93, 97, 98, 97, 97, 78),
+    look: { skin: '#eec3a0', hair: '#4a3021', cut: 'crop', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75 },
+  },
+  {
+    id: 'drake', name: 'Drake Long', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'A wall with a smash. Nothing gets through.', ratings: r(92, 88, 96, 90, 99, 88, 91),
+    look: { skin: '#e2ad84', hair: '#17110e', cut: 'crop', shirt: '#ffe36e', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.87 },
+  },
+  {
+    id: 'wes', name: 'Wes Chong', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest feet in the game.', ratings: r(90, 99, 94, 95, 94, 88, 92),
+    look: { skin: '#d8a273', hair: '#17110e', cut: 'short', shirt: '#a8d8ff', trim: '#ffe36e', shorts: '#17140f', shoes: '#ffe36e', height: 1.72 },
+  },
+  {
+    id: 'vic', name: 'Vic Axel', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall and steep. Smashes from the very back.', ratings: r(97, 90, 91, 90, 93, 87, 90),
+    look: { skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94 },
+  },
+  {
+    id: 'zed', name: 'Zed Jay', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Jumps higher and hits harder than anyone. Tires sooner.', ratings: r(99, 93, 82, 87, 86, 82, 99),
+    look: { skin: '#d9a57b', hair: '#17110e', cut: 'crop', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86 },
+  },
+  {
+    id: 'linus', name: 'Linus Dane', tier: 'legend', hand: -1, style: 1, price: 7200, line: 'Left-handed and complete. Saves the best for the big points.', ratings: r(93, 96, 93, 94, 95, 96, 92),
+    look: { skin: '#dca67d', hair: '#17110e', cut: 'crop', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78 },
+  },
+];
+
+export const playerOf = (id: string) => ROSTER.find((p) => p.id === id) ?? ROSTER[0];
+
+/** 这一身上场时的能力值：球员 + 球拍 + 球鞋 */
+export const ratingsOf = (o: Outfit) => plus(plus(playerOf(o.player).ratings, racketOf(o.racket).add), shoesOf(o.shoes).add);
+
+/** 玩家操作的人：选球归玩家，跑动和力气归球员；等球掉到舒服的高度再打，留出看球的时间 */
+export const humanSkill = (r: Ratings): Skill => ({ ...skillOf(r), eager: 0.45, sense: 0, hold: 0 });
+
+export function lookOf(o: Outfit): Look {
+  const own = playerOf(o.player).look;
+  const shirt = shirtOf(o.shirt);
+  const shoes = shoesOf(o.shoes);
+  return { ...own, ...(shirt.shirt ? { shirt: shirt.shirt, trim: shirt.trim, shorts: shirt.shorts } : {}), shoes: o.shoes === 'court' ? own.shoes : shoes.color };
+}
+
+/** 两个人撞衫了：对手换客场球衣 */
+export const apart = (theirs: Look, mine: Look): Look =>
+  theirs.shirt !== mine.shirt ? theirs : mine.shirt === '#ffffff' ? { ...theirs, shirt: '#ff7d6b', trim: '#ffffff' } : { ...theirs, shirt: '#ffffff', trim: '#ff7d6b' };
+
+/** 九级都打过了，还有六位顶尖球员等着 */
+const tour = (id: string, level: number, taste: Taste): Rival => {
+  const p = playerOf(id);
+  return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillOf(p.ratings), taste, look: p.look, style: p.style };
+};
+export const TOUR: Rival[] = [
+  tour('vic', 10, { smash: 1.9, 'jump-smash': 1.9, clear: 1.2 }),
+  tour('zed', 11, { smash: 2.2, 'jump-smash': 2.2, drive: 1.4 }),
+  tour('wes', 12, { net: 1.5, drop: 1.3, cross: 1.4 }),
+  tour('drake', 13, { smash: 1.5, 'jump-smash': 1.5, body: 1.6, clear: 1.2 }),
+  tour('momo', 14, { net: 1.8, drop: 1.4, lift: 1.2, repeat: 1.4 }),
+  tour('linus', 15, { smash: 1.4, 'jump-smash': 1.4, net: 1.4, cross: 1.5 }),
+];
+export const OPPONENTS: Rival[] = [...RIVALS, ...TOUR];

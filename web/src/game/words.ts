@@ -1,12 +1,24 @@
 // 每一分结束后的一句话：为什么赢、为什么输，顺便教一点真羽毛球。英文原文就是译文的 key
 
 import type { Reason } from './match.ts';
+import type { Ratings } from './ratings.ts';
 import type { Intent, Stroke } from './strokes.ts';
 
 export const strokeName: Record<Stroke, string> = {
   'serve-low': 'Short serve', 'serve-high': 'High serve', clear: 'High clear', smash: 'Smash', 'jump-smash': 'Jump smash', drop: 'Drop',
   drive: 'Drive', push: 'Push', kill: 'Net kill', lift: 'Lift', net: 'Net shot', block: 'Soft block',
 };
+
+export const ratingName: Record<keyof Ratings, string> = {
+  power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Touch', defence: 'Defence', craft: 'Deception', jump: 'Jump',
+};
+
+/** 三种打法都会了以后，每隔几分教一样更细的 */
+export const tips = [
+  'Hold and drag to pick the exact spot. Let go to hit.',
+  'Move the spot at the last moment and they go the wrong way.',
+  'While your shot is in the air, drag to choose where you wait.',
+];
 
 /** 教学：怎么划、会怎样 */
 export const lessons: Record<Intent, [string, string]> = {

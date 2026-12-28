@@ -181,7 +181,7 @@ function translateStatic() {
 function Footer() {
   const columns: [string, [string, string][]][] = [
     ['Courts', [['Nearby venues', '/courts/'], ['Level chart', '/levels/'], ['Leaderboard', '/rankings/']]],
-    ['Play', [['Badminton game', '/'], ['Quick Match', '/play/'], ['Nearby games', '/rooms/'], ['Groups', '/groups/'], ['Tournament maker', '/badminton-tournament-maker/']]],
+    ['Play', [['Badminton game', '/arena/'], ['Quick Match', '/play/'], ['Nearby games', '/rooms/'], ['Groups', '/groups/'], ['Tournament maker', '/badminton-tournament-maker/']]],
     ['Badie', [['About Badie', '/about/'], ['Find a badminton partner', '/badminton-partner-app/'], ['Run a badminton group', '/badminton-group-app/'], ['Contact us', '/contact/'], ['Me', '/me/'], ['Privacy Policy', '/privacy/'], ['Terms of Service', '/terms/']]],
   ];
   return (

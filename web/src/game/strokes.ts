@@ -43,11 +43,15 @@ export interface Contact {
 
 export const REACH_TOP = 2.62;
 
-export const spotFor = (hand: 1 | -1, side: Side, p: Vec, grip: Grip): Spot => {
+/** arm：手臂已经伸出去多少（0–1）。球来得太快时手还没伸开，只够得着身边的 */
+export const spotFor = (hand: 1 | -1, side: Side, p: Vec, grip: Grip, arm = 1): Spot => {
   const s = toLocal(side, p);
   const o = POSE[grip];
-  return { r: s.r - hand * o.lr, d: Math.max(0.42, s.d + o.ld) };
+  return { r: s.r - hand * o.lr * (0.3 + 0.7 * arm), d: Math.max(0.42, s.d + o.ld * (0.5 + 0.5 * arm)) };
 };
+
+/** 手和拍子从身前伸到最远：先认出来往哪边，再伸开，一共 0.27 秒 */
+const stretchOut = (have: number) => Math.min(1, Math.max(0, (have - 0.07) / 0.2)) ** 1.2;
 
 function grips(b: Body, p: Vec): Grip[] {
   const s = toLocal(b.side, p);
@@ -61,33 +65,47 @@ function grips(b: Body, p: Vec): Grip[] {
 /**
  * 在这条来球上选一个打球的时刻：来得及的里面，越早、越高越好。
  * now = 已经过了多久（从对方出手算起），delay = 还要多久才能动（反应）。
- * eager 越大越抢点（等级高的对手）；玩家自己用小一点，多留一点看球的时间
+ * eager 越大越抢点（等级高的对手）；玩家自己用小一点，多留一点看球的时间。
+ * jump = 能跳多高（来得及才跳）；dive = 扑出去能多够多少米
  */
-export function plan(b: Body, flight: Flight, now: number, delay: number, eager = 1): Contact | null {
+export function plan(b: Body, flight: Flight, now: number, delay: number, eager = 1, jump = 0, dive = 0): Contact | null {
   let best: Contact | null = null;
   let top = -Infinity;
-  const last = flight.end - 0.07;
-  for (let t = Math.max(now + 0.2, (flight.crossing ?? 0) + 0.01); t <= last; t += 0.025) {
+  const last = flight.end - (dive ? 0.02 : 0.05);
+  const step = flight.end < 0.7 ? 0.012 : 0.025;
+  for (let t = Math.max(now + 0.06, (flight.crossing ?? 0) + 0.01); t <= last; t += step) {
     const { p, v } = at(flight, t);
     const s = toLocal(b.side, p);
-    if (s.d < 0.12 || p.y > REACH_TOP || p.y < 0.18) continue;
+    const leap = b.legs > 0.3 ? jump * (0.6 + 0.4 * b.legs) : 0;
+    if (s.d < 0.12 || p.y > REACH_TOP + leap || p.y < (dive ? 0.08 : 0.18)) continue;
     if (Math.abs(s.r) > 4.4 || s.d > 8.3) continue;
+    const have = t - now - delay;
+    if (have < 0.03) continue;
+    const arm = stretchOut(have);
     for (const grip of grips(b, p)) {
       const pose = POSE[grip];
-      const spot = spotFor(b.hand, b.side, p, grip);
-      const have = t - now - delay;
+      const high = grip === 'over' || grip === 'round' || grip === 'back-over';
+      // 头顶的球要抡起来打，来不及引拍就打不了
+      if (high && have < 0.26) continue;
+      const spot = spotFor(b.hand, b.side, p, grip, arm);
       // 先问“舒服地到位”要多久；不行再问“伸长了刚好够到”
       const need = timeTo(b, spot, pose.yaw, have + 0.6);
       let stretch = 0;
       let spare = have - need;
       if (need > have) {
-        const least = timeTo(b, spot, pose.yaw, have, pose.reach + 0.28);
+        // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
+        const slack = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
+        const least = timeTo(b, spot, pose.yaw, have, slack);
         if (least > have) continue;
         stretch = Math.min(1, Math.max(0.12, (need - have) / 0.34));
         spare = 0;
       }
+      // 跳起来打要先站到球下面
+      if (p.y > REACH_TOP && (spare < 0.16 || grip === 'back-over')) continue;
       const height = Math.min(1, Math.max(0, (p.y - 0.3) / 2.3));
-      const score = height * 1.7 - (t - now) * (0.55 + 0.75 * eager) - stretch * 1.15 - (grip === 'back-over' ? 0.55 : 0) - (grip === 'round' ? 0.05 : 0);
+      // 网前冒高的球：抢在它掉下去之前扑
+      const rush = s.d < 1.7 && p.y > 1.6 ? 0.55 : 0;
+      const score = height * 1.7 + rush - (t - now) * (0.55 + 0.75 * eager) - stretch * 1.15 - (grip === 'back-over' ? 0.55 : 0) - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
         best = { t, p, incoming: speed(v), grip, spot, stretch, spare };
@@ -107,6 +125,12 @@ export interface Request {
   smash: number;
   /** 手有多稳：1 = 普通，越小越稳 */
   spread: number;
+  /** 手臂和身体的力气，0.5–1.1：后场能不能打到底线全靠它 */
+  strength?: number;
+  /** 接重球的本事，0–1 */
+  defence?: number;
+  /** 想打的具体落点（对方的坐标）；不给就按打法的常用落点 */
+  target?: Spot;
   /** 0–1 的随机数 */
   random: () => number;
 }
@@ -140,17 +164,28 @@ export function strokeFor(intent: Intent, y: number, d: number, jumped: boolean)
 }
 
 /** 打得有多勉强：没打准时间、伸得太长、累了、球太快，都算 */
-export const trouble = (b: Body, c: Contact, quality: number) =>
-  Math.min(1.6, ((1 - quality) * 0.85 + c.stretch * 0.5 + Math.max(0, c.incoming - 22) * 0.006) * wobble(b) + (1 - b.legs) * 0.18);
+export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
+  Math.min(1.6, ((1 - quality) * 0.85 + c.stretch * 0.55 + Math.max(0, c.incoming - 20) * (0.024 - 0.014 * defence)) * wobble(b) + (1 - b.legs) * 0.18);
+
+/** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
+export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
+  strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.88 + 0.12 * b.legs) * (0.74 + 0.26 * quality);
+
+/** 每种打法落点能选的深浅：近、常用、远（离网多少米） */
+export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
+  smash: [3.2, 4.6, 5.7], 'jump-smash': [2.9, 4.4, 5.7], kill: [2.4, 3.7, 5.2], drive: [4.0, 5.4, 6.2], push: [4.2, 5.7, 6.35],
+  clear: [4.6, 6.4, 6.55], lift: [4.6, 6.35, 6.5], drop: [1.2, 1.75, 2.8], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
+};
 
 /** 出手。返回的球路已经带上了误差，可能下网、可能出界 */
 export function hit(b: Body, c: Contact, q: Request): Shot {
   const from = c.p;
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
-  const jumped = c.grip === 'over' && c.spare > 0.22 && q.quality > 0.72 && b.legs > 0.35;
+  const jumped = from.y > REACH_TOP + 0.04 || (c.grip === 'over' && c.spare > 0.22 && q.quality > 0.72 && b.legs > 0.35);
   const stroke = strokeFor(q.intent, from.y, me.d, jumped);
-  const bad = trouble(b, c, q.quality);
+  const bad = trouble(b, c, q.quality, q.defence);
+  const might = force(b, c, q.quality, q.strength);
   // 越勉强越往里打：谁都会给自己留余地
   const margin = 0.32 + Math.min(0.5, bad * 0.55);
   const wide = COURT.halfSingles - margin;
@@ -164,9 +199,10 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   switch (stroke) {
     case 'smash':
     case 'jump-smash': {
-      const lift = stroke === 'jump-smash' ? 1.1 : 1;
-      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.3 * c.stretch) * (c.grip === 'back-over' ? 0.62 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
-      d = me.d > 4.6 ? 5.1 : me.d > 3.4 ? 4.6 : 4.1;
+      const lift = stroke === 'jump-smash' ? 1.08 : 1;
+      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.45 * c.stretch) * (c.grip === 'back-over' ? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
+      // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
+      d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
       net = 0.06;
       break;
     }
@@ -188,12 +224,13 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     case 'clear':
       // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间
       up = 30 + 17 * Math.min(1, c.stretch + (1 - b.legs) * 0.4);
-      cap = 82 * power(b) * (0.72 + 0.28 * q.quality) * (c.grip === 'back-over' ? 0.72 : 1);
+      cap = 84 * might;
       d = COURT.halfLength - 0.3 - Math.min(2.2, bad * 1.7);
       break;
     case 'lift':
       up = me.d < 2.6 ? 50 + 12 * c.stretch : 44 + 14 * c.stretch;
-      cap = 70 * power(b) * (0.72 + 0.28 * q.quality);
+      // 又快又重的球只能借力挑，挑不远
+      cap = 74 * (0.35 + 0.65 * might) * (1 - Math.min(0.5, Math.max(0, c.incoming - 22) * (0.032 - 0.022 * (q.defence ?? 0.5))));
       d = COURT.halfLength - 0.35 - Math.min(2.2, bad * 1.7);
       break;
     case 'drop':
@@ -212,6 +249,13 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       break;
     default:
       break;
+  }
+
+  // 自己指定了落点：在这种打法打得出来的范围里照着打
+  const span = DEPTH[stroke];
+  if (q.target && span) {
+    r = Math.max(-wide, Math.min(wide, q.target.r));
+    d = Math.max(span[0], Math.min(span[2] - (stroke === 'clear' || stroke === 'lift' ? Math.min(1.2, bad) : 0), q.target.d)) + (stroke === 'net' || stroke === 'block' ? bad * 0.6 : 0);
   }
 
   // 误差：落点左右、深浅、过网高度
