@@ -7,7 +7,7 @@
 import type { Vector3 } from 'three';
 import type { GameEvent } from './match.ts';
 import type { Vec } from './physics.ts';
-import type { Step } from './scene/pose.ts';
+import type { Step } from './scene/mover.ts';
 
 type Hit = Extract<GameEvent, { type: 'hit' }>;
 

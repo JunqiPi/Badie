@@ -7,8 +7,10 @@ import type { Rival } from '../rivals.ts';
 import { type Arena, buildArena } from './arena.ts';
 import { Burst, Ring, Spot, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
-import { Animator } from './pose.ts';
-import { Figure, type PlayerAsset, loadPlayer } from './rig.ts';
+import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
+import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
+import { type PlayerAsset, loadPlayer } from './rig.ts';
+import { screen as paper } from './toon.ts';
 
 export type View = 'first' | 'behind' | 'watch';
 
@@ -38,8 +40,8 @@ export class Stage {
   camera = new THREE.PerspectiveCamera(60, 1, 0.06, 90);
   private scene = new THREE.Scene();
   private arena!: Arena;
-  private me!: Animator;
-  private foe!: Animator;
+  me!: Mover;
+  foe!: Mover;
   private racket!: ReturnType<typeof makeRacket>;
   private shuttle = makeShuttle();
   private trail = new Trail();
@@ -77,13 +79,13 @@ export class Stage {
   }
 
   async load(url: string, accent: string) {
-    const asset = await loadPlayer(url);
-    this.build(asset, accent);
+    const [asset, body, moves] = await Promise.all([loadPlayer(url), loadAthlete(url.replace('player', 'athlete')), loadMoves(url.replace('player', 'moves'))]);
+    this.build(asset, body, moves, accent);
     // 着色器先编译好，第一拍不会卡
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  private build(asset: PlayerAsset, accent: string) {
+  private build(asset: PlayerAsset, body: AthleteAsset, moves: MoveLibrary, accent: string) {
     const { scene } = this;
     this.arena = buildArena(this.renderer, asset.parts.get('fan')!, accent, 0.35 + 0.6 * this.o.quality);
     scene.add(this.arena.group);
@@ -108,12 +110,12 @@ export class Stage {
     sun.shadow.radius = 5;
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
-      const figure = new Figure(asset, MY_LOOK);
+      const figure = new Athlete(body, MY_LOOK);
       const racket = makeRacket(side === 1 ? '#d4f33f' : '#ffffff', side === 1 ? '#ffffff' : '#17140f');
       figure.racket.add(racket.group);
       scene.add(figure.root);
       if (side === -1) this.racket = racket;
-      return new Animator(figure);
+      return new Mover(figure, moves);
     };
     this.me = player(1);
     this.foe = player(-1);
@@ -125,7 +127,7 @@ export class Stage {
   play(match: Match, rival: Rival, view: View, you: string) {
     this.match = match;
     this.foe.figure.dress(rival.look);
-    this.racket.frame.color.set(rival.look.shirt === '#17140f' ? rival.look.trim : rival.look.shirt);
+    this.racket.frame.uniforms.color.value.set(rival.look.shirt === '#17140f' ? rival.look.trim : rival.look.shirt);
     this.me.figure.dress(match.demo ? match.demo.look : MY_LOOK);
     this.me.reset();
     this.foe.reset();
@@ -163,6 +165,7 @@ export class Stage {
     if (!width || !height) return;
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(width, height, false);
+    this.renderer.getDrawingBufferSize(paper.value);
     this.camera.aspect = width / height;
     if (this.shift.x || this.shift.y) this.camera.setViewOffset(width, height, -this.shift.x * width, this.shift.y * height, width, height);
     else this.camera.clearViewOffset();

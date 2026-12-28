@@ -1,6 +1,7 @@
 // 球拍和羽毛球。尺寸按真的来：拍长 675 毫米、拍头 255 × 198、羽毛 16 根、球托直径 26 毫米
 
 import * as THREE from 'three';
+import { type Toon, inked, toon } from './toon.ts';
 
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -82,19 +83,24 @@ function stringTexture() {
 
 export interface Racket {
   group: THREE.Group;
-  frame: THREE.MeshStandardMaterial;
-  grip: THREE.MeshStandardMaterial;
+  frame: Toon;
+  grip: Toon;
 }
 
 export function makeRacket(color: string, wrap: string): Racket {
   const group = new THREE.Group();
-  const frame = new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.15 });
-  const dark = new THREE.MeshStandardMaterial({ color: '#1b1813', roughness: 0.35, metalness: 0.3 });
-  const grip = new THREE.MeshStandardMaterial({ color: wrap, roughness: 0.85 });
+  const frame = toon(color, { gloss: 0.4 });
+  const dark = toon('#1b1813', { gloss: 0.3 });
+  const grip = toon(wrap);
+  const ink = inked(2);
   const add = (g: THREE.BufferGeometry, m: THREE.Material) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.castShadow = true;
     group.add(mesh);
+    if (m !== dark) {
+      g.setAttribute('line', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1));
+      mesh.add(new THREE.Mesh(g, ink));
+    }
     return mesh;
   };
   // 拍框：上圆下略方（等距拍框），不是正椭圆

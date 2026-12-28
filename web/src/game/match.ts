@@ -141,7 +141,7 @@ export class Match {
     this.target = options.target ?? TARGET;
     this.me = fighter(1, this.demo?.hand ?? options.hand ?? 1, this.demo?.skill ?? { ...HUMAN, ...options.human });
     this.foe = fighter(-1, rival.hand, rival.skill);
-    this.setUp(true);
+    this.setUp();
   }
 
   who(side: Side) {
@@ -171,7 +171,7 @@ export class Match {
     return side === this.server ? { r: right * 0.42, d: 2.55 } : { r: right * 0.85, d: 3.35 };
   }
 
-  private setUp(first = false) {
+  private setUp() {
     this.phase = 'ready';
     this.flight = null;
     this.shots = [];
@@ -186,7 +186,8 @@ export class Match {
       f.hold = false;
       f.shuttle = 0;
       f.home = this.spot(f.side);
-      if (first) Object.assign(f.body, f.home, { vr: 0, vd: 0, yaw: 0 });
+      // 分与分之间像转播一样切镜头：直接在发球位置站好
+      Object.assign(f.body, f.home, { vr: 0, vd: 0, yaw: 0 });
     }
     this.hitter = this.server;
     this.serving = null;
@@ -267,8 +268,6 @@ export class Match {
     if (this.phase === 'dead') {
       this.wait -= dt;
       this.drift(dt);
-      // 庆祝完就往下一分的位置走，不瞬移
-      if (this.wait < 1.4 && !this.ending) this.walk(dt);
       if (this.wait <= 0) this.next();
       return;
     }
@@ -317,7 +316,7 @@ export class Match {
   private walk(dt: number) {
     let there = true;
     for (const f of [this.me, this.foe]) {
-      const to = this.phase === 'dead' ? this.spot(f.side) : f.home;
+      const to = f.home;
       const far = Math.hypot(to.r - f.body.r, to.d - f.body.d);
       if (far > 0.12) there = false;
       const calm = { ...f.body, agility: 0.62, legs: 1 };
@@ -597,11 +596,9 @@ export class Match {
       p.x += v.x * dt;
       p.z += v.z * dt;
     }
-    const walking = this.phase === 'dead' && this.wait < 1.4 && !this.ending;
     for (const f of [this.me, this.foe]) {
       this.leap(f, dt);
       f.stuck = Math.max(0, f.stuck - dt);
-      if (walking) continue;
       const k = Math.exp(-dt * 4);
       f.body.vr *= k;
       f.body.vd *= k;
