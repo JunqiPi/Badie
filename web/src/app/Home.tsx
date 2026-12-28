@@ -129,7 +129,7 @@ function Welcome() {
 export function Arena() {
   return (
     <CourtGame open={/[?&](locker|ranked|bought|room=)/.test(location.search)}>
-      <h1 className="display text-[2rem] sm:text-[2.5rem]">{t('Badminton game')}</h1>
+      <h1 className="display text-[2rem] sm:text-[2.5rem]">{t('Badminton Together')}</h1>
     </CourtGame>
   );
 }

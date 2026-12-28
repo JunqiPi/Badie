@@ -1005,7 +1005,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   return (
     <section
       ref={frame}
-      aria-label={t('Badminton game')}
+      aria-label={t('Badminton Together')}
       data-game={mode}
       className={playing ? 'game-shell fixed inset-0 z-50 text-ink' : 'sticker relative isolate h-[clamp(27rem,calc(100svh-7rem-var(--tabbar)),52rem)] overflow-hidden rounded-[28px]! bg-[#17122a]!'}
     >
@@ -1017,7 +1017,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       <canvas
         ref={canvas}
         tabIndex={mode === 'play' ? 0 : -1}
-        aria-label={t('Badminton game')}
+        aria-label={t('Badminton Together')}
         onClick={mode === 'idle' ? play : undefined}
         className={`absolute inset-0 size-full outline-none select-none ${mode === 'play' ? 'cursor-grab touch-none active:cursor-grabbing' : mode === 'idle' ? 'cursor-pointer' : ''} ${ready ? '' : 'opacity-0'} transition-opacity duration-500`}
       />
@@ -1289,7 +1289,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
   const last = rival.level === LAST;
   const forward = victory && !last ? OPPONENTS[Math.max(next.level, Math.min(progress.open, rival.level + 2)) - 1] : rival;
   async function share() {
-    const text = victory ? t('I beat {name} {score} in the Badie badminton game.', { name: nameOf(rival), score: `${score[0]}–${score[1]}` }) : t('Can you beat {name} in the Badie badminton game?', { name: nameOf(rival) });
+    const text = victory ? t('I beat {name} {score} in Badminton Together.', { name: nameOf(rival), score: `${score[0]}–${score[1]}` }) : t('Can you beat {name} in Badminton Together?', { name: nameOf(rival) });
     const url = 'https://badie.rsvp/';
     try {
       if (navigator.share) await navigator.share({ text, url });
