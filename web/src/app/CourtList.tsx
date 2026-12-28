@@ -163,14 +163,14 @@ export function CourtList({ venueId, venueName, compact = false, title, path }: 
   );
 }
 
-const line = 'relative flex min-h-[3.25rem] items-center gap-2.5 border-b-[1.5px] border-divider py-1.5 pr-3 pl-14 sm:pr-4';
-const number = 'absolute left-0 w-11 text-center text-footnote font-bold text-ink-tertiary tabular-nums';
+export const line = 'relative flex min-h-[3.25rem] items-center gap-2.5 border-b-[1.5px] border-divider py-1.5 pr-3 pl-14 sm:pr-4';
+export const number = 'absolute left-0 w-11 text-center text-footnote font-bold text-ink-tertiary tabular-nums';
 
 /** 还没写上去的等级：虚线框 */
-const unwritten = 'shrink-0 rounded-[7px] border-[1.5px] border-dashed border-ink-tertiary px-2 py-px text-caption font-black whitespace-nowrap text-ink-tertiary';
+export const unwritten = 'shrink-0 rounded-[7px] border-[1.5px] border-dashed border-ink-tertiary px-2 py-px text-caption font-black whitespace-nowrap text-ink-tertiary';
 
 /** 板夹 */
-function Clip() {
+export function Clip() {
   return (
     <svg viewBox="0 0 92 36" aria-hidden="true" className="absolute top-0 left-1/2 z-10 h-9 w-23 -translate-x-1/2">
       <path d="M11 15h74a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5H11a5 5 0 0 1-5-5v-9a5 5 0 0 1 5-5Z" fill="var(--color-shadow)" />

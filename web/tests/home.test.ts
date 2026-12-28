@@ -18,6 +18,8 @@ test('世界地图：国家数和总数来自目录，点都在图里，加起�
     drawn += w.cells[i + 2];
   }
   assert.ok(drawn / w.total > 0.99, `只画出了 ${drawn} / ${w.total}`);
+  assert.equal(w.land.reduce((sum, run) => sum + run, 0), w.columns * w.rows, '陆地的格子数和图对不上，要重算');
+  assert.ok(w.countries.every(([, , , cities]) => cities.every(([name]) => name)), '有城市没有名字');
   assert.ok(JSON.stringify(w).length < 120_000);
 });
 
