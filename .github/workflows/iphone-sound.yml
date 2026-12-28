@@ -38,7 +38,7 @@ jobs:
 
   iphone:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Boot iPhone
@@ -68,26 +68,28 @@ jobs:
           xcrun -sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" web/tests/iphone/Listen.swift -o $APP/Listen
           codesign -s - --force $APP
       - name: Play and listen
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           xcrun simctl bootstatus "$UDID" -b | tail -1
           xcrun simctl install "$UDID" Listen.app
-          # 第一次打开、没载完就点：全新地来两遍。中间切到别的 App 再回来
-          for n in 1 2; do
+          # 每次都像第一次打开：没载完就点。第一遍中间切到别的 App 再回来
+          export LC_ALL=en_US.UTF-8
+          for n in 1 2 3 4 5; do
             SIMCTL_CHILD_MODE=cold xcrun simctl launch --console-pty "$UDID" rsvp.badie.listen > listen$n.log 2>&1 &
-            for i in $(seq 50); do grep -q "LISTEN 7 " listen$n.log && break; sleep 2; done
+            if [ $n = 1 ]; then
+              for i in $(seq 60); do grep -q "LISTEN 3 " listen$n.log && break; sleep 2; done
+              xcrun simctl launch "$UDID" com.apple.Preferences || true; sleep 5
+              xcrun simctl launch "$UDID" rsvp.badie.listen || true
+            fi
+            for i in $(seq 60); do grep -q "LISTEN done" listen$n.log && break; sleep 2; done
             xcrun simctl io "$UDID" screenshot playing$n.png || true
-            echo "== 切到别的 App" >> listen$n.log
-            xcrun simctl launch "$UDID" com.apple.Preferences || true
-            sleep 6
-            echo "== 回来" >> listen$n.log
-            xcrun simctl launch "$UDID" rsvp.badie.listen || true
-            for i in $(seq 20); do grep -q "LISTEN done" listen$n.log && break; sleep 2; done
             xcrun simctl terminate "$UDID" rsvp.badie.listen || true
             xcrun simctl uninstall "$UDID" rsvp.badie.listen
             xcrun simctl install "$UDID" Listen.app
           done
-          for n in 1 2; do echo "LISTEN #### 第 $n 遍"; grep -v "^\s*$" listen$n.log | cut -c1-300; done
+          for n in 1 2 3 4 5; do echo "LISTEN #### $n"; grep -av "^[[:space:]]*$" listen$n.log || true; done
+          # 每一遍最后都得开着
+          for n in 1 2 3 4 5; do grep -a "LISTEN 7 " listen$n.log | grep -q '"state":"running"' || { echo "第 $n 遍最后没有声音"; exit 1; }; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: sound-iphone, path: '*.png', if-no-files-found: ignore, retention-days: 5 }

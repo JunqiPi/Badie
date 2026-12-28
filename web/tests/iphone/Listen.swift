@@ -50,7 +50,7 @@ struct Page: UIViewRepresentable {
         say(await ask(web, "hear('after play')"))
         await press(web, "Play Aino")
         say(await ask(web, "hear('after Aino')"))
-        for i in 0..<16 {
+        for i in 0..<8 {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             _ = await ask(web, "key('ArrowUp')")
             say(await ask(web, "hear('\(i)')"))
