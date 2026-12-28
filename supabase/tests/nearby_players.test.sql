@@ -1,7 +1,7 @@
--- 附近的人（大厅）：谁出现（球友也出现、没定级的不出现）、加球友状态、跳过 30 天、常用时间、推荐时间、新用户默认显示
+-- 附近的人（大厅）：谁出现（球友不出现、跳过问卷的也在）、加球友状态、跳过 30 天、常用时间、推荐时间、新用户默认显示
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(29);
 
 insert into auth.users (id, email)
   select ('00000000-0000-0000-0000-0000000041' || lpad(n::text, 2, '0'))::uuid, 'np' || n || '@test.local' from generate_series(1, 20) n;
@@ -47,18 +47,18 @@ insert into public.friend_requests (from_id, to_id) values (pg_temp.u(10), pg_te
 
 -- 谁出现 -------------------------------------------------------------------------
 select pg_temp.login(1);
-select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(6), pg_temp.u(9), pg_temp.u(3), pg_temp.u(8), pg_temp.u(10)],
-          '开了显示、没拉黑、收藏的球馆在附近的人（跳过问卷的也在）；球友也出现；同馆的在前');
+select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(9), pg_temp.u(3), pg_temp.u(8), pg_temp.u(10)],
+          '开了显示、没拉黑、收藏的球馆在附近的人（跳过问卷的也在）；已经是球友的不出现；同馆的在前');
 insert into r select 'list', public.nearby_players(37.514849, -121.986485, 20);
 select is((select (v -> 0 ->> 'shared_venues')::int from r where k = 'list'), 1, '共同球馆个数');
 select is((select v -> 0 -> 'venues' -> 0 ->> 'id' from r where k = 'list'), 'v-us-ca-21-badminton-club-21bc', 'TA 在附近的球馆');
 select is((select v -> 0 -> 'user' ->> 'preferred_mode' from r where k = 'list'), 'doubles', '带上喜欢的打法');
-select is((select v -> 3 -> 'venues' -> 0 ->> 'km' from r where k = 'list')::numeric between 4 and 7, true, '距离按公里');
+select is((select v -> 2 -> 'venues' -> 0 ->> 'km' from r where k = 'list')::numeric between 4 and 7, true, '距离按公里');
 select is((select v -> 0 -> 'user' -> 'usual_times' from r where k = 'list'), '[]'::jsonb, '带上常用时间（没设是空的）');
 select is((select array_agg(x ->> 'is_friend' order by n) from r, jsonb_array_elements(v) with ordinality t(x, n) where k = 'list'),
-          array['false', 'true', 'false', 'false', 'false', 'false'], '是不是球友');
+          array['false', 'false', 'false', 'false', 'false'], '列出来的都不是球友');
 select is((select array_agg(coalesce(x ->> 'friend_request', '-') order by n) from r, jsonb_array_elements(v) with ordinality t(x, n) where k = 'list'),
-          array['-', '-', '-', '-', '-', 'received'], 'TA 申请过加我');
+          array['-', '-', '-', '-', 'received'], 'TA 申请过加我');
 
 -- 加球友：不同馆的人也能申请（大厅里的人都能看资料）
 select is(public.send_friend_request(pg_temp.u(3)), 'requested', '大厅里的人能申请加球友');
@@ -72,11 +72,21 @@ select throws_ok($$ select public.send_friend_request(pg_temp.u(12)) $$, '42501'
 
 -- 跳过 30 天
 select public.skip_nearby(pg_temp.u(8));
-select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(6), pg_temp.u(9), pg_temp.u(3), pg_temp.u(10)], '跳过的人不再出现');
+select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(9), pg_temp.u(3), pg_temp.u(10)], '跳过的人不再出现');
 reset role;
 update public.nearby_skips set created_at = now() - interval '31 days' where user_id = pg_temp.u(1);
 select pg_temp.login(1);
-select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(6), pg_temp.u(9), pg_temp.u(3), pg_temp.u(8), pg_temp.u(10)], '30 天后又出现');
+select is(pg_temp.near(), array[pg_temp.u(2), pg_temp.u(9), pg_temp.u(3), pg_temp.u(8), pg_temp.u(10)], '30 天后又出现');
+
+-- 答应了好友申请就从发现里消失，两边都看不到；删了球友又出现
+select public.respond_friend_request(pg_temp.u(10), true);
+select ok(not pg_temp.u(10) = any (pg_temp.near()), '刚成为球友的不再出现');
+select pg_temp.login(6);
+select ok(not pg_temp.u(1) = any (pg_temp.near()), '球友那边也看不到我');
+reset role;
+delete from public.friendships where pg_temp.u(6) in (user_a, user_b);
+select pg_temp.login(1);
+select ok(pg_temp.u(6) = any (pg_temp.near()), '不再是球友了又出现');
 
 -- 跳过问卷的按 3 级算
 select is((select (x -> 'user' ->> 'rating')::numeric from jsonb_array_elements(public.nearby_players(37.514849, -121.986485, 20)) x
