@@ -19,6 +19,8 @@ export const windowOf = (hard: number, heavy = 0) => {
   const mix = (a: number, b: number) => a * (b / a) ** heavy;
   return { clean: mix(0.065 - 0.021 * hard, 0.014), good: mix(0.142 - 0.053 * hard, 0.024), early: mix(0.5 - 0.236 * hard, 0.036), late: mix(0.295 - 0.195 * hard, 0.032) };
 };
+/** 从对方出手到自己起动，秒。会接杀的人看对方架拍就准备好了；杀过来的球只有零点三四秒，谁都得提前半拍 */
+export const reactTo = (s: Pick<Skill, 'reaction' | 'defence'>, smash: boolean) => s.reaction * (smash ? 0.84 - 0.3 * s.defence : 1);
 /** 手指划出去到拍子碰到球的那一点时间 */
 const SWING = 0.05;
 /** 发球：从动拍到碰到球 */
@@ -208,7 +210,7 @@ export function killChance(o: Threat): number {
   p += o.quality > 0.9 ? 0.14 : o.quality > 0.6 ? 0 : -0.22;
   p += o.wide < 0.45 ? -0.26 : o.wide < 0.9 ? -0.08 : o.wide < 1.6 ? 0.03 : 0.08;
   // 杀得多快、接的人反应多快，差别很大：球馆里的杀球顶尖球员随手就挡回去，反过来就看不清
-  p += clampN((o.speed - 78) / 36, o.close ? 0 : -1, 1) * 0.14;
+  p += clampN((o.speed - 97) / 29, o.close ? 0 : -1, 1) * 0.14;
   if (!o.close) p -= 0.5 * (1 - (o.ready ?? 1));
   p += (0.6 - o.defence) * 0.34 + 0.16 * clampN((o.away - 0.7) / 1.5, 0, 1) + 0.12 * (1 - o.legs) + (o.fooled ? 0.16 : 0);
   return clampN(p, 0.03, 0.96);
@@ -859,8 +861,7 @@ export class Match {
     const land = toLocal(f.side, shot.flight.land);
     const fast = shot.intent === 'attack' && threat.speed > 24;
     const { reads, defence } = f.skill;
-    // 会接杀的人看对方架拍就准备好了；杀得越远，看清的时间越多
-    const r = f.skill.reaction * (fast ? 1.16 - 0.4 * defence : 1);
+    const r = reactTo(f.skill, fast);
     f.react = r;
     f.decoy = null;
     f.fate = null;

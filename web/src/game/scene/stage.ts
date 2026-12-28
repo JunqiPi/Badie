@@ -568,7 +568,9 @@ export class Stage {
     const { match } = this;
     if (!match) return;
     // 打起来比真实时间快一点（转播片子也是这么剪的）；分与分之间照原速，人走路才像走路
-    let dt = real * this.speed * (match.phase === 'dead' || match.phase === 'over' ? 1 : TEMPO);
+    // 杀过来的球本来就快，照真实速度，不再加快
+    const smashed = match.phase === 'rally' && match.hitter === -1 && match.me.heavy > 0;
+    let dt = real * this.speed * (match.phase === 'dead' || match.phase === 'over' || smashed ? 1 : TEMPO);
     // 联机时两边的时间要一样，不定帧、不慢放
     if (this.stop > 0) {
       this.stop -= real;

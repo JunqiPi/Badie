@@ -237,7 +237,7 @@ export class Sound {
     const own = e.side === 1;
     const kind = CLIP[e.shot.stroke];
     const heavy = kind === 'smash' || kind === 'kill';
-    const power = Math.min(1, Math.max(0, (e.kmh - 40) / 300));
+    const power = Math.min(1, Math.max(0, (e.kmh - 40) / 420));
     const perfect = heavy && e.quality > 0.9;
     const out = this.at(e.p, own, perfect ? 1.8 : heavy ? 1.35 : 1);
     // 几组声音之间谁响谁轻，片子里已经定好了；这里只有杀球按球速再推一点

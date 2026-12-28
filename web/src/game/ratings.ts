@@ -32,7 +32,8 @@ export function skillOf(r: Ratings): Skill {
     reaction: 0.345 - 0.17 * u(r.defence),
     spread: Math.max(0.28, 1.5 - 1.22 * u(r.touch)),
     touch: 0.7 + 0.21 * u(r.touch),
-    smash: 36 + 78 * u(r.power),
+    // 新手站好了杀 250 公里上下，力气 99 的人站着杀 440、跳起来 490；再加运气见 strokes.ts 的 lucky
+    smash: 60 + 63.5 * u(r.power),
     strength: 0.65 + 0.43 * u(r.power),
     jump: Math.max(0, ((r.jump - 45) / 54) * 0.55),
     defence: clamp(0.05 + 0.92 * u(r.defence), 0, 1),

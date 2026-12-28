@@ -231,6 +231,11 @@ export const scatter = (b: Body, spread: number, short = false) =>
 /** 杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去 */
 export const ready = (c: Pick<Contact, 'stretch' | 'p'>) => (1 - Math.min(1, Math.max(0, c.stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Math.min(1, Math.max(0, c.p.y - 2.05) / 0.35));
 
+/** 最快的杀球，米/秒：550 公里（解球路时还会多给百分之二） */
+const FASTEST = 539 / 3.6;
+/** 点得完美、站得好，十次里有一次打得特别顺。力气越大越赚：力气 99 的跳起来能到 550 公里，新手几乎不加 */
+const lucky = (q: Request, set: number) => (q.quality > 0.9 && set > 0.6 && q.random() < 0.1 ? 1 + (0.06 + 0.07 * q.random()) * Math.min(1, Math.max(0, (q.smash - 72) / 51)) : 1);
+
 /** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
 export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
   strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? b.backhand ?? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.86 + 0.14 * b.legs) * (0.74 + 0.26 * quality);
@@ -290,7 +295,8 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     case 'smash':
     case 'jump-smash': {
       const lift = stroke === 'jump-smash' ? 1 + 0.1 * (q.spring ?? 0) : 1;
-      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (0.5 + 0.5 * ready(c)) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
+      cap = q.smash * lift * power(b) * (0.86 + 0.14 * q.quality) * (0.72 + 0.28 * Math.min(1, ready(c) / 0.45) ** 0.7) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.97 + 0.03 * Math.min(1, (from.y - 2) / 0.6)) * lucky(q, ready(c));
+      cap = Math.min(cap, FASTEST);
       // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
       d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
       // 人没到球后面，拍面压不下来：球又慢又平
@@ -300,18 +306,18 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     }
     case 'kill':
       // 球只比网高一点就压不下去，得平着往深处扑；硬往近处压反而慢，会被捡起来
-      cap = Math.min(q.smash, 52);
+      cap = Math.min(q.smash * 0.76, 52);
       least = Math.min(5.5, (from.y * me.d) / Math.max(0.05, from.y - 1.58) - me.d);
       d = Math.max(3.7, least);
       net = 0.05;
       break;
     case 'drive':
-      cap = Math.min(q.smash * 0.72, 40);
+      cap = Math.min(q.smash * 0.56, 40);
       d = 5.4;
       net = 0.1;
       break;
     case 'push':
-      cap = Math.min(q.smash * 0.62, 34);
+      cap = Math.min(q.smash * 0.48, 34);
       d = 5.7;
       net = 0.16;
       break;
@@ -409,8 +415,10 @@ function down(from: Vec, far: Side, target: Spot, cap: number, margin: number) {
     if (shot) return shot;
   }
   const to = toWorld(far, target);
-  let shot = strongest(from, to, 0, cap);
-  for (let e = 1; e <= 9 && (shot.flight.clearance ?? -1) < margin; e++) shot = strongest(from, to, e * DEG, cap);
+  // 力气有富余就收着打到想打的深度，不够才全力
+  const aimed = (e: number) => lob(from, to, e * DEG, cap) ?? strongest(from, to, e * DEG, cap);
+  let shot = aimed(0);
+  for (let e = 1; e <= 9 && (shot.flight.clearance ?? -1) < margin; e++) shot = aimed(e);
   return shot;
 }
 

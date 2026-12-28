@@ -126,7 +126,7 @@ function range(height: number, v: number, elevation: number, post = Infinity, dt
   return x;
 }
 
-export const MAX_SPEED = 118;
+export const MAX_SPEED = 156;
 
 /** 出手角度定了，要落到 distance 米外得用多大的速度；怎么用力都到不了返回 null */
 export function speedFor(height: number, distance: number, elevation: number, cap = MAX_SPEED): number | null {

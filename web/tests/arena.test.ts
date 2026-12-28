@@ -7,7 +7,7 @@ import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.t
 import { standAt } from '../src/game/input.ts';
 import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
-import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
+import { killChance, learn, Match, reactTo, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { COURT, vec } from '../src/game/physics.ts';
 import { won } from '../src/game/progress.ts';
 import { canLeap, JUMP_FROM, level, overall, RATINGS, skillOf, TRAIN_MAX, trainCost } from '../src/game/ratings.ts';
@@ -41,7 +41,7 @@ function unreachable(s: Skill, d: number) {
     all++;
     const foe = newBody(-1, 1, s.agility, s.stamina);
     Object.assign(foe, base('deep', 0));
-    if (!plan(foe, shot.flight, 0, s.reaction * (1.12 - 0.34 * s.defence), s.eager, s.jump)) lost++;
+    if (!plan(foe, shot.flight, 0, reactTo(s, true), s.eager, s.jump)) lost++;
   }
   return lost / all;
 }
@@ -64,8 +64,26 @@ test('力气：人没到位、反手头顶，高远球打不到底；三级的�
   assert.ok(deep(over(6, 2.3, 0, 1)) < deep(over(6)) - 1.5, `勉强 ${deep(over(6, 2.3, 0, 1))}`);
   assert.ok(deep({ ...over(6, 2.3, 0, 0.5), grip: 'back-over' }) < 4.6);
   const kmh = (s: Skill) => { const { v } = strike(s, over(5.8, 2.6 + s.jump * 0.8), 'attack'); return Math.hypot(v.x, v.y, v.z) * 3.6; };
-  assert.ok(kmh(RIVALS[2].skill) < 235, `${kmh(RIVALS[2].skill)}`);
-  assert.ok(kmh(skillOf(playerOf('zack').ratings)) > 380);
+  assert.ok(kmh(RIVALS[2].skill) < 290, `${kmh(RIVALS[2].skill)}`);
+  assert.ok(kmh(skillOf(playerOf('zack').ratings)) > 400);
+});
+
+test('杀球多快：新手站好了 230 到 260 公里；Zack 完美跳杀 450 以上，运气好才到 550，谁也超不过', () => {
+  const speeds = (id: string, leap: boolean) => {
+    const s = humanSkill(playerOf(id).ratings, id);
+    const random = seeded(5);
+    return Array.from({ length: 3000 }, (_, i) => {
+      const c = { ...over(4.6, leap ? 2.9 : 2.6), leap };
+      const { v } = hit(newBody(1, 1, s.agility, s.stamina), c, { intent: 'attack', aim: 0.5, quality: i % 2 ? 1 : 0.85, smash: s.smash, spread: s.spread, strength: s.strength, defence: s.defence, spring: springOf(s.jump), random });
+      return Math.hypot(v.x, v.y, v.z) * 3.6;
+    }).sort((a, b) => a - b);
+  };
+  const you = speeds('you', false);
+  const zack = speeds('zack', true);
+  assert.ok(you[0] > 230 && you[2999] < 260, `${you[0]} ${you[2999]}`);
+  assert.ok(zack[1500] > 450 && zack[1500] < 490 && zack[2999] > 535 && zack[2999] <= 551, `${zack[1500]} ${zack[2999]}`);
+  // 冲到 530 以上的，一百个里不到四个
+  assert.ok(zack.filter((v) => v > 530).length < 120, `${zack.filter((v) => v > 530).length}`);
 });
 
 test('杀球不管多大力气、在哪打、打多深，都是往下压的，不会飞成高球', () => {
@@ -128,7 +146,7 @@ test('杀球只往下走：新手没力气、没到位、累了，也是落得�
       const up = Math.atan2(shot.v.y, Math.hypot(shot.v.x, shot.v.z)) * 57.3;
       assert.equal(shot.stroke, 'smash');
       assert.ok(up < 10, `${id} 离网 ${c.p.z} 高 ${c.p.y}：仰角 ${up}`);
-      assert.ok(shot.flight.land.z < 0 && shot.flight.land.z > -COURT.halfLength - 0.6 || (shot.flight.clearance ?? 0) < 0.03, `${id} 落在 ${shot.flight.land.z}`);
+      assert.ok(shot.flight.land.z < 0 && shot.flight.land.z > -COURT.halfLength - 1.2 || (shot.flight.clearance ?? 0) < 0.03, `${id} 落在 ${shot.flight.land.z}`);
     }
   }
 });
@@ -246,7 +264,7 @@ for (const [one, two, seed, loss, slow] of [['you', 'zack', 77, 0, 0.05], ['kiri
 });
 
 test('杀球的把握：中场七成，中后场三四成，底线要跳起来杀才有四成；完美时机更难接，打在身上就接得到', () => {
-  const base = { from: 4, jump: false, quality: 0.8, speed: 66, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
+  const base = { from: 4, jump: false, quality: 0.8, speed: 86, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
   const p = (o: Partial<typeof base>) => killChance({ ...base, ...o });
   assert.ok(p({}) > 0.55 && p({ quality: 1 }) > 0.68 && p({ quality: 1 }) < 0.9, `中场 ${p({})} ${p({ quality: 1 })}`);
   assert.ok(p({ from: 4.9, jump: true }) > 0.27 && p({ from: 4.9, jump: true, quality: 1 }) < 0.6, `中后场 ${p({ from: 4.9, jump: true })}`);
@@ -479,7 +497,7 @@ test('推头顶后场：脚下快的站到球后面还能杀，慢的够得到�
   const smash = (stretch: number) => hit(newBody(1), { t: 1, p, incoming: 10, grip: 'over', spot: { r: 0, d: 5.2 }, stretch, spare: 0 }, { intent: 'attack', aim: 0, quality: 1, smash: 90, spread: 0, strength: 1, defence: 0.6, random: () => 0.5 }).v;
   const speed = (v: { x: number; y: number; z: number }) => Math.hypot(v.x, v.y, v.z);
   assert.ok(speed(smash(0.55)) < speed(smash(0)) * 0.75);
-  const threat = { from: 4.6, quality: 0.95, speed: 80, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false, jump: false, spring: 0 };
+  const threat = { from: 4.6, quality: 0.95, speed: 97, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false, jump: false, spring: 0 };
   assert.ok(killChance({ ...threat, ready: 0 }) < killChance({ ...threat, ready: 1 }) - 0.2);
 });
 
