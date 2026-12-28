@@ -31,4 +31,23 @@ window.press = (text) => {
   b?.click();
   return b ? 'yes' : 'no';
 };
-window.key = (code) => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code, key: code, bubbles: true })); return code; };
+window.key = (code) => { for (const t of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(t, { code, key: code, bubbles: true })); return code; };
+
+/** 对照：一个最简单的声音，几种开法，看哪种开得起来 */
+window.trials = {};
+window.trial = (name) => {
+  const s = navigator.audioSession;
+  const Real = window.AudioContext;
+  const open = (o) => { const c = new Real(o); const x = c.createOscillator(); x.connect(c.destination); x.start(); return c; };
+  let c;
+  if (name === 'plain') c = open();
+  if (name === 'auto') { if (s) s.type = 'auto'; c = open(); }
+  if (name === 'playback') { if (s) s.type = 'playback'; c = open(); }
+  if (name === 'interactive') { if (s) s.type = 'auto'; c = open({ latencyHint: 'interactive' }); }
+  if (name === 'late') { if (s) s.type = 'auto'; setTimeout(() => { trials[name] = open(); trials[name].resume(); }, 600); return name; }
+  trials[name] = c;
+  c.resume();
+  return name;
+};
+window.poke = (name) => { trials[name]?.resume(); return name; };
+window.told = () => Object.entries(trials).map(([k, c]) => `${k}: ${c.state} ${c.currentTime.toFixed(2)}`).join(' | ') + ` | 时钟 ${Math.round(performance.now())} 看得见 ${document.visibilityState} 有焦点 ${document.hasFocus()} 手势 ${navigator.userActivation?.isActive}/${navigator.userActivation?.hasBeenActive}`;

@@ -46,6 +46,7 @@ jobs:
           UDID=$(python3 Badie-iOS/scripts/pick_simulator.py)
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
+          system_profiler SPAudioDataType | head -40
       - name: Build the page shell
         run: |
           xcodebuild -version

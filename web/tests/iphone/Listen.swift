@@ -41,11 +41,21 @@ struct Page: UIViewRepresentable {
     }
 
     @MainActor func drive(_ web: WKWebView) async {
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        for name in ["plain", "auto", "playback", "interactive", "late"] {
+            say(await ask(web, "trial('\(name)')"))
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            say(await ask(web, "told()"))
+        }
+        say(await ask(web, "poke('late')"))
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        say(await ask(web, "told()"))
+        _ = await ask(web, "Object.values(trials).forEach((c) => c.close()); 'closed'")
         await press(web, "Play the game")
         say(await ask(web, "hear('after play')"))
         await press(web, "Play Aino")
         say(await ask(web, "hear('after Aino')"))
-        for i in 0..<60 {
+        for i in 0..<30 {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             _ = await ask(web, "key('ArrowUp')")
             say(await ask(web, "hear('\(i)')"))
