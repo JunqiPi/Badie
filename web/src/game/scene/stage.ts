@@ -520,6 +520,8 @@ export class Stage {
 
   /** 首页上标题卡挡住了左下角：把球场往空的地方挪。x、y 是画面宽高的几分之几，往右、往上为正 */
   shift = { x: 0, y: 0 };
+  /** 手机横着拿 */
+  private low = false;
 
   resize(width: number, height: number) {
     if (!width || !height) return;
@@ -527,6 +529,7 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.renderer.getDrawingBufferSize(paper.value);
     this.camera.aspect = width / height;
+    this.low = width > height && height < 480;
     // 横屏时大屏正好在比分条后面，两份比分叠在一起：打的时候不显示
     if (this.arena) this.arena.screen.mesh.visible = this.camera.aspect < 0.9 || this.view === 'watch';
     if (this.shift.x || this.shift.y) this.camera.setViewOffset(width, height, -this.shift.x * width, this.shift.y * height, width, height);
@@ -908,6 +911,8 @@ export class Stage {
       const high = clamp((m.shuttle.p.y - 4.4) / 3);
       // 竖屏：抬高往下看，整个场竖着摆进画面
       if (tall) return { eye: V(b.x * 0.42, 7.9 + high * 0.5, 14 + high * 0.8), fov: 54 };
+      // 手机横着拿：画面很矮，低机位会让看台占掉一半、自己的底线出画。退远、抬高、焦距拉长，整个场都在，对手不变小
+      if (this.low) return { eye: V(b.x * 0.3, 6 + high * 0.35, 17 + high * 0.9), fov: 29 };
       return { eye: V(b.x * 0.3, 3.9 + wide * 0.8 + high * 0.35, 13.7 + wide * 3 + high * 0.9), fov: 33 + wide * 2 };
     }
     // 高球的击球点就在头顶正上方，低球在脚边：眼睛放在头上怎么转都看不全。往后退一步，球、圈、对手能同框
