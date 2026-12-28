@@ -4,8 +4,8 @@
 // 真实羽毛球里“到不了”多半不是因为远，而是因为要先刹住、先把髋转过来。这里就照这样算：
 // - 速度要靠加速度慢慢起来，往回跑时先得把原来的速度刹掉（所以打回头球、重复落点有用）；
 // - 髋没转到位之前蹬不出全力；短时间里来回转，越转越慢；
-// - 跑动、起跳、杀球都耗体能。体能掉了，速度掉一点，准头掉很多
-//   （Le Mansec 等 2020：疲劳后球速 −3.3%、准确度 −10.3%；体力和脑力一起累时准确度掉得更多）。
+// - 跑动、起跳、杀球都耗体力。体力掉了，速度掉一点，准头掉很多，容易打出界
+//   （Le Mansec 等 2020：疲劳后球速 −3.3%、准确度 −10.3%，多出来的主要是失误；体力和脑力一起累时准确度掉得更多）。
 
 import { COURT, type Vec, vec } from './physics.ts';
 
@@ -32,10 +32,8 @@ export interface Body {
   turned: number;
   /** 短时间来回转髋攒下的迟滞，0–1 */
   hips: number;
-  /** 腿还剩多少，0–1，一个回合里明显变化 */
+  /** 体力还剩多少，0–1。打一拍掉一点，一分结束回一点 */
   legs: number;
-  /** 整场的底子，回合之间恢复不到它以上 */
-  tank: number;
   /** 脚下能力：加速度和最高速度的倍数（按等级） */
   agility: number;
   /** 耐力：消耗除以它 */
@@ -43,16 +41,27 @@ export interface Body {
 }
 
 export const newBody = (side: Side, hand: 1 | -1 = 1, agility = 1, stamina = 1): Body => ({
-  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, tank: 1, agility, stamina,
+  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, agility, stamina,
 });
 
 export const toWorld = (side: Side, s: Spot, y = 0): Vec => vec(s.r * side, y, s.d * side);
 export const toLocal = (side: Side, p: Vec): Spot => ({ r: p.x * side, d: p.z * side });
 
-/** 腿还剩多少 → 各项能力。速度掉得少，准头掉得多 */
-export const pace = (b: Body) => b.agility * (0.76 + 0.24 * b.legs);
-export const power = (b: Body) => 0.92 + 0.08 * b.legs;
-export const wobble = (b: Body) => 1 + 1.1 * (1 - b.legs);
+/** 体力 → 各项能力。速度、力气掉得少，准头掉得多 */
+export const pace = (b: Body) => b.agility * (0.8 + 0.2 * b.legs);
+export const power = (b: Body) => 0.88 + 0.12 * b.legs;
+export const wobble = (b: Body) => 1 + 0.6 * (1 - b.legs);
+/** 累到什么程度，0–1：前面一小半几乎不影响手，见底的时候才明显 */
+export const weary = (b: Body) => (1 - b.legs) ** 1.8;
+
+/** 体力剩多少是什么颜色：够用、该省着点了、快没了 */
+export const vigour = (legs: number) => (legs > 0.55 ? '#d4f33f' : legs > 0.28 ? '#ffd34d' : '#ff5a4a');
+
+/**
+ * 每个动作费多少体力（满格 = 1，再除以这个人的耐力）。越爆发越费：扑救、跳杀最费，其次是杀球、上网深弓步，放网、挡网几乎不费。
+ * 跑动另算，跑得越快、急停急转越多，掉得越快
+ */
+export const COST = { dive: 0.07, 'jump-smash': 0.062, smash: 0.032, kill: 0.01, clear: 0.014, lift: 0.008, drive: 0.008, push: 0.006, drop: 0.005, net: 0.003, block: 0.003, lunge: 0.01, burst: 0.05 } as const;
 
 const MAX_V = 4.5;
 const MAX_A = 10;
@@ -105,19 +114,18 @@ export function move(b: Body, to: Spot, yaw: number, dt: number, drain = true) {
 
   if (drain) {
     const v = Math.hypot(b.vr, b.vd);
-    tire(b, (0.0062 * v + 0.00035 * e * k / dt + 0.0025) * dt);
+    tire(b, (0.0034 * v + 0.0002 * e * k / dt + 0.0005) * dt);
   }
 }
 
-/** 掉体能 */
+/** 掉体力 */
 export function tire(b: Body, amount: number) {
   b.legs = Math.max(0, b.legs - amount / b.stamina);
 }
 
-/** 两分之间喘口气：恢复一大半，但一场下来底子会慢慢薄 */
-export function rest(b: Body, shots: number) {
-  b.tank = Math.max(0.55, b.tank - (0.004 + 0.0022 * shots) / b.stamina);
-  b.legs = Math.max(b.legs, b.legs + (b.tank - b.legs) * 0.72);
+/** 两分之间喘口气：回一点。耐力好的回得多，越累也回得越快，不会一路趴到底 */
+export function rest(b: Body, part = 1) {
+  b.legs = Math.min(1, b.legs + part * (0.03 + 0.065 * b.stamina + 0.22 * (1 - b.legs)));
   b.hips = 0;
   b.turned = 0;
 }

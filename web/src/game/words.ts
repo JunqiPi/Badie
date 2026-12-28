@@ -10,13 +10,16 @@ export const strokeName: Record<Stroke, string> = {
 };
 
 export const ratingName: Record<keyof Ratings, string> = {
-  power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Touch', defence: 'Defence', craft: 'Deception', jump: 'Jump',
+  power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Control', defence: 'Reaction', craft: 'Deception', jump: 'Jump',
 };
 
 /** 三种打法都会了以后，每隔几分教一样：[键盘和鼠标, 手指] */
 export const tips: [string, string][] = [
   ['Hold A or D to send it to a side. W goes deep, S goes short.', 'Slide at an angle to send it to a side.'],
   ['Press Space to hold the shuttle. They move first, then you hit.', 'Press and hold to keep the shuttle. They move first, then you hit.'],
+  ['On a high ball, hold the right button to jump, then slide down for a jump smash.', 'On a high ball, tap Take off, then slide down for a jump smash.'],
+  ['A jump smash costs energy and you land late. If it comes back short, you may not get there.', 'A jump smash costs energy and you land late. If it comes back short, you may not get there.'],
+  ['The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.', 'The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.'],
   ['Your shot is in the air: slide up to take the net, down to drop back.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
 ];
 
@@ -28,12 +31,14 @@ export const lessons: Record<Intent, string> = {
 };
 
 /** 菜单里的说明。键的位置写手势的，画成手势 */
-export const controls: [('up' | 'down' | 'tap') | string[], string][] = [
+export const controls: [('up' | 'down' | 'tap' | 'jump') | string[], string][] = [
   ['up', 'Clear or lift'],
   ['down', 'Smash, push or net kill'],
   ['tap', 'Drop, net shot or block'],
+  ['jump', 'Hold to jump on a high ball, then slide down: jump smash'],
   [['W', 'A', 'S', 'D'], 'Where it lands: A left, D right, W deep, S short'],
   [['Space'], 'Hold the shuttle a moment'],
+  [['E'], 'Jump, if you have no right button'],
 ];
 
 /** [我赢了这一分, 我输了这一分] */
@@ -50,6 +55,8 @@ export const because: Record<Reason, [string, string]> = {
   winner: ['They couldn’t get there.', 'You couldn’t get there.'],
   'into-net': ['They hit it into the net.', 'Into the net. Swing when the ring closes.'],
   out: ['They hit it out.', 'Out. Aim a little inside the line.'],
+  spent: ['Worn out. Their shot drifted out.', 'Worn out, and it drifted out. Aim further inside the line.'],
+  landing: ['They jumped to smash, and landed too late to reach the net.', 'You jumped to smash, and landed too late to reach the net. Keep your feet down and you get there.'],
   whiff: ['They missed it.', 'You didn’t swing in time.'],
   'short-clear': ['Their clear came up short. That’s the one to smash.', 'Your clear came up short, and they smashed it.'],
   cut: ['They lifted it flat, and you cut it off.', 'You lifted it flat, and they cut it off. Go higher.'],

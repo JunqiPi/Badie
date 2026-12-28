@@ -421,7 +421,7 @@ export class Mover {
 
   // ———— 挑片段
 
-  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number) {
+  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number, leap: boolean) {
     let best: Move | null = null;
     let low = Infinity;
     for (const m of this.lib.moves) {
@@ -441,6 +441,8 @@ export class Mover {
       // 挑启动步看得清的
       cost += 0.4 * (1 - Math.min(1, m.hop![0] / 0.14)) + 0.4 * (1 - Math.min(1, m.hop![1] / 0.16));
       if (hard && m.k === 'bhdrop') cost += 0.4;
+      // 跳不跳是定好的：要跳就挑跳得明显的，不跳就挑脚下稳的
+      if (goal.y > 1.95) cost += leap ? Math.max(0, 0.3 - m.jump) * 6 : Math.max(0, m.jump - 0.1) * 4;
       // 进攻型和控制型的人，动作不一样
       if (this.style !== null && who(this.lib.streams[m.s].id) !== this.style) cost += 1;
       const used = this.recent.indexOf(m);
@@ -470,7 +472,10 @@ export class Mover {
     }
     this.drop = first ? { x: 0, t: 9 } : { x: now.hips.y - this.pose.hips.y, t: 0 };
     if (first) this.slip.set(0, 0, 0);
-    else this.slip.set(now.hips.x - this.pose.hips.x - play.d0.x, 0, now.hips.z - this.pose.hips.z - play.d0.z).add(this.lent);
+    else {
+      const d = play.shift(play.tau, va);
+      this.slip.set(now.hips.x - this.pose.hips.x - d.x, 0, now.hips.z - this.pose.hips.z - d.z).add(this.lent);
+    }
     this.tilt.set(0, 0, 0);
     this.feet.forEach((f, i) => {
       f.from.copy(this.ankle[i]);
@@ -553,8 +558,10 @@ export class Mover {
       return;
     }
     if (match.phase !== 'rally' || !receiving) this.relax(match);
-    if (!receiving || this.seen === match.hitAt) return;
-    this.seen = match.hitAt;
+    // 跑到一半决定起跳，也要重新挑
+    const ball = match.hitAt + (f.leap ? 0.0005 : 0);
+    if (!receiving || this.seen === ball) return;
+    this.seen = ball;
     // 对手出手了：挑一拍
     const c = f.contact;
     const flight = match.flight!;
@@ -568,7 +575,7 @@ export class Mover {
     const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
     const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1);
-    const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most);
+    const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0);
     const need = m.t[1] - m.t[0];
     // 时间不够就从中间接，时间多就晚点起动
     const skip = Math.max(0, need - have * 1.32);
@@ -760,7 +767,10 @@ export class Mover {
     const play = this.play;
     if (!play) return;
     this.local(p, play.target);
+    const behind = play.move.t[1] - play.tau;
     play.tau = Math.max(play.tau, play.move.t[1]);
+    // 打早了，动作还没挥到：跳过去的那一截要顺着接上，不能一帧就换了地方
+    if (behind > 0.035) this.cut(play, 0.12);
     play.hit = true;
     play.rate = 1;
     this.mood = 'effort';

@@ -2,7 +2,8 @@
 // - 击球就是我们第一视角片子里的那一批，一个个听过、点过头的（public/game/hits.flac，scripts/game/hits.py 拼的）。
 //   每一声从挥拍的风声开始，碰球一下就收。杀、扑、高远、平抽、吊、放网、挡、发球各一组，轮着放，不连着重复；
 // - 球馆的回声也是片子里那一个（hall.flac）；
-// - 其余（脚步、刹车、观众）现场合成。两拍之间全是鞋底和地胶的声音；
+// - 脚步也是片子里的那一批（steps.flac，scripts/game/steps.py 拼的），响度、击球前后让路的规则都照片子；
+// - 其余（观众、落地、擦网）现场合成；
 // - 观众只在得分和长回合时有反应，不一直鼓掌（同类游戏里玩家骂得最多的就是这个）
 
 import type { GameEvent } from './match.ts';
@@ -27,6 +28,12 @@ const CLIPS: Record<Clip, [number, number, number][]> = {
 const CLIP: Record<Stroke, Clip> = {
   smash: 'smash', 'jump-smash': 'smash', kill: 'kill', clear: 'clear', lift: 'clear', drive: 'drive', push: 'drive', drop: 'drop', net: 'net', block: 'block', 'serve-high': 'clear', 'serve-low': 'serve',
 };
+/** steps.flac 里每一声：[开始, 落地, 结束]，秒。soft 走路和小碎步，firm 起动和蹬地，grip 急停时鞋底咬住地胶。每一声存得一样响 */
+const STEPS: Record<'soft' | 'firm' | 'grip', [number, number, number][]> = {
+  soft: [[0.0, 0.01, 0.0954], [0.1154, 0.1254, 0.215], [0.235, 0.245, 0.3732], [0.3932, 0.4032, 0.498], [0.518, 0.528, 0.6187], [0.6387, 0.6487, 0.7772], [0.7972, 0.8072, 0.9376], [0.9576, 0.9676, 1.2377]],
+  firm: [[1.2577, 1.2677, 1.3695], [1.3895, 1.3995, 1.5314], [1.5514, 1.5614, 1.7193], [1.7393, 1.7493, 1.895], [1.915, 1.925, 2.0571], [2.0771, 2.0871, 2.2851], [2.3051, 2.3151, 2.4577], [2.4777, 2.4877, 2.6262], [2.6462, 2.6562, 2.7875], [2.8075, 2.8175, 2.9313]],
+  grip: [[2.9513, 2.9613, 3.0661], [3.0861, 3.0961, 3.3961], [3.4161, 3.4261, 3.6175], [3.6375, 3.6475, 3.7964], [3.8164, 3.8264, 3.9563], [3.9763, 3.9863, 4.0779], [4.0979, 4.1079, 4.2407], [4.2607, 4.2707, 4.4765]],
+};
 /** 击球整体多响：比最响的脚步高十几分贝 */
 const LEVEL = 1.3;
 /** hall.flac 存的时候放大了多少，放的时候除回来 */
@@ -42,7 +49,6 @@ export class Sound {
   private air: GainNode | null = null;
   private airTone: BiquadFilterNode | null = null;
   private muted: boolean;
-  private nextSqueak = 0;
 
   constructor(muted: boolean) {
     this.muted = muted;
@@ -184,8 +190,9 @@ export class Sound {
       return this.ctx.decodeAudioData(await file.arrayBuffer());
     };
     try {
-      const [hits, hall] = await Promise.all([load('hits'), load('hall')]);
+      const [hits, hall, steps] = await Promise.all([load('hits'), load('hall'), load('steps')]);
       this.hits = hits;
+      this.steps = steps;
       this.hall.buffer = hall;
     } catch {
       // 没下载到就用现场合成的那一声
@@ -282,63 +289,31 @@ export class Sound {
     this.burst(out, t + 0.11, 'bandpass', 1500, 900, 1.2, 0.16, 0.0015, 0.012);
   }
 
-  step(s: Step, own: boolean) {
+  private steps: AudioBuffer | null = null;
+  private recent: number[] = [];
+  /** 落脚。mine 是我这边的人；near 是旁边正好有一下击球：脚步要让开，不然听着像打了两下 */
+  step(s: Step, mine: boolean, near: boolean) {
     const ctx = this.ctx;
-    if (!ctx || this.muted) return;
-    const t = ctx.currentTime;
-    const out = this.at(s.at, own, 0.12);
-    out.gain.value = (own ? 0.36 : 0.27) * (0.45 + s.weight);
-    // 落脚是几粒很短的“嗒、沙”，不是一声“咚”：低音一多就像踩在水缸上
-    this.tone(out, t, 130, 90, 0.07, 0.012);
-    this.burst(out, t, 'bandpass', 520 + 300 * Math.random(), 420, 0.8, 2.6, 0.002, 0.007);
-    this.burst(out, t + 0.006 + 0.006 * Math.random(), 'bandpass', 1500 + 900 * Math.random(), 1200, 0.9, 1.0, 0.0015, 0.006);
-    this.burst(out, t + 0.022 + 0.014 * Math.random(), 'bandpass', 2400, 1700, 0.9, 0.4, 0.004, 0.014);
-    if (s.brake > 0.12) {
-      // 刹车：胶底在地胶上磨一下
-      this.scrape(out, t, s.brake);
-      if (t > this.nextSqueak && Math.random() < 0.55) {
-        this.nextSqueak = t + 0.9;
-        const f = 2250 + Math.random() * 1000;
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.setValueAtTime(f, t);
-        o.frequency.linearRampToValueAtTime(f * (0.86 + Math.random() * 0.3), t + 0.075);
-        const band = this.filter('bandpass', f, 9);
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.32 * s.brake, t + 0.012);
-        g.gain.setTargetAtTime(0, t + 0.05, 0.016);
-        o.connect(band).connect(g).connect(out);
-        o.start(t);
-        o.stop(t + 0.16);
-      }
-    }
-  }
-
-  /** 鞋底蹭地胶：一粘一滑，不是一片“沙” */
-  private scrape(out: AudioNode, t: number, brake: number) {
-    const ctx = this.ctx!;
-    const long = 0.07 + 0.11 * brake;
-    const s = this.loop();
-    const band = this.filter('bandpass', 1500 + 600 * Math.random(), 1.2);
-    band.frequency.exponentialRampToValueAtTime(1000, t + long);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.55 * brake, t + 0.014);
-    g.gain.setTargetAtTime(0, t + long * 0.55, long * 0.22);
-    const grip = ctx.createGain();
-    grip.gain.value = 0.62;
-    const rub = ctx.createOscillator();
-    rub.type = 'sawtooth';
-    rub.frequency.setValueAtTime(95 + 60 * Math.random(), t);
-    rub.frequency.linearRampToValueAtTime(48, t + long);
-    const depth = ctx.createGain();
-    depth.gain.value = 0.38;
-    rub.connect(depth).connect(grip.gain);
-    s.connect(band).connect(grip).connect(g).connect(out);
-    rub.start(t);
-    rub.stop(t + long * 2);
-    s.stop(t + long * 2);
+    if (!ctx || this.muted || !this.steps) return;
+    const kind = s.brake > 0.35 ? 'grip' : s.weight > 0.52 ? 'firm' : 'soft';
+    const base = kind === 'soft' ? 0 : kind === 'firm' ? 100 : 200;
+    let i = Math.floor(Math.random() * STEPS[kind].length);
+    // 最近放过的几声不再放
+    for (let k = 0; k < STEPS[kind].length && this.recent.includes(base + i); k++) i = (i + 1) % STEPS[kind].length;
+    this.recent.push(base + i);
+    if (this.recent.length > 9) this.recent.shift();
+    const [from, , end] = STEPS[kind][i];
+    // 片子里定好的响度（分贝）：轻重差十来分贝，对面的轻一点，最响也比击球低很多
+    const loud = Math.min(-32.5, -38 + 11 * (s.weight - 0.45) - (mine ? 0 : 3)) - (near ? 9 : 0);
+    const out = this.at(s.at, mine, 0.38);
+    out.gain.value = LEVEL * 10 ** ((loud + 20) / 20);
+    const src = ctx.createBufferSource();
+    src.buffer = this.steps;
+    // 走路是软的；对面隔着网，高的那层听不太清
+    const top = s.weight < 0.36 ? 3000 : mine ? 0 : 6500;
+    if (top) src.connect(this.filter('lowpass', top)).connect(out);
+    else src.connect(out);
+    src.start(ctx.currentTime, from, end - from);
   }
 
   private phase = 0;

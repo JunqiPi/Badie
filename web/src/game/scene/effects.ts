@@ -1,6 +1,7 @@
 // 球的拖尾、地上的影子、击球的小爆花、时机圈。风格和界面一致：墨色描边、柠檬绿、不发光
 
 import * as THREE from 'three';
+import { vigour } from '../body.ts';
 import type { Vec } from '../physics.ts';
 
 function sprite(size: number, draw: (x: CanvasRenderingContext2D, s: number) => void) {
@@ -380,11 +381,20 @@ export class Marker {
   private want = new THREE.Vector3();
   private on = false;
   private size: number;
+  private scale = 1;
+  private shown = 1;
 
   constructor(size: number, cross: boolean) {
     this.size = size;
     const map = sprite(256, (x, s) => {
-      for (const [style, w] of [['#17140f', 30], ['#ffffff', 15]] as const) {
+      if (cross) {
+        // 圈里铺一层淡的底色：一眼看出球会落在多大一片里
+        x.fillStyle = 'rgb(255 255 255 / 0.3)';
+        x.beginPath();
+        x.arc(s / 2, s / 2, s / 2 - 20, 0, 7);
+        x.fill();
+      }
+      for (const [style, w] of [['#17140f', cross ? 38 : 30], ['#ffffff', cross ? 21 : 15]] as const) {
         x.strokeStyle = style;
         x.lineWidth = w;
         x.lineCap = 'round';
@@ -403,14 +413,20 @@ export class Marker {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, polygonOffset: true, polygonOffsetFactor: -3 }));
     this.mesh.rotation.x = -Math.PI / 2;
     this.mesh.position.y = 0.006;
-    this.mesh.renderOrder = 2;
+    // 对面场上的那个要隔着球网看，画在网的前面
+    this.mesh.renderOrder = cross ? 5 : 2;
     this.mesh.visible = false;
   }
 
-  set(at: { x: number; z: number } | null, color = '#ffffff') {
+  /** scale：圈放大几倍，慢慢变过去 */
+  set(at: { x: number; z: number } | null, color = '#ffffff', scale = 1) {
     if (at) {
+      this.scale = scale;
       this.want.set(at.x, 0.006, at.z);
-      if (!this.on) this.mesh.position.copy(this.want);
+      if (!this.on) {
+        this.mesh.position.copy(this.want);
+        this.shown = scale;
+      }
       this.mesh.material.color.set(color);
     }
     this.on = !!at;
@@ -421,7 +437,60 @@ export class Marker {
     m.opacity += ((this.on ? 1 : 0) - m.opacity) * (1 - Math.exp(-dt * 18));
     this.mesh.visible = m.opacity > 0.03;
     this.mesh.position.lerp(this.want, 1 - Math.exp(-dt * 30));
-    this.mesh.scale.setScalar(this.size * (1.25 - 0.25 * m.opacity));
+    this.shown += (this.scale - this.shown) * (1 - Math.exp(-dt * 14));
+    this.mesh.scale.setScalar(this.size * this.shown * (1.25 - 0.25 * m.opacity));
+  }
+}
+
+/** 脚下的体力弧：朝镜头的大半圈，从左往右剩多少亮多少；刚花掉的那一截先变白，再慢慢缩回去 */
+export class Gauge {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private late = 1;
+  private hold = 0;
+  private now = 1;
+
+  constructor() {
+    this.mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.34, 1.34),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
+        uniforms: { v: { value: 1 }, g: { value: 1 }, tone: { value: new THREE.Color('#d4f33f') }, o: { value: 0 } },
+        vertexShader: 'varying vec2 p; void main() { p = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `uniform float v; uniform float g; uniform vec3 tone; uniform float o; varying vec2 p;
+          void main() {
+            const float H = 1.95;
+            float r = length(p), a = atan(p.x, -p.y), e = fwidth(r) * 1.2 + .001;
+            float ink = smoothstep(.70 - e, .70 + e, r) * (1. - smoothstep(.985 - e, .985 + e, r)) * (1. - smoothstep(H - .01, H + .02, abs(a)));
+            float bar = smoothstep(.765 - e, .765 + e, r) * (1. - smoothstep(.92 - e, .92 + e, r)) * (1. - smoothstep(H - .10, H - .07, abs(a)));
+            float t = (a + H - .08) / (2. * H - .16);
+            vec3 c = t < v ? tone : t < g ? vec3(1.) : vec3(.16, .14, .12);
+            gl_FragColor = vec4(mix(vec3(.009, .007, .005), c, bar), ink * o);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    this.mesh.rotation.x = -Math.PI / 2;
+    this.mesh.position.y = 0.008;
+    this.mesh.renderOrder = 1;
+    this.mesh.visible = false;
+  }
+
+  update(at: { x: number; z: number }, legs: number, on: boolean, dt: number, clock: number) {
+    const u = this.mesh.material.uniforms;
+    if (legs < this.now - 0.004) this.hold = 0.35;
+    this.now = legs;
+    this.hold = Math.max(0, this.hold - dt);
+    if (legs > this.late) this.late = legs;
+    else if (!this.hold) this.late += (legs - this.late) * (1 - Math.exp(-dt * 7));
+    u.v.value += (legs - u.v.value) * (1 - Math.exp(-dt * 16));
+    u.g.value = Math.max(this.late, u.v.value);
+    (u.tone.value as THREE.Color).set(vigour(legs));
+    // 快没力的时候一闪一闪
+    const full = legs < 0.28 ? 0.72 + 0.28 * Math.sin(clock * 9) : 1;
+    u.o.value += ((on ? full : 0) - u.o.value) * (1 - Math.exp(-dt * 14));
+    this.mesh.visible = u.o.value > 0.02;
+    this.mesh.position.x = at.x;
+    this.mesh.position.z = at.z;
   }
 }
 

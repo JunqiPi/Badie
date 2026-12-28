@@ -8,8 +8,9 @@ export interface Ratings {
   power: number;
   speed: number;
   stamina: number;
-  /** 手感：网前、落点的准头 */
+  /** 控球：指哪打哪的准头 */
   touch: number;
+  /** 反应：多快看清来球，接杀全靠它 */
   defence: number;
   /** 球路：看穿对手、停顿、假动作 */
   craft: number;
@@ -25,10 +26,10 @@ const u = (rating: number) => (clamp(rating, 20, 99) - 40) / 59;
 export function skillOf(r: Ratings): Skill {
   const craft = Math.max(0, u(r.craft));
   return {
-    agility: 0.7 + 0.46 * u(r.speed),
-    stamina: 0.82 + 0.46 * u(r.stamina),
-    reaction: 0.335 - 0.15 * u(r.defence),
-    spread: 1.3 - 0.62 * u(r.touch),
+    agility: 0.62 + 0.58 * u(r.speed),
+    stamina: 0.76 + 1.14 * u(r.stamina),
+    reaction: 0.345 - 0.17 * u(r.defence),
+    spread: Math.max(0.28, 1.5 - 1.22 * u(r.touch)),
     touch: 0.7 + 0.21 * u(r.touch),
     smash: 36 + 78 * u(r.power),
     strength: 0.65 + 0.43 * u(r.power),

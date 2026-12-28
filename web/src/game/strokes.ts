@@ -3,7 +3,7 @@
 // 玩家只说三件事里的一件：deep（打到后场）、attack（往下压）、soft（放到网前），加一个左右。
 // 具体是高远还是挑球、是杀还是平抽，由球当时的高度和位置决定，和真打球一样
 
-import { type Body, type Side, type Spot, power, timeTo, toLocal, toWorld, wobble } from './body.ts';
+import { type Body, type Side, type Spot, power, timeTo, toLocal, toWorld, weary, wobble } from './body.ts';
 import { COURT, type Flight, type Vec, at, flattest, fly, lob, netHeight, speed } from './physics.ts';
 
 export type Intent = 'deep' | 'attack' | 'soft';
@@ -41,6 +41,8 @@ export interface Contact {
   spare: number;
   /** 封网：球还没飞过去就跳起来截住 */
   cut?: boolean;
+  /** 跳起来打的 */
+  leap?: boolean;
 }
 
 export const REACH_TOP = 2.62;
@@ -135,6 +137,8 @@ export interface Request {
   aim: number;
   /** 打得多干净，0–1 */
   quality: number;
+  /** 跳杀的本事，0–1：springOf */
+  spring?: number;
   /** 这个人能打多快的杀球（米/秒） */
   smash: number;
   /** 手有多稳：1 = 普通，越小越稳 */
@@ -151,10 +155,19 @@ export interface Request {
   random: () => number;
 }
 
+/** 往边上打，离线留多少（米） */
+export const EDGE = 0.3;
+
+/**
+ * 跳杀比站着杀强多少，0–1，看弹跳。中羽五级以下的人跳起来杀，力气和角度跟站着差不多，只是白费体力、落地慢；
+ * 顶尖的才靠它打死人
+ */
+export const springOf = (jump: number) => Math.min(1, Math.max(0, (jump - 0.2) / 0.26));
+
 /** 选落点：side −1…1（自己的左右），far −1 近 … 1 远。返回对方的坐标 */
 export function spotOf(stroke: Stroke, side: number, far = 0): Spot {
   const span = DEPTH[stroke]!;
-  return { r: -side * (COURT.halfSingles - 0.36), d: Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2] };
+  return { r: -side * (COURT.halfSingles - EDGE), d: Math.abs(far) < 0.3 ? span[1] : far < 0 ? span[0] : span[2] };
 }
 
 /** 发球的落点（对方的坐标）：斜对角的发球区里，左右、远近都能选。box = 自己站在哪一边 */
@@ -182,10 +195,10 @@ const gauss = (random: () => number) => {
 const DEG = Math.PI / 180;
 
 /** 在这个位置、这个高度，想打的球实际会是哪种打法 */
-export function strokeFor(intent: Intent, y: number, d: number): Stroke {
+export function strokeFor(intent: Intent, y: number, d: number, leap = false): Stroke {
   if (intent === 'attack') {
-    if (d < 2.3) return y > 1.62 ? 'kill' : 'push';
-    if (y >= 2.05) return airborne(y) ? 'jump-smash' : 'smash';
+    if (d < 2.3) return y > 1.72 ? 'kill' : 'push';
+    if (y >= 2.05) return leap || airborne(y) ? 'jump-smash' : 'smash';
     return y > 1.0 ? 'drive' : 'push';
   }
   if (intent === 'deep') return y >= 1.9 ? 'clear' : 'lift';
@@ -193,18 +206,22 @@ export function strokeFor(intent: Intent, y: number, d: number): Stroke {
   return d < 2.9 ? 'net' : 'block';
 }
 
-/** 打得有多勉强：没打准时间、伸得太长、累了、球太快，都算 */
+/** 打得有多勉强：没打准时间、伸得太长、球太快，都算；累的时候更明显 */
 export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
-  Math.min(1.6, ((1 - quality) * 0.85 + c.stretch * 0.55 + Math.max(0, c.incoming - 20) * (0.024 - 0.014 * defence)) * wobble(b) + (1 - b.legs) * 0.18);
+  Math.min(1.6, ((1 - quality) * 0.85 + c.stretch * 0.55 + Math.max(0, c.incoming - 20) * (0.024 - 0.014 * defence)) * wobble(b));
+
+/** 舒舒服服打一拍，落点会散开多少（米）。手越稳越小；体力见底时谁都散 */
+export const scatter = (b: Body, spread: number, short = false) =>
+  (short ? 0.04 + 0.06 * spread : 0.045 + 0.1 * spread) + weary(b) * (short ? 0.3 : 0.62) * (0.4 + 0.6 * spread);
 
 /** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
 export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
-  strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? b.backhand ?? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.88 + 0.12 * b.legs) * (0.74 + 0.26 * quality);
+  strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? b.backhand ?? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.86 + 0.14 * b.legs) * (0.74 + 0.26 * quality);
 
 /** 每种打法落点能选的深浅：近、常用、远（离网多少米） */
 export const DEPTH: Partial<Record<Stroke, [number, number, number]>> = {
   smash: [3.6, 5.4, 6.2], 'jump-smash': [3.4, 5.4, 6.2], kill: [2.4, 3.7, 5.2], drive: [4.0, 5.4, 6.2], push: [4.2, 5.7, 6.35],
-  clear: [5.2, 6.3, 6.5], lift: [5.0, 6.2, 6.45], drop: [1.4, 2.1, 3.0], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
+  clear: [5.2, 6.2, 6.42], lift: [5.0, 6.1, 6.4], drop: [1.4, 2.1, 3.0], net: [0.35, 0.55, 1.4], block: [0.8, 1.35, 2.4],
 };
 
 /**
@@ -230,11 +247,11 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   const from = c.p;
   const me = toLocal(b.side, from);
   const far = (-b.side) as Side;
-  const stroke = strokeFor(q.intent, from.y, me.d);
+  const stroke = strokeFor(q.intent, from.y, me.d, c.leap);
   const bad = trouble(b, c, q.quality, q.defence);
   const might = force(b, c, q.quality, q.strength);
   // 越勉强越往里打：谁都会给自己留余地
-  const margin = 0.32 + Math.min(0.5, bad * 0.55);
+  const margin = EDGE + Math.min(0.5, bad * 0.55);
   const wide = COURT.halfSingles - margin;
   // aim 是自己的左右，换到对方的坐标要反过来
   const clip = (n: number) => Math.max(-1, Math.min(1, n));
@@ -243,10 +260,12 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   let cap = 60;
   let net = 0.12;
   let up: number | null = null;
+  /** 压得下去的最近落点 */
+  let least = 0;
   switch (stroke) {
     case 'smash':
     case 'jump-smash': {
-      const lift = stroke === 'jump-smash' ? 1.08 : 1;
+      const lift = stroke === 'jump-smash' ? 1 + 0.1 * (q.spring ?? 0) : 1;
       cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.45 * c.stretch) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
       // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
       d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
@@ -254,8 +273,10 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       break;
     }
     case 'kill':
+      // 球只比网高一点就压不下去，得平着往深处扑；硬往近处压反而慢，会被捡起来
       cap = Math.min(q.smash, 52);
-      d = 3.7;
+      least = Math.min(5.5, (from.y * me.d) / Math.max(0.05, from.y - 1.58) - me.d);
+      d = Math.max(3.7, least);
       net = 0.05;
       break;
     case 'drive':
@@ -302,17 +323,18 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   const span = DEPTH[stroke];
   if (q.target && span) {
     r = Math.max(-wide, Math.min(wide, q.target.r));
-    d = Math.max(span[0], Math.min(span[2] - (stroke === 'clear' || stroke === 'lift' ? Math.min(1.2, bad) : 0), q.target.d)) + (stroke === 'net' || stroke === 'block' ? bad * 0.6 : 0);
+    d = Math.max(span[0], least, Math.min(span[2] - (stroke === 'clear' || stroke === 'lift' ? Math.min(1.2, bad) : 0), q.target.d)) + (stroke === 'net' || stroke === 'block' ? bad * 0.6 : 0);
   }
 
   // 误差：落点左右、深浅、过网高度
   const s = bad * q.spread;
   const short = stroke === 'net' || stroke === 'drop' || stroke === 'block';
-  r += gauss(q.random) * (short ? 0.09 + 0.28 * s : 0.13 + 0.42 * s);
-  d += gauss(q.random) * (short ? 0.06 + 0.34 * s : 0.12 + 0.46 * s);
+  const loose = scatter(b, q.spread, short);
+  r += gauss(q.random) * (loose + (short ? 0.28 : 0.42) * s);
+  d += gauss(q.random) * (loose + (short ? 0.32 : 0.44) * s);
   // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
   net += Math.min(0.34, bad * (short ? 0.26 : 0.14));
-  const over = gauss(q.random) * (0.025 + 0.13 * s);
+  const over = gauss(q.random) * (0.012 + 0.014 * q.spread + 0.13 * s + 0.07 * weary(b));
   d = Math.max(0.2, d);
   const target = { r, d };
   const to = toWorld(far, target);

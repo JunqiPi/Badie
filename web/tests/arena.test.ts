@@ -2,16 +2,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { base, newBody } from '../src/game/body.ts';
+import { base, COST, newBody, rest, tire } from '../src/game/body.ts';
 import { standAt } from '../src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
 import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
-import { vec } from '../src/game/physics.ts';
+import { COURT, vec } from '../src/game/physics.ts';
 import { won } from '../src/game/progress.ts';
 import { level, overall, RATINGS, skillOf } from '../src/game/ratings.ts';
 import { RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor } from '../src/game/roster.ts';
-import { type Contact, DEPTH, hit, type Intent, plan, serveSpot, spotOf } from '../src/game/strokes.ts';
+import { type Contact, DEPTH, hit, type Intent, plan, serveSpot, spotOf, springOf } from '../src/game/strokes.ts';
 
 learn(OPPONENTS);
 
@@ -307,4 +307,90 @@ test('方向定落点、定站位：按右就打到对方的左手边，往远�
   }
   assert.ok(serveSpot(1, true, 1).r < serveSpot(1, true, -1).r && serveSpot(-1, true, 1).r < serveSpot(-1, true, -1).r);
   assert.ok(standAt({ x: 0, y: 1 }).d < 2.75 && standAt({ x: 0, y: -1 }).d > 4.4 && standAt({ x: 1, y: 0 }).r > 1);
+});
+
+/** 同一个人、同一个球、打正了，往后场死角打很多次：平均偏多少米、出界几成 */
+function corner(id: string, legs: number) {
+  const s = humanSkill(playerOf(id).ratings, id);
+  const want = spotOf('clear', 1, 1);
+  const random = seeded(7);
+  let off = 0;
+  let out = 0;
+  for (let i = 0; i < 600; i++) {
+    const b = newBody(1, 1, s.agility, s.stamina);
+    b.legs = legs;
+    b.d = 5.2;
+    const c: Contact = { t: 0, p: vec(0, 2.4, 5.2), grip: 'over', spot: { r: 0, d: 5.2 }, incoming: 6, stretch: 0, spare: 0.3 };
+    const { land } = hit(b, c, { intent: 'deep', aim: 1, quality: 1, smash: s.smash, spread: s.spread, strength: s.strength, defence: s.defence, random, target: want, flat: 0.45 }).flight;
+    off += Math.hypot(Math.abs(land.x) - Math.abs(want.r), Math.abs(land.z) - want.d) / 600;
+    if (Math.abs(land.x) > COURT.halfSingles || Math.abs(land.z) > COURT.halfLength) out += 1 / 600;
+  }
+  return { off, out };
+}
+
+test('体力和控球：有劲时控球好的人指哪打哪；越累越散、越容易出界', () => {
+  const [best, plain] = [corner('kirito', 1), corner('you', 1)];
+  assert.ok(best.off < 0.13 && best.out < 0.01, JSON.stringify(best));
+  assert.ok(plain.off > best.off * 1.4 && plain.out < 0.08, JSON.stringify(plain));
+  for (const id of ['kirito', 'you']) {
+    const [half, spent] = [corner(id, 0.5), corner(id, 0.15)];
+    assert.ok(half.off > corner(id, 1).off * 1.5 && spent.off > half.off * 1.4 && spent.out > 0.25, `${id} ${JSON.stringify([half, spent])}`);
+  }
+});
+
+test('体力：越爆发越费，放网挡网几乎不费；一分结束回一点，耐力好的回得多、掉得少', () => {
+  assert.ok(COST.dive > COST['jump-smash'] && COST['jump-smash'] > COST.smash * 1.6 && COST.smash > COST.clear && COST.clear > COST.drop && COST.drop > COST.net);
+  const [star, plain] = ['kirito', 'you'].map((id) => {
+    const s = humanSkill(playerOf(id).ratings, id);
+    const b = newBody(1, 1, s.agility, s.stamina);
+    for (let i = 0; i < 8; i++) tire(b, COST['jump-smash']);
+    const spent = 1 - b.legs;
+    rest(b);
+    return { spent, back: b.legs - (1 - spent) };
+  });
+  assert.ok(star.spent < plain.spent * 0.75 && plain.back > 0.08 && plain.back < 0.35, JSON.stringify([star, plain]));
+});
+
+test('反应：反应快的人接同一记杀球，时机宽得多；对手强，圈就窄', () => {
+  const base = { from: 4, jump: false, quality: 0.8, speed: 80, wide: 1.8, away: 0.4, legs: 1, fooled: false };
+  const slow = killChance({ ...base, defence: humanSkill(playerOf('you').ratings).defence });
+  const fast = killChance({ ...base, defence: humanSkill(playerOf('kirito').ratings).defence });
+  assert.ok(slow > fast + 0.14, `${slow} ${fast}`);
+  assert.ok(killChance({ ...base, defence: 0.5, speed: 110 }) > killChance({ ...base, defence: 0.5, speed: 55 }) + 0.15);
+  for (const k of ['clean', 'good', 'early', 'late'] as const) assert.ok(windowOf(0.6, 1)[k] < windowOf(0.6, 0.4)[k] && windowOf(0.6, 0.4)[k] < windowOf(0.6, 0)[k], k);
+  // 划早了，拍子要收回来才能再挥：连着乱划接不到
+  assert.ok(windowOf(1, 1).early < 0.05 && windowOf(1, 1).late < 0.05);
+});
+
+test('跳不跳自己定：不按起跳就是站着杀；五级以下跳了也白跳，落地慢上不了网，顶尖的才靠跳杀打死人', () => {
+  const smashes = (id: string, jump: boolean) => {
+    const p = playerOf(id);
+    const got = { stand: 0, jump: 0, stuck: 0, n: 0 };
+    for (let g = 1; g <= 4; g++) {
+      const m = new Match(OPPONENTS[5], { random: seeded(g * 19), target: 11, human: humanSkill(p.ratings, id) });
+      for (let i = 0; i < 60 * 400 && m.phase !== 'over'; i++) {
+        m.step(1 / 60);
+        m.me.body.legs = 1;
+        if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 0);
+        if (jump && m.since > 0.3 && m.canJump) assert.ok(m.jump() && !m.canJump && !m.canPause);
+        const c = m.me.contact;
+        if (c && !m.me.swing && m.phase === 'rally' && m.hitter === -1 && m.since > c.t - 0.02) m.press(c.p.y > 2.05 ? 'attack' : 'deep', 0.9);
+        for (const e of m.take()) {
+          if (e.type !== 'hit' || e.side !== 1 || !/smash/.test(e.shot.stroke)) continue;
+          got[e.shot.stroke === 'smash' ? 'stand' : 'jump']++;
+          got.stuck += m.me.stuck;
+          got.n++;
+        }
+      }
+    }
+    return { ...got, stuck: got.stuck / got.n };
+  };
+  const plain = smashes('you', false);
+  assert.ok(plain.stand > 4 && plain.jump === 0, JSON.stringify(plain));
+  const up = smashes('you', true);
+  assert.ok(up.jump > 3 && up.stuck > plain.stuck * 1.6, JSON.stringify([plain, up]));
+  assert.ok(smashes('li', true).stuck < up.stuck * 0.7);
+  const threat = { from: 5, quality: 0.8, speed: 70, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
+  const gain = (id: string) => killChance({ ...threat, jump: true, spring: springOf(humanSkill(playerOf(id).ratings).jump) }) - killChance({ ...threat, jump: false });
+  assert.ok(gain('you') < 0.01 && gain('nok') < 0.01 && gain('li') > 0.09, `${gain('you')} ${gain('li')}`);
 });

@@ -2,16 +2,22 @@
 //
 // 玩家（side 1）只管“什么时候挥、想打什么、往哪边”。跑位、侧身、起跳、救球都是身体自己来
 
-import { type Body, type Side, type Spot, base, move, newBody, pace, rest, timeTo, tire, toLocal, toWorld } from './body.ts';
+import { COST, type Body, type Side, type Spot, base, move, newBody, pace, rest, timeTo, tire, toLocal, toWorld } from './body.ts';
 import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from './physics.ts';
 import type { Rival, Skill } from './rivals.ts';
 import { ROSTER, humanSkill } from './roster.ts';
-import { type Contact, type Grip, type Intent, REACH_TOP, type Shot, type Stroke, hit, linger, plan, serve, strokeFor, trouble } from './strokes.ts';
+import { type Contact, type Grip, type Intent, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, serve, springOf, strokeFor, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
 export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
-/** hard（0–1）= 这一拍有多难接。越难，能差的越少：最难的球晚一点点就没了 */
-export const windowOf = (hard: number) => ({ clean: 0.065 - 0.021 * hard, good: 0.142 - 0.053 * hard, early: 0.5 - 0.236 * hard, late: 0.295 - 0.195 * hard });
+/**
+ * hard（0–1）= 这一拍有多难接：越难，能差的越少。
+ * heavy（0–1）= 接杀有多重：杀过来的球不能提前乱划，早了晚了都碰不到。对方杀得越好越窄，自己反应越快、押对了边越宽
+ */
+export const windowOf = (hard: number, heavy = 0) => {
+  const mix = (a: number, b: number) => a * (b / a) ** heavy;
+  return { clean: mix(0.065 - 0.021 * hard, 0.014), good: mix(0.142 - 0.053 * hard, 0.024), early: mix(0.5 - 0.236 * hard, 0.036), late: mix(0.295 - 0.195 * hard, 0.032) };
+};
 /** 手指划出去到拍子碰到球的那一点时间 */
 const SWING = 0.05;
 /** 发球：从动拍到碰到球 */
@@ -35,6 +41,8 @@ export interface LoggedShot {
   stretch: number;
   /** 打这一拍前，接球的人刚往哪边转过髋、腿还剩多少 */
   legs: number;
+  /** 出手的人自己还剩多少体力 */
+  own: number;
   spin: number;
   height: number;
   /** 接这拍时，跑了多远 */
@@ -48,7 +56,7 @@ export interface LoggedShot {
 /** 这一分为什么这样结束：一句话教一点真羽毛球 */
 export type Reason =
   | 'ace' | 'wrong-foot' | 'long-run' | 'tired' | 'smash' | 'jump-smash' | 'kill' | 'drop' | 'body' | 'winner'
-  | 'into-net' | 'out' | 'whiff' | 'short-clear' | 'stretched' | 'cut' | 'fooled';
+  | 'into-net' | 'out' | 'spent' | 'landing' | 'whiff' | 'short-clear' | 'stretched' | 'cut' | 'fooled';
 
 export type GameEvent =
   | { type: 'hit'; side: Side; shot: Shot; grip: Grip; p: Vec; kmh: number; clean: Clean; quality: number; stretch: number; dive: boolean; off: number | null; cut: boolean; held: boolean; /** 这一拍本来有多难接 */ hard: number }
@@ -66,7 +74,7 @@ export type GameEvent =
 export type Wire =
   | { k: 'serve' }
   /** 打算在球飞到第几秒时接；null = 够不到 */
-  | { k: 'plan'; at: number | null }
+  | { k: 'plan'; at: number | null; leap?: boolean }
   /** 挥拍了：t 秒以后、球飞到第 at 秒时碰到 */
   | { k: 'swing'; t: number; at: number }
   | { k: 'hit'; p: Vec; v: Vec; stroke: Stroke; intent: Intent; target: Spot; quality: number; stretch: number; dive: boolean; held: boolean; off: number | null; shown?: Swing['shown']; at: Spot; seed: number }
@@ -121,6 +129,12 @@ export interface Fighter {
   tight: boolean;
   /** 这一拍有多难接，0–1：时机圈收多快、能差多少都看它 */
   hard: number;
+  /** 这一拍决定跳起来打：能跳多高（米）。0 = 脚不离地 */
+  leap: number;
+  /** 上一拍是跳起来打的：落地慢，网前的球就上不去 */
+  landing: boolean;
+  /** 接杀有多重，0–1：看 windowOf */
+  heavy: number;
   /** 拼一把：这一趟脚下比平时快多少倍 */
   burst: number;
   /** 这一拍停顿过了 */
@@ -139,7 +153,7 @@ export interface Fighter {
 
 const fighter = (side: Side, hand: 1 | -1, skill: Skill): Fighter => ({
   side, body: { ...newBody(side, hand, skill.agility, skill.stamina), backhand: skill.backhand }, skill, contact: null, dive: false, swing: null, stuck: 0, react: 0.17, last: 'none', shuttle: 0, air: 0, up: 0, hold: false, home: { r: 0, d: 3.4 }, wish: null, decoy: null, tight: false,
-  hard: 0, burst: 1, held: false, wary: 0, bet: 0, fooled: false, fate: null, cut: 0,
+  leap: 0, landing: false, hard: 0, heavy: 0, burst: 1, held: false, wary: 0, bet: 0, fooled: false, fate: null, cut: 0,
 });
 
 /** 没选球员时，玩家就是名单上的第一位 */
@@ -152,6 +166,8 @@ export interface Threat {
   /** 从离网几米的地方杀的 */
   from: number;
   jump: boolean;
+  /** 跳杀的本事，0–1。不写就按顶尖算 */
+  spring?: number;
   /** 0–1，0.9 以上就是完美杀球 */
   quality: number;
   /** 出手速度，米/秒 */
@@ -172,18 +188,22 @@ export interface Threat {
  * 时机打得完美、打在边上，把握大；打在身上、离得近，对方就接得到
  */
 export function killChance(o: Threat): number {
-  const at: [number, number][] = [[3.6, 0.62], [4.3, 0.52], [4.8, 0.26], [5.4, 0.16], [7, 0.12]];
+  const at: [number, number][] = [[2.6, 0.82], [3.6, 0.62], [4.3, 0.52], [4.8, 0.26], [5.4, 0.16], [7, 0.12]];
   let k = 0;
   while (k < at.length - 2 && o.from > at[k + 1][0]) k++;
   const [a, b] = [at[k], at[k + 1]];
   let p = a[1] + (b[1] - a[1]) * clampN((o.from - a[0]) / (b[0] - a[0]), 0, 1);
-  if (o.close) p = 0.8;
-  else if (o.jump) p += 0.05 + 0.08 * clampN((o.from - 4.6) / 0.8, 0, 1);
-  else p -= 0.22 * clampN((o.from - 4.9) / 0.7, 0, 1);
+  if (o.close) p = 0.86;
+  else {
+    // 跳不高的人，跳了和没跳一样
+    const flat = -0.22 * clampN((o.from - 4.9) / 0.7, 0, 1);
+    p += flat + (o.jump ? (0.05 + 0.08 * clampN((o.from - 4.6) / 0.8, 0, 1) - flat) * (o.spring ?? 1) : 0);
+  }
   p += o.quality > 0.9 ? 0.14 : o.quality > 0.6 ? 0 : -0.22;
   p += o.wide < 0.45 ? -0.26 : o.wide < 0.9 ? -0.08 : o.wide < 1.6 ? 0.03 : 0.08;
-  p += clampN((o.speed - 66) / 66, -1, 1) * 0.12;
-  p += (0.5 - o.defence) * 0.14 + 0.16 * clampN((o.away - 0.7) / 1.5, 0, 1) + 0.12 * (1 - o.legs) + (o.fooled ? 0.16 : 0);
+  // 杀得多快、接的人反应多快，差别很大：球馆里的杀球顶尖球员随手就挡回去，反过来就看不清
+  p += clampN((o.speed - 78) / 36, o.close ? 0 : -1, 1) * 0.14;
+  p += (0.6 - o.defence) * 0.34 + 0.16 * clampN((o.away - 0.7) / 1.5, 0, 1) + 0.12 * (1 - o.legs) + (o.fooled ? 0.16 : 0);
   return clampN(p, 0.03, 0.96);
 }
 
@@ -227,6 +247,8 @@ export class Match {
   private thinking: Thinking | null = null;
   private runFrom: Record<Side, Spot> = { 1: { r: 0, d: 3.4 }, [-1]: { r: 0, d: 3.4 } } as Record<Side, Spot>;
   private lastPress = -9;
+  /** 上一次划得太早是什么时候：拍子挥空了要收回来才能再挥 */
+  private wasted = -9;
   private settled = false;
   /** 对面是真人 */
   readonly online: boolean;
@@ -293,7 +315,8 @@ export class Match {
       f.wish = null;
       f.decoy = null;
       f.tight = false;
-      f.hard = f.cut = f.bet = 0;
+      f.hard = f.heavy = f.cut = f.bet = f.leap = 0;
+      f.landing = false;
       f.burst = 1;
       f.held = f.fooled = false;
       f.fate = null;
@@ -366,7 +389,7 @@ export class Match {
       return true;
     }
     const f = this.me;
-    if (this.phase !== 'rally' || this.hitter === 1 || f.swing) return false;
+    if (this.phase !== 'rally' || this.hitter === 1 || f.swing || this.clock - this.wasted < 0.24) return false;
     const c = f.contact;
     const again = this.clock - this.lastPress < 0.4;
     if (!c) {
@@ -375,18 +398,52 @@ export class Match {
       return false;
     }
     const off = this.since - ago - c.t + SWING * 0.4;
-    const w = windowOf(f.hard);
+    const w = windowOf(f.hard, f.heavy);
     if (off < -w.early || off > w.late) {
       // 太早、太晚都说一声
       if (!again && off > -0.7) this.events.push({ type: 'swing', side: 1, miss: off > 0, why: off < 0 ? 'early' : 'late' });
       if (off > 0) this.lastPress = this.clock;
+      else if (f.heavy > 0.2 && off > -0.5) this.wasted = this.clock;
       return false;
     }
-    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
+    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
     this.faked = null;
     this.events.push({ type: 'swing', side: 1, miss: false });
     if (this.online) this.wires.push({ k: 'swing', t: f.swing.t - this.since, at: f.swing.t });
     return true;
+  }
+
+  /** 现在起跳还来得及吗：来的是高球、人到得了、腿上有劲 */
+  get canJump(): boolean {
+    const f = this.me;
+    const c = f.contact;
+    if (this.demo || this.phase !== 'rally' || this.hitter !== -1 || !c || f.swing || f.leap || f.held || f.dive || c.cut || f.body.legs <= 0.3) return false;
+    if (c.t - this.since < 0.36 || c.p.y < 2.05) return false;
+    if (this.high.at !== this.hitAt) this.high = { at: this.hitAt, yes: !!this.aloft(f) };
+    return this.high.yes;
+  }
+  private high = { at: -1, yes: false };
+
+  /** 决定跳起来打：击球点更高、更早。落地要时间，跳得好的人落地也快 */
+  jump(): boolean {
+    const f = this.me;
+    const c = this.canJump ? this.aloft(f) : null;
+    if (!c) return false;
+    f.leap = Math.max(0.12, f.skill.jump);
+    f.contact = c;
+    if (this.online) this.wires.push({ k: 'plan', at: c.t, leap: true });
+    return true;
+  }
+
+  /** 跳起来在哪打得到；够不着、来不及就是 null */
+  private aloft(f: Fighter): Contact | null {
+    if (!this.flight) return null;
+    const wait = Math.max(0, f.react - this.since, f.stuck);
+    for (const eager of [f.skill.eager, 1, 1.6]) {
+      const c = plan(f.body, this.flight, this.since, wait, eager, Math.max(0.12, f.skill.jump));
+      if (c && airborne(c.p.y) && toLocal(f.side, c.p).d > 2.3 && c.t - this.since > 0.3) return { ...c, leap: true };
+    }
+    return null;
   }
 
   /** 停顿：架住拍子，晚一点再打。对手会被钉在原地；停的时候换个方向，他就往反的那边跑。没有余地就停不了 */
@@ -408,7 +465,7 @@ export class Match {
   get canPause() {
     const f = this.me;
     const c = f.contact;
-    return this.phase === 'rally' && this.hitter === -1 && !!c && !f.swing && !f.held && !f.dive && !c.cut && c.spare > 0.03 && c.t - this.since > 0.03;
+    return this.phase === 'rally' && this.hitter === -1 && !!c && !f.swing && !f.held && !f.leap && !f.dive && !c.cut && c.spare > 0.03 && c.t - this.since > 0.03;
   }
 
   /** 现在三种打法各会打出什么球；不该你打就是 null */
@@ -419,7 +476,7 @@ export class Match {
     const c = f.contact;
     if (this.phase !== 'rally' || this.hitter === 1 || !c || f.swing) return null;
     const { d } = toLocal(1, c.p);
-    return { deep: strokeFor('deep', c.p.y, d), attack: strokeFor('attack', c.p.y, d), soft: strokeFor('soft', c.p.y, d) };
+    return { deep: strokeFor('deep', c.p.y, d), attack: strokeFor('attack', c.p.y, d, c.leap), soft: strokeFor('soft', c.p.y, d) };
   }
 
   /** 连着打正的火候，0–3：杀球重一点点 */
@@ -443,7 +500,14 @@ export class Match {
       this.meet = { at: w.at, left: Math.max(0.01, w.t) };
       if (f.contact) f.swing = { intent: 'soft', aim: 0, quality: 1, held: false, off: 0, t: w.at };
     } else if (w.k === 'plan') {
-      if (this.phase === 'rally' && this.hitter === 1) this.expect = w.at;
+      if (this.phase === 'rally' && this.hitter === 1) {
+        this.expect = w.at;
+        const c = w.leap ? this.aloft(f) : null;
+        if (c) {
+          f.leap = Math.max(0.12, f.skill.jump);
+          f.contact = c;
+        }
+      }
     } else if (w.k === 'serve') {
       // 对方已经看完上一分了
       if (this.phase === 'dead' && !this.done) this.next();
@@ -639,7 +703,7 @@ export class Match {
     // 起跳：击球点比站着够得到的还高
     if (f.air === 0 && c && c.p.y > REACH_TOP && f.side !== this.hitter) {
       const left = c.t - this.since;
-      const need = c.p.y - REACH_TOP + 0.04;
+      const need = Math.max(c.p.y - REACH_TOP + 0.04, f.leap * 0.8);
       const v = Math.sqrt(2 * 9.81 * need);
       if (left <= v / 9.81) f.up = v;
     }
@@ -673,19 +737,19 @@ export class Match {
     const s = at(this.flight!, this.since);
     const contact: Contact = { ...c, p: s.p, incoming: speed(s.v) };
     if (f.air > 0.05) contact.p = { ...s.p };
-    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, target: sw.target, flat: sw.flat, random: this.random });
+    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, random: this.random });
     // 拼出来的那一趟更费腿
-    if (f.burst > 1) tire(f.body, 0.06 * (f.burst - 1));
+    if (f.burst > 1) tire(f.body, COST.burst * (f.burst - 1));
     f.body.agility = f.skill.agility;
     f.burst = 1;
-    if (shot.stroke === 'jump-smash') tire(f.body, 0.06);
-    else if (shot.stroke === 'smash') tire(f.body, 0.028);
-    else if (f.dive) tire(f.body, 0.07);
-    else if (contact.p.y < 0.8) tire(f.body, 0.012);
+    tire(f.body, COST[shot.stroke as keyof typeof COST] ?? 0);
+    if (f.dive) tire(f.body, COST.dive);
+    else if (contact.p.y < 0.9) tire(f.body, COST.lunge * (0.6 + 0.8 * c.stretch));
     // 打完要先落地、收住、再蹬回来：越勉强越久，腿软了更久
     const high = contact.p.y > 1.9;
-    const settle = f.dive ? 0.95 : high ? 0.24 + (f.air > 0.05 ? 0.12 : 0) + (/smash/.test(shot.stroke) ? 0.08 : 0) + 0.22 * c.stretch : contact.p.y < 1 ? 0.18 + 0.2 * c.stretch : 0.1 + 0.16 * c.stretch;
+    const settle = f.dive ? 0.95 : high ? 0.24 + (f.leap ? 0.14 + 0.36 * (1 - springOf(f.skill.jump)) : 0) + (/smash/.test(shot.stroke) ? 0.08 : 0) + 0.22 * c.stretch : contact.p.y < 1 ? 0.18 + 0.2 * c.stretch : 0.1 + 0.16 * c.stretch;
     f.stuck = (settle * (1.25 - 0.25 * f.body.legs)) / Math.max(0.6, f.body.agility);
+    f.landing = !!f.leap && springOf(f.skill.jump) < 0.7;
     f.tight = shot.stroke === 'net' && (shot.flight.clearance ?? 1) < 0.2;
     this.fire(f, shot, s.p, sw.quality, c.stretch, f.dive, sw.held, sw.off, sw.shown);
   }
@@ -710,7 +774,7 @@ export class Match {
     if (f.side === 1 && this.shots.length) this.streak = quality > 0.9 ? this.streak + 1 : 0;
     this.shots.push({
       side: f.side, stroke: shot.stroke, intent: shot.intent, aim: toLocal(f.side, shot.flight.land).r / COURT.halfSingles, from: p, to: shot.flight.land,
-      kmh: v, quality, stretch, legs: other.body.legs, spin: other.body.hips, height: p.y, ran: 0, cut, fooled: false,
+      kmh: v, quality, stretch, legs: other.body.legs, own: f.body.legs, spin: other.body.hips, height: p.y, ran: 0, cut, fooled: false,
     });
     if (f.side === 1 && !this.demo) {
       const h = this.habit;
@@ -734,11 +798,11 @@ export class Match {
     f.wish = null;
     f.hold = f.held = f.fooled = false;
     f.fate = null;
-    f.hard = f.cut = f.bet = 0;
+    f.hard = f.heavy = f.cut = f.bet = f.leap = 0;
     // 自己的直线那边：球到对面哪一侧，自己就往那一侧偏一点
     f.shuttle = toLocal(f.side, shot.flight.land).r;
     this.events.push({ type: 'hit', side: f.side, shot, grip, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off, cut, held, hard });
-    this.guess(other, shot, held, shown, { from: toLocal(f.side, p).d, jump: shot.stroke === 'jump-smash', quality, speed: speed(shot.v), close: cut || shot.stroke === 'kill' });
+    this.guess(other, shot, held, shown, { from: toLocal(f.side, p).d, jump: shot.stroke === 'jump-smash', spring: springOf(f.skill.jump), quality, speed: speed(shot.v), close: cut || shot.stroke === 'kill' });
     this.read(other);
     this.shots[this.shots.length - 1].fooled = other.fooled;
   }
@@ -762,7 +826,7 @@ export class Match {
     const fast = shot.intent === 'attack' && threat.speed > 24;
     const { reads, defence } = f.skill;
     // 会接杀的人看对方架拍就准备好了；杀得越远，看清的时间越多
-    const r = f.skill.reaction * (fast ? 1.12 - 0.34 * defence : 1);
+    const r = f.skill.reaction * (fast ? 1.16 - 0.4 * defence : 1);
     f.react = r;
     f.decoy = null;
     f.fate = null;
@@ -809,12 +873,15 @@ export class Match {
     }
 
     // 杀过来的球：先算这一拍有几成把握打死
-    f.hard = 0;
+    f.hard = f.heavy = 0;
     if (!fast) return;
     const home = this.stance(f);
     const odds = killChance({ ...threat, wide: Math.abs(side), defence, away: Math.hypot(f.body.r - home.r, f.body.d - home.d), legs: f.body.legs, fooled: f.fooled || f.bet < 0 });
     if (auto) f.fate = this.random() < odds * (f.bet > 0 ? 0.82 : 1) ? 'lost' : 'save';
-    else f.hard = clampN(0.3 + 0.75 * odds + (f.bet > 0 ? -0.34 : f.bet < 0 ? 0.16 : 0), 0.1, 1);
+    else {
+      f.hard = clampN(0.3 + 0.75 * odds + (f.bet > 0 ? -0.34 : f.bet < 0 ? 0.16 : 0), 0.1, 1);
+      f.heavy = clampN((odds * (f.bet > 0 ? 0.5 : 1) - 0.03) / 0.8, 0, 1) ** 0.75;
+    }
   }
 
   /** 接球的人看清球路，决定在哪打 */
@@ -826,13 +893,15 @@ export class Match {
     this.thinking = null;
     const { skill } = f;
     const auto = this.auto(f.side);
-    let wait = Math.max(0, f.react - this.since);
+    // 上一拍还没落地、没收住，脚就动不了
+    let wait = Math.max(0, f.react - this.since, f.stuck);
+    f.leap = 0;
     // 守在网前、拍子举着：平着过来的球跳起来截
     const near = f.body.d < 3.35 && f.shuttle !== null;
     f.cut = !near ? 0 : auto ? (f.last === 'soft' && this.random() < 0.15 + 0.55 * skill.reads ? 0.3 : 0) : f.wish && f.wish.d < 2.75 ? 0.42 : 0;
     const go = (burst: number, dive: number) => {
       f.body.agility = skill.agility * burst;
-      const c = plan(f.body, flight, this.since, wait, dive ? 0.2 : skill.eager, skill.jump, dive, f.cut);
+      const c = plan(f.body, flight, this.since, wait, dive ? 0.2 : skill.eager, 0, dive, f.cut);
       if (!c) return false;
       f.burst = burst;
       f.dive = dive > 0 && !c.cut;
@@ -848,10 +917,12 @@ export class Match {
       if (f.fooled) steps = [[1, 0], [1.15, 0]];
       else if (quick) steps = [[1, 0], [1.3, 0], [1, lunge], [1.35, lunge], [1.7, lunge + 0.35], [2.2, lunge + 0.6]];
       else steps = [[1, 0], [1.15, 0], [1.4, 0], [1.1, lunge], [1.4, lunge + 0.15], [1.8, lunge + 0.35], [2.3, lunge + 0.6]];
+      // 身体不够好还跳起来杀，被挡到网前：人还在往下落，拼也拼不上去
+      if (f.landing && f.stuck > 0.1 && toLocal(f.side, flight.land).d < 3) steps = [[1, 0], [1.15, 0]];
     } else if (f.fate === 'save') steps = [[1, 0], [1.25, 0], [1.1, lunge], [1.5, lunge + 0.2], [2, lunge + 0.5]];
     else if (f.fate === 'lost') steps = this.random() < 0.3 ? [[1, 0]] : [];
     else if (f.body.legs > 0.12 && (quick || this.random() < 0.12)) steps.push([1, lunge]);
-    if (!steps.some(([burst, dive]) => go(burst, dive)) && (auto ? f.fate === 'save' : !f.fooled)) {
+    if (!steps.some(([burst, dive]) => go(burst, dive)) && (auto ? f.fate === 'save' : !f.fooled && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下
       wait = Math.min(wait, 0.05);
       go(2.6, lunge + 1);
@@ -859,6 +930,19 @@ export class Match {
     if (!f.contact) {
       f.body.agility = skill.agility;
       f.dive = false;
+    }
+    // 电脑要不要跳：跳得好的人常跳，五级以下基本不跳，腿软了也不跳
+    if (auto && f.contact && !f.dive && !f.cut) {
+      const high = f.contact as Contact;
+      const spring = springOf(skill.jump);
+      const like = tasteOf.get(skill)?.['jump-smash'] ?? 1;
+      if (spring > 0 && high.p.y > 2.05 && f.body.legs > 0.4 && this.random() < (0.1 + 0.58 * spring) * f.body.legs * Math.min(1.25, 0.6 + 0.4 * like)) {
+        const c = this.aloft(f);
+        if (c) {
+          f.contact = c;
+          f.leap = skill.jump;
+        }
+      }
     }
     const c = f.contact as Contact | null;
     if (c && !auto) {
@@ -935,7 +1019,7 @@ export class Match {
   }
 
   private imagine(f: Fighter, c: Contact, intent: Intent, aim: number): number {
-    const shot = hit(f.body, c, { intent, aim, quality: 0.95, smash: f.skill.smash, spread: 0, strength: f.skill.strength, defence: f.skill.defence, random: () => 1 });
+    const shot = hit(f.body, c, { intent, aim, quality: 0.95, smash: f.skill.smash, spread: 0, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), random: () => 1 });
     const rival = this.who(-f.side as Side);
     // 对方到时候会站在哪：正在往回位点跑
     const ghost: Body = { ...rival.body };
@@ -1075,8 +1159,9 @@ export class Match {
       this.events.push({ type: 'over', winner: score[1] > score[-1] ? 1 : -1 });
       return;
     }
-    rest(this.me.body, this.shots.length);
-    rest(this.foe.body, this.shots.length);
+    // 21 分制打到 11 分，照规则歇一分钟
+    const pause = this.target >= 21 && Math.max(score[1], score[-1]) === 11 && this.server === (score[1] > score[-1] ? 1 : -1) && Math.min(score[1], score[-1]) < 11;
+    for (const f of [this.me, this.foe]) rest(f.body, pause ? 2.5 : 1);
     this.setUp();
   }
 
@@ -1116,8 +1201,8 @@ const POSE_YAW: Record<Contact['grip'], number> = { over: 72, round: 48, 'back-o
 export const poseYaw = (c: Contact) => POSE_YAW[c.grip];
 
 /** 时机 → 击球质量 */
-export function timing(off: number, hard = 0) {
-  const w = windowOf(hard);
+export function timing(off: number, hard = 0, heavy = 0) {
+  const w = windowOf(hard, heavy);
   const early = off < 0;
   const a = Math.abs(off);
   if (a <= w.clean) return 1;
@@ -1140,8 +1225,9 @@ function options(f: Fighter): Option[] {
       const name: Stroke =
         intent === 'deep' ? (y >= 1.9 ? 'clear' : 'lift')
         : intent === 'soft' ? (y >= 1.9 && d > 2.3 ? 'drop' : d < 2.9 ? 'net' : 'block')
-        : d < 2.3 ? (y > 1.62 ? 'kill' : 'push') : y >= 2.05 ? 'smash' : 'drive';
-      let w = (taste[name] ?? 1) * (name === 'smash' ? 2.2 : 1);
+        : d < 2.3 ? (y > 1.72 ? 'kill' : 'push') : y >= 2.05 ? 'smash' : 'drive';
+      // 都跳起来了，多半是要杀
+      let w = (taste[name] ?? 1) * (name === 'smash' ? (f.leap ? 3.4 : 2.2) : 1);
       if (aim === 0) w *= 0.5 * (taste.body ?? 1);
       else if (Math.sign(aim) !== Math.sign(from)) w *= taste.cross ?? 1;
       list.push({ intent, aim, taste: Math.max(0.02, w), value: 0 });
@@ -1159,10 +1245,11 @@ function why(shots: LoggedShot[], to: Side, good: boolean, netted: boolean, me: 
   const before = shots[shots.length - 2];
   if (!last) return 'winner';
   if (netted) return last.stretch > 0.35 ? 'stretched' : 'into-net';
-  if (!good) return last.stretch > 0.35 ? 'stretched' : 'out';
+  if (!good) return last.stretch > 0.35 ? 'stretched' : last.own < 0.35 ? 'spent' : 'out';
   const loser = to === 1 ? foe : me;
   if (shots.length === 1) return 'ace';
-  if (to === 1 || loser.contact === null) {
+  if (before?.stroke === 'jump-smash' && loser.landing && loser.contact === null && Math.abs(last.to.z) < 3) return 'landing';
+  if (to === 1 || loser.contact === null || /smash|kill/.test(last.stroke)) {
     const mine = shots.filter((s) => s.side === to);
     const prior = mine[mine.length - 2];
     if (last.cut) return 'cut';

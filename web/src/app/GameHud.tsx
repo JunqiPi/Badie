@@ -15,21 +15,21 @@ export const personName = (name: string) => (TRANSLATED.has(name) ? t(name) : na
 /** 1–9 级是球馆里的人，后面是世界巡回赛 */
 export const levelText = (r: Rival) => !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
 
-type Way = 'up' | 'down' | 'tap';
+type Way = 'up' | 'down' | 'tap' | 'jump';
 const WAY: Record<Intent, Way> = { deep: 'up', attack: 'down', soft: 'tap' };
 /** 三种打法的颜色，和场上球的尾巴一样 */
-const TINT: Record<Way, string> = { up: 'bg-sky', down: 'bg-butter', tap: 'bg-lime' };
-const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Slide up') : way === 'down' ? t('Slide down') : touch ? t('Tap') : t('Click'));
+const TINT: Record<Way, string> = { up: 'bg-sky', down: 'bg-butter', tap: 'bg-lime', jump: 'bg-peach' };
+const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Slide up') : way === 'down' ? t('Slide down') : way === 'jump' ? (touch ? t('Take off') : t('Right button, slide down')) : touch ? t('Tap') : t('Click'));
 
 /** 手势：鼠标按着左键往上、往下、点一下；手机上是一根手指 */
 export function Gesture({ way, touch, className = 'size-9' }: { way: Way; touch: boolean; className?: string }) {
-  const y = way === 'up' ? 25 : way === 'down' ? 15 : 20;
+  const y = way === 'up' ? 25 : way === 'down' || way === 'jump' ? 15 : 20;
   return (
     <svg viewBox="0 0 40 40" aria-hidden="true" className={`shrink-0 rounded-xl border-2 border-stroke text-on-accent ${TINT[way]} ${className}`} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
       {touch ? <circle cx="20" cy={y} r="5.5" fill="currentColor" stroke="none" /> : (
         <g transform={`translate(${way === 'tap' ? 0 : -7} 0)`}>
           <rect x="13" y="10" width="14" height="20" rx="7" fill="#fff" />
-          <path d="M20 10v7.5H13V17a7 7 0 0 1 7-7Z" fill="currentColor" />
+          <path d={way === 'jump' ? 'M20 10v7.5h7V17a7 7 0 0 0-7-7Z' : 'M20 10v7.5H13V17a7 7 0 0 1 7-7Z'} fill="currentColor" />
         </g>
       )}
       {way === 'tap' ? (touch ? <circle cx="20" cy="20" r="11" /> : <path d="M9.5 9.5 7 7M8 15H4.6M15 7V4" />)
@@ -44,11 +44,11 @@ const Key = ({ children, on = false, wide = false, small = false }: { children: 
 );
 
 /** 球场下面那一行：怎么打。手机上没有，靠教学和提示 */
-export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { intent: Intent; key: number } | null }) {
+export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { intent: Intent; key: number; jump?: boolean } | null }) {
   return (
     <div className="game-keys" aria-hidden="true">
-      {([['up', 'High clear'], ['down', 'Smash'], ['tap', 'Net shot']] as const).map(([way, name]) => {
-        const on = used && WAY[used.intent] === way;
+      {([['up', 'High clear'], ['down', 'Smash'], ['jump', 'Jump smash'], ['tap', 'Net shot']] as const).map(([way, name]) => {
+        const on = used && (used.jump && used.intent === 'attack' ? 'jump' : WAY[used.intent]) === way;
         return (
           <span key={on ? `${way}${used.key}` : way} className={`flex items-center gap-2 ${on ? 'animate-pop' : ''}`}>
             <Gesture way={way} touch={false} />
@@ -98,7 +98,10 @@ export function Board({ rows }: { rows: { name: string; score: number; serving: 
           <span className={`size-2 rounded-full ${r.serving ? 'bg-lime' : ''}`} />
           <span className="grid gap-1">
             <span className="truncate text-subhead font-bold">{r.name}</span>
-            <span role="presentation" className="relative h-1.5 overflow-hidden rounded-full bg-white/20"><i ref={r.legs} className={`absolute inset-0 origin-left rounded-full ${r.mine ? 'bg-lime' : 'bg-peach'}`} /></span>
+            <span className="flex items-center gap-1">
+              <Icon name="bolt" className="size-3 shrink-0 opacity-80" />
+              <span ref={r.legs} role="meter" aria-label={t('Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="game-legs"><i /><i /></span>
+            </span>
           </span>
           <b key={r.score} className={`min-w-9 animate-pop text-right text-title font-black tabular-nums ${r.mine ? 'text-lime' : ''}`}>{r.score}</b>
         </div>

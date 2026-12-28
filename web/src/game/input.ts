@@ -2,6 +2,7 @@
 // - 滑：往上 = 高远、挑到后场；往下 = 杀球、往下压；点一下 = 放到网前。滑过门槛就出手，不等松手
 // - W A S D 选落点：A 左边线、D 右边线、W 后场、S 前场，两个一起按就是四个角。没按的时候看滑得往哪边斜
 // - 空格停顿（手机上按住不动）
+// - 右键按住 = 起跳，接着往下滑 = 跳杀。左键往下滑就是站着杀。按晚了来不及跳，也当站着杀（键盘是 E，手机上是一个按钮）
 // 自己的球飞过去的时候，滑一下是挪站位：往上 = 往前封网，往下 = 退到后面，横着 = 赌一边。不滑就自动回位。
 // 没有鼠标也能打：方向键上、下、左右就是往上滑、往下滑、点一下
 
@@ -25,6 +26,7 @@ export interface Controls {
   /** W A S D 按着哪几个 */
   steer(dir: Dir): void;
   pause(): void;
+  jump(): void;
   menu(): void;
   device(kind: Device): void;
 }
@@ -52,14 +54,21 @@ export function listen(element: HTMLElement, controls: Controls) {
   let lastY = 0;
   let t = 0;
   let used = false;
+  /** 这一下按的是右键 */
+  let right = false;
+  let rightAt = -9e9;
   let timer = 0;
   const threshold = () => Math.max(16, Math.min(30, Math.min(element.clientWidth, element.clientHeight) * 0.045));
 
   const down = (e: PointerEvent) => {
     const mouse = e.pointerType === 'mouse';
     controls.device(mouse ? 'mouse' : 'touch');
-    if (mouse && e.button === 2) return controls.pause();
-    if (id !== -1 || (mouse && e.button !== 0)) return;
+    if (id !== -1 || (mouse && e.button !== 0 && e.button !== 2)) return;
+    right = mouse && e.button === 2;
+    if (right) {
+      rightAt = performance.now();
+      controls.jump();
+    }
     id = e.pointerId;
     x = lastX = e.clientX;
     y = lastY = e.clientY;
@@ -96,14 +105,16 @@ export function listen(element: HTMLElement, controls: Controls) {
     id = -1;
     window.clearTimeout(timer);
     // 没滑动就松手：点了一下
-    if (!used && controls.turn() === 'swing') controls.swing('soft', 0, Math.min(0.08, Math.max(0, (e.timeStamp - t) / 1000)));
+    if (right) rightAt = performance.now();
+    if (!used && !right && controls.turn() === 'swing') controls.swing('soft', 0, Math.min(0.08, Math.max(0, (e.timeStamp - t) / 1000)));
   };
   const cancel = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
     id = -1;
     window.clearTimeout(timer);
   };
-  const quiet = (e: Event) => e.preventDefault();
+  // 右键是拿来起跳的：松手时浏览器的菜单不许弹出来，滑到别处松手也一样
+  const quiet = (e: Event) => (id !== -1 || performance.now() - rightAt < 600 || element.contains(e.target as Node)) && e.preventDefault();
 
   const keys = new Set<string>();
   const steer = () => {
@@ -123,13 +134,14 @@ export function listen(element: HTMLElement, controls: Controls) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // 焦点在按钮上时，空格和回车归按钮
     if ((e.code === 'Space' || e.code === 'Enter') && (e.target as HTMLElement).closest?.('button, a, input, select')) return;
-    if (!(e.code in SWINGS) && !(e.code in AXES) && e.code !== 'Space') return;
+    if (!(e.code in SWINGS) && !(e.code in AXES) && e.code !== 'Space' && e.code !== 'KeyE') return;
     e.preventDefault();
     if (e.repeat) return;
     if (e.code in AXES) {
       keys.add(e.code);
       steer();
     } else if (e.code === 'Space') controls.pause();
+    else if (e.code === 'KeyE') controls.jump();
     else if (controls.turn() === 'stand') {
       if (e.code !== 'Enter') controls.stand({ x: e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, y: e.code === 'ArrowUp' ? 1 : e.code === 'ArrowDown' ? -1 : 0 });
     } else controls.swing(SWINGS[e.code], 0, 0);
@@ -147,7 +159,7 @@ export function listen(element: HTMLElement, controls: Controls) {
   element.addEventListener('pointermove', move);
   element.addEventListener('pointerup', up);
   element.addEventListener('pointercancel', cancel);
-  element.addEventListener('contextmenu', quiet);
+  window.addEventListener('contextmenu', quiet);
   window.addEventListener('keydown', keydown);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', blur);
@@ -157,7 +169,7 @@ export function listen(element: HTMLElement, controls: Controls) {
     element.removeEventListener('pointermove', move);
     element.removeEventListener('pointerup', up);
     element.removeEventListener('pointercancel', cancel);
-    element.removeEventListener('contextmenu', quiet);
+    window.removeEventListener('contextmenu', quiet);
     window.removeEventListener('keydown', keydown);
     window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', blur);

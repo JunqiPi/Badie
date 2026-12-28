@@ -10,7 +10,7 @@ import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
 import { type Arena, buildArena } from './arena.ts';
-import { Burst, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
+import { Burst, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
@@ -53,6 +53,8 @@ export class Stage {
   /** 对面场上：按着方向键要打的那一块 */
   target = new Marker(1.5, true);
   private stand = new Marker(0.8, false);
+  /** 两个人脚下的体力 */
+  private gauge = [new Gauge(), new Gauge()];
 
   private shock = new Shock();
   private shuttle = makeShuttle();
@@ -141,7 +143,7 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.shock.mesh, this.burst.group, this.ring.group);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group);
   }
 
   /** 换一场 */
@@ -292,8 +294,8 @@ export class Stage {
     } else if (this.linger > 0) {
       this.linger -= real;
       dt *= 0.32;
-    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
-      // 最难接的球：身子扑出去的那一瞬间慢一点，看得清、来得及点
+    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && match.me.heavy < 0.15 && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
+      // 够不着、扑出去的那一瞬间慢一点，看得清、来得及点。杀过来的球不慢放：接不接得到看反应和预判
       dt *= 0.62;
     }
     if (this.reel.playing) {
@@ -321,8 +323,12 @@ export class Stage {
     this.foe.update(dt, match, match.foe);
     if (dt > 0 && match.phase !== 'ready') this.reel.record(match.clock, [this.me.figure, this.foe.figure], match.shuttle.p);
     this.sweep(this.clock, dt);
+    // 脚步：击球前后让一让；一分打完就静下来，下一个球发出来再响
+    const c = match.hitter === 1 ? match.foe.contact : match.me.contact;
+    const beside = match.since < 0.19 || (!!c && c.t - match.since < 0.16);
+    const loud = match.phase === 'rally' || (match.phase === 'dead' && match.since < (match.flight?.end ?? 0) + 0.3);
     for (const a of [this.me, this.foe]) {
-      for (const s of a.steps) this.o.sound?.step(s, this.view === 'first' && s.side === 1);
+      if (loud) for (const s of a.steps) this.o.sound?.step(s, a === this.me, beside);
       a.steps.length = 0;
     }
     // 自己的启动步：落地时脚下一小圈
@@ -339,10 +345,14 @@ export class Stage {
     this.stand.set(wish && !match.demo && match.phase === 'rally' && match.hitter === 1 ? toWorld(1, wish, 0) : null);
     this.target.update(real);
     this.stand.update(real);
+    const bars = !match.demo && this.view === 'behind' && match.phase !== 'over';
+    [this.me, this.foe].forEach((a, i) => this.gauge[i].update(a.at, (i ? match.foe : match.me).body.legs, bars, real, this.clock));
     this.follow(real);
     const own = this.view !== 'watch' && this.view !== 'locker' && !match.me.swing;
     // 圈画在要打到球的那个地方：球飞进圈里、圈也收到头，就是出手的时候
-    this.ring.update(match.me.contact?.p ?? match.shuttle.p, own ? match.due : null, match.me.hard, windowOf(match.me.hard).clean, this.camera);
+    // 杀过来的球，这个人看清了圈才出来：反应快的人，圈出来得早
+    const seen = match.me.heavy < 0.15 || match.since > match.me.react * 0.5;
+    this.ring.update(match.me.contact?.p ?? match.shuttle.p, own && seen ? match.due : null, Math.max(match.me.hard, match.me.heavy), windowOf(match.me.hard, match.me.heavy).clean, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);

@@ -554,6 +554,16 @@ html[data-playing] {
 .game-top { position: absolute; inset: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) auto max(0.75rem, env(safe-area-inset-left)); display: flex; align-items: flex-start; pointer-events: none; }
 .game-top button { pointer-events: auto; }
 .game-board { width: 11rem; overflow: hidden; border: 2px solid #17140f; border-radius: 16px; background: #17140f; color: #f5f0e6; }
+/* 体力条：白的那层慢半拍，看得出刚才那一下花了多少 */
+.game-legs { position: relative; flex: 1; height: 0.625rem; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.18); }
+.game-legs i { position: absolute; inset: 0; border-radius: 999px; transform-origin: left; transform: scaleX(var(--legs, 1)); }
+.game-legs i:first-child { background: #ffffff; transition: transform 420ms 320ms ease-out; }
+.game-legs i:last-child { background: var(--tone, #d4f33f); }
+.game-legs[data-low] i:last-child { animation: game-legs 700ms ease-in-out infinite alternate; }
+@keyframes game-legs { to { opacity: 0.45; } }
+.game-jump { position: absolute; bottom: max(5.5rem, env(safe-area-inset-bottom)); left: 1rem; display: grid; place-items: center; width: 5rem; height: 5rem; border: 3px solid #17140f; border-radius: 999px; background: var(--color-peach); box-shadow: 3px 4px 0 #17140f; color: #17140f; font-size: 1.0625rem; font-weight: 900; pointer-events: auto; touch-action: none; user-select: none; }
+.game-jump[hidden] { display: none; }
+.game-jump:active { translate: 2px 3px; box-shadow: 1px 1px 0 #17140f; }
 .game-note { position: absolute; inset: auto 0.75rem max(1rem, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 0.5rem; }
 .game-keys { display: none; }
 .game-panel {
