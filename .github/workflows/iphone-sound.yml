@@ -46,7 +46,6 @@ jobs:
           UDID=$(python3 Badie-iOS/scripts/pick_simulator.py)
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
-          system_profiler SPAudioDataType | head -40
       - name: Build the page shell
         run: |
           xcodebuild -version
@@ -73,16 +72,22 @@ jobs:
         run: |
           xcrun simctl bootstatus "$UDID" -b | tail -1
           xcrun simctl install "$UDID" Listen.app
-          xcrun simctl launch --console-pty "$UDID" rsvp.badie.listen > listen.log 2>&1 &
-          for i in $(seq 60); do grep -q "LISTEN 9 " listen.log && break; sleep 3; done
-          xcrun simctl io "$UDID" screenshot playing.png || true
-          echo "== 切到别的 App 再回来" >> listen.log
-          xcrun simctl launch "$UDID" com.apple.Preferences || true
-          sleep 12
-          xcrun simctl launch "$UDID" rsvp.badie.listen || true
-          sleep 14
-          xcrun simctl io "$UDID" screenshot back.png || true
-          grep -A6 "LISTEN\|==" listen.log | grep -v "^--" | cut -c1-300 | head -120
+          # 第一次打开、没载完就点：全新地来两遍。中间切到别的 App 再回来
+          for n in 1 2; do
+            SIMCTL_CHILD_MODE=cold xcrun simctl launch --console-pty "$UDID" rsvp.badie.listen > listen$n.log 2>&1 &
+            for i in $(seq 50); do grep -q "LISTEN 7 " listen$n.log && break; sleep 2; done
+            xcrun simctl io "$UDID" screenshot playing$n.png || true
+            echo "== 切到别的 App" >> listen$n.log
+            xcrun simctl launch "$UDID" com.apple.Preferences || true
+            sleep 6
+            echo "== 回来" >> listen$n.log
+            xcrun simctl launch "$UDID" rsvp.badie.listen || true
+            for i in $(seq 20); do grep -q "LISTEN done" listen$n.log && break; sleep 2; done
+            xcrun simctl terminate "$UDID" rsvp.badie.listen || true
+            xcrun simctl uninstall "$UDID" rsvp.badie.listen
+            xcrun simctl install "$UDID" Listen.app
+          done
+          for n in 1 2; do echo "LISTEN #### 第 $n 遍"; grep -v "^\s*$" listen$n.log | cut -c1-300; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: sound-iphone, path: '*.png', if-no-files-found: ignore, retention-days: 5 }

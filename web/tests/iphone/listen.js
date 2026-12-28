@@ -7,15 +7,15 @@ if (window.AudioContext && !window.notes) {
     constructor(o) {
       super(o);
       const an = super.createAnalyser(); an.fftSize = 2048;
-      window.ear = { ctx: this, an, peak: 0, bad: 0 };
+      const mine = window.ear = { ctx: this, an, peak: 0, bad: 0 };
       note('new ' + this.state + ' ' + this.sampleRate);
       this.addEventListener('statechange', () => note('state ' + this.state));
       const d = new Float32Array(2048);
-      setInterval(() => { an.getFloatTimeDomainData(d); for (const v of d) { if (!Number.isFinite(v)) ear.bad++; else if (Math.abs(v) > ear.peak) ear.peak = Math.abs(v); } }, 25);
+      setInterval(() => { an.getFloatTimeDomainData(d); for (const v of d) { if (!Number.isFinite(v)) mine.bad++; else if (Math.abs(v) > mine.peak) mine.peak = Math.abs(v); } }, 25);
     }
   };
   AudioNode.prototype.connect = function (to, ...a) { if (to instanceof AudioDestinationNode && window.ear && to.context === ear.ctx) connect.call(this, ear.an); return connect.call(this, to, ...a); };
-  C.prototype.resume = function () { note('resume ' + this.state); const p = resume.call(this); p.then(() => note('resumed ' + this.state), (e) => note('resume failed ' + e)); return p; };
+  C.prototype.resume = function () { note('resume ' + this.state + ' gesture ' + navigator.userActivation?.isActive + ' session ' + navigator.audioSession?.state); const p = resume.call(this); p.then(() => note('resumed ' + this.state), (e) => note('resume failed ' + e)); return p; };
   BaseAudioContext.prototype.decodeAudioData = function (b, ...a) { const n = b.byteLength; const p = decode.call(this, b, ...a); p.then((x) => note('decoded ' + n + ' → ' + x.duration.toFixed(2) + 's ' + x.numberOfChannels + 'ch'), (e) => note('decode failed ' + n + ' ' + e)); return p; };
   addEventListener('error', (e) => note('error ' + e.message)); addEventListener('unhandledrejection', (e) => note('reject ' + e.reason));
   
