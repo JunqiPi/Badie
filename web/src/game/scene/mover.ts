@@ -289,6 +289,8 @@ const WANT: Record<Grip, Record<string, number>> = {
   'back-net': { 'back-net': 0, back: 0.5 },
   under: { back: 0.1, 'back-net': 0.1, fore: 0.3, 'fore-net': 0.3 },
 };
+/** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
+const DIVE = { fore: { 'dive-fore': 0, fore: 2.2 }, back: { 'dive-back': 0, back: 2.2 } };
 
 /** 拍子上的点：离握拍点多远、偏左右多少 */
 const PROBES: [number, number][] = [[0.14, 0], [0.24, 0], [0.34, 0], [0.42, 0.075], [0.42, -0.075], [0.5, 0.09], [0.5, -0.09], [0.6, 0]];
@@ -477,7 +479,10 @@ export class Mover {
     const p = c ? c.p : flightAt(flight, t).p;
     const goal = this.local(p, V());
     const have = Math.max(0.2, t - match.since);
-    const want = c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : -this.side * this.hand * p.x > -here.x * this.size ? WANT.back : WANT.fore;
+    // 够不着的杀球也会扑一下
+    const left = goal.x > here.x;
+    const lunge = c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
+    const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30);
     const need = m.t[1] - m.t[0];
     // 时间不够就从中间接，时间多就晚点起动
@@ -494,7 +499,8 @@ export class Mover {
     if (extra.length() > most) play.d1.copy(play.d0).addScaledVector(extra.normalize(), most);
     play.sweet.set(this.pose.hips.x + m.at[0], m.h, this.pose.hips.z + m.at[2]).add(play.d1);
     play.d2.copy(play.d1);
-    this.cut(play, have < 0.45 ? 0.17 : BLEND);
+    // 刚从地上爬起来：接得慢一点
+    this.cut(play, here.y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : BLEND);
   }
 
   /** 这一拍开始之前，片段里有多长的等待 */
@@ -525,6 +531,12 @@ export class Mover {
     if (!p.hit && p.tau < tc) {
       const c = f.contact;
       const mine = match.phase === 'rally' && match.hitter !== f.side && c;
+      if (!mine && p.move.k === 'dive') {
+        // 扑出去就收不住：扑空也要落地
+        p.rate += (1 - p.rate) * Math.min(1, dt * 14);
+        p.tau = Math.min(tc, p.tau + p.rate * dt);
+        return;
+      }
       if (!mine) {
         // 够不到或者这一分已经结束：收住
         const floor = tc - 0.16;
@@ -559,7 +571,7 @@ export class Mover {
     let k = 1;
     if (p.tau > tc + 0.22 && match.phase === 'rally' && match.hitter === f.side && other.contact) {
       const left = (other.swing ? other.swing.t : other.contact.t) - match.since;
-      k = left > 0.08 ? clamp((end - p.tau) / left, 0.72, 1.3) : 1;
+      k = left > 0.08 ? clamp((end - p.tau) / left, 0.72, p.move.k === 'dive' ? 1.9 : 1.3) : 1;
     }
     p.rate += (k - p.rate) * Math.min(1, dt * 10);
     if (p.tau < end - 0.03) {

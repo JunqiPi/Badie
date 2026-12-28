@@ -647,7 +647,9 @@ export class Match {
     if (!f.contact && f.body.legs > 0.12) {
       // 鱼跃：正常够不到，扑出去还差一点点够得到。扑完要爬起来，下一拍多半就丢了
       const c = plan(f.body, flight, this.since, wait, 0.2, 0, 0.45 + 0.35 * f.skill.defence);
-      if (c) {
+      // 扑的是快球。慢慢掉下来的小球没跑到就是没跑到，电脑只偶尔拼一下
+      const worth = speed(at(flight, 0).v) > 24;
+      if (c && (worth || !this.auto(f.side) || this.random() < 0.12)) {
         f.contact = { ...c, stretch: 1, spare: 0 };
         f.dive = true;
       }

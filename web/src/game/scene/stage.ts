@@ -194,8 +194,22 @@ export class Stage {
     this.shuttle.visible = !alone;
     this.arena.net.group.visible = !alone;
     this.trail.clear();
+    // 球场的灯在头顶，站着给人看的时候脸是黑的：灯挪到人的斜前方
+    const { sun } = this;
+    if (alone) {
+      this.detail = 'player';
+      const b = this.me.at;
+      sun.position.set(b.x - 2.6, 5.4, b.z - 6);
+      sun.target.position.set(b.x, 0.9, b.z);
+    } else {
+      sun.position.set(2.2, 12, 2.5);
+      sun.target.position.set(0, 0, 0);
+    }
     if (this.match) this.snap();
   }
+
+  /** 更衣室里在挑什么，镜头就凑近看什么 */
+  detail: 'player' | 'racket' | 'shoes' | 'shirt' = 'player';
 
   /** 首页上标题卡挡住了左下角：把球场往空的地方挪。x、y 是画面宽高的几分之几，往右、往上为正 */
   shift = { x: 0, y: 0 };
@@ -431,9 +445,10 @@ export class Stage {
       const b = this.me.at;
       const h = this.me.figure.look.height;
       const t = Math.sin(this.clock * 0.25) * 0.22;
-      return tall
-        ? { eye: V(b.x + Math.sin(t) * 5 - 0.5, 1.5, b.z - Math.cos(t) * 5), fov: 46 }
-        : { eye: V(b.x + Math.sin(t) * 3.7 - 0.6, h * 0.72, b.z - Math.cos(t) * 3.7), fov: 36 };
+      // 多近、多高
+      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34] }[this.detail];
+      const far = (tall ? (this.detail === 'player' ? 6 : 5) : 3.7) * near;
+      return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
     if (this.view === 'watch') {
       const t = this.clock * 0.05;
@@ -446,7 +461,9 @@ export class Stage {
       // 跟着自己走，退到底线也要看得见脚
       const b = this.me.at;
       const deep = Math.max(0, b.z - 3.6);
-      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.6), (tall ? 4.5 : 4.35) + deep * 0.2, Math.min(13, b.z + (tall ? 4.7 : 5.3) + deep * 0.3)), fov: tall ? 64 : 46 };
+      // 球飞得高：画面放宽，不是抬头，抬头就看不见自己的脚了
+      const up = clamp((m.shuttle.p.y - 3) / 5) * 5;
+      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.6), (tall ? 4.5 : 4.35) + deep * 0.24, Math.min(13, b.z + (tall ? 4.7 : 5.3) + deep * 0.3)), fov: (tall ? 64 : 46) + deep * 1.6 + up * (tall ? 1.1 : 1.5) };
     }
     // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
     const eye = this.me.eye.clone();
@@ -463,7 +480,13 @@ export class Stage {
     const ball = m.shuttle.p;
     if (this.view === 'locker') {
       const b = this.me.at;
-      this.look.lerp(V(b.x, this.me.figure.look.height * 0.52, b.z), snap ? 1 : 1 - Math.exp(-k * 5));
+      const y = { player: 0.52, shirt: 0.72, racket: 0.5, shoes: 0.09 }[this.detail];
+      const want = V(b.x, this.me.figure.look.height * y, b.z);
+      if (this.detail === 'racket') {
+        const { racket } = this.me.figure;
+        want.lerp(racket.getWorldPosition(V()).add(V(0, 0.4, 0).applyQuaternion(racket.getWorldQuaternion(new THREE.Quaternion()))), 0.75);
+      }
+      this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 5));
       this.camera.lookAt(this.look);
       return;
     }
@@ -474,7 +497,7 @@ export class Stage {
       return;
     }
     if (this.view === 'behind') {
-      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.6 : 0.1) + Math.max(0, ball.y - 3) * 0.3, -2.4);
+      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.6 : 0.1) + clamp((ball.y - 3) / 5) * (this.camera.aspect < 0.9 ? 0.9 : 0.55), -2.4);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 6));
       this.camera.lookAt(this.look);
       return;
@@ -517,7 +540,8 @@ export class Stage {
     const smooth = this.view === 'first' ? 16 : 5;
     const s = 1 - Math.exp(-dt * smooth);
     this.eye.x += (g.eye.x - this.eye.x) * s;
-    this.eye.z += (g.eye.z - this.eye.z) * s;
+    // 人往后退的时候跟得紧一点，不然脚会出画
+    this.eye.z += (g.eye.z - this.eye.z) * (this.view === 'behind' && g.eye.z > this.eye.z ? 1 - Math.exp(-dt * 9) : s);
     // 上下颠簸滤掉一大半，防晕
     this.eye.y += (g.eye.y - this.eye.y) * (1 - Math.exp(-dt * (this.view === 'first' ? 7 : 4)));
     this.camera.position.copy(this.eye);

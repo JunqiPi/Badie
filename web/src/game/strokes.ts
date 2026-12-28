@@ -78,7 +78,8 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
     const s = toLocal(b.side, p);
     const leap = b.legs > 0.3 ? jump * (0.6 + 0.4 * b.legs) : 0;
     if (s.d < 0.12 || p.y > REACH_TOP + leap || p.y < (dive ? 0.08 : 0.18)) continue;
-    if (Math.abs(s.r) > 4.4 || s.d > 8.3) continue;
+    // 扑出去的人贴着地，够不到高的球
+    if (Math.abs(s.r) > 4.4 || s.d > 8.3 || (dive && p.y > 0.95)) continue;
     const have = t - now - delay;
     if (have < 0.03) continue;
     const arm = stretchOut(have);

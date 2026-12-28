@@ -12,6 +12,8 @@ C = pickle.load(open(D + '/clean.pkl', 'rb')); b = gzip.decompress(open(ath, 'rb
 names = [x['name'] for x in H['bones'][:H['moving']]]; par = [x['parent'] for x in H['bones'][:H['moving']]]; rest = np.array([x['at'] for x in H['bones'][:H['moving']]]); BI = {n: i for i, n in enumerate(names)}
 # 有突跳的地方（秒），碰到的那几拍不用
 BAD = {'34S': [(1.9, 2.35)], '23O': [(6.40, 6.56)], '24O': [(6.40, 6.56)], '22O': [(6.35, 6.5), (7.88, 8.04)], '43O': [(2.38, 2.52)], '36O': [(6.86, 7.0)], '29S': [(8.95, 9.1)], '36S': [(10.1, 10.26)]}
+# 真人的鱼跃和全力伸展救球：（哪一侧，对手击球，拍子够到最远，爬起来）。43S 那次整个人扑倒、滑出去再起身
+DIVE = {'43S': [('dive-back', 6.5, 7.06, 9.9)], '16S': [('dive-back', 3.536, 3.99, 4.7)], '12S': [('dive-fore', 6.827, 7.375, 8.75)], '24S': [('dive-fore', 4.508, 4.93, 5.6)]}
 GRIP = {'smash': 'over', 'clear': 'over', 'drop': 'over', 'half': 'over', 'bhsmash': 'back-over', 'bhdrop': 'back-over', 'serve': 'serve'}
 
 def fk(q, hips):
@@ -70,6 +72,8 @@ for nm, c in C.items():
         front = -sw[k][2]
         if g in ('fore', 'back') and front < 2.6: g += '-net'
         mine.append(dict(s=si, g=g, k=e['kind'], t=r2([t0, tc, t1 if t1 else -1, end]), at=r2(sw[k] - P[k, 0]), h=round(float(sw[k][1]), 3), go=r2((P[k, 0] - P[ix(t0), 0])[[0, 2]]), back=r2((P[ix(lim), 0] - P[k, 0])[[0, 2]]), pos=r2(P[ix(t0), 0][[0, 2]]), jump=round(float(min(P[k, BI['RightToeBase'], 1], P[k, BI['LeftToeBase'], 1])), 3)))
+    for g, t0, tc, end in DIVE.get(nm, []):
+        k = ix(tc); mine.append(dict(s=si, g=g, k='dive', t=r2([t0, tc, -1, min(end, t[-1])]), at=r2(sw[k] - P[k, 0]), h=round(float(sw[k][1]), 3), go=r2((P[k, 0] - P[ix(t0), 0])[[0, 2]]), back=r2((P[ix(end), 0] - P[k, 0])[[0, 2]]), pos=r2(P[ix(t0), 0][[0, 2]]), jump=0.0))
     if not mine: continue
     a, z = max(t[0], min(m['t'][0] for m in mine) - .3), min(t[-1], max(m['t'][3] for m in mine) + .02); ia, iz = ix(a), ix(z); X = np.concatenate([P[ia:iz + 1], sw[ia:iz + 1, None]], 1); tol = np.full(X.shape[1], .007); tol[-1] = .022; tol[BI['RightHand']] = .010
     K = keys(q[ia:iz + 1], X, None, tol); fr = K + ia; T = np.round((t[fr] - a) * HZ).astype('<u2'); hp = np.round(hips[fr] * 2000).astype('<i2')

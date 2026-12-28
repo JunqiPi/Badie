@@ -341,16 +341,21 @@
 
 - **首页**（`Home.tsx` 的 `Welcome`）：小游戏 → 世界地图（`WorldMap.tsx`：白点是陆地、黑点是球馆，羽毛球落在哪个城市就标出那里有几家；数据是构建时从目录算的 `/world.json`，`src/lib/world.ts`，陆地形状算好写死在里面）→ 附近的球馆（没给定位时先列本国球馆最多的几个城市）、按国家 → 在球馆写名字 → 找球友和下载 App。访客的导航是 首页 / 球馆 / 球局。首页标题换成了“球馆 + 小游戏”，原来对准的 “badminton partner app” 靠三个落地页（见“搜索”一节）。
 - **球馆名单**：每个球馆页和赛后都能写名字，不用注册，可以写大概的等级，一个人能写几家；登录的人能在名单上加球友，也能认领这台设备上写过的名字。迁移 `20270101000000_court_list.sql`，写名字走 `guest-signup` 函数（人机验证），组件 `CourtList.tsx`。上线要推 main：迁移和函数一起部署，`TURNSTILE_SECRET_KEY` 要已经填好。
-- **小游戏**（`src/game/`、`src/app/CourtGame.tsx`，three 0.187.0，进首页才加载）：
-  - 只有一个动作：往上划打后场，往下划进攻，点一下放网前，斜着划定左右；跑位自动。真实的东西藏在规则里（`body.ts`：转髋越频繁越慢、累了跑得慢打得飘；`physics.ts`：真实的空气阻力），不做体力条。9 个对手 9 种打法（`rivals.ts`），每分一句点评（`words.ts`）。
+- **小游戏**（`src/game/`、`src/app/CourtGame.tsx`，three 0.187.0，进首页才加载；登录以后从 `/arena/` 进，`_redirects` 里有一条）：
+  - **打法**：快划打球（上＝后场，下＝进攻，点＝网前，斜着定左右）。按住再拖＝自己定落点，地上有圈；按住不放是停顿，最后一刻换方向是假动作。球飞出去以后拖＝自己选站位，也就是押对方往哪打：押对起动快，押反了慢。键盘方向键打球、WASD 站位。
+  - **规则**（`match.ts`、`strokes.ts`、`body.ts`）：真实的东西藏在规则里，不做体力条。杀球值不值钱看离网多远和谁在杀；没到位、没体能、反手头顶时高远球打不到底；网前冒高会被扑；快球够不到会鱼跃，扑完要爬起来。比分 5 / 11 / 21，领先两分，封顶 7 / 15 / 30。
+  - **对手**：1–9 级是九座城市的人（`rivals.ts`），10–15 级是世界巡回赛（`roster.ts` 的 `TOUR`）。
+  - **球员、装备**（`roster.ts`、`kit.ts`、`ratings.ts`）：13 位球员（业余 4、国家级 3、顶尖 6，都是假名），七项能力，总评 65–94；球拍 5、球鞋 4、球衣 9。球拍球鞋有加就有减，球衣只换颜色。
+  - **点数**（`gameSave.ts`，迁移 `20270102000000_game_saves.sql`）：没登录存在本机 `badie-game`，登录后存数据库，网页没有表权限，只能走 `game_open / game_finish / game_buy / game_wear`。两场间隔 20 秒，一天最多 4000 点，游客带进来最多 600 点。**价目表在迁移和 `kit.ts`、`roster.ts` 里各一份，`arena.test.ts` 会比对，改价要加新迁移。**
+  - **和朋友联机**（`online.ts`）：发链接 `/arena/?room=…`，走 Supabase Realtime 广播，不存数据库。每人只算自己这边的球，自己的球飞过去时放慢一点把延迟藏掉；两边总评拉平到 82。没有随机匹配。
   - 默认身后视角，右上角换第一视角。声音全部现场合成，没有录音。
   - 场馆（`arena.ts`）：灯只打在场上（`pooled()`）；球迷、充气棒、横幅、对面挡板、场边的拍包都跟着对手换颜色，屋顶下 9 面城市锦旗，正在打的那座亮着。`Screen.show()` 发现对手变了就一起换，`stage.ts` 不用管。
   - 没有显卡的浏览器（CI 也是）首页只放海报，点了“玩一局”才画三维；有显卡但每秒不到 20 帧的，背景对打 4 秒后停住。不这样的话整页都卡，`contrast.e2e.mjs` 会跑到超时。
-  - 进度存在本机 `badie-game`。
-- **谁在做什么**（2026-12-27）：动作和人物由用户电脑上的会话做，分支 `claude/game-real-motion`，用比赛里捕捉的动作换掉 `pose.ts` 手写的关键姿势；它在改 `src/game/scene/` 的 `pose.ts`、`rig.ts`、`gear.ts`、`stage.ts`，`scripts/game/sculpt.py`，`src/game/` 的 `match.ts`、`strokes.ts`、`body.ts`。别的会话先别动这几个文件。场馆（`arena.ts`）、特效、声音、首页、名单、译文在本分支做。
-- **动作的验收**：`node scripts/game/motion.mjs`（在 `web/` 下，约 5 秒；浏览器不在默认位置就设 `CHROMIUM`）。提交 `5a52e3c` 的数：踩住的脚平均滑 0.019 米/秒，拍心离球中位 0.9、最大 4.1 厘米，突跳 136 次（几乎都是大腿，20–40 弧度/秒）。换动作数据后不能比这差。
+- **动作**（`mover.ts`、`public/game/moves.bin`、`scripts/game/moves.py`）：全部是真实比赛里捕捉的，168 拍，两位球员，一位控制型、一位进攻型，鱼跃和倒地起身也是真的；不手写关键姿势。可选的 13 位球员按打法偏向其中一位，**还没有每人一套自己的动作**，要另外找视频捕捉。
+- **谁在做什么**（2026-12-27）：`src/game/`、`CourtGame.tsx`、`Locker.tsx`、`online.ts`、`gameSave.ts` 由用户电脑上的会话做，分支 `claude/game-real-motion`（已合并场馆那边的改动）。别的会话先别动这几个。
+- **动作的验收**：`node scripts/game/motion.mjs`（在 `web/` 下，约半分钟；浏览器不在默认位置就设 `CHROMIUM`）。2026-12-27 的数：踩住的脚滑动中位 0.016、90% 0.06 米/秒，拍心离球中位 0.4、90% 8.3 厘米，拍子穿过身体 0.03% 的帧，突跳 57 次。换动作数据后不能比这差。
 - 仓库是公开的：动作数据里不写真实球员名、比赛名、片源，不放视频和录音。
-- 测试：`tests/game.test.ts`（球路、体能、节奏）、`tests/home.test.ts`（地图、对手城市、手势、升级）、`tests/home.e2e.mjs`、`tests/courtlist.e2e.mjs`、`supabase/tests/` 里的名单测试。
+- 测试：`tests/game.test.ts`（球路、体能、节奏）、`tests/arena.test.ts`（杀球价值、落点、假动作、比分、球员和点数、价目表、联机两边一致）、`supabase/tests/game_saves.test.sql`、`tests/home.test.ts`（地图、对手城市、手势、升级）、`tests/home.e2e.mjs`、`tests/courtlist.e2e.mjs`、`supabase/tests/` 里的名单测试。
 - 首页海报 `public/game/poster*.webp` 是游戏画面截的，人物换了以后要重截。
 
 ## 已知、没修的

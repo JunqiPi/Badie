@@ -58,9 +58,9 @@ const drawing = (): 'no' | 'slow' | 'yes' => {
 };
 
 /** 首页上标题卡占的地方：手机上在下半边，宽屏在左下角 */
-const clear = () => (innerWidth < 768 ? { x: 0, y: 0.2 } : { x: 0.17, y: 0.05 });
+const clear = () => (innerWidth < 768 ? { x: 0, y: 0.27 } : { x: 0.17, y: 0.05 });
 /** 更衣室的选单：手机上在下面，宽屏在右边 */
-const aside = () => (innerWidth < 768 ? { x: 0, y: 0.27 } : { x: -0.16, y: 0 });
+const aside = () => (innerWidth < 768 ? { x: 0, y: Math.min(0.76, 528 / innerHeight) * 0.41 } : { x: -0.16, y: 0 });
 /** 联机时两边的总评都拉到这么高：谁的球员贵不算数 */
 const EVEN = 82;
 const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
@@ -593,6 +593,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           {mode === 'locker' ? (
             <Locker
               outfit={progress.outfit} trying={trying} target={progress.target} save={account.save} points={account.points} signedIn={account.signedIn}
+              onLook={(kind) => { if (stage.current) stage.current.detail = kind; }}
               onTry={(o) => { setTrying(o); stage.current?.wear(o); }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
               onBuy={account.buy} onFriend={() => void meet(null)} onPlay={() => start(rival.city ? rival : OPPONENTS[progress.open - 1], progress)} onClose={quit} playLabel={t('Play {name}', { name: rival.city ? rival.name : OPPONENTS[progress.open - 1].name })}
             />
