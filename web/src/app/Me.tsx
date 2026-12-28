@@ -66,6 +66,8 @@ export function Me({ profile, onChange }: { profile: Profile; onChange: (p: Prof
         <aside className="grid min-w-0 gap-6" aria-label={t('More')}>
           <FriendLink profile={profile} onChange={onChange} />
           <nav aria-label={t('Me')} className="sticker grid px-4 py-1">
+            <Row icon="play" tint="butter" title={t('Badminton game')} to="/arena/" />
+            <Divider />
             <Row icon="users" tint="lavender" title={t('My friends')} value={friends?.friends.length} badge={friends?.requests.length} to="/messages/?tab=friends" />
             <Divider />
             <Row icon="list" tint="lime" title={t('Level guide')} value={`Lv.${tier(profile.rating).label}`} to="/levels/" />
@@ -109,7 +111,7 @@ const strikeStatus: Record<Strike['status'], string> = {
 function MissedGames() {
   const { data, refresh } = useLive<MyStrikes>('my_strikes', { every: 300_000 });
   const unseen = data?.strikes.some((s) => !s.seen);
-  useEffect(() => { if (unseen) void supabase!.rpc('mark_strikes_seen'); }, [unseen]);
+  useEffect(() => { if (unseen) void supabase!.rpc('mark_strikes_seen').then(() => {}); }, [unseen]);
   if (!data || data.strikes.length === 0) return null;
   return (
     <section aria-labelledby="missed" className="sticker grid gap-3 bg-pink p-5 text-on-accent">

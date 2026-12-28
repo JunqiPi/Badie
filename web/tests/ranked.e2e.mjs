@@ -1,4 +1,4 @@
-// 排位没有真人时端到端：真的网页、真的数据库。等 8 秒 → 和分数相近的玩家的克隆体开打（写明是克隆体）→
+// 排位没有真人时端到端：真的网页、真的数据库。登录后找得到小游戏 → 等 8 秒 → 和分数相近的玩家的克隆体开打（写明是克隆体）→
 // 中途走了算输 → 刚按取消就配上的不算 → 附近没有玩家就和电脑对手打 → 拦不到人也不会一直等
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -67,7 +67,13 @@ try {
   const ben = await person('Rank Ben', BASE + 40, { outfit: { ...FACE, shirt: 'own' }, trained: { power: 2 }, habit: { smash: 0.8, clear: 0.1, drop: 0.1, games: 3 } });
 
   const { page, context } = await visit(ann);
-  await find(page).click();
+  // 登录后首页是发现页：顶栏上写着字的入口，点了就是小游戏
+  await page.goto(`${base}/`);
+  await page.getByRole('banner').getByRole('link', { name: 'Mini game', exact: true }).click();
+  await page.getByRole('button', { name: 'Play the game' }).waitFor({ timeout: SLOW });
+  assert.equal(new URL(page.url()).pathname, '/arena/');
+  await page.goto(`${base}/arena/?ranked`);
+  await find(page).click({ timeout: SLOW });
   await page.getByText('If nobody is free, you’ll play a clone of another player, run by the computer.').waitFor();
   const from = Date.now();
   await page.getByText('Rank Ben').first().waitFor({ timeout: 25_000 });

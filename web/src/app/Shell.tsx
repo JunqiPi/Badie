@@ -88,6 +88,18 @@ export function Shell({ path, me, guest, counts, children }: { path: string; me:
                 {t('Level test')}
               </Link>
             )}
+            {/* 登录以后首页是发现页，小游戏从这里进：每一页都在，带字 */}
+            {me && (
+              <Link
+                to="/arena/"
+                aria-current={local.startsWith('/arena/') ? 'page' : undefined}
+                className="press mr-1 flex h-9 items-center gap-1 rounded-full bg-butter px-3 text-subhead font-bold whitespace-nowrap text-on-accent aria-[current=page]:bg-lime max-[359px]:px-2.5 max-[359px]:text-footnote"
+              >
+                {/* 最窄的手机和 1024–1279 的顶栏：马来文放不下图标，只留字 */}
+                <Icon name="play" className="size-4 max-[359px]:hidden lg:max-xl:hidden" />
+                {t('Mini game')}
+              </Link>
+            )}
             <LanguageSwitch />
             {me ? (
               <>

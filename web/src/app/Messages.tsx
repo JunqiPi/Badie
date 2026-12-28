@@ -475,7 +475,7 @@ export function Notifications({ profile }: { profile: Profile }) {
       .then(({ data }) => {
         setUpdates((data ?? []) as Update[]);
         // 显示过就算已读（这次打开仍保留未读的样式）
-        if (data?.some((u) => !u.read_at)) supabase!.rpc('mark_notifications_read');
+        if (data?.some((u) => !u.read_at)) void supabase!.rpc('mark_notifications_read').then(() => {});
       });
   }, []);
 
