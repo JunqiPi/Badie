@@ -10,7 +10,7 @@ import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, traine
 import { jumpTips, ratingName } from '../game/words';
 import { priceOf } from '../game/price';
 import { itemId, type GameSave, type Kind } from './gameSave';
-import { HudButton, levelText, personName, Shirt, Tee } from './GameHud';
+import { levelText, personName, Shirt, Tee } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { Badge } from './Ladder';
@@ -147,7 +147,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   return (
     <>
     <header className="game-top pointer-events-none flex items-center justify-between gap-2">
-      <HudButton icon="x" label={t('Close')} onClick={onClose} />
+      <button type="button" onClick={onClose} aria-label={t('Leave the game')} title={t('Leave the game')}
+              className="button button-quiet pointer-events-auto size-11 min-h-0! rounded-full! p-0! whitespace-nowrap xl:w-auto xl:px-4!">
+        <Icon name="x" className="size-5" /><span className="max-xl:hidden">{t('Leave the game')}</span>
+      </button>
       <Points n={shop.shown} />
     </header>
     {page === 'points' && selling && need > 0 ? (

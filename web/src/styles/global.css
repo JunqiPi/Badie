@@ -635,6 +635,8 @@ html[data-playing] {
   }
   .game-court { grid-area: court; justify-self: center; position: relative; inset: auto; width: 100%; max-width: calc((100svh - 8rem * var(--ui)) * 1.7); border: 3px solid var(--color-stroke); border-radius: 28px; box-shadow: 5px 6px 0 var(--color-shadow); background: #17122a; }
   .game-top { inset: 1.125rem 1.125rem auto; zoom: var(--ui); }
+  /* 更衣室、捏脸、排位的叉和点数：放在中间球场上面，不然被左右两块面板盖住 */
+  .game-shell > .game-top { grid-area: court; position: relative; z-index: 1; inset: auto; align-self: start; justify-self: center; width: 100%; max-width: calc((100svh - 8rem * var(--ui)) * 1.7 / var(--ui)); padding: 1.125rem; }
   .game-board { width: 16rem; }
   .game-note { bottom: 1.25rem; zoom: var(--ui); }
   .game-me { grid-area: me; }
@@ -646,6 +648,15 @@ html[data-playing] {
   .game-bar { grid-area: bar; display: flex; align-items: center; justify-content: center; gap: 1.5rem; zoom: var(--ui); }
   .game-keys { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 2.25rem; min-height: 3.5rem; font-size: var(--text-subhead); zoom: var(--ui); }
 }
+/* 手机横着拿：太矮。叉、“我的球员 / 对手”、点数排在最上面一行，下面两排按钮并成一排，中间都给面板 */
+@media (width < 64rem) and (height < 30rem) {
+  .game-shell > .game-top { position: relative; inset: auto; flex: none; margin-bottom: auto; padding-bottom: 0.5rem; }
+  .game-shell > .game-panel { flex: 0 1 auto; min-height: 0; max-height: none !important; gap: 0.5rem; padding: 0.625rem 0.75rem; }
+  .game-shell > .game-bar { position: static !important; flex: none; grid-template-columns: auto minmax(0, 1fr); }
+  .game-shell > .game-bar > * { position: relative; }
+  .game-shell > .game-bar > :first-child { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); left: calc(max(0.75rem, env(safe-area-inset-left)) + 3.5rem); right: calc(max(0.75rem, env(safe-area-inset-right)) + 6.75rem); }
+}
+@media (width < 44rem) and (height < 30rem) { .game-shell > .game-bar .button { padding-inline: 0.625rem !important; } .game-shell > .game-bar .button svg { display: none; } }
 @media (width >= 100rem) { .game-shell { --ui: 1.12; } }
 @media (width >= 120rem) { .game-shell { --ui: 1.22; } }
 @media (width >= 150rem) { .game-shell { --ui: 1.42; } }

@@ -1,0 +1,76 @@
+name: iPhone sound check
+
+# 在 iPhone 模拟器里用网页壳（iPhone 上的 Chrome 也是这样装的）打开线上的小游戏，量声音出来没有。改了声音以后手动跑一次
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - ".github/workflows/iphone-sound.yml"
+      - "web/tests/iphone/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-sound-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot iPhone
+        run: |
+          UDID=$(python3 Badie-iOS/scripts/pick_simulator.py)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Build the page shell
+        run: |
+          xcodebuild -version
+          APP=Listen.app; mkdir -p $APP; cp web/tests/iphone/listen.js $APP/
+          cat > $APP/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>rsvp.badie.listen</string>
+          <key>CFBundleExecutable</key><string>Listen</string>
+          <key>CFBundleName</key><string>Listen</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>UILaunchScreen</key><dict/>
+          <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+          </dict></plist>
+          PLIST
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" web/tests/iphone/Listen.swift -o $APP/Listen
+          codesign -s - --force $APP
+      - name: Play and listen
+        timeout-minutes: 15
+        run: |
+          xcrun simctl bootstatus "$UDID" -b | tail -1
+          xcrun simctl install "$UDID" Listen.app
+          # 每次都像第一次打开：没载完就点。第一遍中间切到别的 App 再回来
+          export LC_ALL=en_US.UTF-8
+          for n in 1 2 3 4 5; do
+            SIMCTL_CHILD_MODE=cold xcrun simctl launch --console-pty "$UDID" rsvp.badie.listen > listen$n.log 2>&1 &
+            if [ $n = 1 ]; then
+              for i in $(seq 60); do grep -q "LISTEN 3 " listen$n.log && break; sleep 2; done
+              xcrun simctl launch "$UDID" com.apple.Preferences || true; sleep 5
+              xcrun simctl launch "$UDID" rsvp.badie.listen || true
+            fi
+            for i in $(seq 60); do grep -q "LISTEN done" listen$n.log && break; sleep 2; done
+            xcrun simctl io "$UDID" screenshot playing$n.png || true
+            xcrun simctl terminate "$UDID" rsvp.badie.listen || true
+            xcrun simctl uninstall "$UDID" rsvp.badie.listen
+            xcrun simctl install "$UDID" Listen.app
+          done
+          for n in 1 2 3 4 5; do echo "LISTEN #### $n"; grep -av "^[[:space:]]*$" listen$n.log || true; done
+          # 每一遍最后都得开着
+          for n in 1 2 3 4 5; do grep -a "LISTEN 7 " listen$n.log | grep -q '"state":"running"' || { echo "第 $n 遍最后没有声音"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sound-iphone, path: '*.png', if-no-files-found: ignore, retention-days: 5 }

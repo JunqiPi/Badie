@@ -66,7 +66,7 @@ export function Me({ profile, onChange }: { profile: Profile; onChange: (p: Prof
         <aside className="grid min-w-0 gap-6" aria-label={t('More')}>
           <FriendLink profile={profile} onChange={onChange} />
           <nav aria-label={t('Me')} className="sticker grid px-4 py-1">
-            <Row icon="play" tint="butter" title={t('Badminton game')} to="/arena/" />
+            <Row icon="play" tint="butter" title={t('Badminton Together')} to="/arena/" />
             <Divider />
             <Row icon="users" tint="lavender" title={t('My friends')} value={friends?.friends.length} badge={friends?.requests.length} to="/messages/?tab=friends" />
             <Divider />

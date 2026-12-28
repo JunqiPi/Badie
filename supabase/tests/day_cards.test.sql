@@ -1,7 +1,7 @@
 -- 首页按天看能约的人：只列在找人、没关掉可见的；左滑跳过；右滑约单打，对方确认就成局；右滑约双打，替我开局并邀请 TA
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(20);
 
 insert into auth.users (id, email)
   select ('00000000-0000-0000-0000-0000000034' || lpad(n::text, 2, '0'))::uuid, 'dc' || n || '@test.local' from generate_series(1, 3) n;
@@ -48,6 +48,25 @@ select pg_temp.login(1);
 select is(pg_temp.cards(3) -> 0 -> 'user' ->> 'card_color', 'sky', '卡片带上自己选的颜色');
 select ok((pg_temp.cards(3) -> 0 -> 'venues' -> 0 ->> 'km')::numeric < 1, '球馆带上离我多远');
 select is(jsonb_array_length(pg_temp.cards(4)), 0, '关掉可见的看不到');
+
+-- 已经是球友的不出现，日历上的人数也不算 TA；不是球友了又回来
+create function pg_temp.pool() returns int language sql as $$
+  select coalesce(sum(n::int), 0)::int
+  from public.venues v, jsonb_each_text(public.pool_by_day(extensions.st_y(v.location::extensions.geometry),
+                                                          extensions.st_x(v.location::extensions.geometry), 20, 'UTC')) d(day, n)
+  where v.id = 'v-us-ca-21-badminton-club-21bc'
+$$;
+select is(pg_temp.pool() >= 1, true, '日历上有 2 号');
+create temp table seen as select pg_temp.pool() as n;
+reset role;
+insert into public.friendships (user_a, user_b) values (pg_temp.u(1), pg_temp.u(2));
+select pg_temp.login(1);
+select is(jsonb_array_length(pg_temp.cards(3)), 0, '球友在找球也不出现在发现里');
+select is(pg_temp.pool(), (select n - 1 from seen), '日历上的人数也不算球友');
+reset role;
+delete from public.friendships where user_a = pg_temp.u(1) and user_b = pg_temp.u(2);
+select pg_temp.login(1);
+select is(jsonb_array_length(pg_temp.cards(3)), 1, '不再是球友了又出现');
 
 -- 左滑跳过就不再出现
 select public.skip_candidate(pg_temp.id('t2'));

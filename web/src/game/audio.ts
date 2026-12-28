@@ -40,6 +40,9 @@ const LEVEL = 1.3;
 /** hall.flac 存的时候放大了多少，放的时候除回来 */
 const HALL = 0.01590;
 
+/** 浏览器认作“用户点了一下”的几种动作 */
+const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -51,30 +54,72 @@ export class Sound {
   private airTone: BiquadFilterNode | null = null;
   private muted: boolean;
 
+  /** 切到后台、滚出屏幕：先不出声 */
+  private asleep = false;
+
   constructor(muted: boolean) {
     this.muted = muted;
+    for (const e of GESTURES) document.addEventListener(e, this.wake, { capture: true, passive: true });
   }
 
   /** 浏览器要求先有一次点按才能出声 */
   unlock() {
+    this.asleep = false;
+    this.loud(!this.muted);
     if (!this.ctx) this.build();
     void this.ctx?.resume();
   }
 
+  /** 上次碰屏幕时声音的时钟走到哪、那是什么时候、连着几次没救回来 */
+  private last = { clock: -1, at: 0, stuck: 0 };
+  /**
+   * iPhone 只认手指点按那一刻的打开：没载完就点了开打、排位等人配上、接完电话回来，都会被拦下来不出声。
+   * 还有一种：状态说“在播”，时钟却停了（WebKit 263627）。所以每碰一下屏幕看一眼：没在走就关一下再开，还不走就换一个新的
+   */
+  private wake = () => {
+    const { ctx, last } = this;
+    if (!ctx || this.asleep) return;
+    const now = performance.now();
+    // 一次点按会连着来几个事件，只看第一个；每个都再打开一次，因为 iPhone 只认其中一种
+    if (now - last.at < 400) return void (ctx.state !== 'running' && ctx.resume());
+    const moving = ctx.state === 'running' && ctx.currentTime !== last.clock;
+    this.last = { clock: ctx.currentTime, at: now, stuck: moving ? 0 : last.stuck + 1 };
+    if (moving) return;
+    if (this.last.stuck % 3 === 0 && this.last.stuck < 12) {
+      void ctx.close().catch(() => {});
+      this.song = null;
+      this.ready = null;
+      this.build();
+      this.last.clock = -1;
+    } else if (ctx.state === 'running') void ctx.suspend();
+    void this.ctx?.resume();
+  };
+
   mute(on: boolean) {
     this.muted = on;
+    this.loud(!on);
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 0.9, this.ctx.currentTime, 0.03);
   }
 
+  /** iPhone 开着静音时，网页游戏的声音默认跟着关，屏幕上又看不出来，像是坏了。喇叭开着就照样出声，关了就还给手机管 */
+  private loud(on: boolean) {
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = on ? 'playback' : 'auto';
+  }
+
   suspend() {
+    this.asleep = true;
     void this.ctx?.suspend();
   }
 
   resume() {
+    this.asleep = false;
     if (this.ctx) void this.ctx.resume();
   }
 
   close() {
+    for (const e of GESTURES) document.removeEventListener(e, this.wake, { capture: true });
+    this.loud(false);
     void this.ctx?.close();
     this.ctx = null;
   }
@@ -199,14 +244,14 @@ export class Sound {
       // 没下载到就用现场合成的那一声
     }
   }
-  private last: Partial<Record<Clip, number>> = {};
+  private played: Partial<Record<Clip, number>> = {};
   /** 已经起了风声、还没碰到球的那一声 */
   private ready: { kind: Clip; i: number; own: boolean } | null = null;
   private pick(kind: Clip) {
     const n = CLIPS[kind].length;
     let i = Math.floor(Math.random() * n);
-    if (i === this.last[kind]) i = (i + 1) % n;
-    return (this.last[kind] = i);
+    if (i === this.played[kind]) i = (i + 1) % n;
+    return (this.played[kind] = i);
   }
 
   /** 要挥了：`wait` 秒以后碰到球。先放这一声前面的风声，正好在碰球时接上 */
@@ -320,13 +365,17 @@ export class Sound {
   }
 
   private phase = 0;
+  private breathing = 0;
   breath(tired: number) {
     const ctx = this.ctx;
     if (!ctx || !this.air || !this.airTone) return;
     this.phase += 0.055 + tired * 0.05;
     const wave = Math.max(0, Math.sin(this.phase));
-    const amount = Math.max(0, tired - 0.35) * 0.05 * wave;
-    this.air.gain.setTargetAtTime(this.muted ? 0 : amount, ctx.currentTime, 0.04);
+    const amount = this.muted ? 0 : Math.max(0, tired - 0.35) * 0.05 * wave;
+    // 每一帧都改，iPhone 上排队的音量变化越攒越多，声音线程越来越慢：变了才改
+    if (Math.abs(amount - this.breathing) < 0.0015 && (amount > 0 || this.breathing === 0)) return;
+    this.breathing = amount;
+    this.air.gain.setTargetAtTime(amount, ctx.currentTime, 0.04);
     this.airTone.frequency.setTargetAtTime(Math.sin(this.phase * 0.5) > 0 ? 900 : 1500, ctx.currentTime, 0.08);
   }
 
