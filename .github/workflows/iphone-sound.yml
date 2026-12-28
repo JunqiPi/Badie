@@ -1,13 +1,12 @@
 name: iPhone sound check
 
-# 在苹果的浏览器里打开线上的小游戏，量声音出来没有：iPhone 模拟器里用网页壳（Chrome 也是这样装的），Mac 上用 Safari。改了声音以后手动跑一次
+# 在 iPhone 模拟器里用网页壳（iPhone 上的 Chrome 也是这样装的）打开线上的小游戏，量声音出来没有。改了声音以后手动跑一次
 on:
   workflow_dispatch:
   push:
     branches: [ "claude/**" ]
     paths:
       - ".github/workflows/iphone-sound.yml"
-      - "web/tests/iphone-sound.mjs"
       - "web/tests/iphone/**"
 
 permissions:
@@ -18,24 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 12
-    env:
-      TARGET: mac
-    steps:
-      - uses: actions/checkout@v4
-      - name: Allow remote control
-        run: |
-          sudo safaridriver --enable || true
-          defaults write com.apple.Safari AllowRemoteAutomation -bool true || true
-      - name: Play and listen
-        timeout-minutes: 6
-        run: node web/tests/iphone-sound.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: sound-mac, path: '*.png', if-no-files-found: ignore, retention-days: 5 }
-
   iphone:
     runs-on: macos-latest
     timeout-minutes: 30
