@@ -124,7 +124,8 @@ export class Reel {
     if (x > 0.16) {
       // 换到落点旁边：看着球朝镜头飞过来、落地，后面是扑救的人
       const land = this.frames[this.frames.length - 1].ball;
-      camera.position.set(Math.max(-3.9, Math.min(3.9, land.x + (land.x >= 0 ? 1.1 : -1.1))), 0.55, Math.max(-9.2, Math.min(9.2, land.z + Math.sign(land.z || -s.side) * 2.3)));
+      // 不越过底线后面和边线外的司线员，不然椅子挡在镜头前
+      camera.position.set(Math.max(-3.2, Math.min(3.2, land.x + (land.x >= 0 ? 1.1 : -1.1))), 0.55, Math.max(-8, Math.min(8, land.z + Math.sign(land.z || -s.side) * 2.3)));
       v1.set(land.x * 0.6, 0.95, land.z * 0.25).lerp(this.ball, 0.35);
       camera.fov = tall ? 70 : 52;
       tilt = 0.04 * out;
