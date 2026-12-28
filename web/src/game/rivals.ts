@@ -78,6 +78,8 @@ export interface Rival {
   style?: 0 | 1 | 2;
   /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
   racket?: string;
+  /** 赢了以后跳什么；没写就按等级轮着来 */
+  win?: string;
 }
 
 const skill = (agility: number, stamina: number, reaction: number, spread: number, touch: number, [smash, strength, jump]: [number, number, number], defence: number, eager: number, sense: number, reads: number, hold: number): Skill => ({

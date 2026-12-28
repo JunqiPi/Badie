@@ -11,10 +11,10 @@ import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
 import { type Arena, buildArena } from './arena.ts';
 import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
-import { Beam, Burst, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
+import { Beam, Burst, Confetti, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
-import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
+import { type CheerLibrary, type Dance, type MoveLibrary, Mover, loadCheers, loadMoves } from './mover.ts';
 import { Reel } from './replay.ts';
 import { SUN, screen as paper } from './toon.ts';
 
@@ -66,6 +66,9 @@ export class Stage {
   private trail = new Trail();
   private spot = new Spot();
   private beam = new Beam();
+  /** 输家头上那一束：小、冷 */
+  private lonely = new Beam('#b9c8ff', 0.62);
+  private paper!: Confetti;
   private swoosh = [new Swoosh(), new Swoosh()];
   private reel = new Reel();
   private replayed = false;
@@ -108,6 +111,7 @@ export class Stage {
 
   /** folder：模型、动作、观众三个文件所在的目录 */
   async load(folder: string, accent: string) {
+    this.folder = folder;
     const [body, moves, crowd] = await Promise.all([loadAthlete(`${folder}athlete.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
     this.build(crowd.parts.get('fan')!, body, moves, accent);
     // 着色器先编译好，第一拍不会卡
@@ -149,7 +153,8 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group, this.beam.group);
+    this.paper = new Confetti(this.o.quality > 0.6 ? 220 : 130);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.lonely.group, this.paper.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group, this.beam.group);
   }
 
   /** 换一场 */
@@ -167,9 +172,15 @@ export class Stage {
     this.target.set(null);
     this.stand.set(null);
     this.stop = this.linger = this.trauma = 0;
-    this.entry = null;
+    if (this.party || this.trial) this.o.sound?.hush();
+    this.entry = this.party = this.trial = null;
+    this.aside = 0;
+    this.cover = { x: 0, y: 0 };
+    this.paper.clear();
+    this.arena.stands.groove(null);
     if (this.house < 1) this.house = 0.99;
-    this.beam.group.visible = false;
+    this.beam.group.visible = this.lonely.group.visible = false;
+    this.beam.power(1);
     this.me.figure.root.visible = true;
     this.blast = false;
     this.me.reset();
@@ -266,6 +277,162 @@ export class Stage {
   }
   private walkOn = 0;
 
+  // ———— 一场打完：赢的人在镜头前跳，输的人在网那边垂头丧气地来回走，一直演到你点下一场
+
+  private cheers: CheerLibrary | null = null;
+  private folder = '';
+  private party: { win: 1 | -1; dance: Dance; sulk: Dance; beat: number; t: number; bar: number; shot: string; side: number } | null = null;
+  /** 试跳站在哪 */
+  private floor: { x: number; z: number } | null = null;
+  /** 更衣室里试跳 */
+  private trial: { dance: Dance; beat: number } | null = null;
+
+  /** 庆祝动作的文件：打起来以后再悄悄下载 */
+  async rehearse() {
+    this.cheers ??= await loadCheers(`${this.folder}cheers.bin`);
+    return this.cheers.dances;
+  }
+
+  /** 跳到第几拍：音乐在放就跟着音乐，没有就自己数 */
+  private keep(p: { dance: Dance; beat: number }, real: number) {
+    p.beat += (real * p.dance.beats) / p.dance.long;
+    const heard = this.o.sound?.beat;
+    if (heard == null) return;
+    const off = heard - (p.beat % 16) - 16 * Math.round((heard - (p.beat % 16)) / 16);
+    // 差得多就一步跳过去，差一点点慢慢追，看不出来
+    p.beat = Math.max(0, p.beat + (Math.abs(off) > 0.5 ? off : off * Math.min(1, real * 6)));
+  }
+
+  /** 更衣室里跳给你看；null = 站好 */
+  async audition(id: string | null) {
+    const dances = id ? await this.rehearse().catch(() => []) : [];
+    const dance = dances.find((d) => d.id === id);
+    if (dance && this.trial?.dance === dance) return;
+    if (this.trial) this.me.reset();
+    this.trial = dance && this.view === 'locker' ? { dance, beat: 0 } : null;
+    if (this.trial) void this.o.sound?.dance(dance!.id, dance!.long / dance!.beats, 0.8);
+    else this.o.sound?.hush();
+  }
+
+  /** win：谁赢了；id：赢的人选的动作。返回跳完一遍要几秒；文件还没到就不演，返回 0 */
+  celebrate(win: 1 | -1, id: string) {
+    const { cheers, match } = this;
+    if (!cheers || !match) return 0;
+    const dance = cheers.dances.find((d) => d.id === id) ?? cheers.dances.find((d) => !d.lose)!;
+    this.me.reset();
+    this.foe.reset();
+    this.reel.clear();
+    this.entry = null;
+    this.party = { win, dance, sulk: cheers.dances.find((d) => d.lose)!, beat: 0, t: 0, bar: -1, shot: '', side: 1 };
+    for (const a of [this.me, this.foe]) {
+      a.figure.headless(false);
+      a.figure.root.visible = true;
+    }
+    this.shuttle.visible = this.spot.mesh.visible = this.ring.group.visible = false;
+    this.arena.net.group.visible = true;
+    this.trail.clear();
+    this.swoosh.forEach((s) => (s.clear(), (s.mesh.visible = false)));
+    this.gauge.forEach((g) => (g.mesh.visible = false));
+    this.target.set(null);
+    this.stand.set(null);
+    this.beam.group.visible = this.lonely.group.visible = true;
+    void this.o.sound?.dance(dance.id, dance.long / dance.beats);
+    return (dance.long / dance.beats) * 16;
+  }
+  get dancing() {
+    return Boolean(this.party);
+  }
+
+  private revel(real: number) {
+    const p = this.party!;
+    const { match, cheers } = this;
+    const { calm } = this.o;
+    this.clock += real;
+    p.t += real;
+    this.keep(p, real);
+    const way = p.win;
+    const [who, other] = way === 1 ? [this.me, this.foe] : [this.foe, this.me];
+    const [f, g] = way === 1 ? [match!.me, match!.foe] : [match!.foe, match!.me];
+    who.cheer(cheers!, p.dance, p.beat, { x: 0, z: way * 3.4, yaw: way === 1 ? 0 : Math.PI }, f.body.hand, 0.03);
+    other.cheer(cheers!, p.sulk, (p.t / p.sulk.long) * p.sulk.beats, { x: 0, z: -way * 1.9, yaw: 0 }, g.body.hand);
+    const bar = Math.floor(p.beat / 4);
+    const inside = p.beat / 4 - bar;
+    // 每一拍亮一下
+    const flash = Math.exp(-(p.beat - Math.floor(p.beat)) * 5);
+    // 第四小节是那一下大的：彩纸、欢呼
+    if (bar !== p.bar) {
+      p.bar = bar;
+      const drop = bar % 4 === 3;
+      if (bar === 0 || drop) this.paper.fire({ x: 0, z: way * 3.4 }, bar === 0 ? 70 : 44, bar === 0 ? 1 : 0.86);
+      this.arena.stands.cheer(drop || bar === 0 ? 1 : 0.55);
+    }
+    who.figure.face.draw(p.dance.id === 'dino' && bar % 4 === 3 ? 'effort' : 'happy', 1, 0);
+    // 走几步，斜眼瞄一下网那边
+    const peek = Math.sin(p.t * 0.9) > 0.72;
+    other.figure.face.draw('tired', 1, peek ? Math.sign(other.at.x || 1) * way : 0);
+    this.beam.aim(who.at, way);
+    this.beam.power(0.8 + 0.45 * flash, 0.3 + 0.12 * flash);
+    this.lonely.aim(other.at, way);
+    this.lonely.power(0.75, 0.3);
+
+    // 分镜：四小节正面、两小节给输家、两小节低机位。减少动态时只有正面
+    const tall = this.camera.aspect < 0.9;
+    // 走台步的：先朝镜头走过来，转身往网前走的时候换到输家那边
+    const walks = p.dance.beats > 16;
+    const turn = bar % 12;
+    const shot = calm ? 'front' : walks ? (turn < 6 ? 'front' : 'loser') : turn < 4 ? 'front' : turn < 6 ? 'loser' : turn < 8 ? 'low' : 'front';
+    const big = bar % 4 === 3 && !calm ? 1 - (1 - Math.min(1, inside * 5)) ** 3 : 0;
+    if (shot !== p.shot) p.side = Math.sign(other.at.x || 1) * way;
+    p.shot = shot;
+    const [home, down] = [way * 3.4, this.aside];
+    const far = tall ? 3.5 + 1.9 * down : 3.9 + 0.5 * down;
+    if (shot === 'front') {
+      this.eye.set(way * (0.5 + 0.12 * Math.sin(p.t * 0.35)), 1.05, home + (walks ? (who.at.z - home) * 0.6 : 0) + way * (far - 0.35 * big));
+      this.look.set(who.at.x * 0.4, 0.95, home);
+      this.shine(V(who.at.x + 1.6, 4.6, who.at.z + way * 4.2), V(who.at.x, 0.9, who.at.z));
+    } else if (shot === 'low') {
+      this.eye.set(-way * 1.5, 0.34, home + way * (far - 0.75));
+      this.look.set(0, 1.02, home);
+      this.shine(V(who.at.x - 1.6, 4.6, who.at.z + way * 4.2), V(who.at.x, 0.9, who.at.z));
+    } else {
+      // 从输家那边看过去：近处一个人低头走，网那边还在跳。站在两个人连线的旁边，两个人都在画面里，谁也不挡谁
+      const line = V(other.at.x - who.at.x, 0, other.at.z - who.at.z).normalize();
+      this.eye.set(other.at.x, 1.45, other.at.z).addScaledVector(line, 3.3 + 1.2 * down).addScaledVector(V(line.z, 0, -line.x), p.side * (tall ? 1.15 : 1.5));
+      const [a, b] = [other, who].map(({ at }) => V(at.x, 1, at.z).sub(this.eye).normalize());
+      this.look.copy(this.eye).addScaledVector(a.add(b), 2);
+      this.shine(V(other.at.x + 1.4, 4.6, other.at.z - way * 4.2), V(other.at.x, 0.9, other.at.z));
+    }
+    this.camera.position.copy(this.eye);
+    this.camera.fov = (tall ? 50 : 38) - 2.5 * big;
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(this.look);
+    this.slide(real);
+    this.house = 0.4 + 0.12 * flash;
+    this.lights();
+    this.paper.update(real);
+    this.burst.update(real);
+    this.arena.stands.groove(p.beat);
+    this.arena.stands.update(real);
+    this.arena.net.update(real);
+  }
+
+  /** 成绩单出来了没有（0–1）：人往空的那边让 */
+  private aside = 0;
+  private cover = { x: 0, y: 0 };
+  /** 成绩单占了画面多少：横屏在右边，竖屏在下面 */
+  makeRoom(cover: { x: number; y: number }) {
+    this.cover = cover;
+  }
+  private slide(real: number) {
+    const want = this.cover.x || this.cover.y ? 1 : 0;
+    if (Math.abs(this.aside - want) < 0.002 && this.aside === want) return;
+    this.aside += (want - this.aside) * (1 - Math.exp(-real * 5));
+    if (Math.abs(this.aside - want) < 0.002) this.aside = want;
+    this.shift = { x: (-this.cover.x / 2) * this.aside, y: (this.cover.y / 2) * this.aside };
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (w && h) this.camera.setViewOffset(w, h, -this.shift.x * w, this.shift.y * h, w, h);
+  }
+
   /** 灯暗的时候，人后面几米以外都沉进黑里 */
   private lights() {
     const k = this.house;
@@ -324,7 +491,7 @@ export class Stage {
   }
 
   /** 更衣室里在挑什么，镜头就凑近看什么 */
-  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'face' = 'player';
+  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'face' | 'win' = 'player';
 
   /** 捏脸：灯再压低、挪到脸的正前方，头发和发带的影子才不落在脸上，选的肤色看着就是那个颜色 */
   portrait() {
@@ -414,6 +581,10 @@ export class Stage {
       dt *= 0.62;
     }
     if (this.entry && this.parade(real)) return;
+    if (this.party) {
+      this.revel(real);
+      return;
+    }
     if (this.house < 1) {
       this.house = Math.min(1, this.house + real / 0.5);
       this.lights();
@@ -429,6 +600,8 @@ export class Stage {
       for (let i = 0; i < n; i++) match.step(dt / n);
     }
     for (const e of match.take()) this.handle(e);
+    // 刚打完，已经切到庆祝了
+    if (this.party) return;
     this.windup();
     // 一场打完，最后一球从低机位慢放一遍
     if (match.phase === 'dead' && match.wait < 1.5 && match.done && !match.demo && !this.replayed && !this.o.calm) {
@@ -441,6 +614,13 @@ export class Stage {
     this.clock += dt;
     this.me.update(dt, match, match.me);
     this.foe.update(dt, match, match.foe);
+    if (this.trial && this.view === 'locker') {
+      this.keep(this.trial, real);
+      const { x, z } = this.me.at;
+      this.floor ??= { x, z };
+      this.me.cheer(this.cheers!, this.trial.dance, this.trial.beat, { ...this.floor, yaw: Math.PI }, match.me.body.hand, 0.03);
+      this.me.figure.face.draw('happy', 1, 0);
+    } else this.floor = null;
     if (dt > 0 && match.phase !== 'ready') this.reel.record(match.clock, [this.me.figure, this.foe.figure], match.shuttle.p);
     this.sweep(this.clock, dt);
     // 脚步：击球前后让一让；一分打完就静下来，下一个球发出来再响
@@ -683,8 +863,8 @@ export class Stage {
       const h = this.me.figure.look.height;
       const t = Math.sin(this.clock * 0.25) * 0.22;
       // 多近、多高
-      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8] }[this.detail];
-      const far = (tall ? (this.detail === 'player' ? 6 : 5) : 3.7) * near;
+      const [near, high] = { player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8] }[this.detail];
+      const far = (tall ? (this.detail === 'player' || this.detail === 'win' ? 6 : 5) : 3.7) * near;
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
     if (this.view === 'watch') {
@@ -721,7 +901,7 @@ export class Stage {
     const ball = m.shuttle.p;
     if (this.view === 'locker') {
       const b = this.me.at;
-      const y = { player: 0.52, shirt: 0.72, racket: 0.5, shoes: 0.09, face: 0.9 }[this.detail];
+      const y = { player: 0.52, win: 0.5, shirt: 0.72, racket: 0.5, shoes: 0.09, face: 0.9 }[this.detail];
       const want = V(b.x, this.me.figure.look.height * y, b.z);
       if (this.detail === 'racket') {
         const { racket } = this.me.figure;

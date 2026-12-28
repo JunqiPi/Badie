@@ -85,20 +85,36 @@ export const SHIRTS: Shirt[] = [
   { id: 'stars', name: 'Night sky', shirt: '#2d2366', dye: '#ffe36e', print: 'stars', trim: '#ff9ac4', shorts: '#2d2366', price: 0, pack: true },
 ];
 
+/** 赢了以后跳什么。动作在 cheers.bin 里，音乐在 tunes.ts 里，三处的 id 一样 */
+export interface Cheer {
+  id: string;
+  name: string;
+  line: string;
+  price: number;
+}
+export const CHEERS: Cheer[] = [
+  { id: 'monkey', name: 'Monkey', line: 'Scoop left, scoop right, shake it all out.', price: 0 },
+  { id: 'trophy', name: 'Trophy', line: 'Knees in, racket up, hold that cup.', price: 0 },
+  { id: 'dino', name: 'Dino', line: 'Tiny arms. Big roar.', price: 150 },
+  { id: 'strut', name: 'Strut', line: 'Right up to the camera and back again.', price: 150 },
+];
+
 export interface Outfit {
   player: string;
   racket: string;
   shoes: string;
   shirt: string;
+  win: string;
   /** 自己捏的脸（features.ts 的 pack）；空的就是还没捏过 */
   face: string;
 }
 
-export const OUTFIT: Outfit = { player: 'you', racket: 'even', shoes: 'court', shirt: 'own', face: '' };
+export const OUTFIT: Outfit = { player: 'you', racket: 'even', shoes: 'court', shirt: 'own', win: 'monkey', face: '' };
 const find = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0];
 export const racketOf = (id: string) => find(RACKETS, id);
 export const shoesOf = (id: string) => find(SHOES, id);
 export const shirtOf = (id: string) => find(SHIRTS, id);
+export const cheerOf = (id: string) => find(CHEERS, id);
 
 /**
  * 打完一场挣多少点：打赢的分、对手多强、赢没赢，局越长越多。

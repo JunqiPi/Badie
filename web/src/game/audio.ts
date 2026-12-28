@@ -10,6 +10,7 @@ import type { GameEvent } from './match.ts';
 import type { Vec } from './physics.ts';
 import type { Step } from './scene/mover.ts';
 import type { Stroke } from './strokes.ts';
+import { compose } from './tunes.ts';
 
 type Hit = Extract<GameEvent, { type: 'hit' }>;
 
@@ -372,6 +373,58 @@ export class Sound {
     g.gain.value = 0.34;
     s.connect(high).connect(g).connect(out);
     s.start(t);
+  }
+
+  // ———— 庆祝的音乐
+
+  private songs = new Map<string, Promise<AudioBuffer>>();
+  private song: { id: string; out: GainNode; source: AudioBufferSourceNode | null; from: number; beat: number } | null = null;
+
+  /** 提前合成好。每拍 beat 秒 */
+  score(id: string, beat: number) {
+    const slices = (list: [number, number, number][], early: number) => list.map(([, hit, end]) => [Math.max(0, hit - early), end] as [number, number]);
+    const made = this.songs.get(id) ?? compose(id, beat, {
+      hits: this.hits, steps: this.steps, hall: this.hall?.buffer ?? null,
+      smash: slices(CLIPS.smash, 0.002), tap: slices(CLIPS.net, 0.002), squeak: slices(STEPS.grip, 0.004),
+    });
+    // 击球声还没下载好就先合成了的，不留着
+    if (this.hits) this.songs.set(id, made);
+    return made;
+  }
+
+  /** 放起来，一直循环。再放同一首不会从头来 */
+  async dance(id: string, beat: number, loud = 1) {
+    const { ctx } = this;
+    if (!ctx || this.song?.id === id) return;
+    this.hush(0.12);
+    const out = ctx.createGain();
+    out.gain.value = loud;
+    out.connect(this.master);
+    const song: NonNullable<typeof this.song> = { id, out, source: null, from: 0, beat };
+    this.song = song;
+    const buffer = await this.score(id, beat).catch(() => null);
+    if (!buffer || this.song !== song || !this.ctx) return;
+    song.source = ctx.createBufferSource();
+    song.source.buffer = buffer;
+    song.source.loop = true;
+    song.source.connect(out);
+    song.from = ctx.currentTime + 0.04;
+    song.source.start(song.from);
+  }
+
+  /** 音乐放到第几拍（耳朵听到的那一刻）；没在放 = null。舞跟着它走 */
+  get beat() {
+    const { ctx, song } = this;
+    if (!ctx || !song?.source || ctx.state !== 'running') return null;
+    return (ctx.currentTime - song.from - (ctx.outputLatency || ctx.baseLatency || 0)) / song.beat;
+  }
+
+  hush(fade = 0.35) {
+    const { ctx, song } = this;
+    this.song = null;
+    if (!ctx || !song) return;
+    song.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3);
+    song.source?.stop(ctx.currentTime + fade * 1.5);
   }
 
   /** 界面的小声音：写分、按钮 */

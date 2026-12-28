@@ -42,7 +42,9 @@ insert into public.game_items (id, price) values
   ('shirt:lavender', 150),
   ('shirt:jade', 150),
   ('shirt:bee', 150),
-  ('shirt:ink', 150);
+  ('shirt:ink', 150),
+  ('win:dino', 150),
+  ('win:strut', 150);
 insert into public.game_items (id, pack) values
   ('racket:gold', true),
   ('racket:candy', true),
@@ -194,7 +196,7 @@ begin
   perform public.game_open();
   select * into s from public.game_saves where user_id = me for update;
   select coalesce(jsonb_object_agg(k, p_outfit ->> k), '{}') into clean
-    from unnest(array['player', 'racket', 'shoes', 'shirt']) k
+    from unnest(array['player', 'racket', 'shoes', 'shirt', 'win']) k
     where p_outfit ->> k ~ '^[a-z-]{1,20}$'
       and (k || ':' || (p_outfit ->> k) = any (s.owned)
         or not exists (select 1 from public.game_items i where i.id = k || ':' || (p_outfit ->> k) and not (i.pack and 'pack:style' = any (s.owned))));

@@ -7,7 +7,7 @@ import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { type Device, type Dir, listen, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
-import { earned, type Outfit } from '../game/kit';
+import { CHEERS, earned, type Outfit } from '../game/kit';
 import { COURT } from '../game/physics';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { canLeap, level, overall } from '../game/ratings';
@@ -76,8 +76,10 @@ const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
 /** 朋友也当成一个对手来画 */
 const rivalOf = (f: Friend, level = 6): Rival => {
   const p = playerOf(f.outfit.player);
-  return { level, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style, racket: f.outfit.racket };
+  return { level, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style, racket: f.outfit.racket, win: f.outfit.win };
 };
+/** 这个对手赢了跳什么 */
+const winOf = (r: Rival) => r.win ?? CHEERS[r.level % CHEERS.length].id;
 type RoomState = { code: string; status: 'waiting' | 'joining' | 'full' | 'failed' | 'left' | 'away' | 'playing'; again: 'no' | 'me' | 'them' };
 /** 连着的断了：对方走了，或者自己切走太久 */
 const goneText = (s: RoomState) => (s.status === 'away' ? t('You were away for too long.') : t('Your friend has left.'));
@@ -100,6 +102,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(false);
+  /** 打完了，正在看赢的人跳：谁赢了 */
+  const [curtain, setCurtain] = useState<1 | -1 | null>(null);
+  const lift = useRef(0);
+  const card = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'room' | 'rank' | 'play' | 'over'>('idle');
   const room = useRef<Room | null>(null);
   const [online, setOnline] = useState<RoomState | null>(null);
@@ -304,6 +310,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     s.play(m, { ...next, look: apart(next.look, lookOf(saved.outfit)) }, saved.view as View, t('You'), saved.outfit);
     resting.current = false;
     s.start();
+    setCurtain(null);
+    // 庆祝动作趁打球的时候下载
+    void s.rehearse().catch(() => {});
     const who = `${next.level} ${next.name}`;
     if (met.current === who || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEntry(null);
@@ -314,6 +323,40 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     }
     met.current = who;
   }, [rival.level]);
+
+  // 先看一段跳舞，成绩单再出来。按一下就直接看成绩单；刚打完手还在按，前半秒不算
+  const unveil = useCallback(() => {
+    window.clearTimeout(lift.current);
+    setCurtain(null);
+  }, []);
+  useEffect(() => {
+    if (curtain === null) return;
+    const from = performance.now();
+    const key = (e: KeyboardEvent) => {
+      if (!['Space', 'Enter', 'Escape'].includes(e.code)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat && performance.now() - from > 600) unveil();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [curtain, unveil]);
+  useEffect(() => () => window.clearTimeout(lift.current), []);
+  // 成绩单出来了：跳舞的人往空的那边让
+  useEffect(() => {
+    const { current: el } = card;
+    const { current: box } = canvas;
+    if (mode !== 'over' || curtain !== null || !el || !box) return;
+    const fit = () => {
+      const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+      if (!a.width || !b.width) return;
+      stage.current?.makeRoom(a.width < b.width * 0.62 ? { x: Math.min(0.6, (b.right - a.left) / b.width), y: 0 } : { x: 0, y: Math.min(0.72, (b.bottom - a.top) / b.height) });
+    };
+    const size = new ResizeObserver(fit);
+    size.observe(el);
+    size.observe(box);
+    return () => size.disconnect();
+  }, [mode, curtain]);
 
   // 出场时按空格、回车、Esc 都是跳过，别传给打球的按键
   useEffect(() => {
@@ -620,6 +663,15 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setBest((b) => ({ ...b, rally: Math.max(b.rally, e.shots.length) }));
       setPoint({ mine: e.to === 1, line: because[e.reason][e.to === 1 ? 0 : 1], key: m.clock });
       sound.current?.tick(e.to === 1);
+      // 快打完了：领先的人的音乐先合成好
+      const lead = m.score[1] >= m.score[-1] ? 1 : -1;
+      if (m.score[lead] >= m.target - 2) {
+        const id = lead === 1 ? progress.outfit.win : winOf(m.rival);
+        void stage.current?.rehearse().then((all) => {
+          const d = all.find((x) => x.id === id);
+          return d && sound.current?.score(d.id, d.long / d.beats);
+        }).catch(() => {});
+      }
     }
     if (e.type === 'over') {
       const mine = m.score[1];
@@ -642,6 +694,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       } else if (!m.online) void ladder.climb({ level: m.rival.level, mine, theirs, target: m.target });
       queueMicrotask(() => void account.finish({ level: m.rival.level, mine, theirs, target: m.target, points }));
       setMode('over');
+      const long = stage.current?.celebrate(e.winner, e.winner === 1 ? progress.outfit.win : winOf(m.rival)) ?? 0;
+      if (long && !calm()) {
+        setCurtain(e.winner);
+        lift.current = window.setTimeout(() => setCurtain(null), long * 1000);
+      }
     }
   };
 
@@ -920,12 +977,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           <span aria-hidden="true" className="game-skip">{t('Skip')}</span>
         </button>
       )}
-      {((mode === 'play' && entry === null) || mode === 'over') && (
+      {mode === 'over' && curtain !== null && (
+        <button type="button" onClick={unveil} aria-label={t('Skip')} className="game-entry">
+          <Nameplate small mine={curtain === 1} look={curtain === 1 ? me.look : rival.look} name={curtain === 1 ? t('You win') : t('{name} wins', { name: nameOf(rival) })} level={null} line={`${score[0]}–${score[1]}`} />
+          <span aria-hidden="true" className="game-skip">{t('Skip')}</span>
+        </button>
+      )}
+      {((mode === 'play' && entry === null) || (mode === 'over' && curtain === null)) && (
         <header className="game-top">
-          <Board rows={[
+          {mode === 'play' && <Board rows={[
             { name: progress.outfit.player === 'you' ? t('You') : personName(me.name), score: score[0], serving: server === 1, mine: true, legs: myLegs },
             { name: nameOf(rival), score: score[1], serving: server === -1, mine: false, legs: theirLegs },
-          ]} />
+          ]} />}
           <div className="ml-auto flex gap-2">
             <HudButton
               icon={progress.muted ? 'soundOff' : 'sound'}
@@ -986,8 +1049,16 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         <Locker
           outfit={progress.outfit} trying={trying} target={progress.target} save={account.save} points={account.points} signedIn={account.signedIn}
           rival={rival} beaten={progress.beaten} onRival={setRival}
-          onLook={(kind) => { if (stage.current) stage.current.detail = kind; }}
-          onTry={(o) => { setTrying(o); stage.current?.wear(o); }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
+          onLook={(kind) => {
+            if (stage.current) stage.current.detail = kind;
+            sound.current?.unlock();
+            if (kind !== 'win') void stage.current?.audition(null);
+          }}
+          onTry={(o) => {
+            setTrying(o);
+            stage.current?.wear(o);
+            if (stage.current?.detail === 'win') void stage.current.audition(o.win);
+          }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
           onBuy={account.buy} onTrain={account.train} price={account.price} onPack={account.checkout} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
         />
       )}
@@ -1012,8 +1083,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           }}
         />
       )}
-      {mode === 'over' && (
-        <div className="pointer-events-auto z-10 m-auto grid max-h-full w-full max-w-md overflow-y-auto overscroll-contain p-1.5 [grid-area:court] max-lg:-mx-1">
+      {mode === 'over' && curtain === null && (
+        <div ref={card} className="game-card pointer-events-auto">
           <Result
             rival={rival} next={next} victory={victory} score={score} best={best} progress={progress}
             onPlay={(r) => start(r, progress)} onLocker={lock} total={account.points}
@@ -1075,9 +1146,9 @@ const Hint = ({ children }: { children: ReactNode }) => (
 
 /** 开场：对手是谁、打法是什么（知道了就有办法打） */
 /** 出场时的名牌：名字大，几级、哪里人小 */
-function Nameplate({ mine, look, name, level, line }: { mine: boolean; look: Look; name: string; level: number | null; line: string }) {
+function Nameplate({ mine, look, name, level, line, small }: { small?: boolean; mine: boolean; look: Look; name: string; level: number | null; line: string }) {
   return (
-    <span className="game-plate" data-mine={mine || undefined}>
+    <span className="game-plate" data-mine={mine || undefined} data-small={small || undefined}>
       <b>{name}</b>
       <span className="flex items-center gap-2">
         {level !== null && <Badge level={level} big />}

@@ -2,7 +2,7 @@
 // 中间就是那个三维的人，点哪件马上穿上看。手机上左右两边合成一张，上面切换
 
 import { useEffect, useRef, useState } from 'react';
-import { type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
+import { CHEERS, type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
 import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from '../game/ratings';
 import type { Rival } from '../game/rivals';
@@ -17,8 +17,8 @@ import type { Standing } from './standings';
 import { signInFirst } from './Shell';
 import { Button, toast } from './ui';
 
-const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt']];
-const LISTS = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS };
+const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt'], ['win', 'Dance']];
+const LISTS = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
 /** 外观包里有哪几件 */
 const PACKED = [...SHIRTS, ...RACKETS, ...SHOES].filter((x) => x.pack);
 const tierName: Record<Tier, string> = { club: 'Club', national: 'National', legend: 'Legend' };
@@ -122,10 +122,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     </header>
     <section aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
       <h2 id="locker" className="text-title3 max-lg:sr-only">{t('Your player')}</h2>
-      <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-4 gap-1 rounded-full border-2 border-stroke bg-surface-muted p-1">
+      <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-[repeat(5,auto)] gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1">
         {TABS.map(([id, name]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onLook(id); onTry(outfit); setAdd({}); }}
-                  className={`press min-h-9 truncate rounded-full px-1 text-footnote font-bold ${tab === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
+                  className={`press min-h-9 truncate rounded-full px-1.5 text-footnote font-bold ${tab === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
         ))}
       </div>
 
@@ -159,10 +159,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
               {'line' in item && !training && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
               {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit face')}</button>}
             </div>
-            <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>
+            {tab !== 'win' && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
           </div>
-          <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
-                can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points} />
+          {tab !== 'win' && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
+                can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points} />}
           {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Get Jump to {n} to unlock the jump smash.', { n: JUMP_FROM })}</p>}
         </div>
       </div>
@@ -283,8 +283,29 @@ function Bars({ now, was, onAdd, can }: { now: Ratings; was: Ratings; onAdd?: (k
   );
 }
 
+/** 四个小人：头的位置，身子和手脚的线，球拍 */
+const POSES: Record<string, { head: [number, number]; body: string; racket: [number, number, number] }> = {
+  monkey: { head: [15, 17], body: 'M20 22 31 26M31 26 25 34 24 43M31 26 37 34 38 43M21 23 17 31 10 35M24 24 33 17 40 15', racket: [8, 37, -140] },
+  trophy: { head: [24, 14], body: 'M24 21V32M24 32 19 37 23 43M24 32 29 37 25 43M24 23 14 18 13 9M24 23 34 18 35 9', racket: [13, 6, 90] },
+  dino: { head: [18, 13], body: 'M21 20 27 31M27 31 21 36 22 43M27 31 34 36 33 43M22 22 16 26 12 24M23 24 18 29 14 28', racket: [12, 23, -25] },
+  strut: { head: [27, 11], body: 'M25 18 23 30M23 30 15 36 11 43M23 30 32 35 37 42M25 20 16 25 10 21M25 20 33 26 39 22', racket: [40, 21, 40] },
+};
+
 function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) {
   const ink = { stroke: '#17140f', strokeWidth: 2.4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  if (kind === 'win') {
+    const { head: [x, y], body, racket: [a, b, turn] } = POSES[id];
+    return (
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <g transform={`rotate(${turn} ${a} ${b})`}>
+          <path d={`M${a} ${b}v-5`} stroke="#17140f" strokeWidth="2.4" />
+          <ellipse cx={a} cy={b - 8.5} rx="3.4" ry="4.4" fill="#ffffff" stroke="#17140f" strokeWidth="2" />
+        </g>
+        <path d={body} stroke="#17140f" strokeWidth="7.6" /><circle cx={x} cy={y} r="5.6" fill="#ffc98f" stroke="#17140f" strokeWidth="2.4" />
+        <path d={body} stroke="#ff7d6b" strokeWidth="3.4" />
+      </svg>
+    );
+  }
   if (kind === 'racket') {
     const r = RACKETS.find((x) => x.id === id)!;
     return (

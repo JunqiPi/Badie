@@ -115,14 +115,19 @@ export class Spot {
 /** 追光：从屋顶斜着打下来的一束，落在地上一圈亮 */
 export class Beam {
   group = new THREE.Group();
-  constructor() {
+  private glow: { value: THREE.Color };
+  private pool: THREE.MeshBasicMaterial;
+  /** tint：光的颜色；wide：光圈多大 */
+  constructor(private tint = '#fff2d1', wide = 1) {
     const cone = new THREE.CylinderGeometry(0.16, 1.05, 7, 40, 1, true).translate(0, 3.5, 0);
     const light = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: 'varying float h; varying vec3 n; varying vec3 v; void main() { h = position.y / 7.0; n = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
       // 边上淡、中间亮，越往下越散
-      fragmentShader: 'varying float h; varying vec3 n; varying vec3 v; void main() { float k = pow(abs(dot(normalize(n), v)), 2.2) * (0.05 + 0.2 * h) * smoothstep(0.0, 0.12, h); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * k, k); }',
+      uniforms: { glow: { value: new THREE.Color(tint) } },
+      fragmentShader: 'uniform vec3 glow; varying float h; varying vec3 n; varying vec3 v; void main() { float k = pow(abs(dot(normalize(n), v)), 2.2) * (0.05 + 0.2 * h) * smoothstep(0.0, 0.12, h); gl_FragColor = vec4(glow * k, k); }',
     });
+    this.glow = light.uniforms.glow;
     const map = sprite(256, (x, s) => {
       const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
       g.addColorStop(0, 'rgba(255,248,226,.62)');
@@ -132,16 +137,88 @@ export class Beam {
       x.fillStyle = g;
       x.fillRect(0, 0, s, s);
     });
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.7), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.7 * wide, 2.7 * wide), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = 0.006;
-    this.group.add(new THREE.Mesh(cone, light), pool);
+    this.pool = pool.material;
+    this.group.add(new THREE.Mesh(cone.scale(wide, 1, wide), light), pool);
     this.group.visible = false;
+  }
+  /** 多亮：1 = 出场时那么亮 */
+  power(cone: number, floor = cone) {
+    this.glow.value.set(this.tint).multiplyScalar(cone);
+    this.pool.color.set(this.tint).multiplyScalar(floor);
   }
   /** 照着这个人；toward：光从哪一侧来 */
   aim(p: { x: number; z: number }, toward: number) {
     this.group.position.set(p.x, 0, p.z);
     this.group.children[0].rotation.set(toward * 0.24, 0, -0.16);
+  }
+}
+
+/** 彩纸：从两边喷上去，慢慢翻着飘下来，落在地上就躺着，下一次再喷上去 */
+export class Confetti {
+  mesh: THREE.InstancedMesh;
+  private bits: { p: THREE.Vector3; v: THREE.Vector3; q: THREE.Quaternion; axis: THREE.Vector3; spin: number; drift: number; down: boolean }[] = [];
+  private next = 0;
+  private m = new THREE.Matrix4();
+  private turn = new THREE.Quaternion();
+  private size = new THREE.Vector3(1, 1, 1);
+
+  constructor(n: number) {
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.05, 0.075), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n);
+    const colors = ['#d4f33f', '#ffe36e', '#ff7d6b', '#8fcdf7', '#9fe8c3', '#c8beff', '#ff9ac4', '#ffffff'].map((c) => new THREE.Color(c));
+    for (let i = 0; i < n; i++) {
+      this.mesh.setColorAt(i, colors[i % colors.length]);
+      this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), spin: 0, drift: 0, down: true });
+    }
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  clear() {
+    this.mesh.visible = false;
+    for (const b of this.bits) b.p.set(0, -5, 0), (b.down = true);
+  }
+
+  /** 从 at 两边往上喷 n 片 */
+  fire(at: { x: number; z: number }, n: number, high = 1) {
+    this.mesh.visible = true;
+    const r = Math.random;
+    for (let i = 0; i < n; i++) {
+      const b = this.bits[this.next];
+      this.next = (this.next + 1) % this.bits.length;
+      const side = i % 2 ? 1 : -1;
+      b.p.set(at.x + side * 1.75, 0.1, at.z - 0.5 + (r() - 0.5) * 0.3);
+      b.v.set(-side * (0.2 + r() * 1.9), (5.6 + r() * 4.4) * high, (r() - 0.45) * 2.2);
+      b.q.set(r() - 0.5, r() - 0.5, r() - 0.5, r() - 0.5).normalize();
+      b.axis.set(r() - 0.5, (r() - 0.5) * 0.4, r() - 0.5).normalize();
+      b.spin = 6 + r() * 9;
+      b.drift = r() * 7;
+      b.down = false;
+    }
+  }
+
+  update(dt: number) {
+    if (!this.mesh.visible) return;
+    this.bits.forEach((b, i) => {
+      if (!b.down) {
+        // 冲上去很快被空气拖住，然后一秒落一米左右，左右晃着下来
+        b.v.multiplyScalar(Math.exp(-dt * 2.1));
+        b.v.y -= dt * 2.5;
+        b.drift += dt * 3.4;
+        b.p.addScaledVector(b.v, dt);
+        b.p.x += Math.sin(b.drift) * 0.35 * dt;
+        b.q.premultiply(this.turn.setFromAxisAngle(b.axis, b.spin * dt));
+        if (b.p.y < 0.012) {
+          b.p.y = 0.008 + (i % 9) * 0.0006;
+          b.q.setFromEuler(new THREE.Euler(-Math.PI / 2, 0, b.drift));
+          b.down = true;
+        }
+      }
+      this.mesh.setMatrixAt(i, this.m.compose(b.p, b.q, this.size));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

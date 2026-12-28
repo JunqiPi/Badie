@@ -8,7 +8,7 @@ import type { Trained } from '../game/roster';
 import { currentLocale } from './i18n';
 import { problem, supabase } from './supabase';
 
-export type Kind = 'player' | 'racket' | 'shoes' | 'shirt';
+export type Kind = 'player' | 'racket' | 'shoes' | 'shirt' | 'win';
 /** 付费外观包：买了以后，标着 pack 的都能穿 */
 export const PACK = 'pack:style';
 export interface GameSave {

@@ -76,7 +76,20 @@ const smooth = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export async function loadMoves(url: string): Promise<MoveLibrary> {
+/** 庆祝、落寞：一圈接得上的真人动作。long 是一圈几秒，beats 是一圈几拍 */
+export interface Dance {
+  id: string;
+  s: number;
+  long: number;
+  beats: number;
+  lose: boolean;
+}
+export interface CheerLibrary {
+  streams: Stream[];
+  dances: Dance[];
+}
+
+async function open(url: string) {
   const buffer = await unzip(url);
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length)));
@@ -86,6 +99,16 @@ export async function loadMoves(url: string): Promise<MoveLibrary> {
     const p = start + s.at;
     return { id: s.id, n: s.n, t0: s.t0, plants: s.plants, times: new Uint16Array(buffer, p, s.n), hips: new Int16Array(buffer, p + pad, s.n * 4), q: new Uint32Array(buffer, p + pad + s.n * 8, s.n * N) };
   });
+  return { head, streams };
+}
+
+export async function loadCheers(url: string): Promise<CheerLibrary> {
+  const { head, streams } = await open(url);
+  return { streams, dances: head.dances };
+}
+
+export async function loadMoves(url: string): Promise<MoveLibrary> {
+  const { head, streams } = await open(url);
   for (const m of head.strokes as Move[]) m.hop = [air(streams[m.s], m.t[0] - 0.1, m.t[0] + 0.25), m.t[2] > 0 ? air(streams[m.s], m.t[2] - HOP, m.t[2] + 0.05) : 0];
   return { racket: Q().fromArray(head.racket.q), reach: head.racket.reach, streams, moves: head.strokes, rests: head.rests };
 }
@@ -491,6 +514,10 @@ export class Mover {
   reset() {
     this.play = null;
     this.parading = 0;
+    if (this.dancing) {
+      this.figure.root.scale.setScalar(this.size);
+      this.dancing = false;
+    }
     this.recent = [];
     this.fresh = true;
     this.steps.length = 0;
@@ -527,6 +554,34 @@ export class Mover {
   }
   /** 正在出场：放多快；0 = 没在出场 */
   private parading = 0;
+
+  /**
+   * 庆祝、落寞：姿势和脚步都照片段，站在 at（场地坐标）、面朝 yaw（弧度，0 = 朝 +z）。
+   * beat 是从开始到现在几拍；bob 是跟着拍子一伸一缩多少，动画片里的那种弹
+   */
+  cheer(lib: CheerLibrary, d: Dance, beat: number, at: { x: number; z: number; yaw: number }, hand: 1 | -1, bob = 0) {
+    const a = this.figure;
+    const { root } = a;
+    this.dancing = true;
+    this.size = a.look.height / 1.775;
+    const { size, pose } = this;
+    // 拍点上压低、变宽，拍子中间弹高
+    const up = 1 - bob * Math.cos(2 * Math.PI * beat);
+    root.scale.set((size * hand) / Math.sqrt(up), size * up, size / Math.sqrt(up));
+    root.rotation.y = at.yaw;
+    root.position.set(at.x, 0, at.z);
+    const turns = beat / d.beats;
+    sample(lib.streams[d.s], (turns - Math.floor(turns)) * d.long, pose);
+    pose.q.forEach((q, i) => a.rot[i].copy(q));
+    a.pos[0].copy(pose.hips);
+    a.chain();
+    a.racket.quaternion.copy(a.rot[B.RightHand]).multiply(this.lib.racket);
+    a.apply();
+    const [s, c] = [Math.sin(at.yaw), Math.cos(at.yaw)];
+    const [x, z] = [pose.hips.x * hand * size, pose.hips.z * size];
+    this.at.set(at.x + x * c + z * s, pose.hips.y * size, at.z - x * s + z * c);
+  }
+  private dancing = false;
 
   // ———— 场地坐标 ↔ 人自己的坐标（x = 自己的左、z 朝网、网在 0；左手的人镜像）
 

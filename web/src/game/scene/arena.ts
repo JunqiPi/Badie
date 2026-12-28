@@ -285,7 +285,7 @@ function boards(accent: string) {
 /** 看台：四面台阶、座椅、观众。观众是一个网格画很多遍，颜色每人不同，起伏在着色器里做。球迷手里拿充气棒，喝彩时有手机闪光 */
 export class Stands {
   group = new THREE.Group();
-  private uniforms = { time: { value: 0 }, excite: { value: 0 } };
+  private uniforms = { time: { value: 0 }, excite: { value: 0 }, pulse: { value: 0 }, groove: { value: 0 } };
   private fans: THREE.InstancedMesh;
   private all: number;
   private want = 0;
@@ -377,7 +377,7 @@ export class Stands {
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec3 aSkin; attribute vec3 aHair; attribute float aPhase; attribute vec3 kind; uniform float time; uniform float excite; varying vec3 vWear;')
+        .replace('#include <common>', '#include <common>\nattribute vec3 aSkin; attribute vec3 aHair; attribute float aPhase; attribute vec3 kind; uniform float time; uniform float excite; uniform float pulse; uniform float groove; varying vec3 vWear;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
@@ -385,7 +385,7 @@ export class Stands {
           vWear = k < .5 ? vec3(.055, .05, .10) : k < 1.5 ? instanceColor : k < 2.5 ? aSkin : aHair;
           // 观众压暗、偏紫，退到后面去，让人和球跳出来
           vWear = mix(vWear * .27, vec3(.034, .024, .085), .38);
-          float beat = sin(time * (5. + 3. * aPhase) + aPhase * 40.);
+          float beat = mix(sin(time * (5. + 3. * aPhase) + aPhase * 40.), pulse, groove * step(.3, fract(aPhase * 7.)));
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来
           float hand = smoothstep(.2, .34, position.z) * step(1.5, k) * step(k, 2.5) * step(position.y, .45);
@@ -432,11 +432,11 @@ export class Stands {
     stickM.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aHold; uniform float time; uniform float excite;')
+        .replace('#include <common>', '#include <common>\nattribute vec2 aHold; uniform float time; uniform float excite; uniform float pulse; uniform float groove;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          float beat = sin(time * (5. + 3. * aHold.y) + aHold.y * 40.);
+          float beat = mix(sin(time * (5. + 3. * aHold.y) + aHold.y * 40.), pulse, groove);
           float up = min(1., excite * 1.4);
           float lie = mix(1.3, 0., up);
           transformed.yz = mat2(cos(lie), sin(lie), -sin(lie), cos(lie)) * transformed.yz;
@@ -506,6 +506,11 @@ export class Stands {
 
   cheer(amount: number) {
     this.want = Math.max(this.want, amount);
+  }
+  /** 全场跟着音乐一起上下；beat = 第几拍，null = 各拍各的 */
+  groove(beat: number | null) {
+    this.uniforms.groove.value = beat === null ? 0 : 1;
+    this.uniforms.pulse.value = beat === null ? 0 : -Math.cos(2 * Math.PI * beat);
   }
 
   update(dt: number) {

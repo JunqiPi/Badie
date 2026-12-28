@@ -1,7 +1,7 @@
 -- 小游戏的存档：点数上限、两场间隔、一天上限、买东西、换装、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000003101', 'g1@test.local'), ('00000000-0000-0000-0000-000000003102', 'g2@test.local');
@@ -36,6 +36,8 @@ select throws_ok($$ select public.game_buy('shirt:tiger') $$, '22023', 'unknown_
 select is((public.game_wear('{"player": "you", "shirt": "tiger", "face": "2.1.0.6.4.3.7"}'))->'outfit', '{"player": "you", "face": "2.1.0.6.4.3.7"}'::jsonb, '捏的脸存得下，没买外观包的球衣穿不上');
 select is((public.game_wear('{"face": "2.1.0.6"}'))->'outfit', '{}'::jsonb, '乱写的脸不收');
 select is((public.game_wear('{"player": "li", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
+select is((public.game_wear('{"win": "trophy"}'))->'outfit', '{"win": "trophy"}'::jsonb, '送的胜利动作能用');
+select is((public.game_wear('{"win": "dino"}'))->'outfit', '{}'::jsonb, '没买的胜利动作用不了');
 
 -- 加点
 reset role;

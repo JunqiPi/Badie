@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.ts';
 import { standAt } from '../src/game/input.ts';
-import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
+import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
 import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { COURT, vec } from '../src/game/physics.ts';
@@ -173,8 +173,8 @@ test('点数：赢强的多、赢弱的少，用强太多的球员刷不动；�
 
 test('价目表：数据库里的价钱和网页上的一样', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20270102000000_game_saves.sql', import.meta.url), 'utf8');
-  const there = Object.fromEntries([...sql.matchAll(/\('((?:player|racket|shoes|shirt):[a-z-]+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
-  const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['shoes', SHOES], ['shirt', SHIRTS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
+  const there = Object.fromEntries([...sql.matchAll(/\('((?:player|racket|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
+  const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);
 });
 

@@ -5,7 +5,7 @@ import { pack, unpack } from '../game/features';
 import { type Ack, Line, type Sent } from '../game/line';
 import type { Wire } from '../game/match';
 import { playerOf } from '../game/roster';
-import { OUTFIT, racketOf, shirtOf, shoesOf, type Outfit } from '../game/kit';
+import { OUTFIT, racketOf, shirtOf, cheerOf, shoesOf, type Outfit } from '../game/kit';
 import { supabase } from './supabase';
 
 export interface Friend {
@@ -66,6 +66,7 @@ const safe = (o: Partial<Outfit> | undefined): Outfit => ({
   racket: racketOf(String(o?.racket ?? '')).id,
   shoes: shoesOf(String(o?.shoes ?? '')).id,
   shirt: shirtOf(String(o?.shirt ?? '')).id,
+  win: cheerOf(String(o?.win ?? '')).id,
   face: o?.face ? pack(unpack(String(o.face))) : '',
 });
 const finite = (o: unknown): boolean => (typeof o === 'number' ? Number.isFinite(o) && Math.abs(o) < 1e10 : o && typeof o === 'object' ? Object.values(o).every(finite) : true);
