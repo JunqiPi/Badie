@@ -1,7 +1,7 @@
 // 赛前：左边选自己（球员、球拍、球鞋、球衣），右边选对手，下面选打到几分、开始。
 // 中间就是那个三维的人，点哪件马上穿上看。手机上左右两边合成一张，上面切换
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
 import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from '../game/ratings';
@@ -83,6 +83,13 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     // 已经有的，点了就是穿上
     if (owns(save, tab, id)) onWear({ ...outfit, [tab]: id });
   }
+  // 手机上那一排放不下：换一栏时，把正穿着的那件滚到看得见的地方
+  const worn = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const li = worn.current;
+    const ul = li?.parentElement;
+    if (li && ul) ul.scrollLeft = li.offsetLeft - ul.offsetLeft - (ul.clientWidth - li.clientWidth) / 2;
+  }, [tab]);
   const paid = 'pack' in item && Boolean(item.pack);
   async function buy() {
     setBusy(true);
@@ -128,7 +135,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
             const on = trying[tab] === x.id;
             const have = owns(save, tab, x.id);
             return (
-              <li key={x.id} className="snap-start">
+              <li key={x.id} ref={outfit[tab] === x.id ? worn : undefined} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
                         className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
                   <Swatch kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />

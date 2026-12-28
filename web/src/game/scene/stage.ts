@@ -683,7 +683,7 @@ export class Stage {
       const h = this.me.figure.look.height;
       const t = Math.sin(this.clock * 0.25) * 0.22;
       // 多近、多高
-      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.94] }[this.detail];
+      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8] }[this.detail];
       const far = (tall ? (this.detail === 'player' ? 6 : 5) : 3.7) * near;
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
