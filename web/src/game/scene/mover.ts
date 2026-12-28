@@ -318,7 +318,9 @@ const WANT: Record<Grip, Record<string, number>> = {
 /** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮 */
 const who = (id: string) => (id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
-const DIVE = { fore: { 'dive-fore': 0, fore: 2.2 }, back: { 'dive-back': 0, back: 2.2 } };
+const DIVE = { fore: { 'dive-fore': 0, fore: 3.4 }, back: { 'dive-back': 0, back: 3.4 } };
+/** 扑出去人在空中，比跑着能多过去一截 */
+const FLY = 1.4;
 
 /** 拍子上的点：离握拍点多远、偏左右多少 */
 const PROBES: [number, number][] = [[0.14, 0], [0.24, 0], [0.34, 0], [0.42, 0.075], [0.42, -0.075], [0.5, 0.09], [0.5, -0.09], [0.6, 0]];
@@ -334,6 +336,8 @@ const BLEND = 0.26;
 const HOP = 0.3;
 /** 玩家还没挥：停在击球前这么久的姿势（拍子已经架满） */
 const LOADED = 0.115;
+/** 上身探出去最快多快（米/秒） */
+const LEAN = 5;
 /** 发球：碰到球前这么久，手才松开 */
 const LET_GO = 0.09;
 
@@ -360,6 +364,8 @@ export class Mover {
   /** 身子为了够球多移的那一截：换片段时接住，慢慢还回去 */
   private lent = V();
   private slip = V();
+  /** 上身探出去多少 */
+  private tilt = V();
   private feet = [0, 1].map(() => ({ at: V(), from: V(), t: 9, T: 0.24, down: true, lift: 0 }));
   private ankle = [V(), V()];
   private recent: Move[] = [];
@@ -415,7 +421,7 @@ export class Mover {
 
   // ———— 挑片段
 
-  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean) {
+  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number) {
     let best: Move | null = null;
     let low = Infinity;
     for (const m of this.lib.moves) {
@@ -426,7 +432,9 @@ export class Mover {
       const gz = goal.z - m.at[2] - here.z;
       const tall = goal.y - m.h;
       // 够高了往下补容易，不够高往上补难
-      let cost = kind + Math.abs(tall) * 2.4 + Math.max(0, tall - 0.1) * (m.jump > 0.05 ? 2 : 6) + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
+      let cost = kind + Math.abs(tall) * 2.4 + Math.max(0, tall - 0.1) * (m.jump > 0.05 ? 2 : 6) + Math.max(0, tall - 0.55) * 8 + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
+      // 挪到头也够不着的，不挑
+      cost += Math.max(0, Math.hypot(gx - m.go[0], gz - m.go[1]) - most * (m.k === 'dive' ? FLY : 1)) * 5;
       cost += Math.abs(Math.log(need / Math.max(0.25, have))) * 0.7;
       cost += Math.abs(m.pos[1] + m.go[1] + m.at[2] - goal.z) * 0.08;
       if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 1.6) * 0.25;
@@ -463,6 +471,7 @@ export class Mover {
     this.drop = first ? { x: 0, t: 9 } : { x: now.hips.y - this.pose.hips.y, t: 0 };
     if (first) this.slip.set(0, 0, 0);
     else this.slip.set(now.hips.x - this.pose.hips.x - play.d0.x, 0, now.hips.z - this.pose.hips.z - play.d0.z).add(this.lent);
+    this.tilt.set(0, 0, 0);
     this.feet.forEach((f, i) => {
       f.from.copy(this.ankle[i]);
       f.t = first ? 9 : 0;
@@ -557,7 +566,9 @@ export class Mover {
     const left = goal.x > here.x;
     const lunge = c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
     const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
-    const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30);
+    // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
+    const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1);
+    const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most);
     const need = m.t[1] - m.t[0];
     // 时间不够就从中间接，时间多就晚点起动
     const skip = Math.max(0, need - have * 1.32);
@@ -569,8 +580,8 @@ export class Mover {
     play.d1.set(goal.x - m.at[0] - this.pose.hips.x, 0, goal.z - m.at[2] - this.pose.hips.z);
     // 够不到的球：尽力追，但不滑过去
     const extra = vb.subVectors(play.d1, play.d0);
-    const most = (c ? 2.4 : 0.5) * Math.min(1.2, have);
-    if (extra.length() > most) play.d1.copy(play.d0).addScaledVector(extra.normalize(), most);
+    const far = most * (m.k === 'dive' ? FLY : 1);
+    if (extra.length() > far) play.d1.copy(play.d0).addScaledVector(extra.normalize(), far);
     play.sweet.set(this.pose.hips.x + m.at[0], m.h, this.pose.hips.z + m.at[2]).add(play.d1);
     play.d2.copy(play.d1);
     // 刚从地上爬起来：接得慢一点
@@ -814,11 +825,14 @@ export class Mover {
     const dip = off.y > 0 ? off.y * 0.9 : off.y * 0.5 + Math.min(0, off.y + 0.2) * 0.5;
     this.lowered = w * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 : 0.07);
     const flat = Math.hypot(off.x, off.z);
-    const lean = flat > 0 ? (w * Math.min(0.32, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
+    const lean = flat > 0 ? (w * Math.min(f.dive ? 0.46 : 0.32, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
+    // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
+    vb.set(off.x * lean, 0, off.z * lean).sub(this.tilt);
+    this.tilt.addScaledVector(vb, this.fresh ? 1 : Math.min(1, (LEAN * dt) / Math.max(1e-6, vb.length())));
 
     for (let i = 0; i < N; i++) a.rot[i].copy(pose.q[i]);
     const owe = this.seamAt < 0.3 ? 1 - smooth(this.seamAt / 0.3) : 0;
-    this.lent.set(off.x * lean, this.lowered, off.z * lean).addScaledVector(this.slip, owe);
+    this.lent.set(this.tilt.x, this.lowered, this.tilt.z).addScaledVector(this.slip, owe);
     a.pos[0].copy(pose.hips).add(this.lent);
     a.chain();
 
@@ -887,8 +901,8 @@ export class Mover {
         this.last.copy(move);
       } else {
         move.copy(off).multiplyScalar(w);
-        move.x -= off.x * lean;
-        move.z -= off.z * lean;
+        move.x -= this.tilt.x;
+        move.z -= this.tilt.z;
         move.y -= this.lowered;
         // 碰球那帧多补的一点，慢慢还回去
         this.owed *= Math.exp(-dt * 16);
@@ -897,7 +911,7 @@ export class Mover {
       const l = move.length();
       if (l > 0.45) move.multiplyScalar(0.45 / l);
       if (this.settled) {
-        this.last.copy(move).sub(vb.copy(off).multiplyScalar(w).sub(vc.set(off.x * lean, this.lowered, off.z * lean)));
+        this.last.copy(move).sub(vb.copy(off).multiplyScalar(w).sub(vc.set(this.tilt.x, this.lowered, this.tilt.z)));
         this.owed = 1;
       }
     }

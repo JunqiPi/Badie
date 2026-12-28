@@ -98,10 +98,11 @@ function watch(start: number, human: boolean) {
   }
 }
 
-for (const s of [1, 2]) watch(s, false);
-for (const s of [4, 5]) watch(s, true);
+for (let s = 1; s < 5; s++) watch(s, false);
+for (let s = 5; s < 17; s++) watch(s, true);
+const dives = far.filter((r) => r[1].includes('鱼跃'));
 const cm = (x: number) => (x * 100).toFixed(1);
-console.log(`拍面离球：中位 ${cm(at(misses, 0.5))}，90% ${cm(at(misses, 0.9))}，最大 ${cm(at(misses, 1))} 厘米（${misses.length} 拍）`);
+console.log(`拍面离球：中位 ${cm(at(misses, 0.5))}，90% ${cm(at(misses, 0.9))}，最大 ${cm(at(misses, 1))} 厘米（${misses.length} 拍）；鱼跃 ${dives.length} 拍，其中超过 30 厘米 ${dives.filter((r) => r[0] > 0.3).length}`);
 console.log(far.toSorted((a, b) => b[0] - a[0]).slice(0, 9).map((r) => r[1]).join('\n'));
 console.log(`踩住的脚滑动：中位 ${at(slides, 0.5).toFixed(3)}，90% ${at(slides, 0.9).toFixed(2)} 米/秒`);
 console.log(`跑动：99% ${at(hips, 0.99).toFixed(1)}，最大 ${at(hips, 1).toFixed(1)} 米/秒\n${runs.toSorted((a, b) => b[0] - a[0]).slice(0, 8).map((r) => r[1]).join('\n')}`);
