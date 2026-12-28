@@ -15,7 +15,6 @@ import { t } from './i18n';
 import { Icon } from './icons';
 import { Badge } from './Ladder';
 import { Arrival, BuyPoints, Points, Purchases } from './PointShop';
-import { navigate } from './router';
 import { count, money, type PointShop } from './buying';
 import type { Standing } from './standings';
 import { signInFirst } from './Shell';
@@ -148,8 +147,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   return (
     <>
     <header className="game-top pointer-events-none flex items-center justify-between gap-2">
-      {/* 登录的人从 /arena/ 进来：一步回到首页（发现），不停在小游戏的封面 */}
-      <button type="button" onClick={() => (location.pathname.startsWith('/arena/') ? navigate('/') : onClose())} aria-label={t('Leave the game')} title={t('Leave the game')}
+      <button type="button" onClick={onClose} aria-label={t('Leave the game')} title={t('Leave the game')}
               className="button button-quiet pointer-events-auto size-11 min-h-0! rounded-full! p-0! whitespace-nowrap xl:w-auto xl:px-4!">
         <Icon name="x" className="size-5" /><span className="max-xl:hidden">{t('Leave the game')}</span>
       </button>

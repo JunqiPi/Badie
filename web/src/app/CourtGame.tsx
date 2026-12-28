@@ -29,6 +29,7 @@ import { myName, newCode, Room, roomLink, roomOf, type Friend } from './online';
 import { PlayForReal } from './PlayForReal';
 import { t, useLocale } from './i18n';
 import { Icon } from './icons';
+import { navigate } from './router';
 import { Button, toast } from './ui';
 
 type Kit = {
@@ -641,6 +642,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     forfeit();
     room.current?.quit();
     room.current = null;
+    // 登录的人从 /arena/ 进来：一步回到首页（发现），不停在小游戏的封面
+    if (location.pathname.startsWith('/arena/')) return navigate('/');
     setOnline(null);
     setMode('idle');
     setMenu(false);
@@ -1095,7 +1098,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
                   {t('Play the game')}
                 </button>
               )}
-              <a href="#courts" className="button button-lg button-quiet whitespace-nowrap max-sm:flex-auto max-sm:px-4">{t('Find a court')}</a>
+              <a href={location.pathname.startsWith('/arena/') ? '/courts/' : '#courts'} className="button button-lg button-quiet whitespace-nowrap max-sm:flex-auto max-sm:px-4">{t('Find a court')}</a>
             </div>
           </div>
         </div>

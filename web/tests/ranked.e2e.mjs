@@ -72,6 +72,17 @@ try {
   await page.getByRole('banner').getByRole('link', { name: 'Mini game', exact: true }).click();
   await page.getByRole('button', { name: 'Play the game' }).waitFor({ timeout: SLOW });
   assert.equal(new URL(page.url()).pathname, '/arena/');
+  // 封面上的“找球馆”：这里没有首页那段地图，打开球馆页
+  await page.getByRole('link', { name: 'Find a court', exact: true }).click();
+  await page.waitForURL(/\/courts\/$/);
+  await page.getByRole('heading', { level: 1 }).first().waitFor();
+  // 打到一半从菜单退出：一步回到发现页
+  await page.goto(`${base}/arena/?locker`);
+  await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: SLOW });
+  await page.getByRole('button', { name: 'Menu' }).click({ timeout: SLOW });
+  await page.getByRole('button', { name: 'Leave the game' }).click();
+  await page.getByRole('heading', { name: 'Discover' }).waitFor();
+  assert.equal(new URL(page.url()).pathname, '/');
   await page.goto(`${base}/arena/?ranked`);
   await find(page).click({ timeout: SLOW });
   await page.getByText('If nobody is free, you’ll play a clone of another player, run by the computer.').waitFor();
