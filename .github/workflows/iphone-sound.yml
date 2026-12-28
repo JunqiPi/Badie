@@ -1,0 +1,44 @@
+name: iPhone sound check
+
+# 在 iPhone 模拟器的 Safari 里打开线上的小游戏，量声音出来没有。改了声音以后手动跑一次
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - ".github/workflows/iphone-sound.yml"
+      - "web/tests/iphone-sound.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-sound-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  listen:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot iPhone
+        run: |
+          UDID=$(cd Badie-iOS && python3 scripts/pick_simulator.py)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b | tail -2
+          sudo safaridriver --enable || true
+          node --version
+      - name: Play and listen
+        timeout-minutes: 10
+        run: node web/tests/iphone-sound.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-sound
+          path: iphone.png
+          if-no-files-found: ignore
+          retention-days: 5
