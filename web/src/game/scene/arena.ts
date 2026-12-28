@@ -3,6 +3,7 @@
 // 颜色按 Badie 的样子来：地胶绿、墨色描边、柠檬和马卡龙色的牌子；球要看得清，所以对面背后压暗、上面更暗
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURT, netHeight } from '../physics.ts';
 
 export const PALETTE = {
@@ -324,7 +325,7 @@ export class Stands {
           float k = kind.x * 3.;
           vWear = k < .5 ? vec3(.055, .05, .10) : k < 1.5 ? instanceColor : k < 2.5 ? aSkin : aHair;
           // 观众压暗、偏紫，退到后面去，让人和球跳出来
-          vWear = mix(vWear * .36, vec3(.030, .022, .075), .3);
+          vWear = mix(vWear * .27, vec3(.034, .024, .085), .38);
           float beat = sin(time * (5. + 3. * aPhase) + aPhase * 40.);
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来
@@ -570,6 +571,35 @@ export interface Arena {
   dispose(): void;
 }
 
+/** 不动的东西按材质合成一个网格：画面一样，手机上每帧少画一百多次 */
+function bake(group: THREE.Group) {
+  group.updateMatrixWorld(true);
+  const home = group.matrixWorld.clone().invert();
+  const sets = new Map<string, THREE.Mesh[]>();
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || Array.isArray(m.material)) return;
+    const key = [m.material.uuid, m.castShadow, m.receiveShadow, m.renderOrder, Object.keys(m.geometry.attributes).sort()].join();
+    sets.set(key, [...(sets.get(key) ?? []), m]);
+  });
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const parts = list.map((m) => (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(home.clone().multiply(m.matrixWorld)));
+    const merged = mergeGeometries(parts);
+    for (const p of parts) p.dispose();
+    if (!merged) continue;
+    const one = new THREE.Mesh(merged, list[0].material);
+    one.castShadow = list[0].castShadow;
+    one.receiveShadow = list[0].receiveShadow;
+    one.renderOrder = list[0].renderOrder;
+    for (const m of list) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    group.add(one);
+  }
+}
+
 /** detail：0–1，手机上观众少一点 */
 export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeometry, accent: string, detail: number): Arena {
   const group = new THREE.Group();
@@ -581,6 +611,7 @@ export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeome
   const officials = judges(fan);
   const lamps = roof();
   group.add(officials, floor(), net.group, boards(accent), stands.group, lamps, walls(), screen.mesh, umpire);
+  for (const g of [officials, stands.group, lamps, umpire]) bake(g);
 
   // 反光用的环境：同样的灯、暗场馆，拍成一张全景
   const pmrem = new THREE.PMREMGenerator(renderer);

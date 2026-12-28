@@ -396,7 +396,9 @@ export class Stage {
     if (this.view === 'watch') {
       const t = this.clock * 0.05;
       const wide = tall ? 1.35 : 1;
-      return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5), fov: tall ? 54 : 40 };
+      // 近处的人退到底线，镜头跟着退、抬高，脚不出画
+      const deep = Math.max(0, this.me.at.z - 3.2);
+      return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4 + deep * 0.42, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5 + deep * 0.75), fov: tall ? 54 : 42 };
     }
     if (this.view === 'behind') {
       // 跟着自己走，退到底线也要看得见脚
@@ -418,7 +420,7 @@ export class Stage {
     const eye = this.camera.position;
     const ball = m.shuttle.p;
     if (this.view === 'watch') {
-      const want = V(ball.x * 0.18, 1.1 + Math.max(0, ball.y - 2.5) * 0.1, ball.z * 0.14 - 0.6);
+      const want = V(ball.x * 0.18, 1.1 + Math.max(0, ball.y - 2.5) * 0.1 - Math.max(0, this.me.at.z - 3.2) * 0.12, ball.z * 0.14 - 0.6);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 2.2));
       this.camera.lookAt(this.look);
       return;

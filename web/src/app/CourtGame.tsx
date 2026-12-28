@@ -285,7 +285,11 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     if (!m || m.demo) return;
     const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0.05;
     if (should !== serving) setServing(should);
-    if (s.replaying !== rerun) setRerun(s.replaying);
+    if (s.replaying !== rerun) {
+      setRerun(s.replaying);
+      // 看过回放，得分卡不再出来第二次
+      if (!s.replaying) setPoint(null);
+    }
     if (m.phase === 'dead' && !m.done && m.wait < 0.3 && wiped.current !== m.score[1] + m.score[-1]) {
       wiped.current = m.score[1] + m.score[-1];
       setWipe(m.clock);
@@ -626,11 +630,11 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
           {RIVALS.map((r) => {
             const open = r.level <= progress.open;
             return (
-              <li key={r.level}>
+              <li key={r.level} className="max-w-9 flex-1">
                 <button
                   type="button" disabled={!open} onClick={() => onPlay(r)}
                   aria-label={`${t('Level {n}', { n: r.level })} · ${r.name}`} title={open ? `${r.name}, ${t(r.city)}` : undefined}
-                  className={`press grid size-8 place-items-center rounded-full border-2 text-footnote font-black sm:size-9 ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
+                  className={`press grid aspect-square w-full place-items-center rounded-full border-2 text-footnote font-black ${progress.beaten.includes(r.level) ? 'border-stroke bg-lime text-on-accent' : open ? 'border-stroke bg-surface' : 'border-dashed border-ink-tertiary text-ink-tertiary'}`}
                 >
                   {r.level}
                 </button>
@@ -648,6 +652,6 @@ const Stat = ({ label, value, tint, record }: { label: string; value: string; ti
   <div className={`tile relative grid gap-0.5 rounded-2xl! px-3.5 py-2.5 text-on-accent ${tint}`}>
     <dt className="text-footnote font-bold">{label}</dt>
     <dd className="text-title3 font-black tabular-nums">{value}</dd>
-    {record && <dd className="chip animate-pop absolute -top-2.5 right-2 bg-lime">{t('New best')}</dd>}
+    {record && <dd className="chip animate-pop absolute -top-4 right-2 bg-lime">{t('New best')}</dd>}
   </div>
 );

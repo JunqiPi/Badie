@@ -184,7 +184,7 @@ export class Sound {
     const bright = 0.75 + 0.4 * c;
     // 线床：打正了是一声脆响，音高随力道略高；打偏了发闷，还带一点拍框的“咔”
     this.burst(out, t, 'bandpass', 1500 * bright, 1350, 0.9, 5.2, 0.0006, 0.0042 + 0.003 * power);
-    this.burst(out, t, 'highpass', 2600 * bright, 2600, 0.6, 1.5 * c * (0.35 + power), 0.0005, 0.0034);
+    this.burst(out, t, 'highpass', 2600 * bright, 2600, 0.6, 0.85 * c * (0.35 + power), 0.0005, 0.0034);
     this.burst(out, t, 'bandpass', 820, 700, 1.4, 1.5, 0.001, 0.008);
     this.tone(out, t, 1240 * bright, 1010, 0.75 * c, 0.0075, 'triangle');
     if (c < 0.62) {
@@ -193,10 +193,10 @@ export class Sound {
     }
     if (power > 0.45) {
       // 杀球：胸口能感觉到的那一下
-      this.tone(out, t, 150, 70, 0.42 * power, 0.026);
-      this.burst(out, t, 'lowpass', 520, 180, 0.7, 0.7 * power, 0.0008, 0.014);
+      this.tone(out, t, 170, 90, 0.17 * power, 0.02);
+      this.burst(out, t, 'bandpass', 560, 420, 0.8, 4.2 * power, 0.0008, 0.011);
       // 厚的那一层：1000 赫兹上下，十来毫秒；后面拍线再余振一小会儿
-      this.burst(out, t, 'bandpass', 1080, 940, 1.1, 3.4 * power, 0.0008, 0.011);
+      this.burst(out, t, 'bandpass', 1080, 940, 1.1, 6.5 * power, 0.0008, 0.011);
       this.tone(out, t + 0.004, 1120 * bright, 1060 * bright, 0.1 * power * c, 0.034);
     }
     if (soft) this.tone(out, t, 720, 660, 0.24, 0.02);
@@ -217,7 +217,7 @@ export class Sound {
     if (miss) this.burst(out, t, 'bandpass', 900, 420, 1.4, 0.9, 0.05, 0.05, 0.24);
     else {
       this.burst(out, t, 'bandpass', 480, over ? 1500 : 1000, 1.1, 0.9, 0.085, 0.012, 0.13);
-      if (over) this.burst(out, t + 0.03, 'highpass', 2600, 4200, 0.6, 0.16, 0.06, 0.01, 0.1);
+      if (over) this.burst(out, t + 0.03, 'bandpass', 2200, 3000, 0.8, 0.2, 0.06, 0.01, 0.1);
     }
   }
 
@@ -247,9 +247,12 @@ export class Sound {
     if (!ctx || this.muted) return;
     const t = ctx.currentTime;
     const out = this.at(s.at, own, 0.12);
-    out.gain.value = (own ? 0.15 : 0.12) * (0.45 + s.weight);
-    this.tone(out, t, 118, 72, 0.9, 0.02);
-    this.burst(out, t, 'bandpass', 620 + 380 * Math.random(), 420, 0.9, 0.75, 0.002, 0.016);
+    out.gain.value = (own ? 0.24 : 0.18) * (0.45 + s.weight);
+    // 落脚是几粒很短的“嗒、沙”，不是一声“咚”：低音一多就像踩在水缸上
+    this.tone(out, t, 130, 90, 0.07, 0.012);
+    this.burst(out, t, 'bandpass', 520 + 300 * Math.random(), 420, 0.8, 2.6, 0.002, 0.007);
+    this.burst(out, t + 0.006 + 0.006 * Math.random(), 'bandpass', 1500 + 900 * Math.random(), 1200, 0.9, 1.0, 0.0015, 0.006);
+    this.burst(out, t + 0.022 + 0.014 * Math.random(), 'bandpass', 2400, 1700, 0.9, 0.4, 0.004, 0.014);
     if (s.brake > 0.12) {
       // 刹车：胶底在地胶上磨一下
       this.scrape(out, t, s.brake);
@@ -277,11 +280,11 @@ export class Sound {
     const ctx = this.ctx!;
     const long = 0.07 + 0.11 * brake;
     const s = this.loop();
-    const band = this.filter('bandpass', 1900 + 700 * Math.random(), 1.3);
-    band.frequency.exponentialRampToValueAtTime(1250, t + long);
+    const band = this.filter('bandpass', 1500 + 600 * Math.random(), 1.2);
+    band.frequency.exponentialRampToValueAtTime(1000, t + long);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.62 * brake, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.55 * brake, t + 0.014);
     g.gain.setTargetAtTime(0, t + long * 0.55, long * 0.22);
     const grip = ctx.createGain();
     grip.gain.value = 0.62;

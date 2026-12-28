@@ -108,13 +108,15 @@ export class Reel {
     const s = this.shot!;
     const x = this.at - s.t;
     const out = s.p.x >= 0 ? -1 : 1;
-    const a = 0.95 + x * 0.16;
+    // 网前球从正侧面看，机位留在他这半场，不隔着网
+    const net = Math.max(0, Math.min(1, (3.6 - Math.abs(s.p.z)) / 1.6));
+    const a = 0.95 + net * 1.05 + x * 0.16;
     const far = tall ? 4.6 : 3.7;
     const body = v0.set(s.p.x, 0, s.p.z);
     camera.position.set(
       Math.max(-4.4, Math.min(4.4, body.x + out * Math.sin(a) * far)),
       0.72,
-      body.z - s.side * Math.cos(a) * far,
+      s.side * Math.max(0.7, s.side * (body.z - s.side * Math.cos(a) * far)),
     );
     v1.set(body.x, 1.25 + Math.max(0, s.p.y - 2) * 0.5, body.z);
     camera.fov = tall ? 62 : 46;

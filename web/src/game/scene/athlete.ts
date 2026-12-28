@@ -148,7 +148,8 @@ export class Athlete {
       const kind = name.startsWith('hair-') ? 'hair' : name;
       const material = (this.materials[kind] ??= make[kind]());
       const mesh = new THREE.SkinnedMesh(geometry, material);
-      mesh.castShadow = true;
+      // 鞋带、滚边这些小件的影子落在大件的影子里，不用再画一遍
+      mesh.castShadow = kind === 'hair' || ['skin', 'head', 'shirt', 'shorts', 'upper'].includes(kind);
       // 身上不接影子：平涂的明暗只看朝向，干净
       mesh.frustumCulled = false;
       this.root.add(mesh);
