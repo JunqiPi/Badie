@@ -233,10 +233,10 @@ export const scatter = (b: Body, spread: number, short = false) =>
 /** 杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去 */
 export const ready = (c: Pick<Contact, 'stretch' | 'p'>) => (1 - Math.min(1, Math.max(0, c.stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Math.min(1, Math.max(0, c.p.y - 2.05) / 0.35));
 
-/** 最快的杀球，米/秒：550 公里（解球路时还会多给百分之二） */
-const FASTEST = 539 / 3.6;
+/** 最快的杀球，米/秒：550 公里 */
+const FASTEST = 549 / 3.6;
 /** 点得完美、站得好，十次里有一次打得特别顺。力气越大越赚：力气 99 的跳起来能到 550 公里，新手几乎不加 */
-const lucky = (q: Request, set: number) => (q.quality > 0.9 && set > 0.6 && q.random() < 0.1 ? 1 + (0.06 + 0.07 * q.random()) * Math.min(1, Math.max(0, (q.smash - 72) / 51)) : 1);
+const lucky = (q: Request, set: number) => (q.quality > 0.9 && set > 0.6 && q.random() < 0.1 ? 1 + (0.06 + 0.11 * q.random()) * Math.min(1, Math.max(0, (q.smash - 72) / 51)) : 1);
 
 /** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
 export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
@@ -303,7 +303,7 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
       // 人没到球后面，拍面压不下来：球又慢又平
       d = Math.min(6.1, d + 1.5 * (1 - ready(c)));
-      net = 0.06 + 0.2 * (1 - ready(c));
+      net = 0.05 + 0.08 * (1 - ready(c));
       break;
     }
     case 'kill':
@@ -368,7 +368,7 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   r += gauss(q.random) * (loose + (short ? 0.28 : 0.42) * s);
   d += gauss(q.random) * (loose + (short ? 0.32 : 0.44) * s);
   // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
-  net += Math.min(0.34, bad * (short ? 0.26 : 0.14));
+  net += Math.min(0.34, bad * (short ? 0.26 : stroke === 'smash' || stroke === 'jump-smash' ? 0.05 : 0.14));
   let over = gauss(q.random) * (0.012 + 0.014 * q.spread + (stroke === 'net' ? 0.09 : 0.13) * s + 0.07 * weary(b));
   // 滚网：蹭着白带翻过去
   const cord = stroke === 'net' && q.random() < cordChance(q.spread, q.quality, c.stretch, weary(b));
@@ -411,9 +411,22 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
  * 往下压：力气够不到想打的地方，就落得近一点；离网太远、力气又小，就擦着网平平地过去。
  * 杀球再没力气也不会往天上飞
  */
-function down(from: Vec, far: Side, target: Spot, cap: number, margin: number) {
+function down(from: Vec, far: Side, want: Spot, cap: number, margin: number) {
+  // 杀球是一条往下的直线：先找全力打、刚好擦网的最陡那一条，落点只在它附近挪。再往深处打就得抬拍面，看着像吊球
+  const line = toWorld(far, want);
+  let [low, high] = [-45, 9];
+  for (let i = 0; i < 9; i++) {
+    const mid = (low + high) / 2;
+    if ((strongest(from, line, mid * DEG, cap).flight.clearance ?? -1) >= margin) high = mid;
+    else low = mid;
+  }
+  const full = strongest(from, line, high * DEG, cap);
+  const steep = Math.abs(full.flight.land.z);
+  if (steep <= 6.5 && want.d <= steep + 0.05 && high < 3) return full;
+  const target = { r: want.r, d: Math.min(6.5, Math.max(steep, Math.min(steep + 0.5, want.d))) };
   for (let d = target.d; d > 1.5; d -= 0.4) {
-    const shot = flattest(from, toWorld(far, { r: target.r, d }), { cap, margin, highest: 3 });
+    // flattest 最后修球路时会多给百分之二
+    const shot = flattest(from, toWorld(far, { r: target.r, d }), { cap: Math.min(cap, FASTEST / 1.02), margin, highest: 3 });
     if (shot) return shot;
   }
   const to = toWorld(far, target);

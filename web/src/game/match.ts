@@ -971,7 +971,7 @@ export class Match {
     if (!steps.some(([burst, dive, stride]) => go(burst, dive, stride)) && (auto ? f.fate === 'save' : !f.fooled && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下
       wait = Math.min(wait, 0.05);
-      go(2.6, lunge + 1);
+      if (!go(2.6, lunge + 1)) go(3, lunge + 1.4);
     }
     if (!f.contact) {
       f.body.agility = skill.agility;

@@ -478,6 +478,8 @@ export class Mover {
   private ankle = [V(), V()];
   private recent: Move[] = [];
   private seen = -1;
+  /** 上次站好的是哪一分的位置（每一分规则层都会给一个新的） */
+  private stood: Fighter['home'] | null = null;
   private idle = 0;
   private swayed = 0;
   /** 刚走过的那几段，不连着重复 */
@@ -719,8 +721,10 @@ export class Mover {
     const here = this.shown[0].hips;
     const receiving = match.phase === 'rally' && match.hitter !== f.side;
     if (match.phase === 'ready') {
-      if (this.fresh || this.seen !== -2) {
+      // 每一分都要重新站位：发球直接得分时，发球的人这一分没接过球，光看 seen 会以为已经站好了
+      if (this.fresh || this.seen !== -2 || this.stood !== f.home) {
         this.seen = -2;
+        this.stood = f.home;
         this.fresh = true;
         const home = this.spot(f.home.r, f.home.d, V());
         const serving = match.server === f.side;
