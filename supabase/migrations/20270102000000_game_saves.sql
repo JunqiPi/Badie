@@ -7,7 +7,7 @@
 -- - 自己的那个人从新手练起：每一项用点数加，越往上越贵，最多 90
 
 create table public.game_items (
-  id text primary key check (id ~ '^(player|racket|shoes|shirt):[a-z-]+$'),
+  id text primary key check (id ~ '^(player|racket|shoes|shirt|win):[a-z-]+$'),
   -- 多少点；外观包里的没有点数价
   price int check (price > 0),
   pack boolean not null default false,

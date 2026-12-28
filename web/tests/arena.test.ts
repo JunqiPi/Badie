@@ -173,6 +173,9 @@ test('点数：赢强的多、赢弱的少，用强太多的球员刷不动；�
 
 test('价目表：数据库里的价钱和网页上的一样', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20270102000000_game_saves.sql', import.meta.url), 'utf8');
+  // 数据库只收认得的种类：加一种装备，这条规则也要跟着加
+  const kinds = new RegExp(sql.match(/check \(id ~ '([^']+)'\)/)![1]);
+  for (const [, id] of sql.matchAll(/^ {2}\('([a-z]+:[a-z-]+)', (?:\d+|true)\)/gm)) assert.match(id, kinds);
   const there = Object.fromEntries([...sql.matchAll(/\('((?:player|racket|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]));
   const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);
