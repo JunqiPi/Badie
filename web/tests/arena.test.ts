@@ -177,9 +177,10 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
   assert.deepEqual(there, here);
 });
 
-test('联机：两台机器各算各的，网络有延迟，比分和每一分的结果还是一样', () => {
-  const random = seeded(77);
-  const [A, B] = [playerOf('you'), playerOf('zack')].map((p) => ({ ...p, even: level(p.ratings, 82) }));
+for (const [one, two, seed] of [['you', 'zack', 77], ['kirito', 'li', 6]] as const) test(`联机：两台机器各算各的，网络有延迟，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {
+  const random = seeded(seed);
+  const cords: string[][] = [[], []];
+  const [A, B] = [playerOf(one), playerOf(two)].map((p) => ({ ...p, even: level(p.ratings, 82) }));
   const side = (me: typeof A, foe: typeof A, first: boolean) =>
     new Match({ ...RIVALS[5], hand: foe.hand, skill: skillOf(foe.even) }, { target: 5, random, human: humanSkill(me.even), hand: me.hand, online: { first } });
   const games = [side(A, B, true), side(B, A, false)];
@@ -193,6 +194,7 @@ test('联机：两台机器各算各的，网络有延迟，比分和每一分�
       g.step(1 / 60);
       for (const e of g.take()) {
         if (e.type === 'hit') when[i] = null;
+        if (e.type === 'tape' && e.over) cords[i].push(`${e.side === (i ? -1 : 1)} ${e.cord}`);
         if (e.type === 'point') said[i].push(`${e.to === (i ? -1 : 1)} ${e.reason} ${e.shots.length}`);
       }
       if (g.phase === 'ready' && g.server === 1 && g.wait <= 0) g.press(random() < 0.5 ? 'deep' : 'soft', random() * 2 - 1);
@@ -216,6 +218,8 @@ test('联机：两台机器各算各的，网络有延迟，比分和每一分�
   }
   assert.ok(games.every((g) => g.phase === 'over'), '两边都打完了');
   assert.deepEqual(said[0], said[1]);
+  assert.deepEqual(cords[0], cords[1]);
+  if (one === 'kirito') assert.ok(cords[0].some((c) => c.endsWith('true')), cords[0].join());
   assert.deepEqual([games[0].score[1], games[0].score[-1]], [games[1].score[-1], games[1].score[1]]);
 });
 
@@ -529,7 +533,7 @@ test('放网高低看控球：手稳的贴着网过，Kirito 点准了常打出�
   assert.ok(star.miss < 0.03 && novice.miss < 0.15, `${star.miss} ${novice.miss}`);
 });
 
-test('滚网：球蹭着白带翻过去，两边算出来一样，对方接得到', () => {
+test('滚网：球蹭着白带翻过去，对方接得到', () => {
   let rolled = 0;
   let back = 0;
   for (let g = 0; g < 4; g++) {
