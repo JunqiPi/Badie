@@ -1,0 +1,5 @@
+obj/
+bin/
+# 全套对照数据太大，用 golden.ts 现生成；仓库里只留小样
+*.jsonl
+!sample.jsonl

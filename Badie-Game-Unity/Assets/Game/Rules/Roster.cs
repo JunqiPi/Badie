@@ -1,0 +1,204 @@
+// 能选的球员。名字都是编的；顶尖那几位写的是打法类型，不用任何真人的名字、长相、国籍和赞助。
+// 买球员只用打球挣的点数，不卖钱。
+//
+// 对应网页版的 roster.ts
+
+using static Badie.Rules.JsMath;
+using static Badie.Rules.KitRules;
+using static Badie.Rules.RatingsRules;
+
+namespace Badie.Rules
+{
+    public enum Tier { Club, National, Legend }
+
+    public sealed class Player
+    {
+        public string Id, Name;
+        public Tier Tier;
+        public int Hand;
+        /// <summary>一句话说打法（英文原文 = 翻译的 key）</summary>
+        public string Line;
+        public Ratings Ratings;
+        public Look Look;
+        /// <summary>用哪位真实球员的动作：0 控制型，1 高个子重炮，2 弹跳型重炮</summary>
+        public int Style;
+        /// <summary>招牌反手杀：反手高点能打出正手几成力</summary>
+        public double? Backhand;
+        public int Price;
+    }
+
+    public static class RosterRules
+    {
+        static Ratings R(double power, double speed, double stamina, double touch, double defence, double craft, double jump) =>
+            new Ratings { Power = power, Speed = speed, Stamina = stamina, Touch = touch, Defence = defence, Craft = craft, Jump = jump };
+
+        public static readonly Player[] Roster =
+        {
+            new Player
+            {
+                Id = "you", Name = "You", Tier = Tier.Club, Hand = 1, Style = 3, Price = 0, Line = "Starts out like everyone else. Win points and train.", Ratings = R(50, 52, 52, 50, 50, 44, 44),
+                Look = new Look { Skin = "#e8b48f", Hair = "#2a1d16", Cut = "short", Shirt = "#d4f33f", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.76, Number = "7" },
+            },
+            new Player
+            {
+                Id = "nok", Name = "Nok", Tier = Tier.Club, Hand = 1, Style = 0, Price = 400, Line = "Soft hands, light arm. Wins at the net.", Ratings = R(56, 67, 66, 78, 63, 68, 54),
+                Look = new Look { Skin = "#c98f63", Hair = "#1c1512", Cut = "bun", Shirt = "#ffb3cf", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.65, Number = "3", Thick = -0.008, Shoulder = -0.022 },
+            },
+            new Player
+            {
+                Id = "min-jun", Name = "Min-jun", Tier = Tier.Club, Hand = 1, Style = 1, Price = 600, Line = "Flat and fast. Hates long rallies.", Ratings = R(74, 71, 60, 63, 74, 58, 66),
+                Look = new Look { Skin = "#edc19d", Hair = "#201a17", Cut = "short", Shirt = "#a8d8ff", Trim = "#17140f", Shorts = "#ffffff", Shoes = "#d4f33f", Height = 1.78, Number = "4" },
+            },
+            new Player
+            {
+                Id = "priya", Name = "Priya", Tier = Tier.Club, Hand = -1, Style = 0, Price = 800, Line = "Left-handed. Every angle comes from the other side.", Ratings = R(70, 74, 70, 72, 69, 70, 67),
+                Look = new Look { Skin = "#a86a43", Hair = "#17110e", Cut = "tail", Shirt = "#c8beff", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffb3cf", Height = 1.72, Number = "5", Thick = -0.007, Shoulder = -0.016 },
+            },
+            new Player
+            {
+                Id = "kai", Name = "Kai Luo", Tier = Tier.National, Hand = 1, Style = 0, Price = 2200, Line = "Trained since seven. Runs down everything.", Ratings = R(74, 90, 88, 78, 84, 74, 74),
+                Look = new Look { Skin = "#e6b48c", Hair = "#17110e", Cut = "crop", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.75, Number = "21", Thick = -0.004, Shoulder = -0.006 },
+            },
+            new Player
+            {
+                Id = "miao", Name = "Miao Sun", Tier = Tier.National, Hand = 1, Style = 0, Price = 2400, Line = "Holds the racket still until you move.", Ratings = R(70, 82, 82, 90, 80, 90, 66),
+                Look = new Look { Skin = "#f0c9a8", Hair = "#17110e", Cut = "tail", Shirt = "#9fe8c3", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.7, Number = "12", Thick = -0.008, Shoulder = -0.02 },
+            },
+            new Player
+            {
+                Id = "yang", Name = "Yang Zhao", Tier = Tier.National, Hand = 1, Style = 1, Price = 2600, Line = "Lift it short and the rally is over.", Ratings = R(90, 80, 78, 76, 74, 72, 90),
+                Look = new Look { Skin = "#dba67c", Hair = "#17110e", Cut = "short", Shirt = "#17140f", Trim = "#ffc98f", Shorts = "#17140f", Shoes = "#ffc98f", Height = 1.86, Number = "16", Thick = 0.004, Shoulder = 0.012 },
+            },
+            new Player
+            {
+                Id = "kirito", Name = "Kirito", Tier = Tier.Legend, Hand = -1, Style = 0, Price = 6000, Line = "Left hand, no mistakes. Lets you beat yourself.", Ratings = R(82, 93, 97, 100, 97, 97, 78),
+                Look = new Look { Skin = "#eec3a0", Hair = "#4a3021", Cut = "crop", Shirt = "#ffffff", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.75, Number = "2", Eye = "#5a3a26", Thick = -0.003, Shoulder = -0.004 },
+            },
+            new Player
+            {
+                Id = "cheng", Name = "Cheng", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6200, Line = "A wall with a smash. Nothing gets through.", Ratings = R(92, 88, 96, 90, 99, 88, 91),
+                Look = new Look { Skin = "#e2ad84", Hair = "#17110e", Cut = "crop", Shirt = "#ffe36e", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.87, Number = "9", Thick = 0.007, Shoulder = 0.016 },
+            },
+            new Player
+            {
+                Id = "wayne", Name = "Wayne", Tier = Tier.Legend, Hand = 1, Style = 0, Price = 6500, Line = "Fastest feet in the game.", Ratings = R(90, 99, 94, 95, 94, 88, 92),
+                Look = new Look { Skin = "#d8a273", Hair = "#17110e", Cut = "short", Shirt = "#a8d8ff", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.72, Number = "8", Thick = -0.003, Shoulder = -0.002 },
+            },
+            new Player
+            {
+                Id = "anders", Name = "Anders", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6800, Line = "Tall and steep. Smashes from the very back.", Ratings = R(97, 90, 91, 90, 93, 87, 90),
+                Look = new Look { Skin = "#f3cdb0", Hair = "#c9a36a", Cut = "short", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#ffffff", Shoes = "#ffffff", Height = 1.94, Number = "10", Eye = "#3f7fa8", Thick = 0.003, Shoulder = 0.014 },
+            },
+            new Player
+            {
+                Id = "zack", Name = "Zack", Tier = Tier.Legend, Hand = 1, Style = 2, Backhand = 0.84, Price = 6800, Line = "Smashes hardest, even with the backhand. Tires sooner.", Ratings = R(99, 93, 82, 87, 86, 82, 99),
+                Look = new Look { Skin = "#d9a57b", Hair = "#17110e", Cut = "crop", Shirt = "#17140f", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.86, Number = "11", Thick = 0.006, Shoulder = 0.012 },
+            },
+            new Player
+            {
+                Id = "li", Name = "Li", Tier = Tier.Legend, Hand = -1, Style = 2, Price = 7200, Line = "Left-handed and complete. Saves the best for the big points.", Ratings = R(93, 96, 93, 94, 95, 96, 92),
+                Look = new Look { Skin = "#dca67d", Hair = "#17110e", Cut = "crop", Shirt = "#d4f33f", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.78, Number = "1", Thick = 0.003, Shoulder = 0.006 },
+            },
+        };
+
+        public static Player PlayerOf(string id)
+        {
+            foreach (var p in Roster) if (p.Id == id) return p;
+            return Roster[0];
+        }
+
+        /// <summary>自己的人练成什么样了（trained：每一项加了多少）。别的球员练不了</summary>
+        public static Ratings TrainedRatings(string player, in Ratings trained = default) => player == "you" ? Plus(PlayerOf("you").Ratings, trained) : PlayerOf(player).Ratings;
+
+        /// <summary>这一身上场时的能力值：球员 + 球拍 + 球鞋。自己的人加上装备也不过 90</summary>
+        public static Ratings RatingsOf(Outfit o, in Ratings trained = default)
+        {
+            var all = Plus(Plus(TrainedRatings(o.Player, trained), RacketOf(o.Racket).Add), ShoesOf(o.Shoes).Add);
+            if (o.Player == "you") for (var i = 0; i < Ratings.Count; i++) all[i] = Min(TrainMax, all[i]);
+            return all;
+        }
+
+        /// <summary>能力值加上这位球员的招牌球</summary>
+        public static Skill SkillFor(string player, in Ratings r)
+        {
+            var s = SkillOf(r);
+            s.Backhand = PlayerOf(player).Backhand;
+            return s;
+        }
+
+        /// <summary>玩家操作的人：选球归玩家，跑动和力气归球员；等球掉到舒服的高度再打，留出看球的时间</summary>
+        public static Skill HumanSkill(in Ratings r, string player = "you")
+        {
+            var s = SkillFor(player, r);
+            s.Eager = 0.45;
+            s.Sense = 0;
+            s.Hold = 0;
+            return s;
+        }
+
+        public static Look LookOf(Outfit o)
+        {
+            var look = PlayerOf(o.Player).Look;
+            // 捏的脸只给自己的那个人，别的球员长什么样是定好的
+            var own = o.Player == "you" && !string.IsNullOrEmpty(o.Face) ? FeaturesRules.WithFace(look, FeaturesRules.Unpack(o.Face)) : look.Copy();
+            own.Name ??= o.Player == "you" ? "" : PlayerOf(o.Player).Name;
+            own.Number ??= "1";
+            var shirt = ShirtOf(o.Shirt);
+            if (shirt.Colour != "")
+            {
+                own.Shirt = shirt.Colour;
+                own.Trim = shirt.Trim;
+                own.Shorts = shirt.Shorts;
+                own.Print = shirt.Print;
+                own.Dye = shirt.Dye;
+            }
+            if (o.Shoes != "court")
+            {
+                var shoes = ShoesOf(o.Shoes);
+                own.Shoes = shoes.Color;
+                own.Accent = shoes.Accent;
+                own.Gum = shoes.Gum;
+            }
+            return own;
+        }
+
+        /// <summary>两个人撞衫了：对手换客场球衣</summary>
+        public static Look Apart(Look theirs, Look mine)
+        {
+            if (theirs.Shirt != mine.Shirt) return theirs;
+            var white = mine.Shirt == "#ffffff";
+            var l = theirs.Copy();
+            l.Shirt = white ? "#ff7d6b" : "#ffffff";
+            l.Trim = white ? "#ffffff" : "#ff7d6b";
+            l.Print = "plain";
+            return l;
+        }
+
+        static Rival Tour(string id, int level, Taste taste)
+        {
+            var p = PlayerOf(id);
+            return new Rival { Level = level, Name = p.Name, City = "World Tour", Country = "", Path = "", Hand = p.Hand, Line = p.Line, Skill = SkillFor(id, p.Ratings), Taste = taste, Look = p.Look, Style = p.Style };
+        }
+
+        /// <summary>九级都打过了，还有六位顶尖球员等着</summary>
+        public static readonly Rival[] TourRivals =
+        {
+            Tour("anders", 10, new Taste { Smash = 1.9, JumpSmash = 1.9, Clear = 1.2 }),
+            Tour("zack", 11, new Taste { Smash = 2.2, JumpSmash = 2.2, Drive = 1.4 }),
+            Tour("wayne", 12, new Taste { Net = 1.5, Drop = 1.3, Cross = 1.4 }),
+            Tour("cheng", 13, new Taste { Smash = 1.5, JumpSmash = 1.5, Body = 1.6, Clear = 1.2 }),
+            Tour("kirito", 14, new Taste { Net = 1.8, Drop = 1.4, Lift = 1.2, Repeat = 1.4 }),
+            Tour("li", 15, new Taste { Smash = 1.4, JumpSmash = 1.4, Net = 1.4, Cross = 1.5 }),
+        };
+
+        public static readonly Rival[] Opponents = Join(RivalsRules.Rivals, TourRivals);
+
+        static Rival[] Join(Rival[] a, Rival[] b)
+        {
+            var all = new Rival[a.Length + b.Length];
+            a.CopyTo(all, 0);
+            b.CopyTo(all, a.Length);
+            return all;
+        }
+    }
+}

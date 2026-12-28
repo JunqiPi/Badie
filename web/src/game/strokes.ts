@@ -233,6 +233,9 @@ export const scatter = (b: Body, spread: number, short = false) =>
 /** 杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去 */
 export const ready = (c: Pick<Contact, 'stretch' | 'p'>) => (1 - Math.min(1, Math.max(0, c.stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Math.min(1, Math.max(0, c.p.y - 2.05) / 0.35));
 
+/** 人站到位了几成。踩着点刚好赶到（伸展 0.4 上下）算到位，被拉开了、扑着打的才往下掉 */
+export const settled = (c: Pick<Contact, 'stretch'>) => 1 - Math.min(1, Math.max(0, c.stretch - 0.45) / 0.45);
+
 /** 最快的杀球，米/秒：550 公里 */
 const FASTEST = 549 / 3.6;
 /** 点得完美、站得好，十次里有一次打得特别顺。力气越大越赚：力气 99 的跳起来能到 550 公里，新手几乎不加 */

@@ -1,0 +1,255 @@
+// 九个对手，对应 Badie 的 1–9 级。难度不只是“更快更准”，每个人有自己的打法，像真的在各地球馆碰到的人。
+// 名字都是编的，不影射任何真球员
+//
+// 对应网页版的 rivals.ts
+
+namespace Badie.Rules
+{
+    /// <summary>一个人的本事。用 class：对手表、比赛里指的是同一份</summary>
+    public sealed class Skill
+    {
+        /// <summary>脚下</summary>
+        public double Agility;
+        /// <summary>耐力</summary>
+        public double Stamina;
+        /// <summary>看清球到起动，秒</summary>
+        public double Reaction;
+        /// <summary>手的稳定，越小越稳</summary>
+        public double Spread;
+        /// <summary>打到甜点的把握：击球质量的平均值</summary>
+        public double Touch;
+        /// <summary>杀球出手速度上限，米/秒</summary>
+        public double Smash;
+        /// <summary>力气：后场能不能把球打到底线，0.5–1.1</summary>
+        public double Strength;
+        /// <summary>起跳能多够多高，米</summary>
+        public double Jump;
+        /// <summary>接杀，0–1</summary>
+        public double Defence;
+        /// <summary>抢点：0 等球掉下来打，1 见高就打</summary>
+        public double Eager;
+        /// <summary>选球有多清醒：0 随手打，1 每次都打最难受的</summary>
+        public double Sense;
+        /// <summary>会不会记住你爱打哪（提前往那边靠）</summary>
+        public double Reads;
+        /// <summary>停顿、晃一下再出手的概率</summary>
+        public double Hold;
+        /// <summary>反手高点能打出正手几成力。多数人五六成，招牌反手杀的人八成多</summary>
+        public double? Backhand;
+
+        /// <summary>前面十三项，不算反手</summary>
+        public const int Count = 13;
+
+        public double this[int i]
+        {
+            get
+            {
+                switch (i)
+                {
+                    case 0: return Agility;
+                    case 1: return Stamina;
+                    case 2: return Reaction;
+                    case 3: return Spread;
+                    case 4: return Touch;
+                    case 5: return Smash;
+                    case 6: return Strength;
+                    case 7: return Jump;
+                    case 8: return Defence;
+                    case 9: return Eager;
+                    case 10: return Sense;
+                    case 11: return Reads;
+                    default: return Hold;
+                }
+            }
+            set
+            {
+                switch (i)
+                {
+                    case 0: Agility = value; break;
+                    case 1: Stamina = value; break;
+                    case 2: Reaction = value; break;
+                    case 3: Spread = value; break;
+                    case 4: Touch = value; break;
+                    case 5: Smash = value; break;
+                    case 6: Strength = value; break;
+                    case 7: Jump = value; break;
+                    case 8: Defence = value; break;
+                    case 9: Eager = value; break;
+                    case 10: Sense = value; break;
+                    case 11: Reads = value; break;
+                    default: Hold = value; break;
+                }
+            }
+        }
+
+        public Skill Copy() => (Skill)MemberwiseClone();
+    }
+
+    /// <summary>各种球的偏好：1 = 不偏不倚，不写也是 1</summary>
+    public sealed class Taste
+    {
+        public double? Clear, Smash, JumpSmash, Drop, Drive, Push, Kill, Lift, Net, Block, Cross, Body, Repeat;
+
+        public double? Of(Stroke stroke)
+        {
+            switch (stroke)
+            {
+                case Stroke.Clear: return Clear;
+                case Stroke.Smash: return Smash;
+                case Stroke.JumpSmash: return JumpSmash;
+                case Stroke.Drop: return Drop;
+                case Stroke.Drive: return Drive;
+                case Stroke.Push: return Push;
+                case Stroke.Kill: return Kill;
+                case Stroke.Lift: return Lift;
+                case Stroke.Net: return Net;
+                case Stroke.Block: return Block;
+                default: return null;
+            }
+        }
+    }
+
+    public sealed class Look
+    {
+        /// <summary>印在背后的名字和号码</summary>
+        public string Name, Number;
+        /// <summary>眼珠的颜色；不写就照原来的画</summary>
+        public string Eye;
+        public string Skin;
+        public string Hair;
+        /// <summary>发型：short、bun、curly、tail、crop、band</summary>
+        public string Cut;
+        public string Shirt;
+        public string Trim;
+        public string Shorts;
+        public string Shoes;
+        /// <summary>球衣上的花和它的颜色；不写就是一个颜色</summary>
+        public string Print;
+        public string Dye;
+        /// <summary>球鞋的第二个颜色和鞋底；不写就照球衣配</summary>
+        public string Accent;
+        public string Gum;
+        public double Height;
+        /// <summary>身板：全身厚薄（米，正的更壮）、肩宽窄（每边，米）；0 是标准身材</summary>
+        public double Thick, Shoulder;
+        /// <summary>捏出来的脸；没有就是原来画的那种</summary>
+        public Drawn? Face;
+
+        public Look Copy() => (Look)MemberwiseClone();
+    }
+
+    public sealed class Rival
+    {
+        public int Level;
+        public string Name;
+        /// <summary>网站上的城市：国家代码 + 城市页</summary>
+        public string City;
+        /// <summary>纬度、经度</summary>
+        public double Lat, Lon;
+        public string Country;
+        public string Path;
+        public int Hand;
+        /// <summary>一句话说打法（英文原文 = 翻译的 key）</summary>
+        public string Line;
+        public Skill Skill;
+        public Taste Taste;
+        public Look Look;
+        /// <summary>动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有</summary>
+        public int? Style;
+        /// <summary>朋友自己选的球拍；电脑对手的跟着球衣配</summary>
+        public string Racket;
+        /// <summary>别的玩家的克隆体：人是他的，电脑在打</summary>
+        public bool Clone;
+        /// <summary>赢了以后跳什么；没写就按等级轮着来</summary>
+        public string Win;
+
+        public Rival Copy() => (Rival)MemberwiseClone();
+    }
+
+    public static class RivalsRules
+    {
+        static Skill S(double agility, double stamina, double reaction, double spread, double touch, double smash, double strength, double jump, double defence, double eager, double sense, double reads, double hold) => new Skill
+        {
+            Agility = agility, Stamina = stamina, Reaction = reaction, Spread = spread, Touch = touch, Smash = smash, Strength = strength, Jump = jump, Defence = defence, Eager = eager, Sense = sense, Reads = reads, Hold = hold,
+        };
+
+        public static readonly Rival[] Rivals =
+        {
+            new Rival
+            {
+                Level = 1, Name = "Aino", City = "Helsinki", Lat = 60.17, Lon = 24.94, Country = "FI", Path = "/courts/fi/helsinki-uusimaa/", Hand = 1,
+                Line = "First month on court. Puts everything back down the middle.",
+                Skill = S(0.56, 0.8, 0.36, 1.5, 0.64, 64, 0.64, 0, 0.05, 0.1, 0, 0, 0),
+                Taste = new Taste { Clear = 1.6, Lift = 1.6, Smash = 0.15, Drop = 0.4, Net = 0.5, Cross = 0.3, Body = 2.2 },
+                Look = new Look { Skin = "#f3cdb0", Hair = "#d9b36c", Cut = "tail", Shirt = "#9fe8c3", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.7, Thick = -0.008, Shoulder = -0.02 },
+            },
+            new Rival
+            {
+                Level = 2, Name = "Tom", City = "London", Lat = 51.5, Lon = -0.1, Country = "GB", Path = "/courts/gb/london-southwark/", Hand = 1,
+                Line = "Lifts everything high and waits for you to miss.",
+                Skill = S(0.64, 0.95, 0.31, 1.22, 0.74, 67, 0.74, 0, 0.2, 0.25, 0.18, 0, 0),
+                Taste = new Taste { Clear = 2.4, Lift = 2.2, Smash = 0.2, Drop = 0.5, Drive = 0.4, Net = 0.5, Cross = 0.7 },
+                Look = new Look { Skin = "#e8b48f", Hair = "#7a4b2a", Cut = "curly", Shirt = "#ffc98f", Trim = "#17140f", Shorts = "#3a4a6b", Shoes = "#ffffff", Height = 1.82, Thick = -0.003, Shoulder = 0 },
+            },
+            new Rival
+            {
+                Level = 3, Name = "Nok", City = "Bangkok", Lat = 13.75, Lon = 100.52, Country = "TH", Path = "/courts/th/", Hand = 1,
+                Line = "Soft hands. Drops it short the moment you step back.",
+                Skill = S(0.7, 0.95, 0.28, 0.9, 0.79, 71, 0.76, 0.08, 0.3, 0.45, 0.38, 0.1, 0.05),
+                Taste = new Taste { Drop = 2.6, Net = 1.6, Block = 1.6, Clear = 1, Smash = 0.35, Cross = 1.2 },
+                Look = new Look { Skin = "#c98f63", Hair = "#1c1512", Cut = "bun", Shirt = "#ffb3cf", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.65, Thick = -0.008, Shoulder = -0.022 },
+            },
+            new Rival
+            {
+                Level = 4, Name = "Min-jun", City = "Seoul", Lat = 37.55, Lon = 126.98, Country = "KR", Path = "/courts/kr/seoul/", Hand = 1,
+                Line = "Plays doubles all week. Everything comes back flat and fast.",
+                Style = 1,
+                Skill = S(0.78, 1, 0.25, 0.94, 0.83, 79, 0.83, 0.16, 0.45, 0.7, 0.45, 0.2, 0),
+                Taste = new Taste { Drive = 2.6, Push = 2.4, Smash = 1.5, Clear = 0.6, Lift = 0.6, Net = 0.7, Body = 2 },
+                Look = new Look { Skin = "#edc19d", Hair = "#201a17", Cut = "short", Shirt = "#a8d8ff", Trim = "#17140f", Shorts = "#ffffff", Shoes = "#d4f33f", Height = 1.78 },
+            },
+            new Rival
+            {
+                Level = 5, Name = "Priya", City = "Bangalore", Lat = 12.97, Lon = 77.59, Country = "IN", Path = "/courts/in/bangalore-karnataka/", Hand = -1,
+                Line = "Left-handed. Your usual corner is her best one.",
+                Skill = S(0.84, 1.05, 0.24, 0.86, 0.845, 84, 0.86, 0.2, 0.5, 0.65, 0.6, 0.3, 0.1),
+                Taste = new Taste { Smash = 1.2, Drop = 1.3, Cross = 1.5 },
+                Look = new Look { Skin = "#a86a43", Hair = "#17110e", Cut = "tail", Shirt = "#c8beff", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffb3cf", Height = 1.72, Thick = -0.007, Shoulder = -0.016 },
+            },
+            new Rival
+            {
+                Level = 6, Name = "Wei", City = "Kuala Lumpur", Lat = 3.14, Lon = 101.69, Country = "MY", Path = "/courts/my/kuala-lumpur/", Hand = 1,
+                Line = "Owns the net. Make him lift and you have a chance.",
+                Skill = S(0.91, 1.05, 0.22, 0.79, 0.85, 89, 0.88, 0.22, 0.58, 0.75, 0.64, 0.4, 0.15),
+                Taste = new Taste { Net = 2, Drop = 1.4, Block = 1.4, Kill = 1.6, Lift = 0.7, Repeat = 1.3 },
+                Look = new Look { Skin = "#d8a273", Hair = "#17110e", Cut = "crop", Shirt = "#ffe36e", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.76 },
+            },
+            new Rival
+            {
+                Level = 7, Name = "Freja", City = "Copenhagen", Lat = 55.68, Lon = 12.57, Country = "DK", Path = "/courts/dk/", Hand = 1,
+                Line = "Jumps on anything short. Keep it deep.",
+                Style = 1,
+                Skill = S(0.95, 1.1, 0.21, 0.77, 0.86, 100, 0.94, 0.34, 0.58, 0.75, 0.66, 0.45, 0.12),
+                Taste = new Taste { Smash = 1.9, JumpSmash = 1.9, Clear = 0.9, Drop = 1, Net = 1.2 },
+                Look = new Look { Skin = "#f0c6a6", Hair = "#e2c27a", Cut = "band", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.84, Thick = -0.005, Shoulder = -0.01 },
+            },
+            new Rival
+            {
+                Level = 8, Name = "Rafi", City = "Jakarta", Lat = -6.2, Lon = 106.83, Country = "ID", Path = "/courts/id/dki-jakarta-jakarta-raya/", Hand = 1,
+                Line = "Holds the racket still, then sends it where you just left.",
+                Skill = S(0.98, 1.12, 0.2, 0.71, 0.875, 95, 0.92, 0.28, 0.68, 0.8, 0.7, 0.55, 0.3),
+                Taste = new Taste { Repeat = 1.8, Net = 1.4, Push = 1.3, Drop = 1.3 },
+                Look = new Look { Skin = "#b57a4e", Hair = "#17110e", Cut = "short", Shirt = "#17140f", Trim = "#d4f33f", Shorts = "#17140f", Shoes = "#d4f33f", Height = 1.74, Thick = -0.002, Shoulder = -0.004 },
+            },
+            new Rival
+            {
+                Level = 9, Name = "Haruka", City = "Tokyo", Lat = 35.68, Lon = 139.7, Country = "JP", Path = "/courts/jp/", Hand = 1,
+                Line = "Gets everything back. You have to win it twice.",
+                Style = 0,
+                Skill = S(1.03, 1.25, 0.19, 0.65, 0.89, 97, 0.94, 0.28, 0.8, 0.85, 0.76, 0.65, 0.2),
+                Taste = new Taste(),
+                Look = new Look { Skin = "#f0cba9", Hair = "#1b1614", Cut = "bun", Shirt = "#ffffff", Trim = "#d22f35", Shorts = "#d22f35", Shoes = "#ffffff", Height = 1.68, Thick = -0.008, Shoulder = -0.02 },
+            },
+        };
+    }
+}

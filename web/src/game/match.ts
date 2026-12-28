@@ -7,7 +7,7 @@ import { canLeap } from './ratings.ts';
 import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from './physics.ts';
 import type { Rival, Skill } from './rivals.ts';
 import { ROSTER, humanSkill } from './roster.ts';
-import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, springOf, strokeFor, trouble } from './strokes.ts';
+import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, springOf, strokeFor, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
 export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
@@ -211,7 +211,7 @@ export function killChance(o: Threat): number {
   p += o.wide < 0.45 ? -0.26 : o.wide < 0.9 ? -0.08 : o.wide < 1.6 ? 0.03 : 0.08;
   // 杀得多快、接的人反应多快，差别很大：球馆里的杀球顶尖球员随手就挡回去，反过来就看不清
   p += clampN((o.speed - 97) / 29, o.close ? 0 : -1, 1) * 0.14;
-  if (!o.close) p -= 0.5 * (1 - (o.ready ?? 1));
+  if (!o.close) p -= 0.24 * (1 - (o.ready ?? 1));
   p += (0.6 - o.defence) * 0.34 + 0.16 * clampN((o.away - 0.7) / 1.5, 0, 1) + 0.12 * (1 - o.legs) + (o.fooled ? 0.16 : 0);
   return clampN(p, 0.03, 0.96);
 }
@@ -831,6 +831,8 @@ export class Match {
     this.cord = !!shot.cord;
     this.tumbling = false;
     const grip = f.contact?.grip ?? 'under';
+    // 出手时站到位了几成。要在下面清掉 contact 之前记下来
+    const set = f.contact ? settled(f.contact) : 1;
     f.swing = null;
     f.contact = null;
     f.dive = false;
@@ -842,8 +844,8 @@ export class Match {
     f.hard = f.heavy = f.cut = f.bet = f.leap = 0;
     // 自己的直线那边：球到对面哪一侧，自己就往那一侧偏一点
     f.shuttle = toLocal(f.side, shot.flight.land).r;
-    this.events.push({ type: 'hit', side: f.side, shot, grip, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off, cut, held, hard, late: /smash/.test(shot.stroke) && !!f.contact && ready(f.contact) < 0.55 });
-    this.guess(other, shot, held, shown, { from: toLocal(f.side, p).d, jump: shot.stroke === 'jump-smash', spring: springOf(f.skill.jump), quality, ready: f.contact ? ready(f.contact) : 1, speed: speed(shot.v), close: cut || shot.stroke === 'kill' });
+    this.events.push({ type: 'hit', side: f.side, shot, grip, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off, cut, held, hard, late: /smash/.test(shot.stroke) && set < 0.25 });
+    this.guess(other, shot, held, shown, { from: toLocal(f.side, p).d, jump: shot.stroke === 'jump-smash', spring: springOf(f.skill.jump), quality, ready: set, speed: speed(shot.v), close: cut || shot.stroke === 'kill' });
     this.read(other);
     this.shots[this.shots.length - 1].fooled = other.fooled;
   }
