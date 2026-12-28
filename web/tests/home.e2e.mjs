@@ -30,9 +30,9 @@ await page.waitForFunction(() => window.drawn > 100);
 // 等到能发球，往上滑发高远球，球飞出去以后发球的提示就没了
 const serve = game.getByText('Your serve');
 await serve.waitFor({ timeout: 30_000 });
-await page.mouse.move(700, 420);
+await page.mouse.move(195, 440);
 await page.mouse.down();
-await page.mouse.move(705, 340, { steps: 4 });
+await page.mouse.move(198, 350, { steps: 4 });
 await page.mouse.up();
 await serve.waitFor({ state: 'hidden', timeout: 15_000 });
 
