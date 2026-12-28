@@ -5,7 +5,7 @@ import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match, windowOf } from '../match.ts';
 import { type Flight, at as flightAt } from '../physics.ts';
 import { toWorld } from '../body.ts';
-import { type Outfit, OUTFIT, racketOf } from '../kit.ts';
+import { type Outfit, OUTFIT, racketOf, RACKETS } from '../kit.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
@@ -16,7 +16,7 @@ import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
 import { Reel } from './replay.ts';
-import { screen as paper } from './toon.ts';
+import { SUN, screen as paper } from './toon.ts';
 
 /** locker = 更衣室：镜头绕到网前看自己选的球员 */
 export type View = 'first' | 'behind' | 'watch' | 'locker';
@@ -138,7 +138,7 @@ export class Stage {
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
       const figure = new Athlete(body, lookOf(OUTFIT));
-      const racket = makeRacket(side === 1 ? '#d4f33f' : '#ffffff', side === 1 ? '#ffffff' : '#17140f');
+      const racket = makeRacket(RACKETS[0]);
       figure.racket.add(racket.group);
       scene.add(figure.root);
       this.rackets[side === 1 ? 0 : 1] = racket;
@@ -155,7 +155,9 @@ export class Stage {
     this.match = match;
     this.foe.figure.dress(rival.look);
     this.foe.style = rival.style ?? null;
-    this.rackets[1].frame.uniforms.color.value.set(rival.look.shirt === '#17140f' ? rival.look.trim : rival.look.shirt);
+    // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
+    const { shirt, trim, dye } = rival.look;
+    this.rackets[1].paint(rival.racket ? racketOf(rival.racket) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
     if (match.demo) {
       this.me.figure.dress(match.demo.look);
       this.me.style = match.demo.style ?? null;
@@ -179,9 +181,7 @@ export class Stage {
   wear(outfit: Outfit) {
     this.me.figure.dress(lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
-    const { frame, grip } = racketOf(outfit.racket);
-    this.rackets[0].frame.uniforms.color.value.set(frame);
-    this.rackets[0].grip.uniforms.color.value.set(grip);
+    this.rackets[0].paint(racketOf(outfit.racket));
   }
 
   /** 场上一点 → 画布上的像素。给界面贴标签用 */
@@ -214,21 +214,34 @@ export class Stage {
     this.arena.net.group.visible = !alone;
     this.trail.clear();
     // 球场的灯在头顶，站着给人看的时候脸是黑的：灯挪到人的斜前方
-    const { sun } = this;
+    const b = this.me.at;
     if (alone) {
       this.detail = 'player';
-      const b = this.me.at;
-      sun.position.set(b.x - 2.2, 3.1, b.z - 6);
-      sun.target.position.set(b.x, 0.9, b.z);
+      this.shine(V(b.x - 2.2, 3.1, b.z - 6), V(b.x, 0.9, b.z));
     } else {
-      sun.position.set(2.2, 12, 2.5);
-      sun.target.position.set(0, 0, 0);
+      this.shine(V(2.2, 12, 2.5), V());
+      SUN.set(2.6, 12, 4.4).normalize();
     }
     if (this.match) this.snap();
   }
 
   /** 更衣室里在挑什么，镜头就凑近看什么 */
-  detail: 'player' | 'racket' | 'shoes' | 'shirt' = 'player';
+  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'face' = 'player';
+
+  /** 捏脸：灯再压低、挪到脸的正前方，头发和发带的影子才不落在脸上，选的肤色看着就是那个颜色 */
+  portrait() {
+    this.detail = 'face';
+    const b = this.me.at;
+    const tall = this.me.figure.look.height;
+    this.shine(V(b.x - 2.4, tall * 0.9 + 0.6, b.z - 6), V(b.x, tall * 0.9, b.z));
+  }
+
+  /** 挪灯：影子和平涂的明暗一起换方向 */
+  private shine(from: THREE.Vector3, to: THREE.Vector3) {
+    this.sun.position.copy(from);
+    this.sun.target.position.copy(to);
+    SUN.copy(from).sub(to).normalize();
+  }
 
   /** 首页上标题卡挡住了左下角：把球场往空的地方挪。x、y 是画面宽高的几分之几，往右、往上为正 */
   shift = { x: 0, y: 0 };
@@ -567,7 +580,7 @@ export class Stage {
       const h = this.me.figure.look.height;
       const t = Math.sin(this.clock * 0.25) * 0.22;
       // 多近、多高
-      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34] }[this.detail];
+      const [near, high] = { player: [1, 0.72], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.94] }[this.detail];
       const far = (tall ? (this.detail === 'player' ? 6 : 5) : 3.7) * near;
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
@@ -605,7 +618,7 @@ export class Stage {
     const ball = m.shuttle.p;
     if (this.view === 'locker') {
       const b = this.me.at;
-      const y = { player: 0.52, shirt: 0.72, racket: 0.5, shoes: 0.09 }[this.detail];
+      const y = { player: 0.52, shirt: 0.72, racket: 0.5, shoes: 0.09, face: 0.9 }[this.detail];
       const want = V(b.x, this.me.figure.look.height * y, b.z);
       if (this.detail === 'racket') {
         const { racket } = this.me.figure;

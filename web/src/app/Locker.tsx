@@ -8,22 +8,28 @@ import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from 
 import type { Rival } from '../game/rivals';
 import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, trainedRatings } from '../game/roster';
 import { jumpTips, ratingName } from '../game/words';
-import { itemId, type GameSave, type Kind } from './gameSave';
-import { HudButton, levelText, personName, Shirt } from './GameHud';
+import { itemId, PACK, type GameSave, type Kind } from './gameSave';
+import { HudButton, levelText, personName, Shirt, Tee } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
+import { Badge } from './Ladder';
+import type { Standing } from './standings';
 import { signInFirst } from './Shell';
 import { Button, toast } from './ui';
 
 const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt']];
 const LISTS = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS };
+/** 外观包里有哪几件 */
+const PACKED = [...SHIRTS, ...RACKETS, ...SHOES].filter((x) => x.pack);
 const tierName: Record<Tier, string> = { club: 'Club', national: 'National', legend: 'Legend' };
 const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', legend: 'bg-butter' };
 
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
-  LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
+  has(save, kind, LISTS[kind].find((x) => x.id === id));
+const has = (save: GameSave | null, kind: Kind, item?: { id: string; price: number; pack?: true }) =>
+  Boolean(item && (item.pack ? save?.owned.includes(PACK) : item.price === 0 || save?.owned.includes(itemId(kind, item.id))));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, onPlay, onFriend, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, price, onPack, onPlay, onFace, onFriend, onRanked, standing, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -39,8 +45,14 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   onTarget: (n: number) => void;
   onBuy: (kind: Kind, id: string) => Promise<string>;
   onTrain: (add: Trained) => Promise<string>;
+  /** 外观包的价钱；空的 = 现在不卖 */
+  price: string;
+  onPack: () => Promise<string>;
   onPlay: () => void;
+  onFace: () => void;
   onFriend: () => void;
+  onRanked: () => void;
+  standing: Standing | null;
   onClose: () => void;
   rival: Rival;
   /** 赢过哪几个 */
@@ -71,8 +83,14 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     // 已经有的，点了就是穿上
     if (owns(save, tab, id)) onWear({ ...outfit, [tab]: id });
   }
+  const paid = 'pack' in item && Boolean(item.pack);
   async function buy() {
     setBusy(true);
+    if (paid) {
+      const wrong = await onPack();
+      setBusy(false);
+      return wrong ? toast(wrong, 'error') : undefined;
+    }
     const wrong = await onBuy(tab, item.id);
     setBusy(false);
     if (wrong) return toast(wrong, 'error');
@@ -106,7 +124,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
 
       <div className="-mx-1 flex min-h-0 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-contain px-1 md:gap-3">
         <ul className="-mx-1 flex shrink-0 snap-x gap-2 overflow-x-auto px-1 pt-1 pb-2 lg:grid lg:grid-cols-5 lg:gap-1.5 lg:overflow-visible">
-          {LISTS[tab].map((x) => {
+          {(LISTS[tab] as { id: string; name: string; price: number; pack?: true }[]).filter((x) => !x.pack || price || owns(save, tab, x.id)).map((x) => {
             const on = trying[tab] === x.id;
             const have = owns(save, tab, x.id);
             return (
@@ -116,7 +134,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
                   <Swatch kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
                   <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
-                    {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{x.price}</>}
+                    {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : x.pack ? <Icon name="star" className="size-3.5" /> : <><Icon name="lock" className="size-3" />{x.price}</>}
                   </span>
                 </button>
               </li>
@@ -131,7 +149,8 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
                 <span className="truncate">{tab === 'player' ? personName(item.name) : t(item.name)}</span>
                 {tab === 'player' && <span className={`chip px-2! py-0! text-footnote! text-on-accent ${tierTint[player.tier]}`}>{t(tierName[player.tier])}</span>}
               </p>
-              {'line' in item && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
+              {'line' in item && !training && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
+              {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit face')}</button>}
             </div>
             <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>
           </div>
@@ -152,10 +171,11 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
           {!signedIn ? (
             <a href={signInFirst('/arena/?locker')} className="button w-full">{t('Sign in to buy players and gear')}</a>
           ) : (
-            <Button type="button" busy={busy} disabled={points < item.price} onClick={buy} className="w-full">
-              {points < item.price ? t('{n} more points to go', { n: item.price - points }) : t('Buy for {n} points', { n: item.price })}
+            <Button type="button" busy={busy} disabled={!paid && points < item.price} onClick={buy} className="w-full">
+              {paid ? t('Style pack · {price}', { price }) : points < item.price ? t('{n} more points to go', { n: item.price - points }) : t('Buy for {n} points', { n: item.price })}
             </Button>
           )}
+          {paid && <p className="pt-2 text-footnote text-ink-secondary">{t('{list}. One payment, yours to keep. Looks only, no extra points or power.', { list: PACKED.map((x) => t(x.name)).join(', ') })}</p>}
         </div>
       )}
       {!signedIn && mine && (training || points > 0) && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{training ? t('Sign in to train your player') : t('Sign in to keep your points')}</a>}
@@ -205,7 +225,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
         </div>
         <button type="button" onClick={onFriend} className="button button-quiet px-3! max-lg:flex-1 lg:px-5!"><Icon name="users" className="size-5 shrink-0" />{t('Play a friend')}</button>
       </div>
-      <button type="button" autoFocus onClick={onPlay} className="button button-lg px-3! lg:min-w-72"><Icon name="play" className="size-5 shrink-0" />{t('Play {name}', { name: personName(rival.name) })}</button>
+      <div className="flex gap-2 lg:contents">
+        <button type="button" onClick={onRanked} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="trophy" className="size-5 shrink-0" />}{t('Ranked')}</button>
+        <button type="button" autoFocus onClick={onPlay} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Play {name}', { name: personName(rival.name) })}</span></button>
+      </div>
     </div>
     </>
   );
@@ -260,11 +283,12 @@ function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) 
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9">
         <g transform="rotate(38 24 24)" fill="none">
-          <path d="M24 24v13" stroke="#17140f" strokeWidth="3.4" />
+          <path d="M24 24v13" stroke="#17140f" strokeWidth="3.4" /><path d="M24 28v4" stroke={r.frame} strokeWidth="2" />
           <path d="M24 35v11" stroke="#17140f" strokeWidth="7" strokeLinecap="round" />
           <path d="M24 36v9" stroke={r.grip} strokeWidth="3.6" strokeLinecap="round" />
           <ellipse cx="24" cy="12.5" rx="9.5" ry="11.5" fill="#fff" stroke="#17140f" strokeWidth="6" />
-          <ellipse cx="24" cy="12.5" rx="9.5" ry="11.5" stroke={r.frame} strokeWidth="2.6" />
+          <ellipse cx="24" cy="12.5" rx="9.5" ry="11.5" stroke={r.frame} strokeWidth="2.8" />
+          <ellipse cx="24" cy="12.5" rx="9.5" ry="11.5" stroke={r.accent} strokeWidth="2.8" pathLength="100" strokeDasharray="12 14 14 20 14 26" />
           <path d="M20 4v17M24 2.5v20M28 4v17M16 9h16M15.5 13h17M16.5 17h15" stroke="#17140f" strokeWidth=".7" opacity=".55" />
         </g>
       </svg>
@@ -275,18 +299,22 @@ function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) 
     return (
       <svg viewBox="0 0 48 48" aria-hidden="true" className="size-9">
         <path d="M6 15c4 3 9 2 11-1l9 8c4 3 10 3 14 6 2 1.5 2 5 2 6H6V15Z" fill={s.color} {...ink} />
-        <path d="M6 34h36v4H6z" fill="#fff" {...ink} />
+        <path d="M34 25.4c2.4.8 4.4 1.6 6 2.6 2 1.5 2 5 2 6h-9c-1-3 0-6 1-8.6ZM6 15c1.3 1 2.7 1.5 4 1.6.7 6 .5 12-.5 17.4H6V15Z" fill={s.accent} {...ink} strokeWidth="1.6" />
+        <path d="M6 34h36v4H6z" fill="#fff" {...ink} /><path d="M7 38h34" stroke={s.gum} strokeWidth="2" />
         <path d="m20 21 4-3.5M24 24.5l4-3.5" fill="none" {...ink} />
       </svg>
     );
   }
-  const look = kind === 'player' ? playerOf(id).look : { ...SHIRTS.find((x) => x.id === id)! };
-  const own = kind === 'shirt' && id === 'own';
+  if (kind === 'shirt' && id === 'own') {
+    return (
+      <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9">
+        <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill="#ffffff" {...ink} strokeDasharray="4 3" />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9">
-      <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill={own ? '#ffffff' : look.shirt} stroke="#17140f" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray={own ? '4 3' : undefined} />
-      {!own && <path d="M16 23.5V33M40 23.5V33" stroke={look.trim} strokeWidth="3" />}
-      {kind === 'player' && <text x="28" y="37" textAnchor="middle" fontSize="16" fontWeight="900" fill={look.shirt === '#17140f' ? '#fff' : '#17140f'}>{value}</text>}
-    </svg>
+    <Tee look={kind === 'player' ? playerOf(id).look : SHIRTS.find((x) => x.id === id)!} className="size-9">
+      {kind === 'player' && <text x="28" y="37" textAnchor="middle" fontSize="17" fontWeight="900" fill="#17140f" stroke="#fff" strokeWidth="4" paintOrder="stroke">{value}</text>}
+    </Tee>
   );
 }

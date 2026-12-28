@@ -1,6 +1,6 @@
 // 打球时画面上的东西：记分牌、底下一行操作、大字、暂停菜单。规则和三维都不在这里
 
-import { useEffect, useRef, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type Ref } from 'react';
 import type { Device } from '../game/input';
 import type { Look, Rival } from '../game/rivals';
 import type { Intent, Stroke } from '../game/strokes';
@@ -68,15 +68,44 @@ export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { int
   );
 }
 
+/** 球衣的轮廓；花纹照三维里的画（src/game/scene/toon.ts） */
+const TEE = 'M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z';
+const lift = (c: string) => (c === '#17140f' ? '#2b2733' : c);
+export function Tee({ look, children, className }: { look: Pick<Look, 'shirt' | 'trim' | 'print' | 'dye'>; children?: ReactNode; className: string }) {
+  const id = useId();
+  const dye = lift(look.dye ?? look.shirt);
+  const line = (d: string, width: number) => <path d={d} fill="none" stroke={dye} strokeWidth={width} />;
+  return (
+    <svg viewBox="0 0 56 56" aria-hidden="true" className={className}>
+      <clipPath id={id}><path d={TEE} /></clipPath>
+      <path d={TEE} fill={lift(look.shirt)} />
+      <g clipPath={`url(#${id})`} fill={dye}>
+        {look.print === 'sash' ? line('M10 2 46 54', 8)
+          : look.print === 'chevron' ? <>{line('M0 8 28 24 56 8', 4)}{line('M0 16 28 32 56 16', 4)}</>
+          : look.print === 'halves' ? <path d="M28 0h28v56H28z" />
+          : look.print === 'stripes' ? <path d="M6 0h4v56H6zM14 0h4v56h-4zM22 0h4v56h-4zM30 0h4v56h-4zM38 0h4v56h-4zM46 0h4v56h-4z" />
+          : look.print === 'bolt' ? line('m6 32 7-6 7 6 7-6 7 6 7-6 7 6', 4)
+          : look.print === 'hoops' ? <path d="M0 18h56v5H0zM0 28h56v5H0zM0 38h56v5H0zM0 48h56v5H0z" />
+          : look.print === 'panel' ? <path d="M0 0h21v56h-5l3-28-3-8ZM56 0H35l2 20-3 8 3 28h19z" />
+          : look.print === 'fade' ? <><path d="M0 42h56v14H0z" />{[[38, 2.6], [33, 2], [28, 1.4], [23.5, 0.9]].map(([y, r], i) => Array.from({ length: 10 }, (_, k) => <circle key={`${i}-${k}`} cx={4 + k * 5.2 + (i % 2) * 2.6} cy={y} r={r} />))}</>
+          : look.print === 'tiger' ? line('M4 14c8 0 8 4 16 3M52 14c-8 0-8 4-16 3M12 26c5-1 7 3 13 1M44 26c-5-1-7 3-13 1M14 35c5-1 6 3 11 2M42 35c-5-1-6 3-11 2M14 44c5-1 7 3 12 1M42 44c-5-1-7 3-12 1', 3)
+          : look.print === 'koi' ? <path d="M14 4c8 2 14 10 9 17s-8 1-11 8L0 24V4ZM36 24c7-2 12 5 8 12s-12 2-13 10-2 6-2 6h22V28Z" />
+          : look.print === 'stars' ? <path d="m17 16 1 3 3 1-3 1-1 3-1-3-3-1 3-1ZM34 24l1.2 3.3 3.3 1.2-3.3 1.2-1.2 3.3-1.2-3.3-3.3-1.2 3.3-1.2ZM22 34l1 3 3 1-3 1-1 3-1-3-3-1 3-1ZM41 12l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1ZM35 41l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" />
+          : null}
+        <path d="M19 6c1.5 4 4.5 6 9 6s7.5-2 9-6M9.5 26 16 23.3M46.5 26 40 23.3" fill="none" stroke={lift(look.trim)} strokeWidth="4.5" />
+      </g>
+      <path d={TEE} fill="none" stroke="#17140f" strokeWidth="2.5" strokeLinejoin="round" />
+      {children}
+    </svg>
+  );
+}
+
 /** 号码衣 */
 export function Shirt({ look, n, small = false }: { look: Look; n: number; small?: boolean }) {
-  const dark = look.shirt === '#17140f' || look.shirt === '#5a6bd8';
   return (
     <span aria-hidden="true" className={`relative grid shrink-0 place-items-center ${small ? 'size-10' : 'size-14'}`}>
-      <svg viewBox="0 0 56 56" className="absolute inset-0 size-full">
-        <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill={look.shirt} stroke="var(--color-stroke)" strokeWidth="2.5" strokeLinejoin="round" />
-      </svg>
-      <b className={`relative font-black ${small ? 'mt-1.5 text-subhead' : 'mt-2 text-title3'}`} style={{ color: dark ? '#fff' : '#17140f' }}>{n}</b>
+      <Tee look={look} className="absolute inset-0 size-full" />
+      <b className={`relative font-black ${small ? 'mt-1.5 text-subhead' : 'mt-2 text-title3'}`} style={{ color: '#17140f', WebkitTextStroke: '3px #fff', paintOrder: 'stroke fill' }}>{n}</b>
     </span>
   );
 }

@@ -128,7 +128,7 @@ function Welcome() {
 /** /arena/：登录以后首页是发现页，小游戏从这里进 */
 export function Arena() {
   return (
-    <CourtGame open={/[?&](locker|room=)/.test(location.search)}>
+    <CourtGame open={/[?&](locker|ranked|bought|room=)/.test(location.search)}>
       <h1 className="display text-[2rem] sm:text-[2.5rem]">{t('Badminton game')}</h1>
     </CourtGame>
   );

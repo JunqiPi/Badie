@@ -680,6 +680,7 @@ const problems: Record<string, string> = {
   invalid_paypal: 'That PayPal.me username doesn’t look right.',
   invalid_zelle: 'Enter an email or phone number for Zelle.',
   not_enough_points: 'You don’t have enough points for that.',
+  no_profile: 'Finish setting up your profile first.',
 };
 /** 一次爽约：第 1 次警告、第 2 次 7 天不能约球、第 3 次永久；48 小时内可以申诉 */
 export interface Strike {

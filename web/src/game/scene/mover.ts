@@ -463,6 +463,11 @@ export class Mover {
   private bump = V();
   private mood: Mood = 'calm';
   private moodUntil = 0;
+  /** 捏脸时换了一样：冲你乐一下 */
+  grin(clock: number) {
+    this.mood = 'happy';
+    this.moodUntil = clock + 0.7;
+  }
   private blink = 2;
   private clock = 0;
   private lowered = 0;

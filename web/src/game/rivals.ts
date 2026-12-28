@@ -2,6 +2,8 @@
 // 名字都是编的，不影射任何真球员
 
 import type { Stroke } from './strokes.ts';
+import type { Drawn } from './features.ts';
+import type { Print } from './kit.ts';
 
 export interface Skill {
   /** 脚下 */
@@ -46,7 +48,15 @@ export interface Look {
   trim: string;
   shorts: string;
   shoes: string;
+  /** 球衣上的花和它的颜色；不写就是一个颜色 */
+  print?: Print;
+  dye?: string;
+  /** 球鞋的第二个颜色和鞋底；不写就照球衣配 */
+  accent?: string;
+  gum?: string;
   height: number;
+  /** 捏出来的脸；没有就是原来画的那种 */
+  face?: Drawn;
 }
 
 export interface Rival {
@@ -66,6 +76,8 @@ export interface Rival {
   look: Look;
   /** 动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有 */
   style?: 0 | 1 | 2;
+  /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
+  racket?: string;
 }
 
 const skill = (agility: number, stamina: number, reaction: number, spread: number, touch: number, [smash, strength, jump]: [number, number, number], defence: number, eager: number, sense: number, reads: number, hold: number): Skill => ({

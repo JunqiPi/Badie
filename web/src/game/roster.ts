@@ -1,6 +1,7 @@
 // 能选的球员。名字都是编的；顶尖那几位写的是打法类型，不用任何真人的名字、长相、国籍和赞助。
 // 买球员只用打球挣的点数，不卖钱。
 
+import { unpack, withFace } from './features.ts';
 import { type Outfit, racketOf, shirtOf, shoesOf } from './kit.ts';
 import { RATINGS, type Ratings, TRAIN_MAX, plus, skillOf } from './ratings.ts';
 import { type Look, RIVALS, type Rival, type Skill, type Taste } from './rivals.ts';
@@ -100,15 +101,17 @@ export const skillFor = (player: string, r: Ratings): Skill => ({ ...skillOf(r),
 export const humanSkill = (r: Ratings, player = 'you'): Skill => ({ ...skillFor(player, r), eager: 0.45, sense: 0, hold: 0 });
 
 export function lookOf(o: Outfit): Look {
-  const own = playerOf(o.player).look;
+  const { look } = playerOf(o.player);
+  // 捏的脸只给自己的那个人，别的球员长什么样是定好的
+  const own = o.player === 'you' && o.face ? withFace(look, unpack(o.face)) : look;
   const shirt = shirtOf(o.shirt);
   const shoes = shoesOf(o.shoes);
-  return { ...own, ...(shirt.shirt ? { shirt: shirt.shirt, trim: shirt.trim, shorts: shirt.shorts } : {}), shoes: o.shoes === 'court' ? own.shoes : shoes.color };
+  return { ...own, ...(shirt.shirt ? { shirt: shirt.shirt, trim: shirt.trim, shorts: shirt.shorts, print: shirt.print, dye: shirt.dye } : {}), ...(o.shoes === 'court' ? { shoes: own.shoes } : { shoes: shoes.color, accent: shoes.accent, gum: shoes.gum }) };
 }
 
 /** 两个人撞衫了：对手换客场球衣 */
 export const apart = (theirs: Look, mine: Look): Look =>
-  theirs.shirt !== mine.shirt ? theirs : mine.shirt === '#ffffff' ? { ...theirs, shirt: '#ff7d6b', trim: '#ffffff' } : { ...theirs, shirt: '#ffffff', trim: '#ff7d6b' };
+  theirs.shirt !== mine.shirt ? theirs : mine.shirt === '#ffffff' ? { ...theirs, shirt: '#ff7d6b', trim: '#ffffff', print: 'plain' } : { ...theirs, shirt: '#ffffff', trim: '#ff7d6b', print: 'plain' };
 
 /** 九级都打过了，还有六位顶尖球员等着 */
 const tour = (id: string, level: number, taste: Taste): Rival => {

@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sound } from '../game/audio';
+import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { type Device, type Dir, listen, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
@@ -17,6 +18,9 @@ import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../g
 import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { useGameSave } from './gameSave';
+import { Climb, Ladder } from './Ladder';
+import { type Duel, type Standing, useLadder } from './standings';
+import { FaceEditor } from './FaceEditor';
 import { Locker, Points } from './Locker';
 import { myName, newCode, Room, roomLink, roomOf, type Friend } from './online';
 import { PlayForReal } from './PlayForReal';
@@ -70,11 +74,13 @@ const aside = () => (wide() ? { x: 0, y: 0 } : { x: 0, y: Math.min(0.76, 560 / i
 const EVEN = 82;
 const evened = (o: Outfit) => level(ratingsOf(o), EVEN);
 /** 朋友也当成一个对手来画 */
-const rivalOf = (f: Friend): Rival => {
+const rivalOf = (f: Friend, level = 6): Rival => {
   const p = playerOf(f.outfit.player);
-  return { level: 6, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style };
+  return { level, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style, racket: f.outfit.racket };
 };
-type RoomState = { code: string; status: 'waiting' | 'joining' | 'full' | 'failed' | 'left' | 'playing'; again: 'no' | 'me' | 'them' };
+type RoomState = { code: string; status: 'waiting' | 'joining' | 'full' | 'failed' | 'left' | 'away' | 'playing'; again: 'no' | 'me' | 'them' };
+/** 连着的断了：对方走了，或者自己切走太久 */
+const goneText = (s: RoomState) => (s.status === 'away' ? t('You were away for too long.') : t('Your friend has left.'));
 
 export function CourtGame({ children, open = false }: { children: ReactNode; open?: boolean }) {
   useLocale();
@@ -94,16 +100,24 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(false);
-  const [mode, setMode] = useState<'idle' | 'locker' | 'room' | 'play' | 'over'>('idle');
+  const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'room' | 'rank' | 'play' | 'over'>('idle');
   const room = useRef<Room | null>(null);
   const [online, setOnline] = useState<RoomState | null>(null);
   const round = useRef({ n: 0, me: false, them: false });
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [rival, setRival] = useState<Rival>(() => OPPONENTS[loadProgress().open - 1]);
   const account = useGameSave();
+  const ladder = useLadder(account.signedIn);
+  /** 正在打的这一场排位；ended = 已经报过了 */
+  const ranked = useRef<{ duel: string; name: string; ended: boolean } | null>(null);
+  const [duel, setDuel] = useState<{ found: string | null; wrong: string }>({ found: null, wrong: '' });
+  /** 联机时对方几秒没动静了 */
+  const [quiet, setQuiet] = useState(0);
   /** 自己的人练成什么样了 */
   const trained = useRef<Trained>({});
   trained.current = account.save?.trained ?? {};
+  /** 正在捏的脸；first = 新玩家，捏完直接开打 */
+  const [face, setFace] = useState<{ now: Features; first: boolean } | null>(null);
   /** 更衣室里正在看的那一身 */
   const [trying, setTrying] = useState<Outfit>(() => loadProgress().outfit);
   const [tip, setTip] = useState('');
@@ -293,7 +307,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const play = () => {
     if (failed) return;
     sound.current?.unlock();
-    if (ready) return lock();
+    if (ready) return enter();
     setWanted(true);
     void load();
   };
@@ -301,9 +315,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   useEffect(() => {
     if (ready && wanted) {
       setWanted(false);
-      lock();
+      enter();
     }
   }, [ready, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 排位打到一半走了：马上判负，不让对方干等 */
+  const { stop: unseek, drop } = ladder;
+  const forfeit = useCallback(() => {
+    unseek();
+    if (ranked.current && !ranked.current.ended) drop(ranked.current.duel, 'i_left');
+    ranked.current = null;
+    setQuiet(0);
+  }, [unseek, drop]);
 
   /** 更衣室：三维画面里只留自己 */
   const lock = useCallback(() => {
@@ -313,6 +336,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const saved = loadProgress();
     const m = new k.Match(OPPONENTS[saved.open - 1], { target: 11, hand: playerOf(saved.outfit.player).hand });
     match.current = m;
+    forfeit();
     room.current?.quit();
     room.current = null;
     setOnline(null);
@@ -329,7 +353,94 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     s.play(m, m.rival, 'locker', t('You'), saved.outfit);
     resting.current = false;
     s.start();
-  }, []);
+  }, [forfeit]);
+  // 进更衣室时问一下外观包卖不卖、多少钱；付完款回来的等它到账
+  const { quote, arrive } = account;
+  useEffect(() => {
+    if (mode === 'locker') void quote();
+  }, [mode, quote]);
+  const back = useRef(open && new URLSearchParams(location.search).has('bought'));
+  useEffect(() => {
+    if (!back.current || !account.signedIn) return;
+    back.current = false;
+    void arrive().then((ok) => toast(ok ? t('The style pack is yours.') : t('Your payment is still being confirmed. The pack will show up here soon.')));
+  }, [account.signedIn, arrive]);
+
+  /** 捏脸：镜头凑到脸前面 */
+  const sculpt = (first: boolean) => {
+    lock();
+    const { outfit } = loadProgress();
+    const now = outfit.face ? unpack(outfit.face) : shuffle();
+    setFace({ now, first });
+    setMode('face');
+    const { current: s } = stage;
+    if (!s) return;
+    s.wear({ ...outfit, player: 'you', face: pack(now) });
+    s.portrait();
+  };
+  /** 新玩家先捏脸，捏过的直接进更衣室 */
+  const enter = () => {
+    const { outfit } = loadProgress();
+    if (outfit.player === 'you' && !outfit.face) sculpt(true);
+    else lock();
+  };
+  /** 排位：配上了就进同一个房间。名字和等级用服务器给的，不用对方自己报的 */
+  const duelWith = useCallback((d: Duel) => {
+    room.current?.quit();
+    const saved = loadProgress();
+    setDuel({ found: d.name, wrong: '' });
+    const me = { duel: d.duel, name: d.name, ended: false };
+    ranked.current = me;
+    const live = () => ranked.current === me;
+    // 十二秒没连上：对方关了网页。不算输赢，接着找
+    const late = window.setTimeout(() => {
+      if (!live()) return;
+      r.quit();
+      ranked.current = null;
+      drop(d.duel, 'they_left');
+      search.current();
+    }, 12000);
+    const r: Room = new Room(d.room, d.host, { name: '', outfit: saved.outfit, target: 11 }, {
+      joined(f) {
+        window.clearTimeout(late);
+        if (!live()) return;
+        setDuel({ found: null, wrong: '' });
+        setOnline({ code: d.room, status: 'playing', again: 'no' });
+        start(rivalOf({ ...f, name: d.name }, d.theirs.level), saved, { first: d.host, target: 11 });
+      },
+      left(mine) {
+        if (!live() || me.ended) return;
+        me.ended = true;
+        const s = match.current?.score;
+        void ladder.end(d.duel, mine ? 'i_left' : 'they_left', s?.[1] ?? 0, s?.[-1] ?? 0);
+        setOnline((o) => o && { ...o, status: mine ? 'away' : 'left' });
+        setQuiet(0);
+        setMenu(false);
+        setMode('over');
+      },
+      full: () => {}, failed: () => {}, again: () => {},
+      wire: (w) => match.current?.online && match.current.receive(w),
+      lag(s) {
+        if (match.current) match.current.lag += (s - match.current.lag) * 0.4;
+      },
+      quiet: (s) => live() && setQuiet(s),
+    });
+    room.current = r;
+  }, [start, drop, ladder.end]);
+  const search = useRef(() => {});
+  search.current = () => {
+    setDuel({ found: null, wrong: '' });
+    setMode('rank');
+    ladder.seek(duelWith, (wrong) => setDuel({ found: null, wrong }));
+  };
+  const openRank = useCallback((now = false) => {
+    lock();
+    setDuel({ found: null, wrong: '' });
+    setMode('rank');
+    void ladder.refresh();
+    if (now) search.current();
+  }, [lock, ladder.refresh]);
+
   /** 开房间，或者进朋友的房间 */
   const meet = useCallback(async (code: string | null) => {
     lock();
@@ -357,7 +468,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         friend = { rival: rivalOf(f), target };
         go();
       },
-      left: () => change('left'),
+      left: (mine) => change(mine ? 'away' : 'left'),
       full: () => change('full'),
       failed: () => change('failed'),
       again() {
@@ -369,6 +480,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       lag(s) {
         if (match.current) match.current.lag += (s - match.current.lag) * 0.4;
       },
+      quiet: setQuiet,
     });
     room.current = r;
   }, [lock, start]);
@@ -384,7 +496,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   useEffect(() => {
     if (!open || !ready) return;
     if (invited.current) void meet(invited.current);
-    else lock();
+    else if (new URLSearchParams(location.search).has('ranked')) openRank();
+    else enter();
     invited.current = null;
   }, [open, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => room.current?.quit(), []);
@@ -393,7 +506,23 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     account.wear(outfit);
   }, [keep, account.wear]);
 
+  // 换了手机、换了浏览器：账号里存着的那一身穿回来。账号里还没有脸，就把这里捏好的存上去
+  const dressed = useRef(false);
+  useEffect(() => {
+    if (!account.save || dressed.current) return;
+    dressed.current = true;
+    const local = loadProgress();
+    const outfit = { ...local.outfit, ...account.save.outfit };
+    keep({ ...local, outfit });
+    if (outfit.face && !account.save.outfit.face) account.wear(outfit);
+    if (stage.current && mode === 'locker') {
+      setTrying(outfit);
+      stage.current.wear(outfit);
+    }
+  }, [account.save]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const quit = useCallback(() => {
+    forfeit();
     room.current?.quit();
     room.current = null;
     setOnline(null);
@@ -404,11 +533,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setLesson(null);
     lessonNow.current = null;
     demo();
-  }, [demo]);
+  }, [demo, forfeit]);
 
   handler.current = (e) => {
     const m = match.current;
-    if (!m || m.demo || mode === 'locker' || mode === 'room') {
+    if (!m || m.demo || mode === 'locker' || mode === 'face' || mode === 'room' || mode === 'rank') {
       if (m?.demo && e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
       return;
     }
@@ -482,6 +611,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         queueMicrotask(() => keep(next));
         return { ...b, record, points };
       });
+      if (ranked.current && !ranked.current.ended) {
+        ranked.current.ended = true;
+        void ladder.end(ranked.current.duel, 'done', mine, theirs);
+      } else if (!m.online) void ladder.climb({ level: m.rival.level, mine, theirs, target: m.target });
       queueMicrotask(() => void account.finish({ level: m.rival.level, mine, theirs, target: m.target, points }));
       setMode('over');
     }
@@ -746,7 +879,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           <div className="game-note">
             {rerun ? null : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
               : point ? <Recap key={point.key} point={point} />
-              : online?.status === 'left' ? <Hint>{t('Your friend has left.')}</Hint>
+              : online?.status === 'left' || online?.status === 'away' ? <Hint>{goneText(online)}</Hint>
+              : quiet > 0 ? <Hint>{t('Waiting for {name}…', { name: nameOf(rival) })} {quiet}</Hint>
               : <>{tip ? <Hint>{t(tip)}</Hint> : intro ? <Intro rival={rival} /> : null}{serving && <Serve device={device} />}</>}
           </div>
           <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
@@ -798,13 +932,36 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         </div>
       )}
 
+      {mode === 'face' && face && (
+        <FaceEditor
+          face={face.now} done={face.first ? t('Play {name}', { name: personName(rival.name) }) : t('Done')} onClose={face.first ? quit : lock}
+          onChange={(now) => {
+            setFace({ ...face, now });
+            stage.current?.wear({ ...progress.outfit, player: 'you', face: pack(now) });
+            if (match.current) stage.current?.me.grin(match.current.clock);
+          }}
+          onDone={() => {
+            const outfit = { ...progress.outfit, player: 'you', face: pack(face.now) };
+            wear(outfit);
+            if (face.first) start(rival, { ...progress, outfit });
+            else lock();
+          }}
+        />
+      )}
       {mode === 'locker' && (
         <Locker
           outfit={progress.outfit} trying={trying} target={progress.target} save={account.save} points={account.points} signedIn={account.signedIn}
           rival={rival} beaten={progress.beaten} onRival={setRival}
           onLook={(kind) => { if (stage.current) stage.current.detail = kind; }}
           onTry={(o) => { setTrying(o); stage.current?.wear(o); }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={account.buy} onTrain={account.train} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
+          onBuy={account.buy} onTrain={account.train} price={account.price} onPack={account.checkout} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
+        />
+      )}
+      {mode === 'rank' && (
+        <Ladder
+          standing={ladder.standing} signedIn={account.signedIn} seeking={ladder.seeking} found={duel.found} wrong={duel.wrong}
+          instead={personName(OPPONENTS[(ladder.standing?.level ?? 1) - 1].name)} onSeek={() => search.current()} onStop={ladder.stop}
+          onInstead={() => { ladder.stop(); start(OPPONENTS[(ladder.standing?.level ?? 1) - 1], progress); }} onClose={lock}
         />
       )}
       {mode === 'room' && online && <Lobby state={online} onClose={quit} onBack={lock} />}
@@ -826,7 +983,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           <Result
             rival={rival} next={next} victory={victory} score={score} best={best} progress={progress}
             onPlay={(r) => start(r, progress)} onLocker={lock} total={account.points}
-            online={online} onAgain={again}
+            online={online} onAgain={ranked.current ? () => openRank(true) : again}
+            ranked={Boolean(ranked.current)} standing={ladder.standing} change={ladder.change}
           />
         </div>
       )}
@@ -866,7 +1024,7 @@ function Lobby({ state, onClose, onBack }: { state: RoomState; onClose: () => vo
         <p role="status" className="flex items-center gap-2 py-3 font-bold"><Spinner />{t('Looking for your friend’s match')}</p>
       ) : (
         <>
-          <p role="status" className="py-1 font-bold">{state.status === 'full' ? t('Two people are already playing here.') : state.status === 'left' ? t('Your friend has left.') : t('Couldn’t connect. Check your network and try again.')}</p>
+          <p role="status" className="py-1 font-bold">{state.status === 'full' ? t('Two people are already playing here.') : state.status === 'left' || state.status === 'away' ? goneText(state) : t('Couldn’t connect. Check your network and try again.')}</p>
           <button type="button" onClick={onBack} className="button w-full">{t('Locker')}</button>
         </>
       )}
@@ -904,7 +1062,7 @@ function Recap({ point }: { point: Point }) {
   );
 }
 
-function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain }: {
+function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain, ranked, standing, change }: {
   rival: Rival;
   next: Rival;
   victory: boolean;
@@ -916,7 +1074,14 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
   total: number;
   online: RoomState | null;
   onAgain: () => void;
+  ranked: boolean;
+  standing: Standing | null;
+  /** 排位分加减了多少；null = 还没定 */
+  change: number | null;
 }) {
+  /** 排位打到一半，对方走了 */
+  const alone = ranked && online?.status === 'left';
+  const away = ranked && online?.status === 'away';
   const last = rival.level === LAST;
   const forward = victory && !last ? OPPONENTS[Math.max(next.level, Math.min(progress.open, rival.level + 2)) - 1] : rival;
   async function share() {
@@ -938,12 +1103,18 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         <div className="flex items-center gap-3">
           <Shirt look={rival.look} n={rival.level} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-title2 text-balance">{victory ? t('You beat {name}', { name: nameOf(rival) }) : t('{name} won this one', { name: nameOf(rival) })}</h2>
+            <h2 className="text-title2 text-balance">{away ? t('You were away for too long.') : alone ? t('{name} left the match', { name: nameOf(rival) }) : victory ? t('You beat {name}', { name: nameOf(rival) }) : t('{name} won this one', { name: nameOf(rival) })}</h2>
             <p className="text-footnote font-bold text-ink-secondary">{levelText(rival)}</p>
           </div>
           <p className="text-title font-black tabular-nums">{score[0]}–{score[1]}</p>
         </div>
-        {(progress.wins > 1 || progress.days > 1) && (
+        {standing && (ranked || standing.rating > 0) && (ranked || (change ?? 0) > 0) && (
+          <div className="grid gap-2">
+            <Climb s={standing} change={change} />
+            {ranked && change === null && <p className="text-footnote text-ink-secondary">{alone ? t('If they don’t come back within a minute, the win is yours.') : t('Waiting for {name}’s result', { name: nameOf(rival) })}</p>}
+          </div>
+        )}
+        {!ranked && (progress.wins > 1 || progress.days > 1) && (
           <p className="flex flex-wrap gap-1.5">
             {progress.wins > 1 && <span className="chip bg-lime">{t('{n} wins in a row', { n: progress.wins })}</span>}
             {progress.days > 1 && <span className="chip bg-peach">{t('{n} days in a row', { n: progress.days })}</span>}
@@ -960,9 +1131,11 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
           <Icon name="chevronRight" className="size-4 shrink-0" />
         </button>
         <div className="grid grid-cols-[1fr_auto] gap-2">
-          {online ? (
+          {ranked ? (
+            <button type="button" autoFocus onClick={onAgain} className="button button-lg"><Icon name="bolt" className="size-5" />{t('Find the next opponent')}</button>
+          ) : online ? (
             <Button type="button" autoFocus busy={online.again === 'me' && online.status === 'playing'} disabled={online.status !== 'playing'} onClick={onAgain} className="button-lg">
-              {online.status !== 'playing' ? t('Your friend has left.') : online.again === 'them' ? t('{name} wants to play again', { name: nameOf(rival) }) : t('Play again')}
+              {online.status !== 'playing' ? goneText(online) : online.again === 'them' ? t('{name} wants to play again', { name: nameOf(rival) }) : t('Play again')}
             </Button>
           ) : (
           <button type="button" autoFocus onClick={() => onPlay(forward)} className="button button-lg">

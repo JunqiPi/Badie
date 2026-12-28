@@ -3,6 +3,7 @@
 // 每根骨头直接存“从站姿转了多少”（世界朝向），位置从骨盆一路往外算。骨头在 three 里全部平放，不套父子
 
 import * as THREE from 'three';
+import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
 import { inked, toon, type Toon } from './toon.ts';
@@ -142,9 +143,9 @@ export class Athlete {
         const m = toon('#fff', { shade: skin, face: this.face.map, wrap: 0.31 });
         m.uniforms.eye = { value: head.face.eye[1] };
         return m;
-      }, shirt: () => toon('#fff', { shade: cloth }), trim: () => toon('#fff', { shade: cloth }),
+      }, shirt: () => toon('#fff', { shade: cloth, dyed: 1 }), trim: () => toon('#fff', { shade: cloth }),
       hem: () => toon('#fff', { shade: cloth }), shorts: () => toon('#fff', { shade: cloth }), shortsTrim: () => toon('#fff', { shade: cloth }), sock: () => toon('#fff', { shade: cloth }),
-      upper: () => toon('#fff', { shade: cloth, gloss: 0.25 }), sole: () => toon('#fff', { shade: cloth }), lace: () => toon('#fff', { shade: cloth }), band: () => toon('#fff', { shade: cloth }), hair: () => toon('#fff', { shade: '#6f6794', wrap: 0.5, gloss: 0.035 }),
+      upper: () => toon('#fff', { shade: cloth, gloss: 0.25, dyed: 2 }), sole: () => toon('#fff', { shade: cloth, dyed: 3 }), lace: () => toon('#fff', { shade: cloth }), band: () => toon('#fff', { shade: cloth }), hair: () => toon('#fff', { shade: '#6f6794', wrap: 0.5, gloss: 0.035 }),
     };
     // 第一人称只画手臂：把手臂和袖子单独切出来。用不到第一人称就不做
     this.cut = () => {
@@ -190,15 +191,25 @@ export class Athlete {
     const set = (name: string, color: string) => this.materials[name].uniforms.color.value.set(color);
     set('skin', look.skin);
     set('head', look.skin);
-    set('shirt', look.shirt === '#17140f' ? '#2b2733' : look.shirt);
-    set('hem', look.shirt === '#17140f' ? '#2b2733' : look.shirt);
+    const dye = (name: string, color: string) => this.materials[name].uniforms.dye.value.set(color);
+    // 纯黑的布会和墨线糊成一团：提亮一点
+    const lift = (color: string) => (color === '#17140f' ? '#2b2733' : color);
+    const print = look.dye ? PRINTS.indexOf(look.print ?? 'plain') : 0;
+    set('shirt', lift(look.shirt));
+    dye('shirt', look.dye || look.shirt);
+    this.materials.shirt.uniforms.print.value = print;
+    set('hem', print === 1 ? look.dye! : lift(look.shirt));
     set('trim', look.trim);
-    set('shorts', look.shorts === '#17140f' ? '#2b2733' : look.shorts);
+    set('shorts', lift(look.shorts));
     set('shortsTrim', look.shorts === look.trim ? look.shirt : look.trim);
     set('sock', '#ffffff');
-    set('upper', look.shoes);
-    set('sole', look.shoes === '#ffffff' ? look.shirt : '#ffffff');
-    set('lace', look.shoes === '#17140f' ? '#ffffff' : '#17140f');
+    // 没有专门配过色的鞋：第二个颜色跟着球衣走，和鞋面一样就换成墨色
+    const second = [look.accent, look.dye, look.shirt, look.trim, '#17140f'].find((c) => c && c !== look.shoes)!;
+    set('upper', lift(look.shoes));
+    dye('upper', lift(second));
+    set('sole', '#ffffff');
+    dye('sole', look.gum ?? '#e0a15e');
+    set('lace', look.shoes === '#17140f' || look.shoes === '#7b5cff' ? '#ffffff' : '#17140f');
     // 纯黑的头发会和墨线糊成一团：提亮一点，留出一道高光
     const hair = new THREE.Color(look.hair);
     const l = { h: 0, s: 0, l: 0 };

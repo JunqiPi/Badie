@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.ts';
 import { standAt } from '../src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
+import { type Ack, Line, type Sent } from '../src/game/line.ts';
 import { killChance, learn, Match, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { COURT, vec } from '../src/game/physics.ts';
 import { won } from '../src/game/progress.ts';
@@ -177,7 +178,7 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
   assert.deepEqual(there, here);
 });
 
-for (const [one, two, seed] of [['you', 'zack', 77], ['kirito', 'li', 6]] as const) test(`联机：两台机器各算各的，网络有延迟，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {
+for (const [one, two, seed, loss, slow] of [['you', 'zack', 77, 0, 0.05], ['kirito', 'li', 6, 0, 0.05], ['wayne', 'anders', 5, 0.2, 0.2]] as const) test(`联机：两台机器各算各的，网络有延迟${loss ? '、两成消息丢掉、先后会乱' : ''}，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {
   const random = seeded(seed);
   const cords: string[][] = [[], []];
   const [A, B] = [playerOf(one), playerOf(two)].map((p) => ({ ...p, even: level(p.ratings, 82) }));
@@ -185,10 +186,14 @@ for (const [one, two, seed] of [['you', 'zack', 77], ['kirito', 'li', 6]] as con
     new Match({ ...RIVALS[5], hand: foe.hand, skill: skillOf(foe.even) }, { target: 5, random, human: humanSkill(me.even), hand: me.hand, online: { first } });
   const games = [side(A, B, true), side(B, A, false)];
   const said: string[][] = [[], []];
-  const mail: { at: number; to: number; wire: Wire }[] = [];
-  const last = [0, 0];
+  const mail: { at: number; to: number; wire: Sent<Wire> | Ack }[] = [];
+  // 网络用自己的随机数，不搅乱比赛里的
+  const net = seeded(seed + 1);
   const when: (number | null)[] = [null, null];
   let t = 0;
+  const lines = games.map((_, i) => new Line<Wire>((m) => {
+    if (net() >= loss) mail.push({ at: t + slow + net() * slow, to: 1 - i, wire: JSON.parse(JSON.stringify(m)) });
+  }, ['serve', 'hit', 'point'], () => t));
   for (; t < 600 && games.some((g) => g.phase !== 'over'); t += 1 / 60) {
     games.forEach((g, i) => {
       g.step(1 / 60);
@@ -203,16 +208,14 @@ for (const [one, two, seed] of [['you', 'zack', 77], ['kirito', 'li', 6]] as con
         when[i] ??= c.t + (random() - 0.5) * 0.2;
         if (g.since >= when[i]!) g.press(c.incoming > 25 ? 'soft' : c.p.y > 2.1 && c.p.z < 5 ? 'attack' : g.foe.body.d > 3.4 ? 'soft' : 'deep', g.foe.body.r > 0 ? 0.9 : -0.9);
       }
-      for (const wire of g.wires.splice(0)) {
-        last[i] = Math.max(last[i] + 1e-4, t + 0.05 + random() * 0.05);
-        mail.push({ at: last[i], to: 1 - i, wire: JSON.parse(JSON.stringify(wire)) as Wire });
-      }
+      for (const wire of g.wires.splice(0)) lines[i].send(wire);
+      lines[i].nudge();
     });
     for (let i = 0; i < mail.length; ) {
       if (mail[i].at > t) i++;
       else {
         const [m] = mail.splice(i, 1);
-        games[m.to].receive(m.wire);
+        for (const wire of lines[m.to].hear(m.wire)) games[m.to].receive(wire);
       }
     }
   }
