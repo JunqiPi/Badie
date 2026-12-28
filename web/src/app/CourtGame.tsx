@@ -33,11 +33,17 @@ type Point = { mine: boolean; line: string; shots: LoggedShot[]; key: number };
 type Call = { text: string; tone: 'lime' | 'surface' | 'peach'; key: number };
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const able = () => {
+/** 能不能画三维；没有显卡的浏览器靠处理器硬算，画得出来但很慢 */
+const drawing = (): 'no' | 'slow' | 'yes' => {
   try {
-    return Boolean(document.createElement('canvas').getContext('webgl2'));
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return 'no';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|software|basic render/i.test(card) ? 'slow' : 'yes';
   } catch {
-    return false;
+    return 'no';
   }
 };
 
@@ -55,6 +61,9 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   const handler = useRef<(e: GameEvent) => void>(() => {});
   const onFrame = useRef<(stage: Stage) => void>(() => {});
   const visible = useRef(true);
+  /** 背景里的对打画得太慢，停在一张画面上，把机器让给网页；真的开打再动起来 */
+  const resting = useRef(false);
+  const pace = useRef({ from: 0, last: 0, frames: 0 });
 
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -126,12 +135,13 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   }, [demo]);
   useEffect(() => {
     gone.current = false;
-    if (!able()) {
+    const can = drawing();
+    if (can === 'no') {
       setFailed(true);
       return;
     }
-    // 要求少动画、省流量的人：点了才下载
-    const light = calm() || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    // 要求少动画、省流量、没有显卡的：先只放一张图，点了才下载
+    const light = calm() || can === 'slow' || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 200));
     if (!light) idle(() => void load(), { timeout: 1500 });
     return () => {
@@ -152,7 +162,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     size.observe(box);
     const run = () => {
       if (visible.current && !document.hidden) {
-        stage.current?.start();
+        if (!resting.current) stage.current?.start();
         sound.current?.resume();
       } else {
         stage.current?.pause();
@@ -199,6 +209,8 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     // 时机圈：刚开始画得明显，等级高了就淡，靠自己看球
     s.ring.strength = next.level <= 2 ? 1 : next.level <= 4 ? 0.75 : 0.45;
     s.play(m, next, saved.view as View, t('You'));
+    resting.current = false;
+    s.start();
     onPlaying?.(true);
     window.setTimeout(() => setIntro(false), 4200);
   }, [onPlaying]);
@@ -281,7 +293,21 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   // 第一场的教学：球到面前时放慢，告诉你这一球划哪边。三种都打过就不再出现
   onFrame.current = (s) => {
     const m = match.current;
-    if (!m || m.demo) return;
+    if (!m) return;
+    if (m.demo) {
+      const now = performance.now();
+      const { current: p } = pace;
+      if (now - p.last > 1000) Object.assign(p, { from: now, frames: 0 });
+      p.last = now;
+      p.frames++;
+      if (now - p.from < 4000) return;
+      if (p.frames < 80) {
+        resting.current = true;
+        s.pause();
+      }
+      Object.assign(p, { from: now, frames: 0 });
+      return;
+    }
     const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0 && !m.serving;
     if (should !== serving) setServing(should);
     const missing = learned.current.size < 3;
