@@ -288,7 +288,11 @@ class Play {
   /** 这一刻，片段要整体挪多少 */
   shift(t: number, out: THREE.Vector3) {
     const tc = this.move.t[1];
-    if (t <= tc) return out.lerpVectors(this.d0, this.d1, this.along(this.way, (t - this.from) / Math.max(0.01, tc - this.from)));
+    if (t <= tc) {
+      const u = clamp((t - this.from) / Math.max(0.01, tc - this.from));
+      // 鱼跃：匀着过去。全挤在脚离地的那一小截里，人就像闪过去的
+      return out.lerpVectors(this.d0, this.d1, this.move.k === 'dive' ? 0.2 * this.along(this.way, u) + 0.8 * u : this.along(this.way, u));
+    }
     return out.lerpVectors(this.d1, this.d2, this.along(this.back, (t - tc) / Math.max(0.01, this.until - tc)));
   }
   /** 踩着地的脚：整段踩地用同一个差值；迈步时从上一个踩点的差值过渡到下一个 */

@@ -123,7 +123,9 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       if (high && !steal) stretch = Math.max(stretch, 0.4 * (1 - spare / (0.17 / b.agility)));
       // 跳起来打要先站到球下面
       if (p.y > REACH_TOP && ((!steal && spare < 0.09) || grip === 'back-over')) continue;
-      const score = most - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
+      // 扑救：宁可等球再低一点，也不要人闪过去。真人扑出去每秒四米多
+      const rushed = dive ? Math.max(0, Math.hypot(spot.r - b.r, spot.d - b.d) / have - 4.2) * 0.4 : 0;
+      const score = most - rushed - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
         best = { t, p, incoming: speed(v), grip, spot, stretch: steal ? Math.min(0.3, stretch) : stretch, spare, cut: steal || undefined };
