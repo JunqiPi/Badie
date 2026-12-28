@@ -10,6 +10,7 @@ import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
 import { type Arena, buildArena } from './arena.ts';
+import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
 import { Burst, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
@@ -37,6 +38,9 @@ export interface StageOptions {
   onEvent(e: GameEvent): void;
   onFrame?(stage: Stage): void;
 }
+
+/** 第一人称的眼睛比头退后多少米：竖屏窄，多退一点 */
+const back = (aspect: number) => (aspect < 0.9 ? 1.8 : 1.4);
 
 export class Stage {
   match: Match | null = null;
@@ -573,15 +577,18 @@ export class Stage {
       if (tall) return { eye: V(b.x * 0.42, 7.9 + high * 0.5, 14 + high * 0.8), fov: 54 };
       return { eye: V(b.x * 0.3, 3.9 + wide * 0.8 + high * 0.35, 13.7 + wide * 3 + high * 0.9), fov: 33 + wide * 2 };
     }
-    // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
+    // 高球的击球点就在头顶正上方，低球在脚边：眼睛放在头上怎么转都看不全。往后退一步，球、圈、对手能同框
     const eye = this.me.eye.clone();
-    eye.y = 1.8 + (eye.y - 1.5) * 0.55;
-    // 抬头时视角自动放宽：球在上沿，下沿还看得到对手，不至于满屏天花板
-    const wide = clamp(this.pitch / 0.62) ** 1.2;
-    return { eye, fov: (tall ? 72 : clamp(58 - (aspect - 1.3) * 16, 46, 60)) + wide * (tall ? 14 : 24) };
+    eye.y = 1.8 + (eye.y - 1.5) * 0.4;
+    eye.z += back(aspect);
+    const [calm, wide] = tall ? [82, 92] : [clamp(68 - (aspect - 1.64) * 14, 56, 74), 82];
+    // 球和击球点一个在天上一个在脚边，就看宽一点
+    const c = m.phase === 'rally' && m.hitter === -1 ? m.me.contact : null;
+    const apart = c ? Math.abs(toward(eye, c.p).pitch - toward(eye, m.shuttle.p).pitch) * 57.3 : 0;
+    return { eye, fov: clamp(apart * 0.75, calm, wide) };
   }
 
-  /** 该往哪看：正在来的球要在画面里，但不追着球把头甩来甩去 */
+  /** 该往哪看 */
   private aim(k: number, snap = false) {
     const m = this.match!;
     const eye = this.camera.position;
@@ -611,43 +618,48 @@ export class Stage {
       this.camera.lookAt(this.look);
       return;
     }
-    // 第一人称：平时看对手和网，球高了抬头，抬到球在画面上沿以内就停
-    const foe = m.foe.body;
-    const front = V(-foe.r * 0.4, 1.28, -foe.d * 0.75).sub(eye);
-    const baseYaw = Math.atan2(-front.x, -front.z);
-    const basePitch = Math.atan2(front.y, Math.hypot(front.x, front.z));
-    const to = V(ball.x, ball.y, ball.z).sub(eye);
-    const flat = Math.hypot(to.x, to.z);
-    const incoming = m.phase === 'rally' && m.hitter === -1;
-    const half = (this.camera.fov * Math.PI) / 360;
-    const halfW = Math.atan(Math.tan(half) * this.camera.aspect);
-    let pitch = basePitch;
-    let yaw = baseYaw;
-    if (m.phase === 'rally' || m.phase === 'dead') {
-      const by = Math.atan2(-to.x, -to.z);
-      const bp = Math.atan2(to.y, flat);
-      const top = half * 0.78;
-      const low = half * 0.62;
-      pitch = Math.max(basePitch, Math.min(bp - top, 0.66));
-      if (bp < pitch - low) pitch = bp + low;
-      // 球快到头顶时左右方位会乱转，靠近就不再追
-      const trust = clamp((flat - 0.5) / 1.4);
-      const rel = Math.atan2(Math.sin(by - baseYaw), Math.cos(by - baseYaw));
-      const edge = halfW * (incoming ? 0.42 : 0.66);
-      if (Math.abs(rel) > edge && to.z < 0.5) yaw = baseYaw + (rel - Math.sign(rel) * edge) * trust;
-      yaw = clamp(yaw, -0.95, 0.95);
+    // 第一人称：眼睛不离球。对手一出手就知道要在哪里打到它，视线提前过去；球出去了看球，也看对手
+    const at = m.foe.body;
+    const foe = { x: -at.r, y: 1.1, z: -at.d };
+    const c = m.phase === 'rally' && m.hitter === -1 ? m.me.contact : null;
+    const sights: Sight[] = c
+      ? [{ at: foe, x: 0.9, y: 0.9 }, { at: ball, x: 0.86, y: 0.86 }, { at: c.p, x: 0.62, y: 0.6 }]
+      : m.phase === 'over' ? [] : [{ at: ball, x: 0.85, y: 0.85 }, { at: foe, x: 0.88, y: 0.9 }];
+    const from = c ? ahead(this.eye, c.p, back(this.camera.aspect), Math.max(0, m.due ?? 0)) : eye;
+    let want = gaze(from, toward(from, { x: foe.x * 0.4, y: 1.2, z: foe.z * 0.75 }), sights, this.camera.fov, this.camera.aspect);
+    // 击球点已经在前面了，就一定要看得见
+    if (c && eye.z - c.p.z > 0.1) want = gaze(eye, want, [{ at: c.p, x: 0.75, y: 0.75 }], this.camera.fov, this.camera.aspect);
+    if (snap) [this.yaw, this.pitch, this.turn] = [want.yaw, want.pitch, [0, 0]];
+    else if (k > 0) {
+      const time = (c ? 0.11 : 0.17) * (this.o.calm ? 1.5 : 1);
+      [this.yaw, this.turn[0]] = ease(this.yaw, want.yaw, this.turn[0], time, k);
+      [this.pitch, this.turn[1]] = ease(this.pitch, want.pitch, this.turn[1], time, k);
     }
-    const rate = this.o.calm ? 5 : 9.5;
-    const s = snap ? 1 : 1 - Math.exp(-k * rate);
-    this.pitch += (pitch - this.pitch) * s;
-    this.yaw += (yaw - this.yaw) * s;
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
   }
+  /** 正在转头的快慢：左右、上下 */
+  private turn: [number, number] = [0, 0];
+
+  /** 第一人称：眼睛比脚先走一小步，早点看清击球点 */
+  private lean(dt: number) {
+    const m = this.match!;
+    const c = m.phase === 'rally' && m.hitter === -1 ? m.me.contact : null;
+    const to = c ? ahead(this.eye, c.p, back(this.camera.aspect), 1) : this.eye;
+    const most = 0.6;
+    const s = this.leant;
+    if (dt > 0) {
+      [s.x, s.vx] = ease(s.x, clamp(to.x - this.eye.x, -most, most), s.vx, c ? 0.15 : 0.3, dt);
+      [s.z, s.vz] = ease(s.z, clamp(to.z - this.eye.z, -most, most), s.vz, c ? 0.15 : 0.3, dt);
+    }
+    this.camera.position.x += s.x;
+    this.camera.position.z += s.z;
+  }
+  private leant = { x: 0, z: 0, vx: 0, vz: 0 };
 
   private clockwise = 0;
   private follow(dt: number) {
     const g = this.goal();
-    const smooth = this.view === 'first' ? 16 : 5;
+    const smooth = this.view === 'first' ? 12 : 5;
     const s = 1 - Math.exp(-dt * smooth);
     this.eye.x += (g.eye.x - this.eye.x) * s;
     // 人往后退的时候跟得紧一点，不然脚会出画
@@ -655,6 +667,7 @@ export class Stage {
     // 上下颠簸滤掉一大半，防晕
     this.eye.y += (g.eye.y - this.eye.y) * (1 - Math.exp(-dt * (this.view === 'first' ? 7 : 4)));
     this.camera.position.copy(this.eye);
+    if (this.view === 'first') this.lean(dt);
     this.aim(dt);
     this.kick *= Math.exp(-dt * 11);
     this.trauma = Math.max(0, this.trauma - dt * 2.6);

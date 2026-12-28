@@ -1,4 +1,5 @@
 // 小游戏里球员、装备、点数、落点、预判、假动作、联机的规则
+import { ahead, gaze, onScreen, toward } from '../src/game/scene/gaze.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -393,4 +394,28 @@ test('跳不跳自己定：不按起跳就是站着杀；五级以下跳了也�
   const threat = { from: 5, quality: 0.8, speed: 70, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
   const gain = (id: string) => killChance({ ...threat, jump: true, spring: springOf(humanSkill(playerOf(id).ratings).jump) }) - killChance({ ...threat, jump: false });
   assert.ok(gain('you') < 0.01 && gain('nok') < 0.01 && gain('li') > 0.09, `${gain('you')} ${gain('li')}`);
+});
+
+// ———— 第一视角
+
+test('第一视角：球、击球点、对手都看得见，头不会扎到地上', () => {
+  const foe = { x: 0.6, y: 1.1, z: -3.4 };
+  for (const [aspect, fov, back] of [[1.78, 68, 1.4], [0.46, 82, 1.8]] as const) {
+    // 头顶、脚边、反手远处、网前
+    for (const [x, y, z] of [[0.2, 2.6, 5.2], [0.9, 0.4, 3.6], [-1.5, 0.5, 3.9], [0.6, 1.5, 0.7]] as const) {
+      const hit = { x, y, z };
+      // 跑到位以后
+      const eye = { x: x * 0.6, y: 1.75, z: z + 0.25 + back };
+      const ball = { x: x * 0.8, y: y + 0.5, z: z - 1.4 };
+      const look = gaze(eye, toward(eye, { x: 0.2, y: 1.2, z: -2.5 }), [{ at: foe, x: 0.9, y: 0.9 }, { at: ball, x: 0.86, y: 0.86 }, { at: hit, x: 0.62, y: 0.6 }], fov, aspect);
+      for (const [name, p] of [['球', ball], ['击球点', hit]] as const) {
+        const [sx, sy] = onScreen(eye, p, look, fov, aspect);
+        assert.ok(Math.abs(sx) < 0.96 && Math.abs(sy) < 0.96, `${aspect} ${x},${y},${z} ${name} 在 ${sx.toFixed(2)}, ${sy.toFixed(2)}`);
+      }
+      // 对手刚出手，人还在网前，击球点在身后：按跑到位以后看，低头不过 40 度
+      const now = { x: 0, y: 1.75, z: 1.6 + back };
+      const early = toward(ahead(now, hit, back, 0.6), hit);
+      assert.ok(early.pitch > -0.75, `低头 ${early.pitch.toFixed(2)}`);
+    }
+  }
 });
