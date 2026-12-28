@@ -68,7 +68,7 @@ export function saveProgress(p: Progress) {
   }
 }
 
-const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** 打完一场，不管输赢：记连胜、连输、连着打了几天 */
 export function finished(p: Progress, level: number, victory: boolean, now = new Date()): Progress {

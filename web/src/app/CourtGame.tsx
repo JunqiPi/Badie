@@ -18,6 +18,7 @@ import type { Stage, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
+import { counts } from './counts';
 import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
 import { type Duel, type Stand, type Standing, useLadder } from './standings';
@@ -344,6 +345,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       s.enter(setEntry);
     }
     met.current = who;
+    counts.began();
   }, [rival.level]);
 
   // 先看一段跳舞，成绩单再出来。按一下就直接看成绩单；刚打完手还在按，前半秒不算
@@ -743,6 +745,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         void ladder.end(ranked.current.duel, 'done', mine, theirs);
       } else if (!m.online) void ladder.climb({ level: m.rival.level, mine, theirs, target: m.target });
       queueMicrotask(() => void account.finish({ level: m.rival.level, mine, theirs, target: m.target, points, habit: log.current.habit }));
+      counts.ended();
       setMode('over');
       const long = stage.current?.celebrate(e.winner, e.winner === 1 ? progress.outfit.win : winOf(m.rival)) ?? 0;
       if (long && !calm()) {
@@ -988,6 +991,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const id = window.setTimeout(() => setCall(null), call.big ? 1150 : 760);
     return () => window.clearTimeout(id);
   }, [call]);
+
+  // 只记每天的次数，不记是谁（counts.ts）
+  useEffect(() => counts.saw(), []);
+  useEffect(() => {
+    if (mode !== 'play') return;
+    const id = window.setInterval(() => !document.hidden && !paused.current && counts.half(), 30_000);
+    return () => window.clearInterval(id);
+  }, [mode]);
 
   const playing = mode !== 'idle';
   const coaching = lesson !== null && mode === 'play';

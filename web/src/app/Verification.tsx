@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent } from 'react';
 import { FeedbackInbox, ReportQueue, StrikeAppeals } from './AdminReports';
+import { GameNumbers } from './GameNumbers';
 import { tier } from './assessment';
 import { t } from './i18n';
 import { Link } from './router';
@@ -194,6 +195,7 @@ export function Admin() {
       <ReportQueue />
       <FeedbackInbox />
       <StrikeAppeals />
+      <GameNumbers />
       <section aria-labelledby="verification" className="grid gap-4">
         <h2 id="verification" className="text-title2">{t('Level verification')}</h2>
         {!queue ? <Skeleton className="h-40" /> : queue.length === 0 ? (

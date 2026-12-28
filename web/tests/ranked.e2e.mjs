@@ -66,6 +66,10 @@ try {
   const ann = await person('Rank Ann', BASE, { outfit: FACE });
   const ben = await person('Rank Ben', BASE + 40, { outfit: { ...FACE, shirt: 'own' }, trained: { power: 2 }, habit: { smash: 0.8, clear: 0.1, drop: 0.1, games: 3 } });
 
+  // 统计：新浏览器打一局，看到、开打、第一次各加一
+  const counted = () => sql(`select string_agg(event || ':' || n, ',' order by event) from (select event, sum(n) n from public.game_counts where event in ('seen', 'start', 'player', 'new') group by event) t`);
+  sql('delete from public.game_counts');
+
   const { page, context } = await visit(ann);
   await find(page).click();
   await page.getByText('If nobody is free, you’ll play a clone of another player, run by the computer.').waitFor();
@@ -81,6 +85,7 @@ try {
   await leave(page);
   duel = await settled(ann);
   assert.ok(duel.a_change < 0 && duel.winner === null, JSON.stringify(duel));
+  assert.equal(counted(), 'new:1,player:1,seen:1,start:1');
   assert.equal(sql(`select rating from public.game_ladder where user_id = '${ben.id}'`), String(BASE + 40));
   await context.close();
 

@@ -30,9 +30,14 @@ const [alexId, blakeId] = [id('alex'), id('blake')];
 // 举报直接写库（网页上举报要先打过交道，见 social.e2e）
 sql(`insert into user_reports (reporter_id, reported_id, reason, details) values ('${alexId}', '${blakeId}', 'inappropriate', 'rude name')`);
 sql(`insert into admin_users (user_id) values ('${alexId}')`);
+sql(`insert into game_counts (day, event, phone, n) values (current_date - 3, 'new', true, 40), (current_date - 3, 'back1', true, 10) on conflict (day, event, phone) do update set n = excluded.n`);
 
 // 管理员在审核页看到举报，改掉 Blake 的昵称
 await alex.goto(`${base}/admin/`);
+// 小游戏的统计也在这一页
+await alex.getByRole('heading', { name: 'The game' }).waitFor();
+await alex.getByText('Came back the next day').waitFor();
+await alex.getByRole('table').getByText('40').first().waitFor();
 await alex.getByRole('heading', { name: 'Reports' }).waitFor();
 await alex.getByText('Inappropriate name, photo or messages').waitFor();
 await alex.getByText('rude name').waitFor();
