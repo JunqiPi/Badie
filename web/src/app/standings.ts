@@ -81,7 +81,8 @@ export function useLadder(signedIn: boolean) {
     if (!ask.current) return;
     ask.current = 0;
     setSeeking(null);
-    void supabase?.rpc('game_unseek');
+    // 不接 then 就不会真的发出去
+    void supabase?.rpc('game_unseek').then(() => {});
   }, []);
   /** 每 2 秒问一次有没有人，满 8 秒就给一个克隆体或电脑对手。找到了就回调一次；出错返回错误文字 */
   const seek = useCallback((found: (d: Duel | Stand) => void, wrong: (text: string) => void) => {
@@ -96,7 +97,7 @@ export function useLadder(signedIn: boolean) {
       const { data, error } = await client.rpc('game_seek', { p_bot: true });
       if (ask.current !== mine) {
         // 刚按了取消就配上了：马上退掉，不算输赢，也不让对方干等
-        if (data?.duel) void client.rpc('game_duel_end', { p_duel: data.duel, p_how: 'i_left', p_mine: 0, p_theirs: 0 });
+        if (data?.duel) void client.rpc('game_duel_end', { p_duel: data.duel, p_how: 'i_left', p_mine: 0, p_theirs: 0 }).then(() => {});
         return;
       }
       if (error && ++missed > 3) {
