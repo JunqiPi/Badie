@@ -3,11 +3,15 @@
 -- - 比赛是在网页里打的，服务器看不到过程，防不住存心作弊的人，只限制速度：
 --   两场之间至少隔 20 秒，一天最多挣 4000 点。点数换不成钱，联机时双方能力拉平，作弊也占不到别人便宜
 -- - 没登录时攒的点数，第一次登录时带过来，最多 600 点
+-- - 花钱只能买外观包（pack 的那几件，见 20270103000000_game_pack.sql）：只有样子，不加能力，也不给点数
 -- - 自己的那个人从新手练起：每一项用点数加，越往上越贵，最多 90
 
 create table public.game_items (
   id text primary key check (id ~ '^(player|racket|shoes|shirt):[a-z-]+$'),
-  price int not null check (price > 0)
+  -- 多少点；外观包里的没有点数价
+  price int check (price > 0),
+  pack boolean not null default false,
+  check (pack = (price is null))
 );
 insert into public.game_items (id, price) values
   ('player:nok', 400),
@@ -29,14 +33,23 @@ insert into public.game_items (id, price) values
   ('shoes:grip', 400),
   ('shoes:cushion', 400),
   ('shoes:spring', 400),
-  ('shirt:lime', 150),
-  ('shirt:coral', 150),
+  ('shirt:sash', 150),
   ('shirt:sky', 150),
-  ('shirt:lavender', 150),
-  ('shirt:butter', 150),
+  ('shirt:orange', 150),
+  ('shirt:halves', 150),
   ('shirt:mint', 150),
-  ('shirt:white', 150),
+  ('shirt:sunset', 150),
+  ('shirt:lavender', 150),
+  ('shirt:jade', 150),
+  ('shirt:bee', 150),
   ('shirt:ink', 150);
+insert into public.game_items (id, pack) values
+  ('racket:gold', true),
+  ('racket:candy', true),
+  ('shoes:berry', true),
+  ('shirt:tiger', true),
+  ('shirt:koi', true),
+  ('shirt:stars', true);
 
 create table public.game_saves (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -123,7 +136,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   s public.game_saves;
-  cost int := (select price from public.game_items where id = p_item);
+  cost int := (select price from public.game_items where id = p_item and not pack);
 begin
   if me is null then raise exception 'not_signed_in' using errcode = '28000'; end if;
   if cost is null then raise exception 'unknown_item' using errcode = '22023'; end if;
@@ -169,7 +182,7 @@ begin
 end
 $$;
 
--- 换装：没买过、要花钱的穿不上（不要钱的不在价目表里）
+-- 换装：没买过、要花钱的穿不上（不要钱的不在价目表里）。face 是捏的脸，一串数字（src/game/features.ts）
 create function public.game_wear(p_outfit jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -183,7 +196,9 @@ begin
   select coalesce(jsonb_object_agg(k, p_outfit ->> k), '{}') into clean
     from unnest(array['player', 'racket', 'shoes', 'shirt']) k
     where p_outfit ->> k ~ '^[a-z-]{1,20}$'
-      and (k || ':' || (p_outfit ->> k) = any (s.owned) or not exists (select 1 from public.game_items i where i.id = k || ':' || (p_outfit ->> k)));
+      and (k || ':' || (p_outfit ->> k) = any (s.owned)
+        or not exists (select 1 from public.game_items i where i.id = k || ':' || (p_outfit ->> k) and not (i.pack and 'pack:style' = any (s.owned))));
+  if p_outfit ->> 'face' ~ '^[0-9]{1,2}([.][0-9]{1,2}){6}$' then clean := clean || jsonb_build_object('face', p_outfit ->> 'face'); end if;
   update public.game_saves g set outfit = clean where g.user_id = me returning * into s;
   return public.game_save_json(s);
 end

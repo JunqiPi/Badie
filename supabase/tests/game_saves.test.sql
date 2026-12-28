@@ -1,7 +1,7 @@
 -- 小游戏的存档：点数上限、两场间隔、一天上限、买东西、换装、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000003101', 'g1@test.local'), ('00000000-0000-0000-0000-000000003102', 'g2@test.local');
@@ -32,6 +32,9 @@ select throws_ok($$ select public.game_buy('player:li') $$, '22023', 'not_enough
 select throws_ok($$ select public.game_buy('player:nobody') $$, '22023', 'unknown_item', '没有这件东西');
 select is((public.game_buy('racket:hammer'))->'owned', '["racket:hammer"]'::jsonb, '买到了');
 select is(((public.game_buy('racket:hammer'))->>'points')::int, 160 + ceil((15 + 32 * power(5 / 11.0, 0.8)) * 1.6)::int, '买过的不再扣点数');
+select throws_ok($$ select public.game_buy('shirt:tiger') $$, '22023', 'unknown_item', '外观包里的不能用点数买');
+select is((public.game_wear('{"player": "you", "shirt": "tiger", "face": "2.1.0.6.4.3.7"}'))->'outfit', '{"player": "you", "face": "2.1.0.6.4.3.7"}'::jsonb, '捏的脸存得下，没买外观包的球衣穿不上');
+select is((public.game_wear('{"face": "2.1.0.6"}'))->'outfit', '{}'::jsonb, '乱写的脸不收');
 select is((public.game_wear('{"player": "li", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
 
 -- 加点
@@ -55,6 +58,8 @@ select is((public.game_finish(9, 21, 10, 21, 300))->>'points', '10', '一天最�
 reset role;
 delete from auth.users where id = '00000000-0000-0000-0000-000000003102';
 select is((select count(*)::int from public.game_saves), 1, '注销账号，存档跟着删');
+
+select throws_ok($$ insert into public.game_items (id, price, pack) values ('shirt:free', 10, true) $$, '23514', null, '外观包里的东西没有点数价');
 
 select * from finish();
 rollback;
