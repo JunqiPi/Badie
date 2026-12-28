@@ -1,6 +1,6 @@
 name: iPhone sound check
 
-# 在 iPhone 模拟器的 Safari 里打开线上的小游戏，量声音出来没有。改了声音以后手动跑一次
+# 在苹果的浏览器里打开线上的小游戏，量声音出来没有：iPhone 模拟器里用网页壳（Chrome 也是这样装的），Mac 上用 Safari。改了声音以后手动跑一次
 on:
   workflow_dispatch:
   push:
@@ -8,6 +8,7 @@ on:
     paths:
       - ".github/workflows/iphone-sound.yml"
       - "web/tests/iphone-sound.mjs"
+      - "web/tests/iphone/**"
 
 permissions:
   contents: read
@@ -17,43 +18,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  listen:
-    runs-on: xcode-27
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [ iphone, mac ]
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 12
     env:
-      TARGET: ${{ matrix.target }}
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      TARGET: mac
     steps:
       - uses: actions/checkout@v4
       - name: Allow remote control
         run: |
-          sudo xcode-select -s "$DEVELOPER_DIR"
           sudo safaridriver --enable || true
           defaults write com.apple.Safari AllowRemoteAutomation -bool true || true
-      - name: Boot iPhone
-        if: matrix.target == 'iphone'
-        run: |
-          UDID=$(cd Badie-iOS && python3 scripts/pick_simulator.py)
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b | tail -2
-          open -a "$DEVELOPER_DIR/Applications/Simulator.app" || true
-          xcrun simctl spawn "$UDID" defaults write com.apple.mobilesafari WebKitDeveloperExtras -bool true || true
-          for k in AllowRemoteAutomation RemoteAutomationEnabled AutomationEnabled; do xcrun simctl spawn "$UDID" defaults write com.apple.mobilesafari $k -bool true || true; done
-          xcrun simctl openurl "$UDID" https://badie.rsvp/arena/ || true
-          sleep 10; xcrun simctl io "$UDID" screenshot safari.png || true
-          man safaridriver 2>/dev/null | col -b | grep -i -B2 -A6 simulator | head -60 || true
       - name: Play and listen
-        timeout-minutes: 10
+        timeout-minutes: 6
         run: node web/tests/iphone-sound.mjs
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: sound-${{ matrix.target }}
-          path: '*.png'
-          if-no-files-found: ignore
-          retention-days: 5
+        with: { name: sound-mac, path: '*.png', if-no-files-found: ignore, retention-days: 5 }
+
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot iPhone
+        run: |
+          UDID=$(python3 Badie-iOS/scripts/pick_simulator.py)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+      - name: Build the page shell
+        run: |
+          xcodebuild -version
+          APP=Listen.app; mkdir -p $APP; cp web/tests/iphone/listen.js $APP/
+          cat > $APP/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>rsvp.badie.listen</string>
+          <key>CFBundleExecutable</key><string>Listen</string>
+          <key>CFBundleName</key><string>Listen</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>1.0</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>UILaunchScreen</key><dict/>
+          <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+          </dict></plist>
+          PLIST
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -target "$(uname -m)-apple-ios17.0-simulator" web/tests/iphone/Listen.swift -o $APP/Listen
+          codesign -s - --force $APP
+      - name: Play and listen
+        timeout-minutes: 10
+        run: |
+          xcrun simctl bootstatus "$UDID" -b | tail -1
+          xcrun simctl install "$UDID" Listen.app
+          xcrun simctl launch --console-pty "$UDID" rsvp.badie.listen > listen.log 2>&1 &
+          for i in $(seq 60); do grep -q "LISTEN 9 " listen.log && break; sleep 3; done
+          xcrun simctl io "$UDID" screenshot playing.png || true
+          echo "== 切到别的 App 再回来" >> listen.log
+          xcrun simctl launch "$UDID" com.apple.Preferences || true
+          sleep 12
+          xcrun simctl launch "$UDID" rsvp.badie.listen || true
+          sleep 14
+          xcrun simctl io "$UDID" screenshot back.png || true
+          grep -A6 "LISTEN\|==" listen.log | grep -v "^--" | cut -c1-300 | head -120
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sound-iphone, path: '*.png', if-no-files-found: ignore, retention-days: 5 }
