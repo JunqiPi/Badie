@@ -11,3 +11,4 @@
 # 从网页版抄过来的，打包时现抄
 /Assets/Game/Resources/game/
 /Assets/Game/Resources/game.meta
+/.vscode/

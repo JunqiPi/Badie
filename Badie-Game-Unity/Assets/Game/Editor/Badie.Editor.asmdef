@@ -1,0 +1,7 @@
+{
+    "name": "Badie.Editor",
+    "rootNamespace": "Badie.Editor",
+    "references": ["Badie.Rules", "Badie.Motion", "Badie.Draw", "Badie.Scene"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

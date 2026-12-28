@@ -1,0 +1,6 @@
+{
+    "name": "Badie.Scene",
+    "rootNamespace": "Badie.Scene",
+    "references": ["Badie.Rules", "Badie.Motion", "Badie.Draw"],
+    "autoReferenced": true
+}

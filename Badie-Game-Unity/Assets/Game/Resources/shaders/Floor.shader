@@ -1,0 +1,85 @@
+// 地胶：线条按真实尺寸算，离多近都清楚，远了也不闪
+Shader "Badie/Floor" {
+    Properties { _Word ("badie", 2D) = "black" {} }
+    SubShader {
+        Pass {
+            Tags { "LightMode" = "Court" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 4.5
+            #include "Court.hlsl"
+            Texture2D _Word; SamplerState sampler_linear_clamp;
+            Texture2D _Mirror;
+            float _Glass;
+            struct Mid { float4 at : SV_POSITION; float3 p : TEXCOORD0; float z : TEXCOORD1; };
+            Mid vert(float3 p : POSITION) {
+                Mid o;
+                o.p = mul(unity_ObjectToWorld, float4(p, 1)).xyz;
+                o.at = mul(unity_MatrixVP, float4(o.p, 1));
+                o.z = o.at.w;
+                return o;
+            }
+            float Band(float c, float a, float b, float w) { return saturate((min(b, c + w * 0.5) - max(a, c - w * 0.5)) / w); }
+            float RoundBox(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0)) + min(max(q.x, q.y), 0) - r; }
+            float4 frag(Mid i) : SV_Target {
+                float2 g = i.p.xz, a = abs(g);
+                float wx = max(fwidth(g.x), 1e-4), wz = max(fwidth(g.y), 1e-4);
+                float3 court = float3(0.030, 0.335, 0.190), apron = float3(0.016, 0.195, 0.125), hall = float3(0.034, 0.028, 0.085);
+                float e = RoundBox(g, float2(4.35, 8.3), 0.12);
+                float we = max(fwidth(e), 1e-4);
+                float inX = Band(a.x, -1, 3.05, wx), inZ = Band(a.y, -1, 6.7, wz);
+                float3 c = lerp(apron, court, inX * inZ);
+                // 外圈一道墨线、一道奶白边，像贴纸的边
+                c = lerp(float3(0.88, 0.84, 0.76), c, saturate(0.5 - (e + 0.07) / we));
+                c = lerp(float3(0.010, 0.008, 0.006), c, saturate(0.5 - e / we));
+                float3 far = lerp(hall, hall * 1.5, step(0.5, frac(floor(g.x / 0.9) * 0.5 + floor(g.y / 0.9) * 0.5)) * 0.55);
+                c = lerp(far, c, saturate(0.5 - (e - 0.055) / we));
+                // 场地线：全部 4 厘米宽
+                float ink = max(Band(a.x, 3.01, 3.05, wx), Band(a.x, 2.55, 2.59, wx)) * inZ;
+                ink = max(ink, Band(a.x, -0.02, 0.02, wx) * Band(a.y, 1.98, 6.7, wz));
+                ink = max(ink, max(max(Band(a.y, 6.66, 6.7, wz), Band(a.y, 5.90, 5.94, wz)), Band(a.y, 1.98, 2.02, wz)) * inX);
+                // 每边两处字，都朝着镜头这一头
+                float2 uv = float2((a.x - 1.3) / 1.5 * sign(g.x) + 0.5, 0.5 + (g.y - 4.6 * sign(g.y)) / 0.47);
+                float mark = all(uv > 0) && all(uv < 1) ? _Word.SampleGrad(sampler_linear_clamp, uv, ddx(g) / float2(1.5, 0.47), ddy(g) / float2(1.5, 0.47)).r : 0;
+                float rub = Noise(g * 3.1) * 0.6 + Noise(g * 11) * 0.4;
+                float scuff = Noise(float2(g.x * 90 + Noise(g * 4) * 6, g.y * 5)) * Noise(g * 2.3);
+                c *= 0.95 + 0.1 * rub;
+                // 地胶一卷一卷铺的，接缝很淡
+                float seam = Band(abs(frac(g.x / 1.45 + 0.5) - 0.5) * 1.45, -1, 0.004, wx);
+                c *= 1 - 0.1 * seam * saturate(0.012 / wx);
+                // 灯最亮的地方在中场，四角自然暗下去
+                c *= 1.1 - 0.26 * smoothstep(1.5, 9.5, length(g * float2(1.5, 1)));
+                // 挡板、网柱脚压在地上的暗影
+                float wall = min(abs(a.x - 6.1), abs(a.y - 9.7));
+                c *= 1 - 0.55 * exp(-wall * wall * 7) * step(a.x, 6.6) * step(a.y, 10.2);
+                c *= 1 - 0.5 * exp(-dot(max(abs(float2(a.x - 3.34, g.y)) - float2(0.31, 0.17), 0), 9));
+                c = lerp(c, 0.92, max(ink * (0.95 - 0.1 * rub), mark * 0.88));
+
+                float3 n = float3(0, 1, 0), v = normalize(_WorldSpaceCameraPos - i.p);
+                float sun = Lit(i.p, n);
+                float rough = saturate(0.36 + 0.16 * Noise(g * 6) + 0.2 * scuff + smoothstep(8, 11, length(g)) * 0.3);
+                float3 o = Matte(c, n, sun) + SUN * Shine(n, v, rough) * sun;
+                // 地胶上的灯影：顺着反射方向找到屋顶那两排灯，边缘被地胶的纹理揉开
+                float2 up = g - v.xz * (12.2 / max(v.y, 0.02));
+                float grain = 0.75 + 0.5 * Noise(g * 26) + 0.8 * scuff;
+                float spread = 0.85 + 0.6 * grain;
+                float dx = abs(up.x) - 6.6;
+                float glow = exp(-dx * dx / (spread * spread)) * smoothstep(13.6, 11.4, abs(up.y));
+                float dz = (frac(up.y / 1.75) - 0.5) * 1.75;
+                glow *= 0.55 + 0.45 * exp(-dz * dz / 0.4);
+                float graze = 0.045 + 0.955 * pow(1 - v.y, 5);
+                o += float3(1, 0.96, 0.86) * glow * graze * 1.15 * (1 - 0.35 * rub);
+                // 人和球在地上的倒影：越贴地越清楚，被地胶的纹理揉开一点
+                if (_Glass > 0) {
+                    float2 q = i.at.xy * _Paper.zw + (float2(scuff, Noise(g * 40)) - 0.4) * 0.006;
+                    float4 m = _Mirror.SampleLevel(sampler_linear_clamp, q, 0);
+                    o = lerp(o, m.rgb / max(m.a, 1e-3), m.a * _Glass * (0.10 + 0.9 * graze) * (1 - 0.5 * scuff));
+                }
+                o *= Pool(i.p, 0.6);
+                return float4(Fog(Neutral(o), i.z), 1);
+            }
+            ENDHLSL
+        }
+    }
+}
