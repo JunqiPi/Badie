@@ -44,6 +44,16 @@ await page.mouse.up();
 await serve.waitFor({ state: 'hidden', timeout: 15_000 });
 
 await page.waitForFunction(() => window.ear.state === 'running');
+// 状态说在播、时钟却停了（iPhone 上有）：碰几下屏幕就换一个新的声音通道
+await page.evaluate(() => {
+  window.old = window.ear;
+  Object.defineProperty(window.ear, 'currentTime', { get: () => 1 });
+});
+for (let i = 0; i < 5; i++) {
+  await page.keyboard.press('Shift');
+  await page.waitForTimeout(450);
+}
+await page.waitForFunction(() => window.ear !== window.old && window.ear.state === 'running');
 // 关了喇叭：还给手机的静音键管
 await game.getByRole('button', { name: 'Turn sound off' }).click();
 assert.equal(await page.evaluate(() => navigator.audioSession.type), 'auto');

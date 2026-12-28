@@ -70,9 +70,29 @@ export class Sound {
     void this.ctx?.resume();
   }
 
-  /** iPhone 只认手指点按那一刻的打开：没载完就点了开打、排位等人配上、接完电话回来，都会被拦下来不出声。所以之后每碰一下屏幕，没出声就再打开一次 */
+  /** 上次碰屏幕时声音的时钟走到哪、那是什么时候、连着几次没救回来 */
+  private last = { clock: -1, at: 0, stuck: 0 };
+  /**
+   * iPhone 只认手指点按那一刻的打开：没载完就点了开打、排位等人配上、接完电话回来，都会被拦下来不出声。
+   * 还有一种：状态说“在播”，时钟却停了（WebKit 263627）。所以每碰一下屏幕看一眼：没在走就关一下再开，还不走就换一个新的
+   */
   private wake = () => {
-    if (this.ctx && !this.asleep && this.ctx.state !== 'running') void this.ctx.resume();
+    const { ctx, last } = this;
+    if (!ctx || this.asleep) return;
+    const now = performance.now();
+    // 一次点按会连着来几个事件，只看第一个；每个都再打开一次，因为 iPhone 只认其中一种
+    if (now - last.at < 400) return void (ctx.state !== 'running' && ctx.resume());
+    const moving = ctx.state === 'running' && ctx.currentTime !== last.clock;
+    this.last = { clock: ctx.currentTime, at: now, stuck: moving ? 0 : last.stuck + 1 };
+    if (moving) return;
+    if (this.last.stuck % 3 === 0 && this.last.stuck < 12) {
+      void ctx.close().catch(() => {});
+      this.song = null;
+      this.ready = null;
+      this.build();
+      this.last.clock = -1;
+    } else if (ctx.state === 'running') void ctx.suspend();
+    void this.ctx?.resume();
   };
 
   mute(on: boolean) {
@@ -224,14 +244,14 @@ export class Sound {
       // 没下载到就用现场合成的那一声
     }
   }
-  private last: Partial<Record<Clip, number>> = {};
+  private played: Partial<Record<Clip, number>> = {};
   /** 已经起了风声、还没碰到球的那一声 */
   private ready: { kind: Clip; i: number; own: boolean } | null = null;
   private pick(kind: Clip) {
     const n = CLIPS[kind].length;
     let i = Math.floor(Math.random() * n);
-    if (i === this.last[kind]) i = (i + 1) % n;
-    return (this.last[kind] = i);
+    if (i === this.played[kind]) i = (i + 1) % n;
+    return (this.played[kind] = i);
   }
 
   /** 要挥了：`wait` 秒以后碰到球。先放这一声前面的风声，正好在碰球时接上 */
