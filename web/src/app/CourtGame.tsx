@@ -873,6 +873,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   };
   useEffect(() => () => window.clearTimeout(waiting.current), []);
 
+  // 焦点落在最下面的按钮上，浏览器会把卡片滚下去：滚回来，先看到谁赢了、几比几
+  useEffect(() => {
+    if (mode === 'over' && curtain === null) card.current?.scrollTo(0, 0);
+  }, [mode, curtain]);
+
   // 第一场的教学：球到面前时放慢，告诉你这一球按哪个键。三种都打过就不再出现
   onFrame.current = (s) => {
     const m = match.current;
