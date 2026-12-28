@@ -1,89 +1,106 @@
-// 量动作：不看画面，直接算骨头转得多快、踩住的脚滑多少、碰球那一刻拍心离球多远。用 motion.mjs 跑
+// 量动作：不看画面，直接算拍面离球多远、踩住的脚滑多少、骨头有没有突跳、拍子有没有穿过身体。用 motion.mjs 跑
 import * as THREE from 'three';
 import { Match, learn } from '../../src/game/match.ts';
-import type { Fighter } from '../../src/game/match.ts';
-import type { Vec } from '../../src/game/physics.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
-import { SWEET } from '../../src/game/scene/gear.ts';
-import { Animator } from '../../src/game/scene/pose.ts';
-import { Figure, loadPlayer } from '../../src/game/scene/rig.ts';
+import { Athlete, B, MOVING, loadAthlete } from '../../src/game/scene/athlete.ts';
+import { Mover, loadMoves } from '../../src/game/scene/mover.ts';
+import type { Intent } from '../../src/game/strokes.ts';
 
-const D = 1 / 60;
-const SECONDS = 45;
-/** 超过这个角速度（弧度/秒）算“突跳”：手臂挥拍本来就快，腿和躯干慢 */
-const limit = (bone: string) => (/hand|fore|arm/.test(bone) ? 60 : /foot|toe|shin/.test(bone) ? 30 : 20);
+const D = 1 / 120;
+const SECONDS = 25;
+/** 相邻两帧角速度差超过这个（度/秒）算突跳；击球前后本来就快，不算 */
+const JERK = 700;
 const at = (a: number[], p: number) => a.toSorted((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] ?? 0;
-
-interface Actor {
-  f: Fighter;
-  a: Animator;
-  turned: Map<string, THREE.Quaternion>;
-  feet: { p: THREE.Vector3; held: boolean }[];
-}
+const near = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => {
+  const d = b.clone().sub(a);
+  const t = THREE.MathUtils.clamp(p.clone().sub(a).dot(d) / d.lengthSq(), 0, 1);
+  return p.distanceTo(a.clone().addScaledVector(d, t));
+};
 
 learn(RIVALS);
-const asset = await loadPlayer('/game/player.bin');
-const speeds = new Map<string, number[]>();
-const pops: string[] = [];
+const [asset, library] = await Promise.all([loadAthlete('/game/athlete.bin'), loadMoves('/game/moves.bin')]);
 const misses: number[] = [];
 const slides: number[] = [];
-let held = 0;
+const hips: number[] = [];
+const pops: string[] = [];
+const runs: [number, string][] = [];
+let through = 0;
 let frames = 0;
 
-for (const start of [5, 9, 21]) {
+/** human：一个会按早按晚的玩家；不然两边都是电脑 */
+function watch(start: number, human: boolean) {
   let seed = start;
   const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const match = new Match(RIVALS[5], { random, demo: RIVALS[7] });
-  const actors: Actor[] = [match.me, match.foe].map((f) => ({ f, a: new Animator(new Figure(asset, RIVALS[5].look)), turned: new Map(), feet: [] }));
-  let last = '';
-  for (let i = 0; i < 60 * SECONDS; i++) {
-    match.step(D / 2);
-    match.step(D / 2);
-    const hits: { side: number; p: Vec }[] = [];
-    for (const e of match.take()) {
-      if (e.type === 'hit') {
-        actors[e.side === 1 ? 0 : 1].a.struck(e.p, e.grip, e.shot.stroke, match.clock);
-        last = `${e.shot.stroke}/${e.grip}`;
-        hits.push({ side: e.side, p: e.p });
+  const rival = RIVALS[(start * 5) % 9];
+  const match = new Match(rival, human ? { random } : { random, demo: RIVALS[(start * 7 + 3) % 9] });
+  const people = [match.me, match.foe].map((f, i) => ({
+    f, mover: new Mover(new Athlete(asset, i ? rival.look : RIVALS[3].look), library),
+    rot: null as THREE.Quaternion[] | null, speed: [] as number[], hip: new THREE.Vector3(), toe: [new THREE.Vector3(), new THREE.Vector3()], held: [false, false], since: 0,
+  }));
+  let wait = 0;
+  let phase = '';
+  for (let i = 0; i < SECONDS / D; i++) {
+    if (human) {
+      if (match.phase === 'ready' && match.server === 1 && match.wait <= 0) match.press('deep', 0);
+      const { due } = match;
+      if (due === null) wait = 0;
+      else {
+        if (!wait) wait = 0.02 + (random() - 0.5) * 0.22;
+        if (due < wait) match.press((['deep', 'attack', 'soft'] as Intent[])[Math.floor(random() * 3)], random() * 2 - 1);
       }
-      if (e.type === 'point') actors.forEach((w) => w.a.react(e.to === w.f.side, match.clock));
     }
-    for (const w of actors) {
-      const { a, f } = w;
-      a.update(D, match, f);
-      const fig = a.figure;
-      fig.root.updateMatrixWorld(true);
-      for (const [bone, q] of Object.entries(fig.world)) {
-        const old = w.turned.get(bone);
-        if (old && i > 5) {
-          const v = q.angleTo(old) / D;
-          if (!speeds.has(bone)) speeds.set(bone, []);
-          speeds.get(bone)!.push(v);
-          if (v > limit(bone)) pops.push(`${start} ${(i * D).toFixed(2)}s ${f.side === 1 ? '我' : '他'} ${bone} ${v.toFixed(0)} ${match.phase} ${last}`);
-        }
-        w.turned.set(bone, q.clone());
-      }
-      for (const h of hits) {
-        if (h.side !== f.side) continue;
-        misses.push(new THREE.Vector3(0, SWEET, 0).applyMatrix4(fig.racket.matrixWorld).distanceTo(new THREE.Vector3(h.p.x, h.p.y, h.p.z)));
-      }
-      a.feet.forEach((foot, k) => {
+    match.step(D);
+    // 新的一分直接站好（画面上盖着转场），不算跳
+    const cut = phase === 'dead' && match.phase === 'ready';
+    phase = match.phase;
+    for (const e of match.take()) {
+      if (e.type === 'point') people.forEach((w) => w.mover.react(e.to === w.f.side, match.clock));
+      if (e.type !== 'hit') continue;
+      const w = people[e.side === 1 ? 0 : 1];
+      w.mover.struck(e.p, e.grip, e.shot.stroke, match.clock);
+      if (match.shots.length < 2) continue;
+      w.mover.update(0, match, w.f);
+      misses.push(w.mover.miss ?? 0);
+    }
+    for (const w of people) {
+      const a = w.mover.figure;
+      w.mover.update(D, match, w.f);
+      w.mover.steps.length = 0;
+      if (cut) w.since = 0;
+      w.since++;
+      const swinging = Math.abs(w.mover.sinceHit) < 0.17;
+      const speed = a.rot.map((q, j) => (w.rot ? (q.angleTo(w.rot[j]) / D) * 57.3 : 0));
+      const v = Math.hypot(a.pos[0].x - w.hip.x, a.pos[0].z - w.hip.z) / D;
+      if (w.since > 3) {
+        hips.push(v);
+        if (v > 7) runs.push([v, `${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${v.toFixed(1)} ${match.phase} 离击球 ${w.mover.sinceHit.toFixed(2)}`]);
+        speed.forEach((s, j) => !swinging && Math.abs(s - w.speed[j]) > JERK && pops.push(`${start} ${match.clock.toFixed(2)}s ${w.f.side === 1 ? '我' : '他'} ${MOVING[j]} ${w.speed[j].toFixed(0)}→${s.toFixed(0)} ${match.phase}`));
+        [B.RightToeBase, B.LeftToeBase].forEach((bone, k) => {
+          const down = w.mover.planted(k as 0 | 1);
+          if (down && w.held[k]) slides.push(Math.hypot(a.pos[bone].x - w.toe[k].x, a.pos[bone].z - w.toe[k].z) / D);
+          w.held[k] = down;
+        });
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(a.racket.quaternion);
         frames++;
-        const p = new THREE.Vector3().setFromMatrixPosition(fig.bones[k ? 'footL' : 'footR'].matrixWorld);
-        const down = foot.t >= 1 && f.air < 0.02;
-        const old = w.feet[k];
-        if (down) held++;
-        if (down && old?.held) slides.push(Math.hypot(p.x - old.p.x, p.z - old.p.z) / D);
-        w.feet[k] = { p, held: down };
-      });
+        if ([0.2, 0.3, 0.4, 0.5, 0.6].some((r) => {
+          const p = a.racket.position.clone().addScaledVector(up, r);
+          return near(p, a.pos[B.Hips], a.pos[B.Neck1]) < 0.09 || p.distanceTo(a.pos[B.Head]) < 0.09;
+        })) through++;
+      }
+      w.rot = a.rot.map((q) => q.clone());
+      w.speed = speed;
+      w.hip.copy(a.pos[0]);
+      [B.RightToeBase, B.LeftToeBase].forEach((bone, k) => w.toe[k].copy(a.pos[bone]));
     }
   }
 }
 
-const count: Record<string, number> = {};
-for (const p of pops) count[p.split(' ')[3]] = (count[p.split(' ')[3]] ?? 0) + 1;
-console.log(`角速度 弧度/秒（中位 / 99.5% / 最大）\n${[...speeds].map(([b, v]) => `  ${b} ${at(v, 0.5).toFixed(1)} / ${at(v, 0.995).toFixed(0)} / ${at(v, 1).toFixed(0)}`).join('\n')}`);
-console.log(`踩住的脚：${((held / frames) * 100).toFixed(0)}% 的帧；滑动 平均 ${(slides.reduce((a, b) => a + b, 0) / slides.length).toFixed(3)}，99% ${at(slides, 0.99).toFixed(2)} 米/秒`);
-console.log(`拍心离球：中位 ${(at(misses, 0.5) * 100).toFixed(1)}，最大 ${(at(misses, 1) * 100).toFixed(1)} 厘米（${misses.length} 拍）`);
-console.log(`突跳 ${pops.length} 次 ${JSON.stringify(count)}\n${pops.filter((_, i) => i % Math.ceil(pops.length / 12) === 0).join('\n')}`);
+for (const s of [1, 2]) watch(s, false);
+for (const s of [4, 5]) watch(s, true);
+const cm = (x: number) => (x * 100).toFixed(1);
+console.log(`拍面离球：中位 ${cm(at(misses, 0.5))}，90% ${cm(at(misses, 0.9))}，最大 ${cm(at(misses, 1))} 厘米（${misses.length} 拍）`);
+console.log(`踩住的脚滑动：中位 ${at(slides, 0.5).toFixed(3)}，90% ${at(slides, 0.9).toFixed(2)} 米/秒`);
+console.log(`跑动：99% ${at(hips, 0.99).toFixed(1)}，最大 ${at(hips, 1).toFixed(1)} 米/秒\n${runs.toSorted((a, b) => b[0] - a[0]).slice(0, 8).map((r) => r[1]).join('\n')}`);
+console.log(`拍子穿过身体：${((through / frames) * 100).toFixed(2)}% 的帧`);
+console.log(`突跳 ${pops.length} 次\n${pops.filter((_, i) => i % Math.ceil(pops.length / 14) === 0).join('\n')}`);
 document.title = 'ready';

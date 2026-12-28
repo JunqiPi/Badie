@@ -561,3 +561,10 @@ html[data-playing] {
 @keyframes teach-tap { 0%, 100% { transform: scale(1); } 45% { transform: scale(0.7); box-shadow: 0 0 0 14px rgb(212 243 63 / 0); } }
 .rally-shot { animation: rally-shot 260ms var(--ease-out) backwards; }
 @keyframes rally-shot { from { opacity: 0; } }
+
+/* 游戏里两分之间的转场：一块柠檬色斜着扫过去，盖住切镜头的那一下 */
+.wipe { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: wipe-hold 640ms linear both; }
+.wipe i { position: absolute; inset: -4% -30%; background: #d4f33f; border-inline: 10px solid #17140f; box-shadow: 0 0 0 12px #f5f0e6; animation: wipe 640ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes wipe { from { transform: translateX(-125%) skewX(-14deg); } 42%, 56% { transform: translateX(0) skewX(-14deg); } to { transform: translateX(125%) skewX(-14deg); } }
+@keyframes wipe-hold { to { visibility: visible; } }
+@media (prefers-reduced-motion: reduce) { .wipe i { animation: wipe-fade 400ms linear both; } @keyframes wipe-fade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } } }

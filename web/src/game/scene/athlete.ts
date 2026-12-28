@@ -30,8 +30,15 @@ export interface AthleteAsset {
   parts: Map<string, THREE.BufferGeometry>;
 }
 
+/** 文件自己压过（gzip），到浏览器里再解 */
+export async function unzip(url: string): Promise<ArrayBuffer> {
+  const reply = await fetch(url);
+  if (!reply.ok || !reply.body) throw new Error(`${url} ${reply.status}`);
+  return new Response(reply.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 export async function loadAthlete(url: string): Promise<AthleteAsset> {
-  const buffer = await (await fetch(url)).arrayBuffer();
+  const buffer = await unzip(url);
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length))) as Header;
   const parts = new Map<string, THREE.BufferGeometry>();
@@ -55,6 +62,8 @@ export async function loadAthlete(url: string): Promise<AthleteAsset> {
     g.setAttribute('line', new THREE.BufferAttribute(line, 1));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+    // 观众没有描边，这一格记的是“裤子 / 衣服 / 皮肤 / 头发”
+    if (p.name === 'fan') g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => line[Math.floor(i / 3)]), 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     parts.set(p.name, g);
   }
@@ -231,8 +240,15 @@ export class Athlete {
     }
   }
 
+  /** 拍子上离握拍点 reach 米的地方，人自己的坐标 */
   sweet(out = v0, reach = 0.47) {
     return out.set(0, reach, 0).applyQuaternion(this.racket.quaternion).add(this.racket.position);
+  }
+
+  /** 同上，换成场地坐标 */
+  world(out: THREE.Vector3, reach: number) {
+    this.root.updateMatrix();
+    return this.sweet(out, reach).applyMatrix4(this.root.matrix);
   }
 }
 

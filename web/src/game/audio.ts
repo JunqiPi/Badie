@@ -167,7 +167,8 @@ export class Sound {
     o.stop(when + decay * 7 + 0.02);
   }
 
-  hit(e: Hit, ear: Vector3) {
+  /** streak：连着打正了几拍，一声比一声高半个音 */
+  hit(e: Hit, ear: Vector3, streak = 0) {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const t = ctx.currentTime;
@@ -194,16 +195,30 @@ export class Sound {
       // 杀球：胸口能感觉到的那一下
       this.tone(out, t, 150, 70, 0.42 * power, 0.026);
       this.burst(out, t, 'lowpass', 520, 180, 0.7, 0.7 * power, 0.0008, 0.014);
+      // 厚的那一层：1000 赫兹上下，十来毫秒；后面拍线再余振一小会儿
+      this.burst(out, t, 'bandpass', 1080, 940, 1.1, 3.4 * power, 0.0008, 0.011);
+      this.tone(out, t + 0.004, 1120 * bright, 1060 * bright, 0.1 * power * c, 0.034);
     }
     if (soft) this.tone(out, t, 720, 660, 0.24, 0.02);
+    if (streak > 1) {
+      const f = 880 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(7, streak - 2)] / 12);
+      this.tone(out, t + 0.012, f, f, 0.2, 0.05);
+      this.tone(out, t + 0.012, f * 2, f * 2, 0.06, 0.04);
+    }
   }
 
-  whoosh(side: 1 | -1, miss: boolean) {
+  /** 自己挥拍的风声：越来越尖，碰到球那一刻断掉；挥空了就一直扫过去。over = 头顶抡，声音更大 */
+  whoosh(miss: boolean, over: boolean) {
     const ctx = this.ctx;
-    if (!ctx || this.muted || side !== 1) return;
+    if (!ctx || this.muted) return;
+    const t = ctx.currentTime;
     const out = this.at({ x: 0.6, y: 1.8, z: 4 }, true, 0.1);
-    out.gain.value = miss ? 0.2 : 0.085;
-    this.burst(out, ctx.currentTime, 'bandpass', miss ? 900 : 1500, miss ? 420 : 700, 1.4, 0.9, 0.05, 0.05, 0.24);
+    out.gain.value = miss ? 0.2 : over ? 0.15 : 0.07;
+    if (miss) this.burst(out, t, 'bandpass', 900, 420, 1.4, 0.9, 0.05, 0.05, 0.24);
+    else {
+      this.burst(out, t, 'bandpass', 480, over ? 1500 : 1000, 1.1, 0.9, 0.085, 0.012, 0.13);
+      if (over) this.burst(out, t + 0.03, 'highpass', 2600, 4200, 0.6, 0.16, 0.06, 0.01, 0.1);
+    }
   }
 
   net(tape: boolean, p: Vec) {
@@ -237,7 +252,7 @@ export class Sound {
     this.burst(out, t, 'bandpass', 620 + 380 * Math.random(), 420, 0.9, 0.75, 0.002, 0.016);
     if (s.brake > 0.12) {
       // 刹车：胶底在地胶上磨一下
-      this.burst(out, t, 'bandpass', 2300, 1500, 1.5, 0.55 * s.brake, 0.012, 0.05);
+      this.scrape(out, t, s.brake);
       if (t > this.nextSqueak && Math.random() < 0.55) {
         this.nextSqueak = t + 0.9;
         const f = 2250 + Math.random() * 1000;
@@ -255,6 +270,32 @@ export class Sound {
         o.stop(t + 0.16);
       }
     }
+  }
+
+  /** 鞋底蹭地胶：一粘一滑，不是一片“沙” */
+  private scrape(out: AudioNode, t: number, brake: number) {
+    const ctx = this.ctx!;
+    const long = 0.07 + 0.11 * brake;
+    const s = this.loop();
+    const band = this.filter('bandpass', 1900 + 700 * Math.random(), 1.3);
+    band.frequency.exponentialRampToValueAtTime(1250, t + long);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.62 * brake, t + 0.014);
+    g.gain.setTargetAtTime(0, t + long * 0.55, long * 0.22);
+    const grip = ctx.createGain();
+    grip.gain.value = 0.62;
+    const rub = ctx.createOscillator();
+    rub.type = 'sawtooth';
+    rub.frequency.setValueAtTime(95 + 60 * Math.random(), t);
+    rub.frequency.linearRampToValueAtTime(48, t + long);
+    const depth = ctx.createGain();
+    depth.gain.value = 0.38;
+    rub.connect(depth).connect(grip.gain);
+    s.connect(band).connect(grip).connect(g).connect(out);
+    rub.start(t);
+    rub.stop(t + long * 2);
+    s.stop(t + long * 2);
   }
 
   private phase = 0;

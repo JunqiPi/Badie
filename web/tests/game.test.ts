@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { move, newBody, timeTo } from '../src/game/body.ts';
 import { Match, learn, timing } from '../src/game/match.ts';
 import { flattest, fly, inside, kmh, lob, speed, vec } from '../src/game/physics.ts';
+import { ease, finished, loadProgress } from '../src/game/progress.ts';
 import { RIVALS } from '../src/game/rivals.ts';
 import { type Intent, hit } from '../src/game/strokes.ts';
 
@@ -124,4 +125,22 @@ test('两边都由电脑打也能打完一场（首页背景用）', () => {
     m.take();
   }
   assert.equal(m.phase, 'over');
+});
+
+test('连胜、连着几天、连输以后对手松一点', () => {
+  const on = (d: number) => new Date(2026, 1, d, 20);
+  let p = finished(loadProgress(), 3, true, on(27));
+  assert.deepEqual([p.wins, p.days], [1, 1]);
+  p = finished(p, 3, true, on(27));
+  assert.deepEqual([p.wins, p.days], [2, 1]);
+  p = finished(p, 4, false, on(28));
+  assert.deepEqual([p.wins, p.losses, p.days], [0, 1, 2]);
+  // 跨月也算连着；隔一天就从头数
+  p = finished(p, 4, false, new Date(2026, 2, 1, 8));
+  assert.deepEqual([p.losses, p.days], [2, 3]);
+  assert.equal(finished(p, 4, true, new Date(2026, 2, 3)).days, 1);
+  assert.equal(ease(RIVALS[3], 1), RIVALS[3]);
+  const soft = ease(RIVALS[3], 2).skill;
+  assert.ok(soft.touch < RIVALS[3].skill.touch && soft.spread > RIVALS[3].skill.spread);
+  assert.deepEqual(ease(RIVALS[3], 4), ease(RIVALS[3], 9));
 });

@@ -3,7 +3,7 @@
 
 坐标（米）：x = 自己的左边（右手在 −x），y 上，z 朝前。
 用法：python athlete.py <skin.npz> <hands.json> <SOMA_neutral.npz> <shoe 模块所在目录> <输出.bin> [体型.npz]"""
-import json, struct, sys
+import gzip, json, struct, sys
 import numpy as np
 
 skinf, handf, somaf, shoed, outf = sys.argv[1:6]
@@ -285,5 +285,5 @@ for n, p in PARTS.items():
 R7 = [round(float(x), 5) for x in (-.011, -.073, .029)]
 head = dict(face=dict(eye=[round(float(x), 4) for x in eyes['Left']], mouth=[round(float(x), 4) for x in mc], centre=[round(float(x), 4) for x in HC]), bones=[dict(name=b, parent=BI[p] if p else -1, at=[round(float(x), 5) for x in HEAD[b.split('~')[0]]]) for b, p in BONES], moving=NB, lo=[float(x) for x in lo_], size=size, grip=R7, ends={b: [round(float(x), 5) for x in HEAD[b]] for b in ('RightToeEnd', 'HeadEnd')}, parts=meta)
 h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-len(h) % 4)
-open(outf, 'wb').write(b'BADI' + struct.pack('<I', len(h)) + h + blob)
+raw = b'BADI' + struct.pack('<I', len(h)) + h + blob; packed = gzip.compress(raw, 9, mtime=0); open(outf, 'wb').write(packed); print('packed', len(packed))
 print('bytes', 8 + len(h) + len(blob), {n: (len(p.X), len(p.T)) for n, p in PARTS.items()}, 'tris', sum(len(p.T) for p in PARTS.values()))

@@ -8,7 +8,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation as Ro
 
 D, ath, outf = sys.argv[1:4]; HZ = 240
-C = pickle.load(open(D + '/clean.pkl', 'rb')); b = open(ath, 'rb').read(); H = json.loads(b[8:8 + struct.unpack('<I', b[4:8])[0]])
+C = pickle.load(open(D + '/clean.pkl', 'rb')); b = gzip.decompress(open(ath, 'rb').read()); H = json.loads(b[8:8 + struct.unpack('<I', b[4:8])[0]])
 names = [x['name'] for x in H['bones'][:H['moving']]]; par = [x['parent'] for x in H['bones'][:H['moving']]]; rest = np.array([x['at'] for x in H['bones'][:H['moving']]]); BI = {n: i for i, n in enumerate(names)}
 # 有突跳的地方（秒），碰到的那几拍不用
 BAD = {'34S': [(1.9, 2.35)], '23O': [(6.40, 6.56)], '24O': [(6.40, 6.56)], '22O': [(6.35, 6.5), (7.88, 8.04)], '43O': [(2.38, 2.52)], '36O': [(6.86, 7.0)], '29S': [(8.95, 9.1)], '36S': [(10.1, 10.26)]}

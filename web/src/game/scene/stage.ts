@@ -5,11 +5,11 @@ import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match } from '../match.ts';
 import type { Rival } from '../rivals.ts';
 import { type Arena, buildArena } from './arena.ts';
-import { Burst, Ring, Spot, Trail } from './effects.ts';
+import { Burst, Ring, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
-import { type PlayerAsset, loadPlayer } from './rig.ts';
+import { Reel } from './replay.ts';
 import { screen as paper } from './toon.ts';
 
 export type View = 'first' | 'behind' | 'watch';
@@ -46,6 +46,11 @@ export class Stage {
   private shuttle = makeShuttle();
   private trail = new Trail();
   private spot = new Spot();
+  private swoosh = [new Swoosh(), new Swoosh()];
+  private reel = new Reel();
+  private replayed = false;
+  /** 连着打正了几拍：球的拖尾变色，击球声一声比一声高 */
+  streak = 0;
   private burst = new Burst();
   ring = new Ring();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.7);
@@ -78,16 +83,17 @@ export class Stage {
     r.setPixelRatio(this.ratio);
   }
 
-  async load(url: string, accent: string) {
-    const [asset, body, moves] = await Promise.all([loadPlayer(url), loadAthlete(url.replace('player', 'athlete')), loadMoves(url.replace('player', 'moves'))]);
-    this.build(asset, body, moves, accent);
+  /** folder：模型、动作、观众三个文件所在的目录 */
+  async load(folder: string, accent: string) {
+    const [body, moves, crowd] = await Promise.all([loadAthlete(`${folder}athlete.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
+    this.build(crowd.parts.get('fan')!, body, moves, accent);
     // 着色器先编译好，第一拍不会卡
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
-  private build(asset: PlayerAsset, body: AthleteAsset, moves: MoveLibrary, accent: string) {
+  private build(fan: THREE.BufferGeometry, body: AthleteAsset, moves: MoveLibrary, accent: string) {
     const { scene } = this;
-    this.arena = buildArena(this.renderer, asset.parts.get('fan')!, accent, 0.35 + 0.6 * this.o.quality);
+    this.arena = buildArena(this.renderer, fan, accent, 0.35 + 0.6 * this.o.quality);
     scene.add(this.arena.group);
     scene.environment = this.arena.environment;
     scene.environmentIntensity = 0.5;
@@ -120,7 +126,7 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, this.spot.mesh, this.burst.group, this.ring.sprite);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.burst.group, this.ring.sprite);
   }
 
   /** 换一场 */
@@ -133,7 +139,11 @@ export class Stage {
     this.foe.reset();
     this.arena.stands.fill(match.demo ? 0.8 : 0.22 + rival.level * 0.085);
     this.you = you;
+    this.streak = 0;
+    this.replayed = false;
+    this.reel.clear();
     this.trail.clear();
+    for (const s of this.swoosh) s.clear();
     this.setView(view);
   }
 
@@ -167,6 +177,8 @@ export class Stage {
     this.renderer.setSize(width, height, false);
     this.renderer.getDrawingBufferSize(paper.value);
     this.camera.aspect = width / height;
+    // 横屏时大屏正好在比分条后面，两份比分叠在一起：打的时候不显示
+    if (this.arena) this.arena.screen.mesh.visible = this.camera.aspect < 0.9 || this.view === 'watch';
     if (this.shift.x || this.shift.y) this.camera.setViewOffset(width, height, -this.shift.x * width, this.shift.y * height, width, height);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
@@ -220,6 +232,10 @@ export class Stage {
       this.stop -= real;
       dt = 0;
     }
+    if (this.reel.playing) {
+      this.rerun(real);
+      return;
+    }
     // 决定胜负的那一球要落地时放慢，让人看清楚
     if (match.phase === 'rally' && match.flight && match.matchPoint && !match.demo && !match.who(-match.hitter as 1 | -1).contact && match.flight.end - match.since < 0.7) dt *= 0.38;
     if (dt > 0) {
@@ -227,9 +243,19 @@ export class Stage {
       for (let i = 0; i < n; i++) match.step(dt / n);
     }
     for (const e of match.take()) this.handle(e);
+    // 一场打完，最后一球从低机位慢放一遍
+    if (match.phase === 'dead' && match.wait < 1.5 && match.done && !match.demo && !this.replayed && !this.o.calm) {
+      this.replayed = true;
+      if (this.reel.start(match.clock - (3 - match.wait))) {
+        this.trail.clear();
+        for (const w of this.swoosh) w.clear();
+      }
+    }
     this.clock += dt;
     this.me.update(dt, match, match.me);
     this.foe.update(dt, match, match.foe);
+    if (dt > 0 && match.phase !== 'ready') this.reel.record(match.clock, [this.me.figure, this.foe.figure], match.shuttle.p);
+    this.sweep(this.clock, dt);
     for (const a of [this.me, this.foe]) {
       for (const s of a.steps) this.o.sound?.step(s, this.view === 'first' && s.side === 1);
       a.steps.length = 0;
@@ -247,6 +273,58 @@ export class Stage {
     this.o.onFrame?.(this);
   }
 
+  /** 拍头扫过的弧光。第一人称里自己的那道太近，不画 */
+  private sweep(now: number, dt: number) {
+    [this.me, this.foe].forEach((m, i) => {
+      const s = this.swoosh[i];
+      s.mesh.visible = !(i === 0 && this.view === 'first');
+      s.update(m.figure.world(V(), 0.6), m.figure.world(V(), 0.36), now, dt);
+    });
+  }
+
+  get replaying() {
+    return this.reel.playing;
+  }
+
+  /** 不看回放了 */
+  skip() {
+    this.reel.stop();
+  }
+
+  /** 赛点慢镜 */
+  private rerun(real: number) {
+    const { reel } = this;
+    const people: [Athlete, Athlete] = [this.me.figure, this.foe.figure];
+    this.me.figure.headless(false);
+    const struck = reel.play(real, people);
+    this.clock += real * 0.3;
+    this.sweep(this.clock, real * 0.3);
+    this.shuttle.position.copy(reel.ball);
+    this.shuttle.quaternion.setFromUnitVectors(V(0, 1, 0), reel.heading);
+    this.shuttle.scale.setScalar(1.25);
+    this.spot.update(reel.ball);
+    this.trail.life = 0.3;
+    if (struck) {
+      this.burst.pop(reel.ball, 'clean', 0.7);
+      if (this.lastHit) this.o.sound?.hit({ ...this.lastHit, quality: 1 }, this.camera.position);
+    }
+    reel.camera(this.camera, this.camera.aspect < 0.9);
+    this.trail.update(reel.ball, this.clock, this.camera.position, true, 0.022);
+    this.arena.stands.update(real * 0.4);
+    this.burst.update(real * 0.45);
+    this.ring.sprite.visible = false;
+    if (!reel.playing) {
+      // 看完回放直接出结果
+      if (this.match) this.match.wait = Math.min(this.match.wait, 0.35);
+      this.me.figure.headless(this.view === 'first');
+      this.trail.clear();
+      for (const s of this.swoosh) s.clear();
+      this.snap();
+    }
+    this.o.onFrame?.(this);
+  }
+  private lastHit: Extract<GameEvent, { type: 'hit' }> | null = null;
+
   private handle(e: GameEvent) {
     const match = this.match!;
     const calm = this.o.calm;
@@ -254,6 +332,9 @@ export class Stage {
     if (e.type === 'hit') {
       const who = e.side === 1 ? this.me : this.foe;
       who.struck(e.p, e.grip, e.shot.stroke, match.clock);
+      this.reel.struck(match.clock, e.p, e.side);
+      this.lastHit = e;
+      if (e.side === 1 && match.shots.length > 1) this.streak = e.clean === 'clean' ? this.streak + 1 : 0;
       const hard = e.shot.stroke === 'smash' || e.shot.stroke === 'jump-smash' || e.shot.stroke === 'kill';
       if (this.view !== 'watch') {
         if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
@@ -264,11 +345,13 @@ export class Stage {
         this.shake = 0.5;
         this.kick = 1;
       } else if (hard && !calm) this.kick = 0.4;
-      this.trail.color.set(hard ? '#ffe36e' : '#ffffff');
+      const hot = e.side === 1 && !match.demo ? Math.min(3, Math.floor(this.streak / 3)) : 0;
+      this.trail.color.set(['', '#d4f33f', '#ffc24d', '#ff7d6b'][hot] || (hard ? '#ffe36e' : '#ffffff'));
+      this.swoosh[e.side === 1 ? 0 : 1].color.set(['#ffffff', '#d4f33f', '#ffc24d', '#ff7d6b'][hot]);
       this.trail.life = hard ? 0.2 : 0.27;
-      sound?.hit(e, this.camera.position);
+      sound?.hit(e, this.camera.position, e.side === 1 && !match.demo ? this.streak : 0);
       if (match.shots.length > 14) this.arena.stands.cheer(0.16);
-    } else if (e.type === 'swing') sound?.whoosh(e.side, e.miss);
+    } else if (e.type === 'swing') sound?.whoosh(e.miss, (match.me.contact?.p.y ?? 1) > 2.1);
     else if (e.type === 'netted' || e.type === 'tape') {
       const v = match.flight?.samples[0]?.v;
       this.arena.net.strike(e.p.x, e.p.y, (v ? -Math.sign(e.p.z || -match.hitter) : 1) * 1.6 * match.hitter * -1);
@@ -277,6 +360,7 @@ export class Stage {
       this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', 0.5);
       sound?.bounce(e.p, e.speed);
     } else if (e.type === 'point') {
+      if (e.to !== 1) this.streak = 0;
       this.me.react(e.to === 1, match.clock);
       this.foe.react(e.to === -1, match.clock);
       const thrill = clamp(0.45 + e.shots.length * 0.035);
@@ -315,8 +399,10 @@ export class Stage {
       return { eye: V(Math.sin(t) * 3.4 * wide + 1.2, 2.9 + Math.sin(t * 1.7) * 0.4, (tall ? 9.6 : 8.9) - Math.cos(t) * 0.5), fov: tall ? 54 : 40 };
     }
     if (this.view === 'behind') {
-      const b = m.me.body;
-      return { eye: V(b.r * 0.6 - (tall ? 0.35 : 0.7), 3.5, Math.min(10.7, b.d + (tall ? 4.1 : 4.8))), fov: tall ? 64 : 47 };
+      // 跟着自己走，退到底线也要看得见脚
+      const b = this.me.at;
+      const deep = Math.max(0, b.z - 3.6);
+      return { eye: V(b.x * (tall ? 0.84 : 0.62) - (tall ? 0.3 : 0.7), 3.4 + deep * 0.24, Math.min(12.4, b.z + (tall ? 4.6 : 5.1) + deep * 0.05)), fov: tall ? 64 : 47 };
     }
     // 真实的眼睛高度会被网带挡住对手半个头：抬高一点，看得见人也看得见球
     const eye = this.me.eye.clone();
@@ -338,7 +424,7 @@ export class Stage {
       return;
     }
     if (this.view === 'behind') {
-      const want = V(m.me.body.r * 0.3 + ball.x * 0.1, (this.camera.aspect < 0.9 ? 1.25 : 0.55) + Math.max(0, ball.y - 3) * 0.26, -2.4);
+      const want = V(this.me.at.x * (this.camera.aspect < 0.9 ? 0.62 : 0.3) + ball.x * 0.1, (this.camera.aspect < 0.9 ? 0.95 : 0.4) + Math.max(0, ball.y - 3) * 0.26, -2.4);
       this.look.lerp(want, snap ? 1 : 1 - Math.exp(-k * 6));
       this.camera.lookAt(this.look);
       return;

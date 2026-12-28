@@ -14,7 +14,7 @@ import { base } from '../body.ts';
 import type { Fighter, Match } from '../match.ts';
 import { type Vec, at as flightAt } from '../physics.ts';
 import type { Grip, Stroke } from '../strokes.ts';
-import { type Athlete, B, MOVING } from './athlete.ts';
+import { type Athlete, B, MOVING, unzip } from './athlete.ts';
 import type { Mood } from './face.ts';
 
 interface Move {
@@ -59,8 +59,7 @@ const smooth = (x: number) => {
 };
 
 export async function loadMoves(url: string): Promise<MoveLibrary> {
-  const packed = (await fetch(url)).body!;
-  const buffer = await new Response(packed.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const buffer = await unzip(url);
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length)));
   const start = 8 + length;
@@ -335,6 +334,8 @@ export class Mover {
   private lowered = 0;
   private sag = 0;
   private fresh = true;
+  /** 骨盆在场地上的位置：镜头跟着它 */
+  at = V();
   /** 测试用：拍面离球多远（米） */
   miss: number | null = null;
 
@@ -528,7 +529,11 @@ export class Mover {
         return;
       }
       const sw = f.swing;
-      const at = sw ? sw.t : Math.max(c.t, match.since + LOADED * 0.75);
+      // 真人会按早按晚：人先到位、拍子先架好，再等球，按早了也不用最后一步瞬移过去
+      const early = !match.demo && f.side === 1 ? 0.06 : 0;
+      // 停在哪儿等：头顶球停在满弓，低手球要等弓步跨到位
+      const set = p.move.h > 1.75 ? LOADED : LOADED * 0.48;
+      const at = sw ? sw.t : Math.max(c.t - early, match.since + set * 0.75);
       const left = Math.max(dt * 0.5, at - match.since);
       const rest = tc - p.tau;
       let k = rest / left;
@@ -537,7 +542,7 @@ export class Mover {
       p.rate += (k - p.rate) * (sw || left < 0.4 ? 1 : Math.min(1, dt * 14));
       let next = p.tau + p.rate * dt;
       // 还没决定挥：拍子架满，等着
-      if (!sw) next = Math.min(next, Math.max(p.tau, tc - LOADED));
+      if (!sw) next = Math.min(next, Math.max(p.tau, tc - set));
       p.tau = Math.min(tc, next);
       if (sw || left < 0.12) this.aimAt(flightAt(match.flight!, Math.min(match.flight!.end - 0.02, at)).p, dt);
       return;
@@ -722,6 +727,7 @@ export class Mover {
       this.miss = a.sweet(V(), this.lib.reach).distanceTo(p.target) * this.size;
       this.settled = false;
     }
+    this.at.set(a.pos[0].x * -this.side * this.hand, a.pos[0].y, a.pos[0].z * -this.side).multiplyScalar(this.size);
     this.eye.copy(a.rest[B.Head]).sub(a.rest[B.Head]).add(V(0, 0.09, 0.1)).applyQuaternion(a.rot[B.Head]).add(a.pos[B.Head]);
     this.eye.set(this.eye.x * -this.side * this.hand, this.eye.y, this.eye.z * -this.side).multiplyScalar(this.size);
   }
@@ -772,6 +778,17 @@ export class Mover {
     const heel = V(0, -a.rest[foot].y, -0.055).applyQuaternion(q).y + ankle.y;
     const ball = V().copy(a.rest[toe]).sub(a.rest[foot]).setY(-a.rest[foot].y).applyQuaternion(q).y + ankle.y;
     return Math.min(heel, ball);
+  }
+
+  /** 这只脚现在踩实了没有 */
+  planted(k: 0 | 1) {
+    const f = this.feet[k];
+    return f.down && f.t > 0.24;
+  }
+
+  /** 离这一拍的击球还有（负）/ 过了（正）多久，秒 */
+  get sinceHit() {
+    return this.play ? this.play.tau - this.play.move.t[1] : 9;
   }
 
   private step(k: 0 | 1, at: THREE.Vector3) {

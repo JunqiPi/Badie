@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sound } from '../game/audio';
 import type { GameEvent, LoggedShot, Match } from '../game/match';
-import { loadProgress, saveProgress, won, type Progress } from '../game/progress';
+import { ease, finished, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { RIVALS, type Rival } from '../game/rivals';
 import type { Stage, View } from '../game/scene/stage';
 import type { Intent } from '../game/strokes';
@@ -29,6 +29,8 @@ const loadKit = () =>
   }));
 
 type Lesson = Intent;
+/** 这一场的最好成绩；record = 哪几项破了自己的纪录 */
+type Best = { smash: number; rally: number; record: ('smash' | 'rally')[] };
 type Point = { mine: boolean; line: string; shots: LoggedShot[]; key: number };
 type Call = { text: string; tone: 'lime' | 'surface' | 'peach'; key: number };
 
@@ -69,7 +71,11 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [intro, setIntro] = useState(false);
   const [serving, setServing] = useState(false);
-  const [best, setBest] = useState({ smash: 0, rally: 0, record: false });
+  const [rerun, setRerun] = useState(false);
+  /** 分与分之间切镜头的那一下转场 */
+  const [wipe, setWipe] = useState(0);
+  const wiped = useRef(0);
+  const [best, setBest] = useState<Best>({ smash: 0, rally: 0, record: [] });
   const learned = useRef<Set<Lesson>>(new Set());
   const lessonNow = useRef<Lesson | null>(null);
   const tries = useRef<Record<Lesson, number>>({ deep: 0, attack: 0, soft: 0 });
@@ -113,7 +119,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
           onEvent: (e) => handler.current(e),
           onFrame: (x) => onFrame.current(x),
         });
-        await s.load('/game/player.bin', '#ffe36e');
+        await s.load('/game/', '#ffe36e');
         if (gone) return s.dispose();
         stage.current = s;
         demo();
@@ -170,7 +176,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     const { current: k } = tools;
     if (!s || !k) return;
     sound.current?.unlock();
-    const m = new k.Match(next, { target: 5 });
+    const m = new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: 5 });
     match.current = m;
     if (import.meta.env.DEV) Object.assign(window, { badieMatch: m });
     setRival(next);
@@ -178,10 +184,13 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     setServer(1);
     setPoint(null);
     setCall(null);
-    setBest({ smash: 0, rally: 0, record: false });
+    setBest({ smash: 0, rally: 0, record: [] });
     setIntro(true);
     setServing(false);
     setMode('play');
+    wiped.current = 0;
+    setWipe(0);
+    setRerun(false);
     learned.current = new Set(saved.taught ? ['deep', 'attack', 'soft'] : []);
     lessonNow.current = null;
     tries.current = { deep: 0, attack: 0, soft: 0 };
@@ -194,7 +203,7 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     s.play(m, next, saved.view as View, t('You'));
     onPlaying?.(true);
     window.setTimeout(() => setIntro(false), 4200);
-  }, [onPlaying]);
+  }, [onPlaying, rival.level]);
 
   const play = () => {
     if (failed) return;
@@ -235,8 +244,10 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
       const kmh = Math.round(e.kmh);
       const early = e.off !== null && Math.abs(e.off) > 0.12 ? (e.off < 0 ? t('Too early') : t('Too late')) : '';
       if (hard) setBest((b) => ({ ...b, smash: Math.max(b.smash, kmh) }));
+      const run = stage.current?.streak ?? 0;
+      const times = run > 2 ? ` ×${run}` : '';
       setCall({
-        text: early ? `${name} · ${early}` : hard ? `${name} · ${t('{n} km/h', { n: kmh })}` : name,
+        text: early ? `${name} · ${early}` : (hard ? `${name} · ${t('{n} km/h', { n: kmh })}` : name) + times,
         tone: early ? 'peach' : e.clean === 'clean' ? 'lime' : 'surface',
         key: m.clock,
       });
@@ -257,9 +268,10 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
       const theirs = m.score[-1];
       setPoint(null);
       setBest((b) => {
-        const record = b.smash > progress.smash || b.rally > progress.rally;
+        // 第一场什么都是纪录，不算
+        const record = (['smash', 'rally'] as const).filter((k) => progress[k] > 0 && b[k] > progress[k]);
         const base = { ...progress, taught: true, smash: Math.max(progress.smash, b.smash), rally: Math.max(progress.rally, b.rally) };
-        const next = e.winner === 1 ? won(base, m.rival.level, mine, theirs) : base;
+        const next = finished(e.winner === 1 ? won(base, m.rival.level, mine, theirs) : base, m.rival.level, e.winner === 1);
         queueMicrotask(() => keep(next));
         return { ...b, record };
       });
@@ -273,6 +285,11 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
     if (!m || m.demo) return;
     const should = m.phase === 'ready' && m.server === 1 && m.wait <= 0.05;
     if (should !== serving) setServing(should);
+    if (s.replaying !== rerun) setRerun(s.replaying);
+    if (m.phase === 'dead' && !m.done && m.wait < 0.3 && wiped.current !== m.score[1] + m.score[-1]) {
+      wiped.current = m.score[1] + m.score[-1];
+      setWipe(m.clock);
+    }
     const missing = learned.current.size < 3;
     const c = m.me.contact;
     const { due } = m;
@@ -296,6 +313,10 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
         const m = match.current;
         if (!m) return;
         setIntro(false);
+        if (stage.current?.replaying) {
+          stage.current.skip();
+          return;
+        }
         if (m.phase === 'dead') {
           m.skip();
           return;
@@ -404,13 +425,20 @@ export function CourtGame({ children, onPlaying }: { children: ReactNode; onPlay
           {mode === 'play' && (
             <>
               <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
-              {call && !coaching && (
+              {wipe > 0 && <span key={wipe} aria-hidden="true" className="wipe" onAnimationEnd={(e) => e.target === e.currentTarget && setWipe(0)}><i /></span>}
+              {rerun && <p className="chip mt-3 justify-self-start self-start bg-lime px-3! py-1! text-subhead!">{t('Replay')}</p>}
+              {call && !coaching && !rerun && (
                 <p key={call.key} className={`chip animate-pop mx-auto mt-3 px-3! py-1! text-subhead! ${call.tone === 'lime' ? 'bg-lime' : call.tone === 'peach' ? 'bg-peach' : 'bg-white'}`}>{call.text}</p>
               )}
-              <div className="mt-auto grid justify-items-center">
+              {/* 手机上放在比分下面，宽屏放左下角：都不挡自己的球员 */}
+              {!coaching && !rerun && (point || intro) && (
+                <div className="mt-3 grid justify-items-center sm:mt-auto sm:justify-items-start">
+                  {point ? <Recap key={point.key} point={point} /> : <Intro rival={rival} serving={serving} />}
+                </div>
+              )}
+              <div className={`grid justify-items-center ${coaching || !(point || intro) || rerun ? 'mt-auto' : ''}`}>
                 {coaching ? <Teach lesson={lesson} />
-                  : point ? <Recap key={point.key} point={point} />
-                  : intro ? <Intro rival={rival} serving={serving} />
+                  : point || intro || rerun ? null
                   : serving ? <Hint>{t('Swipe up to serve long, tap to serve short')}</Hint> : null}
               </div>
             </>
@@ -548,7 +576,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
   next: Rival;
   victory: boolean;
   score: [number, number];
-  best: { smash: number; rally: number; record: boolean };
+  best: Best;
   progress: Progress;
   onPlay: (rival: Rival) => void;
 }) {
@@ -578,9 +606,15 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
           </div>
           <p className="text-title font-black tabular-nums">{score[0]}–{score[1]}</p>
         </div>
+        {(progress.wins > 1 || progress.days > 1) && (
+          <p className="flex flex-wrap gap-1.5">
+            {progress.wins > 1 && <span className="chip bg-lime">{t('{n} wins in a row', { n: progress.wins })}</span>}
+            {progress.days > 1 && <span className="chip bg-peach">{t('{n} days in a row', { n: progress.days })}</span>}
+          </p>
+        )}
         <dl className="grid grid-cols-2 gap-2">
-          <Stat label={t('Fastest smash')} value={best.smash ? t('{n} km/h', { n: best.smash }) : '–'} tint="bg-butter" />
-          <Stat label={t('Longest rally')} value={t('{n} shot|{n} shots', { n: best.rally })} tint="bg-lavender" />
+          <Stat label={t('Fastest smash')} value={best.smash ? t('{n} km/h', { n: best.smash }) : '–'} tint="bg-butter" record={best.record.includes('smash')} />
+          <Stat label={t('Longest rally')} value={t('{n} shot|{n} shots', { n: best.rally })} tint="bg-lavender" record={best.record.includes('rally')} />
         </dl>
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <button type="button" autoFocus onClick={() => onPlay(forward)} className="button button-lg">
@@ -610,9 +644,10 @@ function Result({ rival, next, victory, score, best, progress, onPlay }: {
   );
 }
 
-const Stat = ({ label, value, tint }: { label: string; value: string; tint: string }) => (
-  <div className={`tile grid gap-0.5 rounded-2xl! px-3.5 py-2.5 text-on-accent ${tint}`}>
+const Stat = ({ label, value, tint, record }: { label: string; value: string; tint: string; record: boolean }) => (
+  <div className={`tile relative grid gap-0.5 rounded-2xl! px-3.5 py-2.5 text-on-accent ${tint}`}>
     <dt className="text-footnote font-bold">{label}</dt>
     <dd className="text-title3 font-black tabular-nums">{value}</dd>
+    {record && <dd className="chip animate-pop absolute -top-2.5 right-2 bg-lime">{t('New best')}</dd>}
   </div>
 );

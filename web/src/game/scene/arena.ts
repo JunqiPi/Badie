@@ -323,7 +323,8 @@ export class Stands {
           `#include <begin_vertex>
           float k = kind.x * 3.;
           vWear = k < .5 ? vec3(.055, .05, .10) : k < 1.5 ? instanceColor : k < 2.5 ? aSkin : aHair;
-          vWear *= .62;
+          // 观众压暗、偏紫，退到后面去，让人和球跳出来
+          vWear = mix(vWear * .36, vec3(.030, .022, .075), .3);
           float beat = sin(time * (5. + 3. * aPhase) + aPhase * 40.);
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来

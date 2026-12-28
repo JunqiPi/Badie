@@ -627,7 +627,7 @@ export class Match {
   }
 
   /** 这一局打完了 */
-  private get ending() {
+  get done() {
     const { score } = this;
     const high = Math.max(score[1], score[-1]);
     return (high >= this.target && Math.abs(score[1] - score[-1]) >= 2) || high >= Math.max(CAP, this.target + 2);
@@ -635,7 +635,7 @@ export class Match {
 
   private next() {
     const { score } = this;
-    if (this.ending) {
+    if (this.done) {
       this.phase = 'over';
       this.events.push({ type: 'over', winner: score[1] > score[-1] ? 1 : -1 });
       return;

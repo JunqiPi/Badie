@@ -197,3 +197,85 @@ export class Ring {
     m.opacity = this.strength * Math.min(1, (0.62 - due) / 0.18);
   }
 }
+
+/** 挥拍的弧光：拍头扫过的面，只在真的挥快了才有 */
+export class Swoosh {
+  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  color = new THREE.Color('#ffffff');
+  private list: { a: THREE.Vector3; b: THREE.Vector3; t: number; w: number }[] = [];
+  private readonly max = 72;
+  private position = new Float32Array(this.max * 6);
+  private fade = new Float32Array(this.max * 2);
+  private readonly life = 0.1;
+
+  constructor() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('fade', new THREE.BufferAttribute(this.fade, 1).setUsage(THREE.DynamicDrawUsage));
+    const uv = new Float32Array(this.max * 2);
+    const index: number[] = [];
+    for (let i = 0; i < this.max; i++) {
+      uv[i * 2] = 0;
+      uv[i * 2 + 1] = 1;
+      if (i < this.max - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    g.setAttribute('edge', new THREE.BufferAttribute(uv, 1));
+    g.setIndex(index);
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { color: { value: this.color } },
+        vertexShader: 'attribute float fade; attribute float edge; varying float f; varying float e; void main() { f = fade; e = edge; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+        // 外沿一道实边，往里淡下去：像漫画里的速度线
+        fragmentShader: 'uniform vec3 color; varying float f; varying float e; void main() { float a = smoothstep(.86, .9, e) * .9 + e * e * .34; gl_FragColor = vec4(color, a * f);\n#include <colorspace_fragment>\n}',
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+  }
+
+  clear() {
+    this.list = [];
+    this.mesh.geometry.setDrawRange(0, 0);
+  }
+
+  /** tip = 拍头顶端，low = 拍头下沿（场地坐标） */
+  update(tip: THREE.Vector3, low: THREE.Vector3, now: number, dt: number) {
+    const last = this.list[this.list.length - 1];
+    if (dt > 0) {
+      const v = last ? tip.distanceTo(last.a) / dt : 0;
+      const w = Math.max(0, Math.min(1, (v - 13) / 16));
+      if (v > 160) this.list = [];
+      this.list.push({ a: tip.clone(), b: low.clone(), t: now, w: last ? w : 0 });
+    }
+    this.list = this.list.filter((q) => now - q.t < this.life);
+    const n = this.list.length;
+    let k = 0;
+    // 每两帧之间补几段，弧线是圆的，不是折线
+    const pick = (i: number) => this.list[Math.max(0, Math.min(n - 1, i))];
+    const cubic = (key: 'a' | 'b', i: number, u: number, out: THREE.Vector3) => {
+      const [p0, p1, p2, p3] = [pick(i - 1)[key], pick(i)[key], pick(i + 1)[key], pick(i + 2)[key]];
+      const u2 = u * u;
+      const u3 = u2 * u;
+      return out.set(0, 0, 0)
+        .addScaledVector(p0, -0.5 * u3 + u2 - 0.5 * u).addScaledVector(p1, 1.5 * u3 - 2.5 * u2 + 1)
+        .addScaledVector(p2, -1.5 * u3 + 2 * u2 + 0.5 * u).addScaledVector(p3, 0.5 * u3 - 0.5 * u2);
+    };
+    const p = new THREE.Vector3();
+    for (let i = 0; i < n - 1 && k < this.max - 1; i++) {
+      for (let s = 0; s < 6 && k < this.max - 1; s++) {
+        const u = s / 6;
+        cubic('b', i, u, p).toArray(this.position, k * 6);
+        cubic('a', i, u, p).toArray(this.position, k * 6 + 3);
+        const q = this.list[i];
+        const r = this.list[i + 1];
+        const age = 1 - (now - (q.t + (r.t - q.t) * u)) / this.life;
+        this.fade[k * 2] = this.fade[k * 2 + 1] = Math.max(0, age) * (q.w + (r.w - q.w) * u);
+        k++;
+      }
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.geometry.attributes.fade.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, k - 1) * 6);
+  }
+}
