@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Outfit } from '../game/kit';
 import { loadProgress, saveProgress } from '../game/progress';
+import type { Trained } from '../game/roster';
 import { problem, supabase } from './supabase';
 
 export type Kind = 'player' | 'racket' | 'shoes' | 'shirt';
@@ -11,6 +12,8 @@ export interface GameSave {
   points: number;
   /** 'player:nok'、'racket:hammer'…… */
   owned: string[];
+  /** 自己的人每一项加了多少 */
+  trained: Trained;
   outfit: Partial<Outfit>;
   open: number;
   beaten: number[];
@@ -76,9 +79,18 @@ export function useGameSave() {
     return '';
   }, []);
 
+  /** 加点：add 是这次每一项加多少。返回错误文字；成功返回空 */
+  const train = useCallback(async (add: Trained) => {
+    if (!supabase) return problem({ message: '' });
+    const { data, error } = await supabase.rpc('game_train', { p_add: add });
+    if (error) return problem(error);
+    setSave(data as GameSave);
+    return '';
+  }, []);
+
   const wear = useCallback((outfit: Outfit) => {
     if (mine.current) void supabase?.rpc('game_wear', { p_outfit: outfit }).then(({ data }) => data && setSave(data as GameSave));
   }, []);
 
-  return { signedIn, save, points: save ? save.points : points, finish, buy, wear };
+  return { signedIn, save, points: save ? save.points : points, finish, buy, train, wear };
 }

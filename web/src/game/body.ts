@@ -38,17 +38,19 @@ export interface Body {
   agility: number;
   /** 耐力：消耗除以它 */
   stamina: number;
+  /** 这一局跑了多少米 */
+  run: number;
 }
 
 export const newBody = (side: Side, hand: 1 | -1 = 1, agility = 1, stamina = 1): Body => ({
-  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, agility, stamina,
+  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, agility, stamina, run: 0,
 });
 
 export const toWorld = (side: Side, s: Spot, y = 0): Vec => vec(s.r * side, y, s.d * side);
 export const toLocal = (side: Side, p: Vec): Spot => ({ r: p.x * side, d: p.z * side });
 
 /** 体力 → 各项能力。速度、力气掉得少，准头掉得多 */
-export const pace = (b: Body) => b.agility * (0.8 + 0.2 * b.legs);
+export const pace = (b: Body) => b.agility * (0.74 + 0.26 * b.legs);
 export const power = (b: Body) => 0.88 + 0.12 * b.legs;
 export const wobble = (b: Body) => 1 + 0.6 * (1 - b.legs);
 /** 累到什么程度，0–1：前面一小半几乎不影响手，见底的时候才明显 */
@@ -58,10 +60,12 @@ export const weary = (b: Body) => (1 - b.legs) ** 1.8;
 export const vigour = (legs: number) => (legs > 0.55 ? '#d4f33f' : legs > 0.28 ? '#ffd34d' : '#ff5a4a');
 
 /**
- * 每个动作费多少体力（满格 = 1，再除以这个人的耐力）。越爆发越费：扑救、跳杀最费，其次是杀球、上网深弓步，放网、挡网几乎不费。
- * 跑动另算，跑得越快、急停急转越多，掉得越快
+ * 每个动作费多少体力（满格 = 1，再除以这个人的耐力）。进攻永远比防守费：跳杀最费，然后是杀球；接杀、挑球、放网只是借力，费得很少，
+ * 防守的人累，是跑出来的
  */
-export const COST = { dive: 0.07, 'jump-smash': 0.062, smash: 0.032, kill: 0.01, clear: 0.014, lift: 0.008, drive: 0.008, push: 0.006, drop: 0.005, net: 0.003, block: 0.003, lunge: 0.01, burst: 0.05 } as const;
+export const COST = { 'jump-smash': 0.115, smash: 0.078, clear: 0.024, kill: 0.014, drive: 0.012, drop: 0.007, push: 0.007, lift: 0.006, net: 0.003, block: 0.003, dive: 0.034, lunge: 0.005 } as const;
+/** 跑一米费多少：照场上真跑的米数算，跑得越快一米越费 */
+export const METRE = 0.0055;
 
 const MAX_V = 4.5;
 const MAX_A = 10;
@@ -114,7 +118,9 @@ export function move(b: Body, to: Spot, yaw: number, dt: number, drain = true) {
 
   if (drain) {
     const v = Math.hypot(b.vr, b.vd);
-    tire(b, (0.0034 * v + 0.0002 * e * k / dt + 0.0005) * dt);
+    b.run += v * dt;
+    // 急停急起另外多费一点
+    tire(b, METRE * v * dt * (0.6 + 0.4 * (v / 2.6) ** 2) + 0.00016 * e * k);
   }
 }
 
@@ -144,7 +150,7 @@ export function timeTo(b: Body, to: Spot, yaw: number, limit = 3, slack = 0.1): 
 /** 单打的回位点：打完什么球，站哪等下一拍（以自己的直线那边为主） */
 export function base(last: 'deep' | 'attack' | 'soft' | 'none', shuttle: number, tight = false): Spot {
   // 网前搓得贴，就留在网前等着扑；后场要是被挑过来，那是自己选的
-  const d = last === 'deep' ? 3.95 : last === 'soft' ? (tight ? 2.45 : 2.95) : last === 'attack' ? 3.1 : 3.45;
+  const d = last === 'deep' ? 3.75 : last === 'soft' ? (tight ? 2.5 : 3.1) : last === 'attack' ? 3.2 : 3.5;
   return { r: Math.max(-0.42, Math.min(0.42, shuttle * 0.17)), d };
 }
 

@@ -22,6 +22,8 @@ export const tips: [string, string][] = [
   ['The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.', 'The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.'],
   ['Your shot is in the air: slide up to take the net, down to drop back.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
 ];
+/** 其中讲跳杀的两条：弹跳没练够的人先不教 */
+export const jumpTips = tips.slice(2, 4);
 
 /** 教学：三种球各会怎样 */
 export const lessons: Record<Intent, string> = {

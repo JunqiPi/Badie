@@ -3,6 +3,7 @@
 -- - 比赛是在网页里打的，服务器看不到过程，防不住存心作弊的人，只限制速度：
 --   两场之间至少隔 20 秒，一天最多挣 4000 点。点数换不成钱，联机时双方能力拉平，作弊也占不到别人便宜
 -- - 没登录时攒的点数，第一次登录时带过来，最多 600 点
+-- - 自己的那个人从新手练起：每一项用点数加，越往上越贵，最多 90
 
 create table public.game_items (
   id text primary key check (id ~ '^(player|racket|shoes|shirt):[a-z-]+$'),
@@ -41,6 +42,8 @@ create table public.game_saves (
   user_id uuid primary key references auth.users (id) on delete cascade,
   points int not null default 0 check (points >= 0),
   owned text[] not null default '{}',
+  -- 自己的人每一项加了多少，比如 {"speed": 6}
+  trained jsonb not null default '{}',
   outfit jsonb not null default '{}',
   -- 打得到的最高一级对手；9 级以后是世界巡回赛
   open_level smallint not null default 1 check (open_level between 1 and 15),
@@ -59,7 +62,7 @@ grant all on public.game_items, public.game_saves to service_role;
 
 create function public.game_save_json(s public.game_saves)
 returns jsonb language sql immutable set search_path = '' as $$
-  select jsonb_build_object('points', s.points, 'owned', to_jsonb(s.owned), 'outfit', s.outfit, 'open', s.open_level, 'beaten', to_jsonb(s.beaten))
+  select jsonb_build_object('points', s.points, 'owned', to_jsonb(s.owned), 'trained', s.trained, 'outfit', s.outfit, 'open', s.open_level, 'beaten', to_jsonb(s.beaten))
 $$;
 
 -- 打开游戏：没有存档就建一份，把没登录时的进度带过来；有存档就把打到更高的等级并进去
@@ -133,6 +136,39 @@ begin
 end
 $$;
 
+-- 加点：p_add 是这次每一项加多少。底子、上限、价钱和网页的 roster.ts、trainCost() 一样
+create function public.game_train(p_add jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  s public.game_saves;
+  start constant jsonb := '{"power": 50, "speed": 52, "stamina": 52, "touch": 50, "defence": 50, "craft": 44, "jump": 44}';
+  k text;
+  had int;
+  more int;
+  cost int := 0;
+  grown jsonb;
+begin
+  if me is null then raise exception 'not_signed_in' using errcode = '28000'; end if;
+  if jsonb_typeof(p_add) is distinct from 'object' then raise exception 'invalid_training' using errcode = '22023'; end if;
+  perform public.game_open();
+  select * into s from public.game_saves where user_id = me for update;
+  grown := s.trained;
+  for k in select jsonb_object_keys(p_add) loop
+    if not start ? k or (p_add ->> k) !~ '^[0-9]{1,2}$' then raise exception 'invalid_training' using errcode = '22023'; end if;
+    more := (p_add ->> k)::int;
+    had := coalesce((s.trained ->> k)::int, 0);
+    if (start ->> k)::int + had + more > 90 then raise exception 'invalid_training' using errcode = '22023'; end if;
+    cost := cost + coalesce((select sum(case when n < 60 then 10 when n < 70 then 20 when n < 80 then 40 else 80 end)
+      from generate_series((start ->> k)::int + had, (start ->> k)::int + had + more - 1) n), 0);
+    grown := grown || jsonb_build_object(k, had + more);
+  end loop;
+  if s.points < cost then raise exception 'not_enough_points' using errcode = '22023'; end if;
+  update public.game_saves g set points = g.points - cost, trained = grown where g.user_id = me returning * into s;
+  return public.game_save_json(s);
+end
+$$;
+
 -- 换装：没买过、要花钱的穿不上（不要钱的不在价目表里）
 create function public.game_wear(p_outfit jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -154,5 +190,5 @@ end
 $$;
 
 revoke execute on function public.game_save_json(public.game_saves), public.game_open(int, int, int[]), public.game_finish(int, int, int, int, int),
-  public.game_buy(text), public.game_wear(jsonb) from public, anon, authenticated;
-grant execute on function public.game_open(int, int, int[]), public.game_finish(int, int, int, int, int), public.game_buy(text), public.game_wear(jsonb) to authenticated;
+  public.game_buy(text), public.game_train(jsonb), public.game_wear(jsonb) from public, anon, authenticated;
+grant execute on function public.game_open(int, int, int[]), public.game_finish(int, int, int, int, int), public.game_buy(text), public.game_train(jsonb), public.game_wear(jsonb) to authenticated;

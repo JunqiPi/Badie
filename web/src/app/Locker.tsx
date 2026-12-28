@@ -4,10 +4,10 @@
 import { useState } from 'react';
 import { type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
-import { overall, RATINGS, type Ratings } from '../game/ratings';
+import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from '../game/ratings';
 import type { Rival } from '../game/rivals';
-import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier } from '../game/roster';
-import { ratingName } from '../game/words';
+import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, trainedRatings } from '../game/roster';
+import { jumpTips, ratingName } from '../game/words';
 import { itemId, type GameSave, type Kind } from './gameSave';
 import { HudButton, levelText, personName, Shirt } from './GameHud';
 import { t } from './i18n';
@@ -23,7 +23,7 @@ const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', l
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onPlay, onFriend, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, onPlay, onFriend, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -38,6 +38,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   onWear: (o: Outfit) => void;
   onTarget: (n: number) => void;
   onBuy: (kind: Kind, id: string) => Promise<string>;
+  onTrain: (add: Trained) => Promise<string>;
   onPlay: () => void;
   onFriend: () => void;
   onClose: () => void;
@@ -53,10 +54,20 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   const player = playerOf(trying.player);
   const item = LISTS[tab].find((x) => x.id === trying[tab])!;
   const mine = owns(save, tab, item.id);
+  const trained = save?.trained ?? {};
+  /** 这次想加的，还没付点数 */
+  const [add, setAdd] = useState<Trained>({});
+  const own = trainedRatings('you', trained);
+  const cost = RATINGS.reduce((sum, k) => sum + trainCost(own[k], add[k] ?? 0), 0);
+  const training = tab === 'player' && trying.player === 'you';
+  const grown = training ? { ...trained, ...Object.fromEntries(RATINGS.filter((k) => add[k]).map((k) => [k, (trained[k] ?? 0) + add[k]!])) } : trained;
+  const now = ratingsOf(trying, grown);
+  const was = training ? ratingsOf(trying, trained) : ratingsOf(outfit, trained);
 
   function pick(id: string) {
     const next = { ...trying, [tab]: id };
     onTry(next);
+    setAdd({});
     // 已经有的，点了就是穿上
     if (owns(save, tab, id)) onWear({ ...outfit, [tab]: id });
   }
@@ -68,17 +79,27 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     onWear({ ...outfit, [tab]: item.id });
   }
 
+  async function train() {
+    setBusy(true);
+    const wrong = await onTrain(add);
+    setBusy(false);
+    if (wrong) return toast(wrong, 'error');
+    // 弹跳练够了：告诉他怎么跳杀
+    if (own.jump < JUMP_FROM && own.jump + (add.jump ?? 0) >= JUMP_FROM) toast(t(jumpTips[0][matchMedia('(pointer: coarse)').matches ? 1 : 0]));
+    setAdd({});
+  }
+
   return (
     <>
     <header className="game-top pointer-events-none flex items-center justify-between gap-2">
       <HudButton icon="x" label={t('Close')} onClick={onClose} />
       <Points n={points} />
     </header>
-    <section aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
+    <section aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
       <h2 id="locker" className="text-title3 max-lg:sr-only">{t('Your player')}</h2>
       <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-4 gap-1 rounded-full border-2 border-stroke bg-surface-muted p-1">
         {TABS.map(([id, name]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onLook(id); onTry(outfit); }}
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); onLook(id); onTry(outfit); setAdd({}); }}
                   className={`press min-h-9 truncate rounded-full px-1 text-footnote font-bold ${tab === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
         ))}
       </div>
@@ -92,7 +113,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
               <li key={x.id} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
                         className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
-                  <Swatch kind={tab} id={x.id} />
+                  <Swatch kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
                   <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
                     {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{x.price}</>}
@@ -112,12 +133,20 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
               </p>
               {'line' in item && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
             </div>
-            <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(ratingsOf(trying)) })}>{overall(ratingsOf(trying))}</span>
+            <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>
           </div>
-          <Bars now={ratingsOf(trying)} was={ratingsOf(outfit)} />
+          <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
+                can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points} />
+          {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Get Jump to {n} to unlock the jump smash.', { n: JUMP_FROM })}</p>}
         </div>
       </div>
 
+      {training && signedIn && cost > 0 && (
+        <div className="grid grid-cols-[1fr_auto] items-center gap-3 border-t-2 border-divider pt-3">
+          <Button type="button" busy={busy} onClick={train} className="w-full">{t('Train for {n} points', { n: cost })}</Button>
+          <button type="button" onClick={() => setAdd({})} className="link min-h-11 px-1 text-footnote">{t('Undo')}</button>
+        </div>
+      )}
       {!mine && (
         <div className="border-t-2 border-divider pt-3">
           {!signedIn ? (
@@ -129,10 +158,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
           )}
         </div>
       )}
-      {!signedIn && points > 0 && mine && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{t('Sign in to keep your points')}</a>}
+      {!signedIn && mine && (training || points > 0) && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{training ? t('Sign in to train your player') : t('Sign in to keep your points')}</a>}
     </section>
 
-    <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
+    <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
       <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
       <div className="flex items-center gap-3 rounded-2xl border-2 border-stroke bg-lime p-3 text-on-accent">
         <Shirt look={rival.look} n={rival.level} />
@@ -187,7 +216,22 @@ export const Points = ({ n }: { n: number }) => (
 );
 
 /** 七项能力。换装备时，涨的部分画成绿的，掉的画成红的 */
-function Bars({ now, was }: { now: Ratings; was: Ratings }) {
+function Bars({ now, was, onAdd, can }: { now: Ratings; was: Ratings; onAdd?: (k: keyof Ratings) => void; can: (k: keyof Ratings) => boolean }) {
+  // 自己的人：每一项后面一个加号，加的先记着，按下面的按钮才花点数
+  if (onAdd) {
+    return (
+      <ul className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
+        {RATINGS.map((k) => (
+          <li key={k} className="grid min-h-11 min-w-0 grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-x-2 rounded-xl border-2 border-divider pl-2.5 text-footnote font-bold lg:min-h-9">
+            <span className="truncate text-ink-secondary">{t(ratingName[k])}</span>
+            <span className={`tabular-nums ${now[k] > was[k] ? 'rounded-full bg-mint px-1.5 text-on-accent' : ''}`}>{now[k]}</span>
+            <button type="button" disabled={!can(k)} onClick={() => onAdd(k)} aria-label={t('Add to {name}', { name: t(ratingName[k]) })}
+                    className="press grid h-full place-items-center rounded-r-[0.6rem] bg-lime text-on-accent disabled:bg-surface-muted disabled:text-ink-tertiary"><Icon name="plus" className="size-4" /></button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   // 手机上四个一排、条在字下面，省高度；电脑上一项一行
   return (
     <dl className="grid gap-y-1 text-footnote font-bold max-md:grid-cols-4 max-md:gap-x-2.5 max-md:gap-y-1.5 max-md:text-[0.6875rem]">
@@ -209,7 +253,7 @@ function Bars({ now, was }: { now: Ratings; was: Ratings }) {
   );
 }
 
-function Swatch({ kind, id }: { kind: Kind; id: string }) {
+function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) {
   const ink = { stroke: '#17140f', strokeWidth: 2.4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
   if (kind === 'racket') {
     const r = RACKETS.find((x) => x.id === id)!;
@@ -242,7 +286,7 @@ function Swatch({ kind, id }: { kind: Kind; id: string }) {
     <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9">
       <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill={own ? '#ffffff' : look.shirt} stroke="#17140f" strokeWidth="2.5" strokeLinejoin="round" strokeDasharray={own ? '4 3' : undefined} />
       {!own && <path d="M16 23.5V33M40 23.5V33" stroke={look.trim} strokeWidth="3" />}
-      {kind === 'player' && <text x="28" y="37" textAnchor="middle" fontSize="16" fontWeight="900" fill={look.shirt === '#17140f' ? '#fff' : '#17140f'}>{overall(playerOf(id).ratings)}</text>}
+      {kind === 'player' && <text x="28" y="37" textAnchor="middle" fontSize="16" fontWeight="900" fill={look.shirt === '#17140f' ? '#fff' : '#17140f'}>{value}</text>}
     </svg>
   );
 }

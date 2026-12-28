@@ -2,7 +2,7 @@
 // 买球员只用打球挣的点数，不卖钱。
 
 import { type Outfit, racketOf, shirtOf, shoesOf } from './kit.ts';
-import { type Ratings, plus, skillOf } from './ratings.ts';
+import { RATINGS, type Ratings, TRAIN_MAX, plus, skillOf } from './ratings.ts';
 import { type Look, RIVALS, type Rival, type Skill, type Taste } from './rivals.ts';
 
 export type Tier = 'club' | 'national' | 'legend';
@@ -27,7 +27,7 @@ const r = (power: number, speed: number, stamina: number, touch: number, defence
 
 export const ROSTER: Player[] = [
   {
-    id: 'you', name: 'You', tier: 'club', hand: 1, style: 0, price: 0, line: 'Your own game. A bit of everything.', ratings: r(66, 66, 66, 66, 66, 60, 62),
+    id: 'you', name: 'You', tier: 'club', hand: 1, style: 0, price: 0, line: 'Starts out like everyone else. Win points and train.', ratings: r(50, 52, 52, 50, 50, 44, 44),
     look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76 },
   },
   {
@@ -82,8 +82,16 @@ export const ROSTER: Player[] = [
 
 export const playerOf = (id: string) => ROSTER.find((p) => p.id === id) ?? ROSTER[0];
 
-/** 这一身上场时的能力值：球员 + 球拍 + 球鞋 */
-export const ratingsOf = (o: Outfit) => plus(plus(playerOf(o.player).ratings, racketOf(o.racket).add), shoesOf(o.shoes).add);
+/** 练出来的：每一项加了多少 */
+export type Trained = Partial<Ratings>;
+/** 自己的人练成什么样了。别的球员练不了 */
+export const trainedRatings = (player: string, trained: Trained = {}) => (player === 'you' ? plus(playerOf('you').ratings, trained) : playerOf(player).ratings);
+
+/** 这一身上场时的能力值：球员 + 球拍 + 球鞋。自己的人加上装备也不过 90 */
+export function ratingsOf(o: Outfit, trained: Trained = {}): Ratings {
+  const all = plus(plus(trainedRatings(o.player, trained), racketOf(o.racket).add), shoesOf(o.shoes).add);
+  return o.player === 'you' ? (Object.fromEntries(RATINGS.map((k) => [k, Math.min(TRAIN_MAX, all[k])])) as unknown as Ratings) : all;
+}
 
 /** 能力值加上这位球员的招牌球 */
 export const skillFor = (player: string, r: Ratings): Skill => ({ ...skillOf(r), backhand: playerOf(player).backhand });

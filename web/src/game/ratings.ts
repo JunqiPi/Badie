@@ -26,7 +26,8 @@ const u = (rating: number) => (clamp(rating, 20, 99) - 40) / 59;
 export function skillOf(r: Ratings): Skill {
   const craft = Math.max(0, u(r.craft));
   return {
-    agility: 0.62 + 0.58 * u(r.speed),
+    // 真人世界级从看到球算起，退两米半杀球要 1.1 到 1.3 秒；球馆里的人要多半秒
+    agility: 0.5 + 0.62 * u(r.speed),
     stamina: 0.76 + 1.14 * u(r.stamina),
     reaction: 0.345 - 0.17 * u(r.defence),
     spread: Math.max(0.28, 1.5 - 1.22 * u(r.touch)),
@@ -41,6 +42,16 @@ export function skillOf(r: Ratings): Skill {
     hold: 0.36 * craft,
   };
 }
+
+/** 弹跳到这个数才会跳杀。五级以下的人跳起来杀，和站着杀没有区别，还落地慢 */
+export const JUMP_FROM = 65;
+export const canLeap = (s: Pick<Skill, 'jump'>) => s.jump >= ((JUMP_FROM - 45) / 54) * 0.55 - 1e-6;
+
+/** 自己的人最多练到这么高：再往上是世界冠军的本事，只能换球员 */
+export const TRAIN_MAX = 90;
+/** 从 from 往上加 add 点要多少点数：越往上越贵。数据库里的 game_train 用同一张表 */
+export const trainCost = (from: number, add: number) =>
+  Array.from({ length: Math.max(0, add) }, (_, i) => (from + i < 60 ? 10 : from + i < 70 ? 20 : from + i < 80 ? 40 : 80)).reduce((a, b) => a + b, 0);
 
 const WEIGHT: Record<keyof Ratings, number> = { power: 0.17, speed: 0.2, stamina: 0.11, touch: 0.18, defence: 0.17, craft: 0.11, jump: 0.06 };
 export const overall = (r: Ratings) => Math.round(RATINGS.reduce((sum, k) => sum + r[k] * WEIGHT[k], 0));

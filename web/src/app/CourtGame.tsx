@@ -9,12 +9,12 @@ import type { GameEvent, Match } from '../game/match';
 import { earned, type Outfit } from '../game/kit';
 import { COURT } from '../game/physics';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
-import { level, overall } from '../game/ratings';
+import { canLeap, level, overall } from '../game/ratings';
 import { RIVALS, type Rival } from '../game/rivals';
-import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor } from '../game/roster';
+import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained } from '../game/roster';
 import type { Stage, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
-import { because, strokeName, tips } from '../game/words';
+import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { useGameSave } from './gameSave';
 import { Locker, Points } from './Locker';
@@ -101,6 +101,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [rival, setRival] = useState<Rival>(() => OPPONENTS[loadProgress().open - 1]);
   const account = useGameSave();
+  /** 自己的人练成什么样了 */
+  const trained = useRef<Trained>({});
+  trained.current = account.save?.trained ?? {};
   /** 更衣室里正在看的那一身 */
   const [trying, setTrying] = useState<Outfit>(() => loadProgress().outfit);
   const [tip, setTip] = useState('');
@@ -249,7 +252,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     }
     const m = friend
       ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
-      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit), saved.outfit.player), hand });
+      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player), hand });
     match.current = m;
     if (import.meta.env.DEV || import.meta.env.PUBLIC_TRIAL) Object.assign(window, { badieMatch: m, badieStage: s });
     setRival(next);
@@ -414,9 +417,11 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setServing(false);
       // 三种打法都会了：每隔两分多教一样
       const played = m.score[1] + m.score[-1];
-      const more = progress.taught && progress.tips < tips.length && played % 2 === 1;
-      setTip(more ? tips[progress.tips][control.current.device === 'touch' ? 1 : 0] : '');
-      if (more) keep({ ...progress, tips: progress.tips + 1 });
+      // 还不会跳杀的，先不教跳杀，等练会了再教
+      const at = tips.findIndex((x, i) => i >= progress.tips && (canLeap(m.me.skill) || !jumpTips.includes(x)));
+      const more = progress.taught && at >= 0 && played % 2 === 1;
+      setTip(more ? tips[at][control.current.device === 'touch' ? 1 : 0] : '');
+      if (more) keep({ ...progress, tips: at + 1 });
     }
     if (e.type === 'hit' && e.side === -1) {
       setTip('');
@@ -438,15 +443,16 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const key = m.clock;
       // 停顿、换方向，对方真的跑错了：大字下面带一句，没有大字就晚一点单独说
       const fooled = e.held && m.foe.fooled ? t('They went the wrong way.') : '';
-      const big = e.cut || (heavy && perfect && !e.dive);
+      const big = e.cut || (heavy && perfect && !e.dive && !e.late);
       if (e.cut) setCall({ text: t('Intercepted'), more: speed, tone: 'hot', big: true, key });
-      else if (heavy && perfect && !e.dive) setCall({ text: stroke === 'jump-smash' ? t('Perfect jump smash') : stroke === 'kill' ? t('Perfect net kill') : t('Perfect smash'), more: [speed, fooled || times].filter(Boolean).join('  '), tone: 'hot', big: true, key });
+      else if (heavy && perfect && !e.dive && !e.late) setCall({ text: stroke === 'jump-smash' ? t('Perfect jump smash') : stroke === 'kill' ? t('Perfect net kill') : t('Perfect smash'), more: [speed, fooled || times].filter(Boolean).join('  '), tone: 'hot', big: true, key });
       else if (e.hard > 0.7 && e.clean !== 'rough') setCall({ text: t('Saved it'), more: e.dive ? t('Dive') : times, tone: 'lime', big: true, key });
       else if (e.dive) setCall({ text: t('Dive'), more: off || name, tone: off ? 'peach' : 'lime', key });
       else if (off) setCall({ text: `${name} · ${off}`, tone: 'peach', key });
+      else if (e.late) setCall({ text: `${name} · ${t('Out of position')}`, more: speed, tone: 'peach', key });
       else if (perfect) setCall({ text: `${name} · ${t('Perfect')}`, more: times, tone: 'lime', key });
       else setCall({ text: heavy ? `${name} · ${speed}` : name, tone: 'surface', key });
-      if (heavy && perfect) setRush(key);
+      if (heavy && perfect && !e.late) setRush(key);
       if (navigator.vibrate && heavy && perfect) navigator.vibrate(18);
       if (fooled && !big) window.setTimeout(() => match.current === m && m.phase === 'rally' && setCall({ text: fooled, tone: 'lime', key: key + 0.1 }), 420);
     }
@@ -464,7 +470,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const mine = m.score[1];
       const theirs = m.score[-1];
       // 用比对手强很多的球员打，点数少
-      const edge = m.online ? 0 : overall(ratingsOf(progress.outfit)) - RIVAL_OVERALL[m.rival.level - 1];
+      const edge = m.online ? 0 : overall(ratingsOf(progress.outfit, trained.current)) - RIVAL_OVERALL[m.rival.level - 1];
       const points = earned(mine, e.winner === 1, m.rival.level, m.target, edge);
       setPoint(null);
       setBest((b) => {
@@ -797,7 +803,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           rival={rival} beaten={progress.beaten} onRival={setRival}
           onLook={(kind) => { if (stage.current) stage.current.detail = kind; }}
           onTry={(o) => { setTrying(o); stage.current?.wear(o); }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={account.buy} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
+          onBuy={account.buy} onTrain={account.train} onFriend={() => void meet(null)} onPlay={() => start(rival, progress)} onClose={quit}
         />
       )}
       {mode === 'room' && online && <Lobby state={online} onClose={quit} onBack={lock} />}
@@ -948,7 +954,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         </dl>
         <button type="button" onClick={onLocker} className="press flex items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-3.5 py-2.5 text-left">
           <span className="chip animate-pop gap-1 bg-butter text-on-accent tabular-nums"><Icon name="coins" className="size-4" />+{best.points}</span>
-          <span className="min-w-0 flex-1 text-subhead font-bold">{t('Players, rackets, shoes')}</span>
+          <span className="min-w-0 flex-1 text-subhead font-bold">{progress.outfit.player === 'you' ? t('Train your player') : t('Players, rackets, shoes')}</span>
           <span className="text-footnote font-bold text-ink-secondary tabular-nums">{t('{n} points', { n: total })}</span>
           <Icon name="chevronRight" className="size-4 shrink-0" />
         </button>

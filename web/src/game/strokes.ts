@@ -17,7 +17,7 @@ export type Grip = 'over' | 'round' | 'back-over' | 'fore' | 'back' | 'fore-net'
 /** 每种姿势：髋要转到多少度；人站在球的哪儿（右手球员，lr = 人在球左边多少，ld = 人在球后面多少） */
 export const POSE: Record<Grip, { yaw: number; lr: number; ld: number; reach: number }> = {
   over: { yaw: 72, lr: 0.36, ld: 0.32, reach: 0.4 },
-  round: { yaw: 48, lr: -0.24, ld: 0.3, reach: 0.34 },
+  round: { yaw: 84, lr: -0.24, ld: 0.3, reach: 0.34 },
   'back-over': { yaw: -118, lr: -0.6, ld: -0.12, reach: 0.4 },
   fore: { yaw: 34, lr: 0.74, ld: 0.6, reach: 0.62 },
   back: { yaw: -42, lr: -0.62, ld: 0.66, reach: 0.62 },
@@ -119,6 +119,8 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
         stretch = Math.min(1, Math.max(0.12, (need - have) / 0.34));
         spare = 0;
       }
+      // 头顶球光赶到不够，还要有工夫停稳、转身、引拍：刚好赶到的，使不出全力。脚下慢的人停稳也慢
+      if (high && !steal) stretch = Math.max(stretch, 0.4 * (1 - spare / (0.17 / b.agility)));
       // 跳起来打要先站到球下面
       if (p.y > REACH_TOP && ((!steal && spare < 0.09) || grip === 'back-over')) continue;
       const score = most - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
@@ -214,6 +216,9 @@ export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
 export const scatter = (b: Body, spread: number, short = false) =>
   (short ? 0.04 + 0.06 * spread : 0.045 + 0.1 * spread) + weary(b) * (short ? 0.3 : 0.62) * (0.4 + 0.6 * spread);
 
+/** 杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去 */
+export const ready = (c: Pick<Contact, 'stretch' | 'p'>) => (1 - Math.min(1, Math.max(0, c.stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Math.min(1, Math.max(0, c.p.y - 2.05) / 0.35));
+
 /** 使得上几成力：人没到球后面、反手头顶、腿软，都打不远 */
 export const force = (b: Body, c: Contact, quality: number, strength = 0.9) =>
   strength * (1 - 0.5 * c.stretch) * (c.spare < 0.06 ? 0.93 : 1) * (c.grip === 'back-over' ? b.backhand ?? 0.6 : c.grip === 'round' ? 0.95 : 1) * (0.86 + 0.14 * b.legs) * (0.74 + 0.26 * quality);
@@ -266,10 +271,12 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
     case 'smash':
     case 'jump-smash': {
       const lift = stroke === 'jump-smash' ? 1 + 0.1 * (q.spring ?? 0) : 1;
-      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (1 - 0.45 * c.stretch) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
+      cap = q.smash * lift * power(b) * (0.6 + 0.4 * q.quality) * (0.5 + 0.5 * ready(c)) * (c.grip === 'back-over' ? b.backhand ?? 0.5 : 1) * (0.86 + 0.14 * Math.min(1, (from.y - 2) / 0.6));
       // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
       d = Math.max(3, Math.min(5.9, (from.y * me.d) / Math.max(0.3, from.y - 1.66) - me.d + 0.1));
-      net = 0.06;
+      // 人没到球后面，拍面压不下来：球又慢又平
+      d = Math.min(6.1, d + 1.5 * (1 - ready(c)));
+      net = 0.06 + 0.2 * (1 - ready(c));
       break;
     }
     case 'kill':
@@ -290,13 +297,14 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       net = 0.16;
       break;
     case 'clear':
-      // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间。真人的高远从出手到被接起来约 1.1 秒
-      up = 17 + 20 * Math.min(1, c.stretch + (1 - b.legs) * 0.4) + (q.flat === undefined ? 0 : 8 - 15 * q.flat);
+      // 有余地就打平一点，逼对方快跑；被动就打高，给自己时间。再平也要从对方拍子上面过去：
+      // 真人的头顶球平均在离网 5.2 米打到，从出手算起约 1.15 秒
+      up = 20 + 18 * Math.min(1, c.stretch + (1 - b.legs) * 0.4) + (q.flat === undefined ? 0 : 8 - 10 * q.flat);
       cap = 84 * might;
       d = COURT.halfLength - 0.3 - Math.min(2.2, bad * 1.7);
       break;
     case 'lift':
-      up = (me.d < 2.6 ? 40 + 14 * c.stretch : 31 + 16 * c.stretch) + (q.flat === undefined ? 0 : 6 - 12 * q.flat);
+      up = (me.d < 2.6 ? 42 + 14 * c.stretch : 35 + 16 * c.stretch) + (q.flat === undefined ? 0 : 8 - 10 * q.flat);
       // 又快又重的球只能借力挑，挑不远
       cap = 74 * (0.35 + 0.65 * might) * (1 - Math.min(0.5, Math.max(0, c.incoming - 22) * (0.032 - 0.022 * (q.defence ?? 0.5))));
       d = COURT.halfLength - 0.35 - Math.min(2.2, bad * 1.7);
@@ -343,7 +351,9 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   if (up !== null) {
     // 球贴着网往下掉时，只能更陡地挑起来才过得去
     const wall = Math.hypot(to.x - from.x, to.z - from.z) * (me.d / (me.d + d));
-    const steep = Math.atan2(netHeight(from.x) + 0.32 - from.y, wall) / DEG + 5;
+    // 想推平的，擦着网过去；想打高的，多留一点
+    const low = q.flat ?? 0.5;
+    const steep = Math.atan2(netHeight(from.x) + 0.34 - 0.2 * low - from.y, wall) / DEG + 5 - 3 * low;
     up = Math.min(80, Math.max(up, steep) + gauss(q.random) * 3 * s);
     shot = lob(from, to, up * DEG, cap) ?? strongest(from, to, up * DEG, cap);
   }

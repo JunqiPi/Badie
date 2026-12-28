@@ -1,7 +1,7 @@
 -- 小游戏的存档：点数上限、两场间隔、一天上限、买东西、换装、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000003101', 'g1@test.local'), ('00000000-0000-0000-0000-000000003102', 'g2@test.local');
@@ -22,7 +22,7 @@ select pg_temp.login(1);
 select throws_ok($$ select * from public.game_saves $$, '42501', null, '不能直接读表');
 select throws_ok($$ select * from public.game_items $$, '42501', null, '价目表也不能直接读');
 select is((public.game_open(9999, 4, '{1,2,3,3,99}'))->>'points', '600', '没登录时攒的点数最多带 600');
-select is((public.game_open(500, 2, '{5}')) - 'outfit', '{"points": 600, "owned": [], "open": 4, "beaten": [1, 2, 3, 5]}'::jsonb, '再打开不会重复加点数，等级取高的');
+select is((public.game_open(500, 2, '{5}')) - 'outfit', '{"points": 600, "owned": [], "trained": {}, "open": 4, "beaten": [1, 2, 3, 5]}'::jsonb, '再打开不会重复加点数，等级取高的');
 select is((public.game_finish(3, 11, 5, 11, 60))->>'points', '660', '打赢一场加点数');
 select is((public.game_finish(3, 11, 5, 11, 60))->>'points', '660', '20 秒内再报一场不算');
 select pg_temp.later();
@@ -33,6 +33,18 @@ select throws_ok($$ select public.game_buy('player:nobody') $$, '22023', 'unknow
 select is((public.game_buy('racket:hammer'))->'owned', '["racket:hammer"]'::jsonb, '买到了');
 select is(((public.game_buy('racket:hammer'))->>'points')::int, 160 + ceil((15 + 32 * power(5 / 11.0, 0.8)) * 1.6)::int, '买过的不再扣点数');
 select is((public.game_wear('{"player": "li", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
+
+-- 加点
+reset role;
+update public.game_saves set points = 1000 where user_id = '00000000-0000-0000-0000-000000003101';
+select pg_temp.login(1);
+select is((public.game_train('{"jump": 21}'))->'trained', '{"jump": 21}'::jsonb, '加点：弹跳从 44 练到 65');
+select is((public.game_open())->>'points', '740', '44 到 59 每点 10，60 到 64 每点 20，一共 260');
+select is((public.game_train('{"jump": 1, "power": 2}'))->'trained', '{"jump": 22, "power": 2}'::jsonb, '再加是接着往上加');
+select throws_ok($$ select public.game_train('{"power": 39}') $$, '22023', 'invalid_training', '一项最多 90');
+select throws_ok($$ select public.game_train('{"power": 38}') $$, '22023', 'not_enough_points', '点数不够加不了');
+select throws_ok($$ select public.game_train('{"luck": 1}') $$, '22023', 'invalid_training', '没有这一项');
+select throws_ok($$ select public.game_train('{"power": -5}') $$, '22023', 'invalid_training', '不能倒着加，换回点数');
 
 select pg_temp.login(2);
 select is((public.game_open())->>'points', '0', '别人的存档是自己的');
