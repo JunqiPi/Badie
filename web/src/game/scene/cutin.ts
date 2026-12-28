@@ -170,6 +170,7 @@ export class CutIn {
     who.pos[0].copy(who.rest[0]);
     who.chain();
     who.apply();
+    who.hair.hang();
     who.root.updateMatrixWorld(true);
     // 左手球员整个人是镜像的（缩放是负的），所以方向都走矩阵，不拆四元数
     const k = Math.abs(who.root.scale.x);
@@ -221,6 +222,7 @@ export class CutIn {
     who.rot.forEach((q, i) => q.copy(pose[i]));
     who.pos.forEach((v, i) => v.copy(place[i]));
     who.apply();
+    who.hair.place();
   }
 
   /** mine：我在右边、朝左看；对手反过来 */

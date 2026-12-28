@@ -1,5 +1,6 @@
 // 小游戏里球员、装备、点数、落点、预判、假动作、联机的规则
 import { ahead, gaze, onScreen, toward } from '../src/game/scene/gaze.ts';
+import { loadMoves, Mover } from '../src/game/scene/mover.ts';
 import assert from 'node:assert/strict';
 import { padAim } from '../src/game/input.ts';
 import { readFileSync } from 'node:fs';
@@ -732,4 +733,38 @@ test('手机上的小球场：按哪儿打哪儿，九个地方都选得到', ()
     const far = spotOf(stroke, a.x, a.y), near = spotOf(stroke, b.x, b.y);
     assert.ok(far.d > near.d && far.r > 2 && near.r < -2, stroke);
   }
+});
+
+test('自己的动作：头顶、反手、网前每一拍都轮得到，别的球员一拍也用不到', async () => {
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => new Response(readFileSync(new URL('../public/game/moves.bin', import.meta.url)));
+  const lib = await loadMoves('moves.bin').finally(() => { globalThis.fetch = fetch; });
+  const id = (m: { s: number }) => lib.streams[m.s].id;
+  const own = lib.moves.filter((m) => id(m)[0] === 'U' && m.g !== 'step');
+  assert.ok(own.length > 0);
+  const { choose, strange } = Mover.prototype as unknown as Record<string, (...a: unknown[]) => (typeof lib.moves)[number]>;
+  // 握法、球多高、往前后跑多远
+  const balls: [Record<string, number>, number[], number[]][] = [
+    [{ over: 0 }, [2.3, 2.5, 2.6], [-2.4, -1.8, -1.2, -0.6]],
+    [{ 'back-over': 0, over: 2.6 }, [2.5, 2.6], [-2.2, -1.6]],
+    [{ fore: 0, 'fore-net': 0.35 }, [1.8, 1.9], [-1.4, -0.7]],
+    [{ back: 0, 'back-net': 0.35 }, [1.75, 1.9], [-2.2, -1.4]],
+    [{ 'fore-net': 0, fore: 0.5 }, [0.3, 0.6, 0.9], [2.4, 3]],
+    [{ 'back-net': 0, back: 0.5 }, [0.2, 0.35, 0.5], [2.6, 3.2]],
+  ];
+  const picked = (style: number | null) => {
+    const self = { lib, style, recent: [], strange };
+    const seen = new Set<string>();
+    for (const [want, heights, runs] of balls)
+      for (const y of heights)
+        for (const z of runs)
+          for (const x of [-1, -0.3, 0.5, 1.2, 2]) {
+            const m = choose.call(self, { x, y, z: z - 4 }, want, 1.4, { x: 0, y: 1, z: -4 }, 1, false, 3, false);
+            seen.add(`${id(m)} ${m.t[1]}`);
+          }
+    return seen;
+  };
+  const mine = picked(3);
+  assert.deepEqual(own.map((m) => `${id(m)} ${m.t[1]}`).filter((k) => !mine.has(k)), []);
+  for (const style of [0, 1, 2, null]) assert.ok(![...picked(style)].some((k) => k[0] === 'U'), String(style));
 });

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
+import { Hair, HairStore } from './hair.ts';
+import { Shapes, type Skull, STANDARD } from './shape.ts';
 import { inked, toon, type Toon } from './toon.ts';
 
 export const MOVING = [
@@ -33,6 +35,10 @@ export interface AthleteAsset {
   parts: Map<string, THREE.BufferGeometry>;
   /** 同样的点，三成的三角形：远处的人和弱一点的手机用 */
   lite: Map<string, THREE.BufferGeometry>;
+  /** 头发另外放，用到才下载 */
+  hair?: HairStore;
+  /** 体型数据；没有就人人一个身材 */
+  shapes?: Shapes;
 }
 
 /** 一列一列存的差值，加回来 */
@@ -68,8 +74,14 @@ export async function unzip(url: string): Promise<ArrayBuffer> {
   return new Response(reply.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-export async function loadAthlete(url: string): Promise<AthleteAsset> {
-  const buffer = await unzip(url);
+/** shape：体型文件的地址；观众用不着 */
+export async function loadAthlete(url: string, shape?: string): Promise<AthleteAsset> {
+  const [buffer, form] = await Promise.all([unzip(url), shape ? unzip(shape) : null]);
+  return { ...decode(buffer), shapes: form ? new Shapes(form) : undefined, hair: new HairStore(url.replace(/[^/]*$/, 'hair/')) };
+}
+
+/** 解开的文件 → 一块一块的模型 */
+export function decode(buffer: ArrayBuffer): AthleteAsset {
   const length = new DataView(buffer).getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, length))) as Header;
   const parts = new Map<string, THREE.BufferGeometry>();
@@ -127,6 +139,19 @@ export async function loadAthlete(url: string): Promise<AthleteAsset> {
   return { head, parts, lite: new Map(small) };
 }
 
+/** 跟着体型变的零件，每个人各有一份点和法线。头发、发带只跟着头放大，不在这儿 */
+const SHAPED = ['skin', 'head', 'shirt', 'trim', 'hem', 'shorts', 'shortsTrim', 'sock', 'upper', 'sole', 'lace'];
+/** 权重、三角形、标准站姿的坐标（still）大家共用 */
+function ownCopy(g: THREE.BufferGeometry) {
+  const out = new THREE.BufferGeometry();
+  for (const k in g.attributes) out.setAttribute(k, g.attributes[k]);
+  const { position, normal } = g.attributes;
+  out.setAttribute('still', position);
+  out.setAttribute('position', new THREE.BufferAttribute((position.array as Float32Array).slice(), 3));
+  out.setAttribute('normal', new THREE.BufferAttribute((normal.array as Int8Array).slice(), 4, true));
+  return out.setIndex(g.index);
+}
+
 /** 衣服上印的字：背后名字和号码，胸口一行小字 */
 class Plate {
   private canvas = document.createElement('canvas');
@@ -171,11 +196,14 @@ const q1 = new THREE.Quaternion();
 const v0 = new THREE.Vector3();
 const v1 = new THREE.Vector3();
 const m3 = new THREE.Matrix3();
+const m4 = new THREE.Matrix4();
 const v2 = new THREE.Color();
+const v2a = new THREE.Vector3();
+const LEGS = [[B.Hips, B.RightLeg, B.RightShin, B.RightFoot], [B.Hips, B.LeftLeg, B.LeftShin, B.LeftFoot]] as const;
+const ARMS = [[B.RightArm, B.RightForeArm, B.RightHand], [B.LeftArm, B.LeftForeArm, B.LeftHand]] as const;
 
 /** 会晃的六处：跟得多快（弧度/秒）、最多落后多远（米） */
 const LOOSE: [speed: number, most: number][] = [[16, 0.06], [21, 0.032], [21, 0.032], [19, 0.042], [19, 0.042], [23, 0.034]];
-const BODY = ['skin', 'head', 'shirt', 'trim', 'shorts', 'shortsTrim'];
 const SWAYS: Record<string, 1 | 2 | 3> = { shirt: 1, trim: 1, shorts: 2, shortsTrim: 2, hair: 3 };
 
 export class Athlete {
@@ -199,11 +227,23 @@ export class Athlete {
   face: Face;
   private plate = new Plate();
   look: Look;
+  hair: Hair;
   private hidden = false;
-  private bulk = { value: 0 };
-  /** 标准身材的肩、腕、肘（左边）：贴图和布都按它对位置 */
-  private wide = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  private base: THREE.Vector3[] = [];
+  /** 标准身材的肩、肘（左边）：贴图和布都按它对位置 */
+  private wide = [new THREE.Vector3(), new THREE.Vector3()];
+  /** 标准身材的站姿：动作都是这样的人录的 */
+  base: THREE.Vector3[] = [];
+  /** 自己这副身材的零件，和省面数的那一档 */
+  shaped = new Map<string, THREE.BufferGeometry>();
+  private slim = new Map<string, THREE.BufferGeometry>();
+  private skeleton: THREE.Skeleton;
+  private form = '';
+  /** 头放大、挪了多少：头发、发带照这个套 */
+  skull: Skull = { scale: 1, x: 0, y: 0, z: 0 };
+  /** 比标准身材粗了多少（米）：躯干两侧、肚子、后背、大腿、小腿、上臂 */
+  thick = [0, 0, 0, 0, 0, 0];
+  /** 戴没戴发带 */
+  private band = { value: 0 };
   /** 布和头发：六个小弹簧，各追着身上的一个点 */
   private bobs = LOOSE.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), lag: new THREE.Vector3(), fresh: true }));
 
@@ -231,7 +271,7 @@ export class Athlete {
       }
     });
     this.base = this.rest.map((v) => v.clone());
-    [B.LeftArm, B.LeftHand, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.base[b]));
+    [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.base[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
     head.bones.slice(head.moving).forEach((b, i) => {
@@ -250,7 +290,18 @@ export class Athlete {
       });
     });
     this.gripAt.set(...head.grip);
-    const skeleton = new THREE.Skeleton(list, inverse);
+    const skeleton = (this.skeleton = new THREE.Skeleton(list, inverse));
+    for (const name of SHAPED) {
+      const g = asset.parts.get(name);
+      if (!g) continue;
+      const mine = ownCopy(g);
+      this.shaped.set(name, mine);
+      const few = asset.lite.get(name);
+      if (!few) continue;
+      const lite = new THREE.BufferGeometry();
+      for (const k in mine.attributes) lite.setAttribute(k, mine.attributes[k]);
+      this.slim.set(name, lite.setIndex(few.index));
+    }
     const skin = '#a57a92';
     const cloth = '#8f86b4';
     const make: Record<string, () => Toon> = {
@@ -264,8 +315,17 @@ export class Athlete {
     };
     // 第一人称只画手臂：把手臂和袖子单独切出来。用不到第一人称就不做
     this.cut = () => {
+      const old = this.arms;
+      this.arms = [];
       for (const name of ['skin', 'shirt', 'trim']) {
-        const g = limbs(asset.parts.get(name)!, head, name === 'shirt');
+        const g = limbs(this.shaped.get(name)!, head, this.rest, name === 'shirt');
+        const was = old.splice(0, 2);
+        if (was.length) {
+          was[0].geometry.dispose();
+          for (const arm of was) arm.geometry = g;
+          this.arms.push(...was);
+          continue;
+        }
         const line = inked();
         this.lines.push(line);
         this.loosen(line, name);
@@ -277,13 +337,14 @@ export class Athlete {
           this.arms.push(arm);
         }
       }
+      this.cutFor = this.form;
     };
-    for (const [name, geometry] of asset.parts) {
-      const kind = name.startsWith('hair-') ? 'hair' : name;
-      const material = (this.materials[kind] ??= make[kind]());
+    for (const [name, common] of asset.parts) {
+      const geometry = this.shaped.get(name) ?? common;
+      const material = (this.materials[name] ??= make[name]());
       const mesh = new THREE.SkinnedMesh(geometry, material);
       // 鞋带、滚边这些小件的影子落在大件的影子里，不用再画一遍
-      mesh.castShadow = kind === 'hair' || ['skin', 'head', 'shirt', 'shorts', 'upper'].includes(kind);
+      mesh.castShadow = ['skin', 'head', 'shirt', 'shorts', 'upper'].includes(name);
       // 身上不接影子：平涂的明暗只看朝向，干净
       mesh.frustumCulled = false;
       this.root.add(mesh);
@@ -292,39 +353,43 @@ export class Athlete {
       if (name === 'lace') continue;
       const line = inked();
       this.lines.push(line);
-      this.loosen(line, kind);
+      this.loosen(line, name);
       const ink = new THREE.SkinnedMesh(geometry, line);
       ink.frustumCulled = false;
       this.root.add(ink);
       ink.bind(skeleton, new THREE.Matrix4());
       this.meshes[name].push(ink);
     }
+    this.materials.hair = make.hair();
+    const line = inked();
+    this.lines.push(line);
+    this.loosen(line, 'hair');
+    this.hair = new Hair(this, asset.hair!, this.bones[B.Head], this.materials.hair, line);
+    this.hair.onChange = () => this.show();
     for (const kind in this.materials) this.loosen(this.materials[kind], kind);
     const own = this.materials.skin.uniforms;
     own.collar?.value.copy(this.rest[B.Neck1]).add(v0.set(0, -0.005, 0.05));
     this.materials.shirt.uniforms.shoulder?.value.copy(this.wide[0]);
-    this.materials.shirt.uniforms.elbow?.value.copy(this.wide[2]);
+    this.materials.shirt.uniforms.elbow?.value.copy(this.wide[1]);
     this.root.add(this.racket);
     this.dress(look);
   }
 
-  /** 会晃的、跟身板走的，都在这儿挂上 */
+  /** 会晃的、跟体型走的，都在这儿挂上 */
   private loosen(m: THREE.ShaderMaterial, kind: string) {
-    if (BODY.includes(kind)) {
-      m.defines = { ...m.defines, BULK: '' };
-      m.uniforms.bulk = this.bulk;
-      m.uniforms.wrist = { value: this.wide[1].x };
-    }
+    if (SHAPED.includes(kind)) m.defines = { ...m.defines, STILL: '' };
     if (!SWAYS[kind]) return;
     m.defines = { ...m.defines, SWAY: SWAYS[kind] };
     m.uniforms.sway = { value: this.bobs.map((b) => b.lag) };
     m.uniforms.swayFrom = { value: this.wide[0] };
-    m.uniforms.swayTo = { value: this.wide[2] };
+    m.uniforms.swayTo = { value: this.wide[1] };
+    if (kind === 'hair') m.uniforms.band = this.band;
   }
 
   /** 布和头发往前走 dt 秒。姿势和位置都定好以后调；一下子换了地方就从头来 */
   sway(dt: number) {
     if (dt <= 0) return;
+    this.moving = true;
     this.root.updateMatrix();
     const spots: [at: Bone, to: Bone, far: number][] = [['Hips', 'Spine1', 0], ['LeftArm', 'LeftForeArm', 0.6], ['RightArm', 'RightForeArm', 0.6], ['LeftLeg', 'LeftShin', 0.5], ['RightLeg', 'RightShin', 0.5], ['Head', 'Neck2', -1.4]];
     const steps = Math.min(8, Math.ceil(dt / 0.006));
@@ -349,14 +414,12 @@ export class Athlete {
       b.lag.copy(b.p).sub(b.to);
       b.lag.multiplyScalar(most / (most + b.lag.length())).applyMatrix3(m3);
     });
+    this.hair.sway(dt);
   }
 
   dress(look: Look) {
     this.look = this.face.look = look;
-    const [thick, shoulder] = look.build ?? [0, 0];
-    this.bulk.value = thick;
-    // 肩宽：两条手臂整条往外（往里）挪，锁骨跟着挪一小半
-    MOVING.forEach((n, i) => { this.rest[i].copy(this.base[i]); if (/(Shoulder|Arm|Hand)$/.test(n)) this.rest[i].x += Math.sign(this.base[i].x) * shoulder * (n.endsWith('Shoulder') ? 0.35 : 1); });
+    this.reshape(look);
     const set = (name: string, color: string) => this.materials[name].uniforms.color.value.set(color);
     set('skin', look.skin);
     set('head', look.skin);
@@ -387,23 +450,132 @@ export class Athlete {
     hair.getHSL(l);
     if (l.l < 0.05) hair.set('#3d3239');
     this.materials.hair.uniforms.color.value.copy(hair);
-    // 金发的暗面偏棕，黑发的暗面偏紫
+    // 金发、棕发的暗面偏暖，黑发、灰发、蓝发绿发的暗面偏紫
     hair.getHSL(l);
-    this.materials.hair.uniforms.shade.value.set('#5d5470').lerp(v2.set('#c07f63'), Math.min(1, l.l * 2.6));
+    const warm = l.h < 0.17 || l.h > 0.95 ? Math.min(1, l.s * 1.6) * Math.min(1, l.l * 6) : 0;
+    this.materials.hair.uniforms.shade.value.set('#a79fcb').lerp(v2.set('#c07f63'), warm);
+    // 挑染：直接写颜色是挑几束，前面带 tip: 是染发梢
+    const [dyed, tips] = look.streak?.startsWith('tip:') ? [look.streak.slice(4), 2] : [look.streak, 1];
+    this.materials.hair.uniforms.streaks.value = dyed ? tips : 0;
+    if (dyed) this.materials.hair.uniforms.streak.value.set(dyed);
     this.materials.head.uniforms.stubble.value.copy(hair);
-    this.materials.head.uniforms.shaved.value = look.cut === 'crop' ? 1 : 0;
+    this.band.value = look.cut === 'band' ? 1 : 0;
+    this.hair.wear(look);
     set('band', look.trim === '#17140f' ? look.shirt : look.trim);
     this.face.draw('calm', 1, 0);
     this.show();
-    this.root.scale.setScalar(look.height / 1.775);
+    this.root.scale.setScalar(look.height / STANDARD);
   }
 
-  /** 从骨盆往外，算出每个关节在哪 */
-  chain() {
+  /** 换体型：自己那份点、法线、骨架重算一遍，原地写，不另占内存。和上次一样就不算 */
+  private reshape(look: Look) {
+    const { shapes, head, parts } = this.asset;
+    const form = JSON.stringify([look.height, look.shape ?? 0]);
+    if (!shapes || form === this.form) return;
+    this.form = form;
+    const body = shapes.body(look);
+    this.skull = body.skull;
+    this.thick = body.thick;
+    this.rest.forEach((r, i) => r.fromArray(body.rest, i * 3).add(this.base[i]));
+    head.bones.forEach((b, i) => {
+      const at = this.rest[i < head.moving ? i : b.parent];
+      this.skeleton.boneInverses[i].makeTranslation(-at.x, -at.y, -at.z);
+    });
+    for (const [name, g] of this.shaped) {
+      const { position, normal, still } = g.attributes;
+      const from = still.array as Float32Array;
+      const to = position.array as Float32Array;
+      if (shapes.has(name, still.count)) shapes.carve(name, body, from, parts.get(name)!.attributes.normal.array as Int8Array, to, normal.array as Int8Array);
+      else if (name === 'upper' || name === 'sole' || name === 'lace') {
+        // 鞋不变形，整只跟着脚踝挪
+        const k = B.LeftFoot * 3;
+        for (let p = 0; p < to.length; p += 3) {
+          to[p] = from[p] + body.rest[k] * (from[p] < 0 ? -1 : 1);
+          to[p + 1] = from[p + 1] + body.rest[k + 1];
+          to[p + 2] = from[p + 2] + body.rest[k + 2];
+        }
+      }
+      position.needsUpdate = normal.needsUpdate = true;
+    }
+    // 发带是一整块，跟着头放大；头发在 hair.ts 里自己套
+    const { scale, x, y, z } = this.skull;
+    m4.makeScale(scale, scale, scale).setPosition(x, y, z);
+    for (const name in this.meshes) if (!this.shaped.has(name)) for (const m of this.meshes[name]) m.bindMatrix.copy(m4);
+    this.materials.head.uniforms.skull.value.set(scale, x, y);
+    this.hair.fit();
+    if (this.arms.length && this.hidden) this.cut();
+  }
+  /** 第一人称的手臂是照哪副身材切的 */
+  private cutFor = '';
+
+  /** 从骨盆往外，算出每个关节在哪。from：照谁的长短，默认是自己 */
+  chain(from = this.rest) {
     for (let i = 1; i < MOVING.length; i++) {
       const p = this.parent[i];
-      this.pos[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.rot[p]).add(this.pos[p]);
+      this.pos[i].copy(from[i]).sub(from[p]).applyQuaternion(this.rot[p]).add(this.pos[p]);
     }
+  }
+
+  /** 标准身材的人摆这个姿势，两只脚踝在哪（0 右 1 左） */
+  trod = [new THREE.Vector3(), new THREE.Vector3()];
+  /** 标准身材的握拍手比自己的手多出去多少：击球前后补上，拍子才碰得到球 */
+  gap = new THREE.Vector3();
+  /** 代替 chain()：动作是标准身材的人录的，换到自己身上。腿长骨盆就抬高，肚子大手臂就让开。swing：正在击球几成 */
+  fit(swing = 0) {
+    const { pos, rest, rot, trod, gap } = this;
+    this.chain(this.base);
+    trod[0].copy(pos[B.RightFoot]);
+    trod[1].copy(pos[B.LeftFoot]);
+    gap.copy(pos[B.RightHand]);
+    const arms = ARMS.map(([, elbow, hand]) => [this.beside(pos[elbow], new THREE.Vector3(), this.thick[5]), this.beside(pos[hand], new THREE.Vector3(), 0)]);
+    // 踩得低的那只脚说了算；两只脚差不多高就各算一半
+    let sum = 0;
+    let up = 0;
+    LEGS.forEach(([hip, leg, shin, foot], k) => {
+      const w = Math.exp(-(trod[k].y - Math.min(trod[0].y, trod[1].y)) / 0.06);
+      const y = v0.copy(rest[leg]).sub(rest[hip]).applyQuaternion(rot[hip]).y + v0.copy(rest[shin]).sub(rest[leg]).applyQuaternion(rot[leg]).y + v0.copy(rest[foot]).sub(rest[shin]).applyQuaternion(rot[shin]).y;
+      up += w * (trod[k].y - pos[0].y - y);
+      sum += w;
+    });
+    pos[0].y += up / sum;
+    this.chain();
+    ARMS.forEach(([arm, elbow, hand], k) => {
+      const [out, far] = arms[k];
+      if (out.lengthSq() + far.lengthSq() < 1e-8) return;
+      const wrist = v1.copy(pos[hand]).add(far);
+      this.aim(arm, elbow, v0.copy(pos[elbow]).add(out));
+      pos[elbow].copy(rest[elbow]).sub(rest[arm]).applyQuaternion(rot[arm]).add(pos[arm]);
+      this.aim(elbow, hand, wrist);
+      pos[hand].copy(rest[hand]).sub(rest[elbow]).applyQuaternion(rot[elbow]).add(pos[elbow]);
+    });
+    gap.sub(pos[B.RightHand]);
+    // 手臂短，伸直了也够不着：差的那截身子送过去
+    const line = v0.copy(pos[B.RightHand]).add(gap).sub(pos[B.RightArm]);
+    const lack = line.length() - (rest[B.RightArm].distanceTo(rest[B.RightForeArm]) + rest[B.RightForeArm].distanceTo(rest[B.RightHand])) * 0.995;
+    if (lack <= 0 || gap.lengthSq() < 1e-8) return;
+    line.setLength(Math.min(lack, gap.length()));
+    gap.sub(line);
+    for (const p of pos) p.addScaledVector(line, swing);
+  }
+  /** 转一转骨头 i，让它的下一节朝着 to */
+  private aim(i: number, next: number, to: THREE.Vector3) {
+    v2a.copy(this.rest[next]).sub(this.rest[i]).applyQuaternion(this.rot[i]).normalize();
+    this.rot[i].premultiply(q0.setFromUnitVectors(v2a, to.sub(this.pos[i]).normalize()));
+  }
+  /** 标准身材的人手臂离躯干多近，自己就照样多近：躯干粗了多少，贴着的手臂就往外让多少，离得远的不用让 */
+  private beside(p: THREE.Vector3, out: THREE.Vector3, own: number) {
+    const [side, front, back] = this.thick;
+    if (side + own <= 0 && front <= 0) return out;
+    const { pos, rot } = this;
+    const low = v0.copy(pos[B.Spine1]).sub(pos[B.Chest]);
+    const t = Math.min(1.9, Math.max(0, v1.copy(p).sub(pos[B.Chest]).dot(low) / low.lengthSq()));
+    out.copy(p).sub(pos[B.Chest]).addScaledVector(low, -t).applyQuaternion(q0.copy(rot[B.Spine2]).invert());
+    out.z += 0.02;
+    const far = Math.hypot(out.x / 0.19, out.z / (out.z > 0 ? 0.13 : 0.15)) - 1;
+    const near = 1 - Math.min(1, Math.max(0, far / 0.75));
+    const w = near * near * (3 - 2 * near);
+    const l = Math.hypot(out.x, out.z) || 1;
+    return out.set((out.x / l) * Math.max(0, side + own) * w, 0, (out.z / l) * Math.max(0, out.z > 0 ? front : back) * w).applyQuaternion(rot[B.Spine2]);
   }
 
   /** 把姿势写进骨头。先调 chain() */
@@ -424,6 +596,7 @@ export class Athlete {
       t.bone.quaternion.copy(this.rot[t.at]).multiply(q1.setFromAxisAngle(t.axis, t.state.angle * t.part));
       t.bone.position.copy(this.pos[t.at]);
     }
+    if (!this.moving) this.hair.hang();
     this.wrinkle();
     this.racket.position.copy(this.gripAt).applyQuaternion(this.rot[B.RightHand]).add(this.pos[B.RightHand]);
   }
@@ -444,28 +617,32 @@ export class Athlete {
   set lite(on: boolean) {
     if (on === this.saving) return;
     this.saving = on;
-    for (const name in this.meshes) for (const m of this.meshes[name]) m.geometry = (on && this.asset.lite.get(name)) || this.asset.parts.get(name)!;
+    for (const name in this.meshes) for (const m of this.meshes[name]) m.geometry = (on && (this.slim.get(name) ?? this.asset.lite.get(name))) || (this.shaped.get(name) ?? this.asset.parts.get(name)!);
+    this.hair.lite = on;
   }
   private saving = false;
+  /** 晃过没有：没有的话（拍小图）头发跟着头原样转 */
+  private moving = false;
 
   /** 第一人称：只画自己的手臂和球拍，影子还是整个人的 */
   headless(on: boolean) {
     this.hidden = on;
-    if (on && !this.arms.length) this.cut();
+    if (on && (!this.arms.length || this.cutFor !== this.form)) this.cut();
     this.show();
   }
 
   private show() {
     for (const name in this.meshes) {
-      const hair = name.startsWith('hair-');
-      const worn = hair ? name === `hair-${this.look.cut}` : name === 'band' ? this.look.cut === 'band' : true;
+      const worn = name !== 'band' || this.look.cut === 'band';
       const off = this.hidden;
       const [mesh, ink] = this.meshes[name];
       mesh.visible = worn;
-      mesh.material = off ? HIDDEN : this.materials[hair ? 'hair' : name];
+      mesh.material = off ? HIDDEN : this.materials[name];
       if (ink) ink.visible = worn && !off;
     }
     for (const a of this.arms) a.visible = this.hidden;
+    this.hair.show(this.hidden ? HIDDEN : null);
+    this.materials.head.uniforms.shaved.value = this.hair.shaved;
   }
 
   /** 拍子上离握拍点 reach 米的地方，人自己的坐标 */
@@ -481,7 +658,7 @@ export class Athlete {
 }
 
 /** 把两只手臂从身上切下来：上臂一半的地方一刀切齐（再往上就切到腋下的布，会破），lid 给断口封上底 */
-function limbs(g: THREE.BufferGeometry, head: Header, lid: boolean) {
+function limbs(g: THREE.BufferGeometry, head: Header, rest: THREE.Vector3[], lid: boolean) {
   const { position: from, skinIndex: bone, skinWeight: weight } = g.attributes;
   const n = from.count;
   const spots: number[] = [...(from.array as Float32Array)];
@@ -491,8 +668,8 @@ function limbs(g: THREE.BufferGeometry, head: Header, lid: boolean) {
   const p = new THREE.Vector3();
   for (const side of ['Left', 'Right']) {
     const mine = head.bones.map((b) => b.name.startsWith(side) && /^(Left|Right)(Arm|ForeArm|Hand)/.test(b.name));
-    const at = new THREE.Vector3(...head.bones.find((b) => b.name === `${side}Arm`)!.at);
-    const axis = new THREE.Vector3(...head.bones.find((b) => b.name === `${side}ForeArm`)!.at).sub(at);
+    const at = rest[B[`${side}Arm` as Bone]].clone();
+    const axis = rest[B[`${side}ForeArm` as Bone]].clone().sub(at);
     at.addScaledVector(axis, 0.5);
     axis.normalize();
     const past = (v: number) => p.fromBufferAttribute(from, v).sub(at).dot(axis);

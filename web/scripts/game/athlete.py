@@ -228,7 +228,7 @@ def boots():
 B = boots()
 for p in B.values(): p.T = p.T[:, ::-1]
 
-# ———— 头发：以头心为原点的一层起伏，按束分棱；发际线、鬓角、耳后、后颈一圈切出来
+# ———— 头皮和发带（头发在 hair.py，一款一个文件）
 def ico(n):
     t = (1 + 5 ** .5) / 2; V = nz(np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)], float))
     F = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
@@ -241,45 +241,9 @@ hv = LP.X[(LP.X[:, 1] > 1.57) & (abs(LP.X[:, 0]) < .0835)]; ht = cKDTree(nz(hv -
 def scalp(D): d, i = ht.query(D, k=8); w = np.exp(-(d / .09) ** 2) + 1e-9; return (hr[i] * w).sum(1) / w.sum(1)
 one = np.zeros(len(BONES)); one[BI['Head']] = 1
 def solid(X, T, a=.9): return Part(X, np.tile(one, (len(X), 1)), T, np.full(len(X), a))
-def merge(*ps):
-    n = 0; T = []
-    for p in ps: T.append(p.T + n); n += len(p.X)
-    return Part(np.concatenate([p.X for p in ps]), np.concatenate([p.W for p in ps]), np.concatenate(T), np.concatenate([p.a for p in ps]))
-def hair(thick, locks, amp, line, crown=(.10, 1, -.35), fringe=.0, swirl=.6, sub=4):
-    D, F = ico(sub); az = np.arctan2(D[:, 0], D[:, 2]); el = np.arcsin(np.clip(D[:, 1], -1, 1)); c = nz(np.array(crown, float)); a = nz(np.cross(c, [0, 0, 1.])); b = np.cross(c, a); polar_ = np.arccos(np.clip(D @ c, -1, 1)); ph = np.arctan2(D @ a, D @ b) + swirl * polar_
-    k = ph * locks / (2 * np.pi); f = np.abs((k % 1) - .5) * 2; ridge = 1 - f ** 1.7                          # 每束中间鼓、两边一道折
-    A = np.degrees(np.abs(az)); lim = np.radians(np.interp(A, line[0], line[1])) - fringe * ridge * np.interp(A, [0, 55, 75], [1, 1, 0]) - .035 * ridge * np.interp(A, [100, 130], [0, 1])
-    edge = sm((el - lim) / .30); r = scalp(D) + .0035 + (thick(A, el) + amp * (ridge - .5) * sm(polar_ / .5)) * (.35 + .65 * edge); P = solid(HC + D * r[:, None], F); P = slice_(P, el - lim)
-    P = withn(P); return rim(P, lambda P, i: nz(HC - P.X[i]), .012)
-def ball(c, r, n=2, sq=(1, 1, 1)): D, F = ico(n); return withn(solid(np.array(c) + D * r * np.array(sq), F))
-def loft(P, R, seg=12, flat=.75):
-    P = np.array(P, float); X = []; T = []
-    for i in range(len(P)):
-        d = nz(P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]); u = nz(np.cross(d, [1., 0, 0.02])); v = np.cross(d, u)
-        for j in range(seg): t = 2 * np.pi * j / seg; g = 1 + .10 * np.cos(3 * t); X.append(P[i] + (u * np.cos(t) * flat + v * np.sin(t)) * R[i] * g)
-    for i in range(len(P) - 1):
-        for j in range(seg): a_, b_, c_, d_ = i * seg + j, i * seg + (j + 1) % seg, (i + 1) * seg + (j + 1) % seg, (i + 1) * seg + j; T += [(a_, c_, b_), (a_, d_, c_)]
-    P_ = solid(np.array(X), np.array(T)); n_ = normals(P_.X, P_.T); k = (n_ * (P_.X - np.repeat(P, seg, 0))).sum() < 0
-    if k: P_.T = P_.T[:, ::-1]
-    return withn(P_)
-SH = ([0, 34, 52, 64, 78, 92, 106, 120, 180], [27, 25, 12, -14, -10, 9, 0, -26, -34])        # 方位角 → 发际线仰角
-LG = ([0, 30, 46, 60, 74, 86, 98, 112, 126, 180], [32, 29, 14, -20, -26, -2, 8, -4, -20, -28])
-back = HC + [0, .012, -.108]; up = HC + [0, .098, -.058]
-HAIR = {
-    'short': hair(lambda A, e: .013 + .016 * sm((e - .35) / .7) + .006 * sm((60 - A) / 40), 15, .011, SH, fringe=.20, swirl=.75),
-    'crop': hair(lambda A, e: .006 + .008 * sm((e - .4) / .5), 44, .0022, SH, fringe=.03, swirl=.2),
-    'curly': hair(lambda A, e: .012 + .010 * sm((e - .2) / .7), 9, .004, SH, fringe=.10, swirl=.3, sub=4),
-    'band': hair(lambda A, e: .012 + .020 * sm((e - .45) / .6), 17, .012, SH, fringe=-.02, swirl=.45, crown=(0, .75, .75)),
-    'tail': hair(lambda A, e: .008 + .004 * sm(e), 26, .0045, LG, fringe=.02, swirl=0, crown=tuple(back - HC)),
-    'bun': hair(lambda A, e: .008 + .004 * sm(e), 26, .0045, LG, fringe=.02, swirl=0, crown=tuple(up - HC)),
-}
-rng = np.random.default_rng(4); D, _ = ico(2); D = D[(np.degrees(np.arcsin(D[:, 1])) > np.interp(np.degrees(np.abs(np.arctan2(D[:, 0], D[:, 2]))), *SH) + 7)]
-HAIR['curly'] = merge(HAIR['curly'], *[ball(HC + d * (scalp(d[None])[0] + .014 + .010 * max(0, d[1])), .021 + .006 * rng.random(), 1) for d in D])
-HAIR['tail'] = merge(HAIR['tail'], loft([back + [0, .012, .006], back + [0, .020, -.022], back + [0, .006, -.052], back + [0, -.038, -.070], back + [0, -.095, -.068], back + [0, -.150, -.050], back + [0, -.172, -.040]], [.013, .017, .030, .035, .029, .015, .002]))
-HAIR['bun'] = merge(HAIR['bun'], ball(up + nz(up - HC) * .014, .046, 3, (1.08, .92, 1.05)))
 Db, Fb = ico(5); ax = nz(np.array([0, 1, .20])); h_ = Db @ ax; rb = scalp(Db) + .010; BAND = solid(HC + Db * rb[:, None], Fb); BAND = slice_(BAND, .47 - (BAND.X - HC) @ ax / np.linalg.norm(BAND.X - HC, axis=1)); BAND = slice_(BAND, (BAND.X - HC) @ ax / np.linalg.norm(BAND.X - HC, axis=1) - .22)
 BAND = rim(withn(BAND), lambda P, i: nz(HC - P.X[i]), .008)
-PARTS = dict(skin=SKIN, head=HEADP, shirt=SHIRT, trim=TRIM, hem=SHIRT_R, shorts=SHORTS, shortsTrim=SHTRIM, sock=SOCK, **B, band=BAND, **{'hair-' + k: v for k, v in HAIR.items()})
+PARTS = dict(skin=SKIN, head=HEADP, shirt=SHIRT, trim=TRIM, hem=SHIRT_R, shorts=SHORTS, shortsTrim=SHTRIM, sock=SOCK, **B, band=BAND)
 
 # ———— 导出：位置 uint16×3 + 描边粗细，法线 int8，4 根骨头
 def weights(W):

@@ -1160,6 +1160,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       {mode === 'face' && face && (
         <FaceEditor
           face={face.now} done={face.first ? t('Play {name}', { name: personName(rival.name) }) : t('Done')} onClose={face.first ? quit : lock}
+          onView={(part) => { if (stage.current) stage.current.detail = part; }}
           onChange={(now) => {
             setFace({ ...face, now });
             stage.current?.wear({ ...progress.outfit, player: 'you', face: pack(now) });

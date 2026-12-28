@@ -217,9 +217,11 @@ export class Sound {
     const i = this.pick(kind);
     this.ready = { kind, i, own };
     const [from, hit] = CLIPS[kind][i];
-    const long = Math.min(hit - from, wait);
+    // 开始和长度都凑到整个采样点，不然风声的尾巴会和碰球那一下叠一格，多出一声“嗒”
+    const whole = (s: number) => Math.round(s * ctx.sampleRate) / ctx.sampleRate;
+    const long = whole(Math.min(hit - from, wait));
     if (long < 0.015) return;
-    const t = ctx.currentTime + wait - long;
+    const t = whole(ctx.currentTime + wait - long);
     const out = this.at(p, own, 1);
     const g = out.gain;
     g.setValueAtTime(0.0001, t);
@@ -343,6 +345,8 @@ export class Sound {
       const band = this.filter('bandpass', f * 0.88, q);
       band.frequency.linearRampToValueAtTime(f * 1.12, t + 0.35);
       const gain = ctx.createGain();
+      // 声音要过 0.12 秒才起来，这之前得先关着，不然开头会“呲”一下
+      gain.gain.value = 0;
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(g, t + 0.22);
       gain.gain.setTargetAtTime(0, t + 0.5, 0.42);

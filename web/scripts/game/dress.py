@@ -1,4 +1,4 @@
-"""第三步：高模皮肤 + 垂好的衣服 + 鞋 + 一束一束的头发，打包成 public/game/athlete.bin。
+"""第三步：高模皮肤 + 垂好的衣服 + 鞋，打包成 public/game/athlete.bin。头发另外做，见 hair.py。
 第 3 版：每个点多 4 个字节 paint = 折痕、遮蔽、缝线、泛红；多一份省面数的索引；按列存差值，压得小。
 
 从头做一遍（工作目录先建好）：
@@ -128,82 +128,11 @@ SHIRTQ, CUFFQ, COLQ, SHTQ = SHIRT2, CUFF, collar_, shT
 join = lambda *q: Q.of(np.concatenate([a_.X for a_ in q]), np.concatenate([a_.cols() for a_ in q]), np.concatenate([a_.T + sum(len(b_.X) for b_ in q[:i]) for i, a_ in enumerate(q)]))
 sockh = Q(HX + hN * .0035, HW, HT, sN); FT = HEAD['RightFoot'][1] + FOOT
 sockh = cutq(cutq(sockh, FT - sockh.X[:, 1]), cutq(sockh, FT - sockh.X[:, 1]).X[:, 1] - .045); SOCKQ = fold(sockh, .012, .002); SOCKQ.p[:, 2] = seam(FT - SOCKQ.X[:, 1] - .012, FT - SOCKQ.X[:, 1] - .021)
-# ———— 头发：一束一束的。每束是一根有棱的尖锥，贴着头皮长出来，顺着发流走
-def tress(line, flow, length, lift, width, thick, step, seed=3, cover=None, seg=7, base=None, keepn=.22):
-    rng_ = np.random.default_rng(seed); n = int(4 * np.pi / step ** 2); i = np.arange(n) + .5; ph = np.arccos(1 - 2 * i / n); th_ = np.pi * (1 + 5 ** .5) * i; D_ = np.stack([np.cos(th_) * np.sin(ph), np.cos(ph), np.sin(th_) * np.sin(ph)], 1)
-    az_ = np.degrees(np.arctan2(D_[:, 0], D_[:, 2])); el_ = np.degrees(np.arcsin(D_[:, 1])); D_ = D_[el_ > np.interp(np.abs(az_), *line)]; D_ = D_[np.argsort(D_[:, 1] * .3 - D_[:, 2] * 0)]
-    Xs, Ts, Ns, Ps, As = [], [], [], [], []; n0 = 0
-    for d in D_:
-        d = nz(d + rng_.normal(0, step * .16, 3)); az = np.degrees(np.arctan2(d[0], d[2])); el = np.degrees(np.arcsin(d[1])); L = length(az, el) * rng_.uniform(.82, 1.18); w0 = width(az, el) * rng_.uniform(.85, 1.15); r0 = scalp(d[None])[0]; p_ = HC + d * (r0 - .003); li = np.radians(lift(az, el) + rng_.normal(0, 5)); tw = rng_.normal(0, .16); P_ = [p_]; U_ = []
-        for k in range(seg):
-            o = nz(p_ - HC); f = flow(o, az, el); f = nz(f - o * (f @ o)); sd = np.cross(o, f); f = nz(f + sd * tw); a_ = li * (1 - .75 * k / seg) - .10 * k / seg; st = nz(f * np.cos(a_) + o * np.sin(a_)); p_ = p_ + st * L / seg; o = nz(p_ - HC); lo__ = scalp(o[None])[0] + .004 + .0012 * k; rr_ = np.linalg.norm(p_ - HC); p_ = HC + o * max(rr_, lo__); P_.append(p_); U_.append(st)
-        P_ = np.array(P_); U_ = np.array(U_ + [U_[-1]]); O_ = nz(P_ - HC); S_ = nz(np.cross(U_, O_)); O2 = np.cross(S_, U_); t_ = np.linspace(0, 1, seg + 1); wd = w0 * np.interp(t_, [0, .2, .5, .8, 1], [.80, 1, .74, .34, .02]); hd2 = thick * np.interp(t_, [0, .3, .7, 1], [.7, 1, .7, .05])
-        R_ = np.stack([P_ - S_ * wd[:, None], P_ + O2 * hd2[:, None], P_ + S_ * wd[:, None], P_ - O2 * (hd2 * .35)[:, None]], 1); X_ = R_.reshape(-1, 3); T_1 = []
-        for a in range(seg):
-            for b in range(4): i0, i1, i2, i3 = a * 4 + b, a * 4 + (b + 1) % 4, a * 4 + 4 + (b + 1) % 4, a * 4 + 4 + b; T_1 += [(i0, i2, i1), (i0, i3, i2)]
-        T_1 += [(0, 1, 2), (0, 2, 3)]; T_1 = np.array(T_1); nn_ = normals(X_, T_1)
-        if (nn_ * (X_ - np.repeat(P_, 4, 0))).sum() < 0: T_1 = T_1[:, ::-1]; nn_ = -nn_
-        nn_ = nz(nn_ * keepn + np.repeat(O_, 4, 0) * (1 - keepn)); pt = np.tile([0., .6, 1., 0.], (len(X_), 1)); pt[:, 1] = np.repeat(np.interp(t_, [0, .35, 1], [.25, .52, .62]), 4); pt[:, 2] = np.repeat(rng_.uniform(0, 1), len(X_)); pt[:, 3] = np.repeat(t_, 4)
-        Xs.append(X_); Ts.append(T_1 + n0); Ns.append(nn_); Ps.append(pt); As.append(np.full(len(X_), .8)); n0 += len(X_)
-    X_ = np.concatenate(Xs); q_ = Q(X_, np.tile(one, (len(X_), 1)), np.concatenate(Ts), np.concatenate(Ns), np.concatenate(As), np.concatenate(Ps))
-    return join(old(base), q_) if base is not None else q_
-crown_ = nz(np.array([.06, .92, -.38]))
-def swirl_(o): return nz(o - crown_ * (o @ crown_))                     # 从发旋往外
-IP = np.interp
+# ———— 两边推短：头皮上一层青茬，越往上越深
 TOPL = ([0, 30, 44, 54, 66, 90, 120, 150, 180], [25, 24, 21, 20, 23, 27, 24, 15, 9])
-crop2 = tress(TOPL, lambda o, az, el: swirl_(o) * .8 + np.array([.25, .35 * (abs(az) < 60), .55]), lambda az, el: IP(el, [25, 50, 90], [.070, .086, .076]) * IP(abs(az), [0, 60, 140], [1.12, .74, .70]), lambda az, el: IP(abs(az), [0, 50, 110, 180], [66, 40, 18, 8]) * IP(el, [10, 40, 90], [.6, 1, .75]), lambda az, el: .0165, .0110, .225, 5, base=hair(lambda A, e: .003 + .005 * sm((e - .45) / .6), 30, .001, TOPL, fringe=.02, swirl=.2))
-SHL = ([0, 34, 50, 60, 70, 78, 88, 100, 112, 128, 180], [29, 27, 17, -5, -12, -8, 5, 3, -13, -22, -30])
-short2 = tress(SHL, lambda o, az, el: swirl_(o) + np.array([.18, 0, .15]), lambda az, el: IP(abs(az), [0, 40, 80, 180], [.074, .066, .050, .050]), lambda az, el: IP(abs(az), [0, 60, 120, 180], [44, 26, 12, 10]) * IP(el, [0, 40, 90], [.5, 1, .7]), lambda az, el: .0135, .0075, .200, 11, base=hair(lambda A, e: .007 + .006 * sm((e - .35) / .7), 15, .003, SHL, fringe=.03, swirl=.75))
-band2 = tress(([0, 34, 50, 60, 70, 80, 90, 100, 112, 128, 180], [52, 50, 40, 6, -10, -5, 6, 4, -12, -22, -30]), lambda o, az, el: swirl_(o) + np.array([0, .3, -.5]), lambda az, el: IP(abs(az), [0, 60, 180], [.062, .058, .052]), lambda az, el: IP(abs(az), [0, 60, 120, 180], [58, 40, 16, 10]), lambda az, el: .0135, .0075, .205, 7, base=hair(lambda A, e: .007 + .006 * sm((e - .45) / .6), 17, .003, SH, fringe=-.02, swirl=.45, crown=(0, .75, .75)))
-# 往后梳：发流都朝脑后那个结走
-def tie_(knot, line, w, thick, step, seed, back):
-    k0 = nz(np.array(knot))
-    return tress(line, lambda o, az, el: k0 - o * (o @ k0), lambda az, el: .105, lambda az, el: IP(el, [0, 40, 90], [3, 6, 9]), lambda az, el: w, thick, step, seed, base=back, keepn=.18)
-SLK = ([0, 26, 40, 52, 62, 70, 78, 88, 100, 112, 128, 180], [39, 38, 31, 15, -6, -13, -8, 5, 3, -13, -24, -33])
-def strand(P_, wd, hd2, z, side=None, keepn=.25, w0=0., w1=1., seg=None):
-    """顺着给好的一串点长一束；P_ 是中心线，wd、hd2 是每一节的半宽半厚"""
-    P_ = np.asarray(P_, float); n_ = len(P_); U_ = nz(np.gradient(P_, axis=0)); ref = np.asarray(side, float); S_ = nz(np.cross(U_, ref)); O2 = np.cross(S_, U_); R_ = np.stack([P_ - S_ * wd[:, None], P_ + O2 * hd2[:, None], P_ + S_ * wd[:, None], P_ - O2 * (hd2 * .5)[:, None]], 1); X_ = R_.reshape(-1, 3); T_1 = []
-    for a in range(n_ - 1):
-        for b in range(4): i0, i1, i2, i3 = a * 4 + b, a * 4 + (b + 1) % 4, a * 4 + 4 + (b + 1) % 4, a * 4 + 4 + b; T_1 += [(i0, i2, i1), (i0, i3, i2)]
-    T_1 += [(0, 1, 2), (0, 2, 3)]; T_1 = np.array(T_1); nn_ = normals(X_, T_1)
-    if (nn_ * (X_ - np.repeat(P_, 4, 0))).sum() < 0: T_1 = T_1[:, ::-1]; nn_ = -nn_
-    t_ = np.linspace(0, 1, n_); pt = np.tile([0., .6, 1., 0.], (len(X_), 1)); pt[:, 1] = np.repeat(np.interp(t_, [0, .3, 1], [.36, .56, .62]), 4); pt[:, 2] = z; pt[:, 3] = np.repeat(w0 + (w1 - w0) * t_, 4)
-    return X_, T_1, nn_, pt
-def bundle(list_, keep=None):
-    Xs, Ts, Ns, Ps, n0 = [], [], [], [], 0
-    for X_, T_1, nn_, pt in list_: Xs.append(X_); Ts.append(T_1 + n0); Ns.append(nn_); Ps.append(pt); n0 += len(X_)
-    X_ = np.concatenate(Xs); return Q(X_, np.tile(one, (len(X_), 1)), np.concatenate(Ts), np.concatenate(Ns), np.full(len(X_), .8), np.concatenate(Ps))
-rg = np.random.default_rng(4)
-def ringtie(c_, ax_, rad, th):   # 皮筋：一小圈
-    ax_ = nz(ax_); u_ = nz(np.cross(ax_, [1, 0, 0])); v_ = np.cross(ax_, u_); a_ = np.linspace(0, 2 * np.pi, 15); C_ = c_ + rad * (np.cos(a_)[:, None] * u_ + np.sin(a_)[:, None] * v_); return strand(C_, np.full(15, th), np.full(15, th), .1, side=ax_, w0=0, w1=0)
-# 马尾：结在脑后偏上，十几束往下散开，尾巴尖
-kt = nz(np.array([0., .30, -1.])); KT = HC + kt * (scalp(kt[None])[0] + .012); tl = []
-for k in range(17):
-    a = 2 * np.pi * k * .618; r_ = np.sqrt((k + .5) / 17); ox, oy = r_ * np.cos(a), r_ * np.sin(a); L = .235 * (1 - .22 * r_) * rg.uniform(.9, 1.1); t = np.linspace(0, 1, 9); y = .012 * np.sin(t * 2.2) - .72 * L * t ** 1.45 - oy * .004; z = -(.050 * np.sin(np.minimum(t * 2.3, 1.57)) + .16 * L * t) - .018 * oy * np.sin(np.pi * np.minimum(t * 1.1, 1)); x = ox * (.010 + .021 * np.sin(np.pi * np.minimum(t * .95 + .06, 1)))
-    tl.append(strand(KT + np.stack([x, y, z], 1), .0145 * np.interp(t, [0, .25, .6, .85, 1], [.55, 1, .85, .42, .03]), .0085 * np.interp(t, [0, .3, .8, 1], [.7, 1, .5, .05]), rg.uniform(.35, 1), side=[ox * .8, .5, -1. - oy * .3]))
-tl.append(ringtie(KT + kt * .006, kt, .0125, .0042))
-tail2 = join(tie_(kt, SLK, .0135, .0050, .185, 21, hair(lambda A, e: .006 + .003 * sm((e - .3) / .7), 0, 0, SLK, fringe=.0, swirl=0)), bundle(tl))
-# 丸子：几束头发绕着结盘成一团，再翘出两小撮
-kb = nz(np.array([0., .80, -.62])); KB = HC + kb * (scalp(kb[None])[0] + .024); ub = nz(np.cross(kb, [1, 0, 0])); vb_ = np.cross(kb, ub); bl = []
-for k in range(9):
-    t = np.linspace(0, 1, 13); a = 2 * np.pi * (k / 9 + t * .92); lat = np.radians(IP(t, [0, .5, 1], [-38, 18 + 30 * np.sin(k * 2.4), 72])); R_ = .031; C_ = KB + R_ * (np.cos(lat)[:, None] * (np.cos(a)[:, None] * ub + np.sin(a)[:, None] * vb_) + .86 * np.sin(lat)[:, None] * kb); out_ = nz(C_ - KB); X_, T_1, nn_, pt = strand(C_, .0128 * np.interp(t, [0, .2, .7, 1], [.7, 1, .8, .1]), .0078 * np.interp(t, [0, .2, .8, 1], [.6, 1, .8, .1]), rg.uniform(.35, 1), side=kb + 1e-3)
-    nn_ = nz(nn_ * .35 + nz(X_ - KB) * .65); pt[:, 3] = .25; bl.append((X_, T_1, nn_, pt))
-for sx in (-1, 1): t = np.linspace(0, 1, 6); bl.append(strand(KB + kb * .010 + np.stack([sx * (.006 + .030 * t), .022 * t - .012 * t ** 2, -.010 - .030 * t], 1), .0055 * np.interp(t, [0, .4, 1], [1, .8, .03]), .003 * np.interp(t, [0, .4, 1], [1, .8, .03]), .8, side=[0, 1, .2], w0=.3))
-ballX = nz(DD_ := np.array([[np.sin(p_) * np.cos(q_), np.cos(p_), np.sin(p_) * np.sin(q_)] for p_ in np.linspace(.02, np.pi - .02, 9) for q_ in np.linspace(0, 2 * np.pi, 15)[:-1]])); bt = []
-for i in range(8):
-    for j in range(14): a0, a1, b0, b1 = i * 14 + j, i * 14 + (j + 1) % 14, i * 14 + 14 + j, i * 14 + 14 + (j + 1) % 14; bt += [(a0, a1, b0), (a1, b1, b0)]
-bt = np.array(bt); bpt = np.tile([0., .42, .2, .25], (len(ballX), 1)); core = Q(KB + ballX * .0285, np.tile(one, (len(ballX), 1)), bt, ballX, np.full(len(ballX), .8), bpt)
-if (normals(core.X, core.T) * ballX).sum() < 0: core.T = core.T[:, ::-1]
-bun2 = join(tie_(kb, SLK, .0135, .0050, .185, 22, hair(lambda A, e: .006 + .003 * sm((e - .3) / .7), 0, 0, SLK, fringe=.0, swirl=0)), core, bundle(bl))
-# 卷发：每一束自己打一个弯再翘起来
-CUL = ([0, 34, 50, 60, 70, 80, 90, 100, 112, 128, 180], [31, 28, 18, 0, -8, -4, 6, 4, -12, -20, -27])
-def curl_(o, az, el): sd = np.cross(o, crown_); return swirl_(o) + 1.5 * nz(sd) * np.sin(az * .13 + el * .21) + np.array([0, .3, .1])
-curly2 = join(tress(CUL, curl_, lambda az, el: IP(abs(az), [0, 70, 180], [.066, .058, .054]), lambda az, el: IP(abs(az), [0, 60, 180], [88, 80, 62]), lambda az, el: .0175, .0130, .225, 31, base=hair(lambda A, e: .016 + .012 * sm((e - .2) / .8), 9, .005, CUL, fringe=.03, swirl=.2), keepn=.35), tress(CUL, lambda o, az, el: -curl_(o, az, el) + np.array([0, .8, .2]), lambda az, el: .060, lambda az, el: 74, lambda az, el: .0155, .0120, .285, 33, keepn=.35))
-HAIR2 = {'hair-crop': crop2, 'hair-short': short2, 'hair-band': band2, 'hair-tail': tail2, 'hair-bun': bun2, 'hair-curly': curly2}
-# 两边推短：头皮上一层青茬，越往上越深
 D_h = nz(HEADQ.X - HC); az_h = np.degrees(np.abs(np.arctan2(D_h[:, 0], D_h[:, 2]))); el_h = np.degrees(np.arcsin(np.clip(D_h[:, 1], -1, 1))); lo_h = np.interp(az_h, [0, 40, 50, 60, 70, 80, 95, 108, 120, 135, 180], [40, 40, 26, 8, -10, -8, 8, 0, -14, -20, -24]); hi_h = np.interp(az_h, *TOPL)
 HEADQ.p[:, 2] = np.clip((el_h - lo_h) / np.maximum(hi_h - lo_h, 8), 0, 1) * (1 - np.where(HEADQ.X[:, 1] > 1.55, sm((abs(HEADQ.X[:, 0]) - .083) / .006), 0))
-NEW = dict(skin=SKQ, head=HEADQ, shirt=SHIRTQ, trim=join(COLQ, CUFFQ), shorts=sh2, shortsTrim=SHTQ, sock=SOCKQ, **{k: old(PARTS[k]) for k in PARTS if k in ('upper', 'sole', 'lace', 'band') or k.startswith('hair-')}); NEW.update(HAIR2)
+NEW = dict(skin=SKQ, head=HEADQ, shirt=SHIRTQ, trim=join(COLQ, CUFFQ), shorts=sh2, shortsTrim=SHTQ, sock=SOCKQ, **{k: old(PARTS[k]) for k in PARTS if k in ('upper', 'sole', 'lace', 'band')})
 KEEP = dict(skin=.24, head=.24, shirt=.26, trim=.5, shorts=.26, shortsTrim=.5, sock=.3, upper=.35, sole=.4, lace=.25, band=.2)
 def planes(a):   # 每一列存和上一行的差，高低字节分开放
     a = np.asarray(a); d = np.diff(a, axis=0, prepend=np.zeros((1, a.shape[1]), a.dtype)).astype(a.dtype); return b''.join(np.ascontiguousarray(d[:, k]).view('u1').reshape(len(d), -1)[:, b].tobytes() for k in range(a.shape[1]) for b in range(a.dtype.itemsize))

@@ -15,7 +15,7 @@ import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
 import { CUT, CutIn, type CutKind } from './cutin.ts';
 import { Beam, Burst, Confetti, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
-import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
+import { Athlete, type AthleteAsset, B, loadAthlete } from './athlete.ts';
 import { type CheerLibrary, type Dance, type MoveLibrary, Mover, loadCheers, loadMoves } from './mover.ts';
 import { Reel } from './replay.ts';
 import { SUN, screen as paper } from './toon.ts';
@@ -129,8 +129,10 @@ export class Stage {
   /** folder：模型、动作、观众三个文件所在的目录 */
   async load(folder: string, accent: string) {
     this.folder = folder;
-    const [body, moves, crowd] = await Promise.all([loadAthlete(`${folder}athlete.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
+    const [body, moves, crowd] = await Promise.all([loadAthlete(`${folder}athlete.bin`, `${folder}shape.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
     this.build(crowd.parts.get('fan')!, body, moves, accent);
+    // 头发另外下载，等它戴上再编译
+    await Promise.all([this.me.figure.hair.ready, this.foe.figure.hair.ready]);
     // 着色器先编译好，第一拍不会卡
     await this.renderer.compileAsync(this.scene, this.camera);
     await this.cut.warm(this.renderer, this.scene, this.me.figure);
@@ -483,6 +485,7 @@ export class Stage {
   private snap() {
     this.pitch = 0;
     this.me.update(0, this.match!, this.match!.me);
+    this.orbit = this.round;
     const g = this.goal();
     this.eye.copy(g.eye);
     this.camera.position.copy(g.eye);
@@ -514,7 +517,12 @@ export class Stage {
   }
 
   /** 更衣室里在挑什么，镜头就凑近看什么 */
-  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'face' | 'win' = 'player';
+  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'legs' | 'face' | 'hair' | 'back' | 'win' = 'player';
+  /** 镜头绕着人转到哪了（弧度，0 是正面）：看后面的头发时从旁边绕过去，不从头里穿 */
+  private orbit = 0;
+  private get round() {
+    return this.detail === 'back' ? 2.45 : this.detail === 'hair' ? 0.55 : 0;
+  }
 
   /** 捏脸：灯再压低、挪到脸的正前方，头发和发带的影子才不落在脸上，选的肤色看着就是那个颜色 */
   portrait() {
@@ -806,8 +814,8 @@ export class Stage {
     } else if (e.type === 'swing') e.miss && sound?.whoosh();
     else if (e.type === 'netted' || e.type === 'tape') {
       if (e.type === 'tape' && e.over) this.tumble = 1;
-      const v = match.flight?.samples[0]?.v;
-      this.arena.net.strike(e.p.x, e.p.y, (v ? -Math.sign(e.p.z || -match.hitter) : 1) * 1.6 * match.hitter * -1);
+      // 网往球飞的方向鼓
+      this.arena.net.strike(e.p.x, e.p.y, -1.6 * match.hitter);
       sound?.net(e.type === 'tape', e.p);
     } else if (e.type === 'bounce') {
       this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
@@ -949,9 +957,9 @@ export class Stage {
       // 人占画面的一边，另一边留给选单
       const b = this.me.at;
       const h = this.me.figure.look.height;
-      const t = Math.sin(this.clock * 0.25) * 0.22;
+      const t = Math.sin(this.clock * 0.25) * 0.22 + this.orbit;
       // 多近、多高
-      const [near, high] = { player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8] }[this.detail];
+      const [near, high] = { player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
       const far = (tall ? (this.detail === 'player' || this.detail === 'win' ? 6 : 5) : 3.7) * near;
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
@@ -991,8 +999,13 @@ export class Stage {
     const ball = m.shuttle.p;
     if (this.view === 'locker') {
       const b = this.me.at;
-      const y = { player: 0.52, win: 0.5, shirt: 0.72, racket: 0.5, shoes: 0.09, face: 0.9 }[this.detail];
+      const y = { player: 0.52, win: 0.5, shirt: 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
       const want = V(b.x, this.me.figure.look.height * y, b.z);
+      if (this.detail === 'hair' || this.detail === 'back') {
+        // 人站着会晃、会弯腰：对着头本身，长发多留一点下面
+        const { root, pos } = this.me.figure;
+        root.localToWorld(want.copy(pos[B.Head])).y += this.detail === 'back' ? -0.02 : 0.05;
+      }
       if (this.detail === 'racket') {
         const { racket } = this.me.figure;
         want.lerp(racket.getWorldPosition(V()).add(V(0, 0.4, 0).applyQuaternion(racket.getWorldQuaternion(new THREE.Quaternion()))), 0.75);
@@ -1054,6 +1067,7 @@ export class Stage {
 
   private clockwise = 0;
   private follow(dt: number) {
+    this.orbit += (this.round - this.orbit) * (1 - Math.exp(-dt * 5));
     const g = this.goal();
     const smooth = this.view === 'first' ? 12 : 5;
     const s = 1 - Math.exp(-dt * smooth);

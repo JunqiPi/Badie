@@ -212,7 +212,8 @@ function cuesOf(lib: MoveLibrary, a: Athlete): Cue[] {
       sample(s, t, pose);
       pose.q.forEach((q, i) => a.rot[i].copy(q));
       a.pos[0].copy(pose.hips);
-      a.chain();
+      // 起点表两个人共用，一律按标准身材算
+      a.chain(a.base);
       const f = new Float32Array(13);
       f.set([pose.hips.y, yawOf(pose.q[0]), (x1 - x0) / 0.04, (z1 - z0) / 0.04]);
       [B.RightFoot, B.LeftFoot, B.RightHand].forEach((b, k) => f.set([a.pos[b].x - a.pos[0].x, a.pos[b].y, a.pos[b].z - a.pos[0].z], 4 + k * 3));
@@ -248,6 +249,10 @@ class Play {
   /** 片段里走了多少路，用来分摊误差：走得快的时候多分 */
   private way: number[] = [];
   private back: number[] = [];
+  /** 玩家自己的动作 */
+  private own: boolean;
+  /** 打完多久落地：跳起来多出来的那截高度，落地前要还完，不然腿够不着地 */
+  land = 0.3;
 
   constructor(lib: MoveLibrary, move: Move, tau: number) {
     this.move = move;
@@ -256,6 +261,9 @@ class Play {
     const [, tc, t1, end] = move.t;
     this.way = this.travel(tau, tc);
     this.back = this.travel(tc, t1 > 0 ? t1 : end);
+    this.own = who(this.stream.id) === 3;
+    const { plants } = this.stream;
+    if (this.own && !plants.some((side) => side.some((p) => p[0] <= tc && tc <= p[1]))) this.land = clamp(Math.min(...plants.flat().map((p) => (p[0] > tc ? p[0] - tc : 9))), 0.08, 0.3);
   }
   get until() {
     return this.move.t[2] > 0 ? this.move.t[2] : this.move.t[3];
@@ -295,6 +303,22 @@ class Play {
     }
     return out.lerpVectors(this.d1, this.d2, this.along(this.back, (t - tc) / Math.max(0.01, this.until - tc)));
   }
+  /** 打完到这一段结束，一只脚平均有多久离着地：多挪的路只能在这时候走 */
+  get free() {
+    const [tc, end] = [this.move.t[1], this.until];
+    if (!this.own) return end - tc;
+    const held = this.stream.plants.flat().reduce((sum, p) => sum + Math.max(0, Math.min(p[1], end) - Math.max(p[0], tc)), 0);
+    return end - tc - held / 2;
+  }
+  /** 这次踩地按哪一刻的差值算。击球前就踩住的，击球后（回位的落点这时才定）也不许变，不然脚会一帧跳开 */
+  private mid(p: [number, number]) {
+    const at = (Math.max(p[0], this.from) + p[1]) / 2;
+    const tc = this.move.t[1];
+    if (!this.own) return at;
+    if (p[0] <= tc) return Math.min(at, tc);
+    // 跳完落地：脚落在身子底下，不去够身子还没到的地方
+    return p[0] < tc + this.land + 0.02 ? p[0] + (at - p[0]) * 0.4 : at;
+  }
   /** 踩着地的脚：整段踩地用同一个差值；迈步时从上一个踩点的差值过渡到下一个 */
   step(side: 0 | 1, t: number, out: THREE.Vector3): boolean {
     const list = this.stream.plants[side];
@@ -302,8 +326,8 @@ class Play {
     for (const p of list) {
       if (p[1] < this.from) continue;
       if (t < p[0]) {
-        const b = this.shift((Math.max(p[0], this.from) + p[1]) / 2, out);
-        const a = before ? this.shift((Math.max(before[0], this.from) + before[1]) / 2, vd) : this.shift(this.from, vd);
+        const b = this.shift(this.mid(p), out);
+        const a = before ? this.shift(this.mid(before), vd) : this.shift(this.from, vd);
         const t0 = before ? before[1] : this.from;
         const u = clamp((t - t0) / Math.max(0.01, p[0] - t0));
         b.lerp(a, 1 - smooth(u));
@@ -312,13 +336,13 @@ class Play {
         return false;
       }
       if (t <= p[1]) {
-        this.shift((Math.max(p[0], this.from) + p[1]) / 2, out);
+        this.shift(this.mid(p), out);
         return true;
       }
       before = p;
     }
     this.shift(t, out);
-    if (before) out.lerp(this.shift((Math.max(before[0], this.from) + before[1]) / 2, vd), 1 - smooth((t - before[1]) / 0.3));
+    if (before) out.lerp(this.shift(this.mid(before), vd), 1 - smooth((t - before[1]) / 0.3));
     return false;
   }
 }
@@ -409,6 +433,8 @@ const WANT: Record<Grip, Record<string, number>> = {
   'back-net': { 'back-net': 0, back: 0.5 },
   under: { back: 0.1, 'back-net': 0.1, fore: 0.3, 'fore-net': 0.3 },
 };
+/** 胸口到头顶之间的球：自己的头顶拍、反手高点拍也算得上（只给 3 号用） */
+const HIGH: Record<string, string> = { over: 'fore', 'back-over': 'back' };
 /** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮 */
 const who = (id: string) => (id[0] === 'U' ? 3 : id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
@@ -418,10 +444,10 @@ const FLY = 1.4;
 
 /** 拍子上的点：离握拍点多远、偏左右多少 */
 const PROBES: [number, number][] = [[0.14, 0], [0.24, 0], [0.34, 0], [0.42, 0.075], [0.42, -0.075], [0.5, 0.09], [0.5, -0.09], [0.6, 0]];
-/** 身体的胶囊：从哪个关节到哪个关节、半径、延长多少 */
-const BODY: [number, number, number, number][] = [
-  [B.RightLeg, B.RightShin, 0.092, 1], [B.LeftLeg, B.LeftShin, 0.092, 1], [B.RightShin, B.RightFoot, 0.062, 1], [B.LeftShin, B.LeftFoot, 0.062, 1],
-  [B.Hips, B.Chest, 0.15, 1], [B.Chest, B.Neck1, 0.12, 1], [B.Neck2, B.Head, 0.115, 2.2],
+/** 身体的胶囊：从哪个关节到哪个关节、半径、延长多少、胖瘦看 thick 的第几个 */
+const BODY: [number, number, number, number, number?][] = [
+  [B.RightLeg, B.RightShin, 0.092, 1, 3], [B.LeftLeg, B.LeftShin, 0.092, 1, 3], [B.RightShin, B.RightFoot, 0.062, 1, 4], [B.LeftShin, B.LeftFoot, 0.062, 1, 4],
+  [B.Hips, B.Chest, 0.15, 1, 1], [B.Chest, B.Neck1, 0.12, 1], [B.Neck2, B.Head, 0.115, 2.2],
 ];
 
 /** 换片段用多久消掉差异 */
@@ -464,6 +490,8 @@ export class Mover {
   private pose = new Pose();
   private seams = MOVING.map(() => new Seam());
   private seamAt = 9;
+  /** 这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地 */
+  private mix = 0;
   /** 上两帧真正显示的姿势（反解之前），接缝要用 */
   private shown = [new Pose(), new Pose()];
   private lastDt = 1 / 60;
@@ -587,7 +615,9 @@ export class Mover {
     sample(lib.streams[d.s], (turns - Math.floor(turns)) * d.long, pose);
     pose.q.forEach((q, i) => a.rot[i].copy(q));
     a.pos[0].copy(pose.hips);
-    a.chain();
+    a.fit();
+    this.stand(0, a.trod[0]);
+    this.stand(1, a.trod[1]);
     a.racket.quaternion.copy(a.rot[B.RightHand]).multiply(this.lib.racket);
     a.apply();
     const [s, c] = [Math.sin(at.yaw), Math.cos(at.yaw)];
@@ -611,14 +641,17 @@ export class Mover {
     let best: Move | null = null;
     let low = Infinity;
     for (const m of this.lib.moves) {
-      const kind = want[m.g];
+      const own = this.style === 3 && who(this.lib.streams[m.s].id) === 3;
+      // 自己有一拍是往右前方跑、反手挑起来的：右边网前的低球也给它
+      const right = m.g === 'back-net' && m.go[0] + m.at[0] < -0.3 && goal.y < 1 ? want['fore-net'] : undefined;
+      const kind = want[m.g] ?? (!own ? undefined : goal.y > 1.7 && m.h - goal.y < 0.45 ? want[HIGH[m.g]] : right);
       if (kind === undefined) continue;
       const need = m.t[1] - m.t[0];
       const gx = goal.x - m.at[0] - here.x;
       const gz = goal.z - m.at[2] - here.z;
       const tall = goal.y - m.h;
-      // 够高了往下补容易，不够高往上补难
-      let cost = kind + Math.abs(tall) * 2.4 + Math.max(0, tall - 0.1) * (m.jump > 0.05 ? 2 : 6) + Math.max(0, tall - 0.55) * 8 + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
+      // 够高了往下补容易，不够高往上补难。自己站着打的那几拍量过：高二十厘米以内拍面都够得到球，再高就差得远
+      let cost = kind + Math.abs(tall) * 2.4 + (m.jump > 0.05 ? Math.max(0, tall - 0.1) * 2 : own ? Math.max(0, tall - 0.2) * 10 : Math.max(0, tall - 0.1) * 6) + Math.max(0, tall - 0.55) * 8 + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
       // 挪到头也够不着的，不挑
       const miss = Math.hypot(gx - m.go[0], gz - m.go[1]);
       cost += Math.max(0, miss - most * (m.k === 'dive' ? FLY : 1)) * 5;
@@ -635,7 +668,8 @@ export class Mover {
       // 进攻型和控制型的人，动作不一样
       cost += this.strange(m.s, 1);
       const used = this.recent.indexOf(m);
-      if (used >= 0) cost += 0.55 - used * 0.06;
+      // 自己的就那么几拍，轮着来，别老是同一拍
+      if (used >= 0) cost += own ? 1 - used * 0.1 : 0.55 - used * 0.06;
       if (cost < low) {
         low = cost;
         best = m;
@@ -652,6 +686,7 @@ export class Mover {
   private cut(play: Play, blend = BLEND) {
     const first = this.fresh || !this.play;
     this.play = play;
+    this.mix = play.move.g === 'rest' ? blend : 0;
     sample(play.stream, play.tau, this.pose);
     const [now, before] = this.shown;
     this.seamAt = 0;
@@ -738,7 +773,9 @@ export class Mover {
         // 站着等的那一段，后面要接得上发球或接发的起跳；长的更像在等
         const list = this.lib.rests.filter((r) => this.strange(r.s, 0) < 1).map((r) => ({ r, m: this.after(r) })).filter(({ r, m }) => m && r.k === (serving ? 'serve' : 'wait') && (!serving || (m.h < 1.25 && m.hand! < 0.3)));
         const long = list.filter(({ r }) => r.t[1] - r.t[0] > 2);
-        const pool = long.length && Math.random() < 0.8 ? long : list;
+        // 是自己的动作就多用自己的
+        const own = this.style === 3 ? list.filter(({ r }) => who(this.lib.streams[r.s].id) === 3) : [];
+        const pool = own.length && Math.random() < 0.7 ? own : long.length && Math.random() < 0.8 ? long : list;
         const { r, m } = pool[Math.floor(Math.random() * pool.length)];
         const p = new Play(this.lib, asMove(r), r.t[0]);
         p.hit = true;
@@ -1099,7 +1136,7 @@ export class Mover {
     sample(p.stream, p.until, this.pose);
     p.d2.subVectors(home, this.pose.hips).setY(0);
     const extra = vb.subVectors(p.d2, p.d1);
-    const most = 1.0 * Math.max(0.2, p.until - p.move.t[1]);
+    const most = 1.0 * Math.max(0.2, p.free);
     if (extra.length() > most) p.d2.copy(p.d1).addScaledVector(extra.normalize(), most);
   }
 
@@ -1139,12 +1176,13 @@ export class Mover {
     // 击球前后：差的那一点，身子高低先补一些，剩下的手臂补
     const tc = p.move.t[1];
     const x = p.tau - tc;
-    const w = p.move.g === 'serve' || p.move.g === 'rest' || p.move.g === 'home' ? 0 : x < 0 ? smooth(1 + x / 0.28) : 1 - smooth(x / 0.3);
+    const swing = p.move.g === 'rest' || p.move.g === 'home' ? 0 : x < 0 ? smooth(1 + x / 0.28) : 1 - smooth(x / 0.3);
+    const w = p.move.g === 'serve' ? 0 : swing;
     const off = this.bump.copy(p.target).sub(p.sweet);
     // 跳起来打的可以跳得更高一点；站着打的最多踮脚
     // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
     const dip = off.y > 0 ? off.y * 0.9 : off.y * 0.5 + Math.min(0, off.y + 0.2) * 0.5;
-    this.lowered = w * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 : 0.07);
+    this.lowered = (x > 0 ? w && 1 - smooth(x / p.land) : w) * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 : 0.07);
     const flat = Math.hypot(off.x, off.z);
     const lean = flat > 0 ? (w * Math.min(f.dive ? 0.46 : 0.32, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
     // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
@@ -1160,7 +1198,7 @@ export class Mover {
     this.lent.add(this.behind);
     this.was.set(pose.hips.x + this.lent.x, 0, pose.hips.z + this.lent.z);
     a.pos[0].copy(pose.hips).add(this.lent);
-    a.chain();
+    a.fit(swing);
 
     // 脚
     const goals = [V(), V()];
@@ -1172,12 +1210,13 @@ export class Mover {
       const state = this.feet[k];
       const down = p.step(k, p.tau, vb.set(0, 0, 0));
       const own = p.shift(p.tau, vc);
-      const g = goals[k].copy(a.pos[foot]).add(vb.sub(own));
+      const g = goals[k].copy(a.trod[k]).add(vb.sub(own));
       g.x -= this.lent.x;
       g.z -= this.lent.z;
       if (this.lent.y < 0 || down || p.move.jump <= 0.05) g.y -= this.lent.y;
       if (this.drop.t < 0.24) g.y -= this.drop.x * (1 - smooth(this.drop.t / 0.24));
-      if (!state.t) state.T = clamp(Math.hypot(state.from.x - g.x, state.from.z - g.z) / 3.4, 0.22, 0.36);
+      // 接到等待、走路的片段：混合还没完，脚就还没落地
+      if (!state.t) state.T = Math.max(this.mix, clamp(Math.hypot(state.from.x - g.x, state.from.z - g.z) / 3.4, 0.22, 0.36));
       state.t += dt;
       if (state.t < state.T) {
         // 换片段时脚的位置不一样：抬起来挪过去，不在地上蹭
@@ -1209,17 +1248,12 @@ export class Mover {
     // 腿不够长：重心低一点，慢慢低、慢慢起
     this.sag += (Math.min(sag, 0.2) - this.sag) * (dt > 0 ? 1 - Math.exp(-dt * 22) : 0);
     for (const q of a.pos) q.y -= this.sag;
-    for (const k of [0, 1] as const) {
-      const foot = k ? B.LeftFoot : B.RightFoot;
-      reach(a, k ? B.LeftLeg : B.RightLeg, k ? B.LeftShin : B.RightShin, foot, goals[k], V(0, 0, 1).applyQuaternion(a.rot[foot]));
-      const toe = k ? B.LeftToeBase : B.RightToeBase;
-      a.pos[toe].copy(a.rest[toe]).sub(a.rest[foot]).applyQuaternion(a.rot[foot]).add(a.pos[foot]);
-      this.ankle[k].copy(a.pos[foot]);
-    }
+    for (const k of [0, 1] as const) this.stand(k, goals[k]);
 
     // 手臂
     a.racket.quaternion.copy(a.rot[B.RightHand]).multiply(this.lib.racket);
-    const move = V();
+    // 手臂长短和标准身材不一样：击球前后把差的补上，拍面还在球上
+    const move = V().copy(a.gap).multiplyScalar(swing);
     if (w > 0) {
       if (this.settled) {
         // 碰球这一帧：按现在真正画出来的拍面算，一次对准
@@ -1227,7 +1261,7 @@ export class Mover {
         move.add(V(0, this.lib.reach, 0).applyQuaternion(a.racket.quaternion)).multiplyScalar(-1).add(p.target);
         this.last.copy(move);
       } else {
-        move.copy(off).multiplyScalar(w);
+        move.addScaledVector(off, w);
         move.x -= this.tilt.x + this.behind.x;
         move.z -= this.tilt.z + this.behind.z;
         move.y -= this.lowered;
@@ -1238,7 +1272,7 @@ export class Mover {
       const l = move.length();
       if (l > 0.45) move.multiplyScalar(0.45 / l);
       if (this.settled) {
-        this.last.copy(move).sub(vb.copy(off).multiplyScalar(w).sub(vc.set(this.tilt.x, this.lowered, this.tilt.z)));
+        this.last.copy(move).sub(vb.copy(off).add(a.gap).multiplyScalar(w).sub(vc.set(this.tilt.x, this.lowered, this.tilt.z)));
         this.owed = 1;
       }
     }
@@ -1271,6 +1305,16 @@ export class Mover {
     this.held = { x: at.x * -this.side * this.hand * this.size, y: at.y * this.size, z: at.z * -this.side * this.size };
   }
 
+  /** 这条腿踩到 at */
+  private stand(k: 0 | 1, at: THREE.Vector3) {
+    const a = this.figure;
+    const foot = k ? B.LeftFoot : B.RightFoot;
+    const toe = k ? B.LeftToeBase : B.RightToeBase;
+    reach(a, k ? B.LeftLeg : B.RightLeg, k ? B.LeftShin : B.RightShin, foot, at, V(0, 0, 1).applyQuaternion(a.rot[foot]));
+    a.pos[toe].copy(a.rest[toe]).sub(a.rest[foot]).applyQuaternion(a.rot[foot]).add(a.pos[foot]);
+    this.ankle[k].copy(a.pos[foot]);
+  }
+
   private settled = false;
   private last = V();
   private owed = 0;
@@ -1293,7 +1337,8 @@ export class Mover {
     for (let pass = 0; pass < 2; pass++) {
       for (const [r, o] of PROBES) {
         const q = V().copy(g).addScaledVector(up, r).addScaledVector(wide, o).add(push);
-        for (const [i, j, size, more] of BODY) {
+        for (const [i, j, thin, more, k] of BODY) {
+          const size = k ? thin + Math.max(0, a.thick[k]) : thin;
           const p0 = a.pos[i];
           const axis = vb.copy(a.pos[j]).sub(p0).multiplyScalar(more);
           const t = clamp(vc.copy(q).sub(p0).dot(axis) / axis.lengthSq());

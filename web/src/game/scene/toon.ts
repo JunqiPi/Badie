@@ -17,20 +17,22 @@ const swing = /* glsl */ `
 #else
 #define LAYER 1.0
 #endif
-#ifdef BULK
-// 身板：顺着法线加厚或削薄。头、手、脚不动，和它们接着的地方慢慢过渡
-uniform float bulk;
-uniform float wrist;
-vec3 grown(vec3 r, vec3 n) {
-  float w = (1.0 - smoothstep(1.50, 1.565, r.y)) * (1.0 - smoothstep(wrist - 0.07, wrist, abs(r.x))) * smoothstep(0.17, 0.34, r.y);
-  return n * bulk * w;
-}
+// 体型各不相同，花纹、褶皱、贴图都按标准体型的坐标对位置
+#ifdef STILL
+attribute vec3 still;
+#define REST still
+#else
+#define REST position
 #endif
 #ifdef SWAY
 // 0 下摆，1 左袖，2 右袖，3 左裤腿，4 右裤腿，5 头发
 uniform vec3 sway[6];
 uniform vec3 swayFrom;
 uniform vec3 swayTo;
+#if SWAY == 3
+/** 戴了发带是 1：搭在额头上的头发垫高一点，盖在发带外面 */
+uniform float band;
+#endif
 vec3 swung(vec3 r, vec4 paint_, vec3 n) {
   vec3 s;
   #if SWAY == 1 // 上衣和它的滚边
@@ -44,6 +46,11 @@ vec3 swung(vec3 r, vec4 paint_, vec3 n) {
   s = mix(sway[4], sway[3], smoothstep(-0.03, 0.03, r.x)) * leg * leg;
   #else // 头发：第四个数是离发根多远
   s = sway[5] * paint_.w * paint_.w * (r.y < 1.60 ? 2.2 : 1.0);
+  // 跟着骨头链走的那部分已经在甩了，不再叠一遍
+  s *= dot(skinWeight, vec4(lessThan(skinIndex, vec4(0.5))));
+  vec3 up = normalize(r - vec3(0.0, 1.7131, -0.0058));
+  float tall = dot(up, vec3(0.0, 0.9806, 0.1961));
+  s += up * band * 0.007 * smoothstep(0.12, 0.24, tall) * smoothstep(0.60, 0.46, tall) * smoothstep(0.25, 0.5, paint_.w);
   #endif
   return s - n * min(0.0, dot(s, n)) * 0.92;
 }
@@ -69,10 +76,12 @@ varying vec4 vPaint;
 #endif
 #ifdef FACE
 uniform float eye;
+// 头放大多少、往哪挪：五官先除回去，头再大、脸再宽，眼睛鼻子也不变形
+uniform vec3 skull;
 #endif
 ${swing}
 void main() {
-  vRest = position;
+  vRest = REST;
   #ifdef PLATE
   // 左手的人整个是镜像的，字要再翻回来
   vFlip = determinant(mat3(modelMatrix)) < 0.0 ? -1.0 : 1.0;
@@ -81,7 +90,7 @@ void main() {
   vPaint = paint;
   #endif
   #ifdef FACE
-  vFace = 0.5 + (position.xy - vec2(0.0, eye)) / 0.26;
+  vFace = 0.5 + ((position.xy - skull.yz) / skull.x - vec2(0.0, eye)) / 0.26;
   #endif
   #include <beginnormal_vertex>
   #include <skinbase_vertex>
@@ -89,11 +98,8 @@ void main() {
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
-  #ifdef BULK
-  transformed += grown(position, normalize(objectNormal) * LAYER);
-  #endif
   #ifdef SWAY
-  transformed += swung(position, paint, normalize(objectNormal) * LAYER);
+  transformed += swung(REST, paint, normalize(objectNormal) * LAYER);
   #endif
   #include <project_vertex>
   #include <worldpos_vertex>
@@ -123,6 +129,12 @@ uniform float shaved;
 #endif
 #ifdef PAINT
 varying vec4 vPaint;
+#endif
+#if defined(PAINT) && PAINT == 3
+// 挑染的颜色；streaks：0 不染，1 挑几束，2 染发梢
+uniform vec3 streak;
+uniform float streaks;
+float chance(float id, float k) { return fract(sin(id * 255.0 * 12.9898 + k * 78.233) * 43758.5453); }
 #endif
 #ifdef FOLDS
 uniform sampler2D folds;
@@ -232,6 +244,12 @@ void main() {
   if (abs(r.x) < 0.185 && pq.y > 0.0 && pq.y < 1.0) base = mix(base, plateColor, texture2D(plate, pq).r);
   #endif
   #endif
+  #if defined(PAINT) && PAINT == 3
+  // 头发上画的四样：x 横着在这一束的哪儿（中间 0，边上 1），y 遮蔽，z 束的编号，w 离发根多远
+  float id = floor(vPaint.z * 255.0 + 0.5) / 255.0;
+  float dip = streaks < 1.5 ? step(chance(id, 1.0), 0.24) * step(0.5, streaks) : smoothstep(-0.01, 0.01, vPaint.w - 0.60 - 0.16 * chance(id, 2.0) + 0.13 * abs(vPaint.x - 0.35));
+  base = mix(base, streak, dip);
+  #endif
   float d = dot(n, sun) * 0.5 + 0.5;
   #ifdef PAINT
   // 画在模型上的四样：x 折痕（布料上是“里层”的记号），y 遮蔽（下巴底下、领口里），z 离缝线多远，w 泛红（膝盖、手肘、指节、耳朵）
@@ -263,10 +281,10 @@ void main() {
   #else
   vec3 dark = base * mix(shade, vec3(1.0, 0.92, 0.86) * 0.84, edgeBand * 0.45);
   #endif
-  dark *= mix(1.0, 0.84, deep);
+  dark *= mix(1.0, PAINT == 3 ? 0.90 : 0.84, deep);
   vec3 c = mix(dark, base, lit);
   // 折痕：一笔有粗细的深色线，不是黑的
-  #if PAINT != 2
+  #if PAINT == 1
   float cw = max(fwidth(vPaint.x), 0.02);
   float line = smoothstep(0.5 - cw, 0.5 + cw, vPaint.x);
   c = mix(c, base * shade * 0.62, line * 0.85);
@@ -300,12 +318,22 @@ void main() {
   float h = max(0.0, dot(n, normalize(v + sun)));
   c += gloss * smoothstep(0.955, 0.965, h) * lit;
   #if defined(PAINT) && PAINT == 3
-  // 头发：每束深浅略有不同；一圈高光顺着头顶绕过去，断成一截一截
-  c *= 0.90 + 0.20 * step(0.5, fract(vPaint.z * 6.7 + 0.01));
-  vec3 hd = normalize(vRest - vec3(0.0, 1.66, -0.02));
-  float ring = abs(hd.y - 0.80 - 0.05 * sin(vPaint.z * 40.0));
+  // 头发：每束深浅略有不同
+  c *= 0.95 + 0.09 * step(0.5, chance(id, 3.0));
+  // 束里面的发丝：从发根画出去、越来越细的一两笔。远了糊成一片，淡掉
+  float ua = fwidth(vPaint.x) + 1e-4;
+  float pen = 0.10 * (1.0 - smoothstep(0.15, 0.35 + 0.45 * chance(id, 4.0), vPaint.w)) * step(0.35, chance(id, 5.0));
+  float ink = (1.0 - smoothstep(pen - ua, pen + ua, abs(vPaint.x - 0.5))) * step(0.012, pen);
+  // 一束压着一束：上面那束的边描一道
+  float rimAt = 0.80 + 0.12 * abs(vPaint.w - 0.5) * 2.0;
+  ink = max(ink, smoothstep(rimAt - ua, rimAt + ua, vPaint.x) * smoothstep(0.03, 0.10, vPaint.w));
+  c = mix(c, c * 0.52, ink * (1.0 - smoothstep(0.20, 0.55, ua)));
+  // 一圈高光绕着头顶，每束错开一点、中间高两边低，断成一截一截
+  vec3 hd = normalize(vRest - vec3(0.0, 1.70, -0.01));
+  float ring = abs(hd.y - 0.70 - 0.08 * chance(id, 6.0) + 0.10 * vPaint.x);
   float rg = fwidth(ring) + 1e-4;
-  c = mix(c, base * 1.9 + 0.07, (1.0 - smoothstep(0.045 - rg, 0.045 + rg, ring)) * step(0.35, vPaint.z) * lit * step(0.22, vPaint.w) * 0.8);
+  float shine = (1.0 - smoothstep(0.055 - rg, 0.055 + rg, ring)) * step(0.22, chance(id, 7.0)) * step(0.04, vPaint.w);
+  c = mix(c, base * 1.6 + mix(vec3(0.075, 0.07, 0.105), base * vec3(0.45, 0.30, 0.10), smoothstep(0.02, 0.09, dot(base, vec3(0.3, 0.6, 0.1)))), shine * (0.30 + 0.55 * lit));
   #endif
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
@@ -328,11 +356,12 @@ export function toon(color: string, { shade = '#9a8fb8', gloss = 0, wrap = 0.52,
   });
   // merge 会把向量复制一份，换回共用的那个
   m.uniforms.sun = { value: SUN };
-  if (face) Object.assign(m.uniforms, { face: { value: face }, stubble: { value: new THREE.Color('#3d3239') }, shaved: { value: 0 } });
+  if (face) Object.assign(m.uniforms, { face: { value: face }, stubble: { value: new THREE.Color('#3d3239') }, shaved: { value: 0 }, skull: { value: new THREE.Vector3(1, 0, 0) } });
   // 第二个颜色和花纹：1 球衣，2 鞋面，3 鞋底
   if (folded) { m.defines.FOLDS = folded; Object.assign(m.uniforms, { folds: { value: folds() }, pull: { value: new THREE.Vector4() }, shoulder: { value: new THREE.Vector3() }, elbow: { value: new THREE.Vector3() } }); }
   if (lined) { m.defines.LINES = ''; Object.assign(m.uniforms, { lines: { value: lines() }, collar: { value: new THREE.Vector3() } }); }
   if (plate) { m.defines.PLATE = ''; Object.assign(m.uniforms, { plate: { value: plate }, plateColor: { value: new THREE.Color(INK) } }); }
+  if (paint === 3) Object.assign(m.uniforms, { streak: { value: new THREE.Color(color) }, streaks: { value: 0 } });
   if (dyed) Object.assign(m.uniforms, { dye: { value: new THREE.Color(color) }, print: { value: 0 } });
   return m as Toon;
 }
@@ -355,11 +384,8 @@ void main() {
   #include <defaultnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
-  #ifdef BULK
-  transformed += grown(position, normalize(objectNormal) * LAYER);
-  #endif
   #ifdef SWAY
-  transformed += swung(position, paint, normalize(objectNormal) * LAYER);
+  transformed += swung(REST, paint, normalize(objectNormal) * LAYER);
   #endif
   #include <project_vertex>
   #include <fog_vertex>
