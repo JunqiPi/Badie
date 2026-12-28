@@ -94,9 +94,10 @@ namespace Badie.App
         }
 
 #if UNITY_STANDALONE && !UNITY_EDITOR
-        // 电脑版只用来试：-quiet 不出声，-measure 不限帧数、每两秒记一次每帧多少毫秒
+        // 电脑版只用来试：-quiet 不出声，-measure 不限帧数、每两秒记一次每帧多少毫秒、声音最响多少
         static bool Asked(string what) => Array.IndexOf(Environment.GetCommandLineArgs(), what) >= 0;
-        float since, worst;
+        float since, worst, loud;
+        readonly float[] heard = new float[1024];
         int counted;
         void LateUpdate()
         {
@@ -104,9 +105,11 @@ namespace Badie.App
             Application.targetFrameRate = -1;
             var t = Time.unscaledDeltaTime;
             (since, worst, counted) = (since + t, Mathf.Max(worst, t), counted + 1);
+            AudioListener.GetOutputData(heard, 0);
+            foreach (var x in heard) loud = Mathf.Max(loud, Mathf.Abs(x));
             if (since < 2) return;
-            Debug.Log($"BADIE {mode} {since / counted * 1000:0.0} 毫秒一帧，最慢 {worst * 1000:0.0}");
-            (since, worst, counted) = (0, 0, 0);
+            Debug.Log($"BADIE {mode} {since / counted * 1000:0.0} 毫秒一帧，最慢 {worst * 1000:0.0}，声音 {loud:0.000}");
+            (since, worst, counted, loud) = (0, 0, 0, 0);
         }
 #else
         static bool Asked(string what) => false;

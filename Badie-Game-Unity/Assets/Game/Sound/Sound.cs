@@ -32,7 +32,13 @@ namespace Badie.Sound
             }
             var o = new GameObject("sound");
             DontDestroyOnLoad(o);
-            if (!FindAnyObjectByType<AudioListener>()) o.AddComponent<AudioListener>();
+            // 耳朵要挂在别的物体上：和喇叭在一起，混音会接到耳朵那边去
+            if (!FindAnyObjectByType<AudioListener>())
+            {
+                var ears = new GameObject("ears");
+                ears.transform.SetParent(o.transform, false);
+                ears.AddComponent<AudioListener>();
+            }
             var s = o.AddComponent<Sound>();
             s.Begin(muted);
             return s;
