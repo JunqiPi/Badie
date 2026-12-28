@@ -9,6 +9,9 @@ const context = await browser.newContext({ viewport: { width: 390, height: 760 }
 // 没有显卡的机器画得慢：只数画了多少次，不真画
 await context.addInitScript(() => {
   window.drawn = 0;
+  // 学 iPhone：开着静音时要声明自己是“播放”才出声；记下声音开着没有
+  Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } });
+  window.AudioContext = class extends window.AudioContext { constructor(o) { super(o); window.ear = this; } };
   for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
     WebGL2RenderingContext.prototype[k] = () => { window.drawn++; };
   }
@@ -27,6 +30,10 @@ await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: 45_000 }
 await page.locator('[data-game=play]').waitFor({ timeout: 45_000 });
 await page.waitForFunction(() => window.drawn > 100);
 
+assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback');
+// 接了个电话回来（声音被系统停掉）：再碰一下屏幕就又有声音
+await page.evaluate(() => window.ear.suspend());
+
 // 等到能发球，往上滑发高远球，球飞出去以后发球的提示就没了
 const serve = game.getByText('Your serve');
 await serve.waitFor({ timeout: 30_000 });
@@ -35,6 +42,11 @@ await page.mouse.down();
 await page.mouse.move(198, 350, { steps: 4 });
 await page.mouse.up();
 await serve.waitFor({ state: 'hidden', timeout: 15_000 });
+
+await page.waitForFunction(() => window.ear.state === 'running');
+// 关了喇叭：还给手机的静音键管
+await game.getByRole('button', { name: 'Turn sound off' }).click();
+assert.equal(await page.evaluate(() => navigator.audioSession.type), 'auto');
 
 await game.getByRole('button', { name: 'Menu' }).click();
 await game.getByRole('button', { name: 'Leave the game' }).click();

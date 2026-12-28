@@ -40,6 +40,9 @@ const LEVEL = 1.3;
 /** hall.flac 存的时候放大了多少，放的时候除回来 */
 const HALL = 0.01590;
 
+/** 浏览器认作“用户点了一下”的几种动作 */
+const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -51,30 +54,52 @@ export class Sound {
   private airTone: BiquadFilterNode | null = null;
   private muted: boolean;
 
+  /** 切到后台、滚出屏幕：先不出声 */
+  private asleep = false;
+
   constructor(muted: boolean) {
     this.muted = muted;
+    for (const e of GESTURES) document.addEventListener(e, this.wake, { capture: true, passive: true });
   }
 
   /** 浏览器要求先有一次点按才能出声 */
   unlock() {
+    this.asleep = false;
+    this.loud(!this.muted);
     if (!this.ctx) this.build();
     void this.ctx?.resume();
   }
 
+  /** iPhone 只认手指点按那一刻的打开：没载完就点了开打、排位等人配上、接完电话回来，都会被拦下来不出声。所以之后每碰一下屏幕，没出声就再打开一次 */
+  private wake = () => {
+    if (this.ctx && !this.asleep && this.ctx.state !== 'running') void this.ctx.resume();
+  };
+
   mute(on: boolean) {
     this.muted = on;
+    this.loud(!on);
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 0.9, this.ctx.currentTime, 0.03);
   }
 
+  /** iPhone 开着静音时，网页游戏的声音默认跟着关，屏幕上又看不出来，像是坏了。喇叭开着就照样出声，关了就还给手机管 */
+  private loud(on: boolean) {
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = on ? 'playback' : 'auto';
+  }
+
   suspend() {
+    this.asleep = true;
     void this.ctx?.suspend();
   }
 
   resume() {
+    this.asleep = false;
     if (this.ctx) void this.ctx.resume();
   }
 
   close() {
+    for (const e of GESTURES) document.removeEventListener(e, this.wake, { capture: true });
+    this.loud(false);
     void this.ctx?.close();
     this.ctx = null;
   }

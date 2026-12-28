@@ -165,6 +165,12 @@ try {
     await near(page).getByRole('button', { name: new RegExp(PLAYER) }).click();
     assert.ok(await near(page).getByRole('button', { name: `${n(COST - 400)} more points to go` }).isDisabled());
     assert.equal(await page.getByText(/US?\$|Purchases|Purchase terms|buy points/i).count(), 0);
+    // 电脑上：退出没被两边的面板盖住，一步回到发现页
+    await page.getByText('Points: 400', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Leave the game' }).click();
+    await page.getByRole('heading', { name: 'Discover' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/');
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
   }
   // 填的是测试密钥：普通人还是看不到（测试卡谁都有）
