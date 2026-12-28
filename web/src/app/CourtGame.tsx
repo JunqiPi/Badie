@@ -11,14 +11,14 @@ import { earned, type Outfit } from '../game/kit';
 import { COURT } from '../game/physics';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { canLeap, level, overall } from '../game/ratings';
-import { RIVALS, type Rival } from '../game/rivals';
+import { type Look, RIVALS, type Rival } from '../game/rivals';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained } from '../game/roster';
 import type { Stage, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, jumpTips, strokeName, tips } from '../game/words';
 import { Board, type Call, Callout, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { useGameSave } from './gameSave';
-import { Climb, Ladder } from './Ladder';
+import { Badge, Climb, Ladder } from './Ladder';
 import { type Duel, type Standing, useLadder } from './standings';
 import { FaceEditor } from './FaceEditor';
 import { Locker, Points } from './Locker';
@@ -127,6 +127,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [call, setCall] = useState<Call | null>(null);
   const [lesson, setLesson] = useState<{ way: Lesson; stroke: Stroke } | null>(null);
   const [intro, setIntro] = useState(false);
+  /** 出场：0 = 对手走进来，1 = 你走进来；null = 没在演 */
+  const [entry, setEntry] = useState<0 | 1 | null>(null);
+  /** 上一场和谁打的：同一个人再来一局就不再出场 */
+  const met = useRef('');
   const [serving, setServing] = useState(false);
   const [rerun, setRerun] = useState(false);
   /** 分与分之间切镜头的那一下转场 */
@@ -300,8 +304,29 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     s.play(m, { ...next, look: apart(next.look, lookOf(saved.outfit)) }, saved.view as View, t('You'), saved.outfit);
     resting.current = false;
     s.start();
-    window.setTimeout(() => setIntro(false), 4200);
+    const who = `${next.level} ${next.name}`;
+    if (met.current === who || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setEntry(null);
+      window.setTimeout(() => setIntro(false), 4200);
+    } else {
+      setIntro(false);
+      s.enter(setEntry);
+    }
+    met.current = who;
   }, [rival.level]);
+
+  // 出场时按空格、回车、Esc 都是跳过，别传给打球的按键
+  useEffect(() => {
+    if (entry === null) return;
+    const key = (e: KeyboardEvent) => {
+      if (!['Space', 'Enter', 'Escape'].includes(e.code)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stage.current?.begin();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [entry]);
 
   /** “开打”：先进赛前页，挑好人、装备和对手再开始 */
   const play = () => {
@@ -881,12 +906,21 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
               : point ? <Recap key={point.key} point={point} />
               : online?.status === 'left' || online?.status === 'away' ? <Hint>{goneText(online)}</Hint>
               : quiet > 0 ? <Hint>{t('Waiting for {name}…', { name: nameOf(rival) })} {quiet}</Hint>
+              : entry !== null ? null
               : <>{tip ? <Hint>{t(tip)}</Hint> : intro ? <Intro rival={rival} /> : null}{serving && <Serve device={device} />}</>}
           </div>
           <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
         </div>
       )}
-      {(mode === 'play' || mode === 'over') && (
+      {mode === 'play' && entry !== null && (
+        <button type="button" onClick={() => stage.current?.begin()} aria-label={t('Skip')} className="game-entry">
+          <Nameplate key={entry} mine={entry === 1} look={entry ? me.look : rival.look} name={entry ? (progress.outfit.player === 'you' ? t('You') : personName(me.name)) : nameOf(rival)}
+            level={entry ? ladder.standing?.level ?? null : rival.level <= 9 ? rival.level : null}
+            line={entry ? t('Overall {n}', { n: overall(online ? evened(progress.outfit) : ratingsOf(progress.outfit, trained.current)) }) : rival.city ? t(rival.city) : t('Online')} />
+          <span aria-hidden="true" className="game-skip">{t('Skip')}</span>
+        </button>
+      )}
+      {((mode === 'play' && entry === null) || mode === 'over') && (
         <header className="game-top">
           <Board rows={[
             { name: progress.outfit.player === 'you' ? t('You') : personName(me.name), score: score[0], serving: server === 1, mine: true, legs: myLegs },
@@ -1040,6 +1074,19 @@ const Hint = ({ children }: { children: ReactNode }) => (
 );
 
 /** 开场：对手是谁、打法是什么（知道了就有办法打） */
+/** 出场时的名牌：名字大，几级、哪里人小 */
+function Nameplate({ mine, look, name, level, line }: { mine: boolean; look: Look; name: string; level: number | null; line: string }) {
+  return (
+    <span className="game-plate" data-mine={mine || undefined}>
+      <b>{name}</b>
+      <span className="flex items-center gap-2">
+        {level !== null && <Badge level={level} big />}
+        <span className="chip px-4! py-2! text-title3!" style={{ background: look.shirt, color: look.shirt === '#17140f' ? '#ffffff' : '#17140f' }}>{line}</span>
+      </span>
+    </span>
+  );
+}
+
 function Intro({ rival }: { rival: Rival }) {
   return (
     <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3 p-3.5">

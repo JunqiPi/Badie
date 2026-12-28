@@ -112,6 +112,39 @@ export class Spot {
   }
 }
 
+/** 追光：从屋顶斜着打下来的一束，落在地上一圈亮 */
+export class Beam {
+  group = new THREE.Group();
+  constructor() {
+    const cone = new THREE.CylinderGeometry(0.16, 1.05, 7, 40, 1, true).translate(0, 3.5, 0);
+    const light = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying float h; varying vec3 n; varying vec3 v; void main() { h = position.y / 7.0; n = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
+      // 边上淡、中间亮，越往下越散
+      fragmentShader: 'varying float h; varying vec3 n; varying vec3 v; void main() { float k = pow(abs(dot(normalize(n), v)), 2.2) * (0.05 + 0.2 * h) * smoothstep(0.0, 0.12, h); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * k, k); }',
+    });
+    const map = sprite(256, (x, s) => {
+      const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      g.addColorStop(0, 'rgba(255,248,226,.62)');
+      g.addColorStop(0.78, 'rgba(255,244,214,.4)');
+      g.addColorStop(0.9, 'rgba(255,244,214,.1)');
+      g.addColorStop(1, 'rgba(255,244,214,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, s, s);
+    });
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.7), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 }));
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.006;
+    this.group.add(new THREE.Mesh(cone, light), pool);
+    this.group.visible = false;
+  }
+  /** 照着这个人；toward：光从哪一侧来 */
+  aim(p: { x: number; z: number }, toward: number) {
+    this.group.position.set(p.x, 0, p.z);
+    this.group.children[0].rotation.set(toward * 0.24, 0, -0.16);
+  }
+}
+
 type Pop = 'clean' | 'good' | 'floor' | 'smash' | 'shock' | 'feather';
 
 /** 击球爆花：几条短线从击球点放射出去，像漫画里的“啪”。完美杀球是一颗大的，带一圈冲击和几片羽毛 */

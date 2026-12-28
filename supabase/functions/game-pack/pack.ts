@@ -4,7 +4,7 @@
 // 价格在 Paddle 后台定，这里只认 PADDLE_PRICE_ID 这一样东西，网页传什么价都没用。
 //
 // Secrets（Supabase → Edge Functions → Secrets；没配齐时返回 not_configured，网页不显示购买）：
-//   PADDLE_API_KEY         Paddle → Developer tools → Authentication，只给 transaction 的读写
+//   PADDLE_API_KEY         Paddle → Developer tools → Authentication，只给 price 的读、transaction 的读写
 //   PADDLE_PRICE_ID        外观包的 pri_…
 //   PADDLE_WEBHOOK_SECRET  Paddle → Developer tools → Notifications 那条的 Secret key。事件选 transaction.completed、adjustment.created、adjustment.updated
 //   PADDLE_CHECKOUT_URL    托管付款页 https://pay.paddle.io/checkout/hsc_…（要先让 Paddle 开通）；没填就用交易自带的地址

@@ -236,6 +236,27 @@ select id, 'owner' from auth.users where email = '你的邮箱';
    - 推一次 main 后，网页的「设置」里会出现「这台设备的通知」开关，发出约球请求后也会提示打开。iPhone 上的浏览器要先把 Badie 添加到主屏幕才能收推送（苹果的限制）。
 4. 推送服务 `send-push`（和发信的 `send-email`）由 “Supabase deploy” 自动部署。
 
+## 8.6 小游戏的外观包收款（Paddle）
+
+账号、银行、价格都要你自己在 Paddle 里填。没填之前，网页不显示任何付费的东西，别的功能照常。
+
+1. 在 paddle.com 注册，填收款人和银行资料，网站填 `badie.rsvp`，等它审核（它会看网站有没有服务条款、隐私、退款说明和价格）。
+2. Catalog → Products：新建 “Badie style pack”，类别选数字商品；加一个一次性价格（建议 US$4.99），记下 `pri_…`。
+3. Checkout → Hosted checkout：新建一个，成功后跳到 `https://badie.rsvp/arena/?locker&bought`。正式账号要先写信请 Paddle 开通。
+4. Developer tools → Authentication：建一个 API key，只给 price 的读、transaction 的读写。
+5. Developer tools → Notifications：地址填 `https://<project ref>.supabase.co/functions/v1/game-pack`，事件选 `transaction.completed`、`adjustment.created`、`adjustment.updated`，记下 Secret key。
+6. Supabase → Edge Functions → Secrets 填：
+
+| 名字 | 内容 |
+|---|---|
+| `PADDLE_API_KEY` | 第 4 步的 key |
+| `PADDLE_PRICE_ID` | 第 2 步的 `pri_…` |
+| `PADDLE_WEBHOOK_SECRET` | 第 5 步的 Secret key |
+| `PADDLE_CHECKOUT_URL` | 第 3 步的地址 `https://pay.paddle.io/checkout/hsc_…` |
+| `PADDLE_ENV` | 先用沙盒试的时候填 `sandbox`，正式的不填 |
+
+全额退款或者撤单，通知一到外观包自动收回；部分退款不收回。
+
 ## 9. 上线检查
 
 - 用一个**从没用过的邮箱**走一遍：邮箱 + 密码注册 → 收确认码 → 填昵称 → 定级问卷 → 附近球馆 → 收藏。退出后用密码登录（不应再收到邮件），再试一次“忘记密码？”。

@@ -11,7 +11,7 @@ import { lookOf, playerOf } from '../roster.ts';
 import { strokeFor } from '../strokes.ts';
 import { type Arena, buildArena } from './arena.ts';
 import { ahead, ease, gaze, toward, type Sight } from './gaze.ts';
-import { Burst, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
+import { Beam, Burst, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail } from './effects.ts';
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, loadAthlete } from './athlete.ts';
 import { type MoveLibrary, Mover, loadMoves } from './mover.ts';
@@ -25,6 +25,7 @@ export type View = 'first' | 'behind' | 'watch' | 'locker';
 const TEMPO = 1.18;
 
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
+const HAZE = new THREE.Color('#231c42');
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export interface StageOptions {
@@ -64,6 +65,7 @@ export class Stage {
   private shuttle = makeShuttle();
   private trail = new Trail();
   private spot = new Spot();
+  private beam = new Beam();
   private swoosh = [new Swoosh(), new Swoosh()];
   private reel = new Reel();
   private replayed = false;
@@ -147,7 +149,7 @@ export class Stage {
     this.me = player(1);
     this.foe = player(-1);
     this.shuttle.scale.setScalar(1.35);
-    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group);
+    scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group, this.beam.group);
   }
 
   /** 换一场 */
@@ -165,6 +167,10 @@ export class Stage {
     this.target.set(null);
     this.stand.set(null);
     this.stop = this.linger = this.trauma = 0;
+    this.entry = null;
+    if (this.house < 1) this.house = 0.99;
+    this.beam.group.visible = false;
+    this.me.figure.root.visible = true;
     this.blast = false;
     this.me.reset();
     this.foe.reset();
@@ -175,6 +181,98 @@ export class Stage {
     this.trail.clear();
     for (const s of this.swoosh) s.clear();
     this.setView(view);
+  }
+
+  // ———— 出场：场馆暗下来，追光照着对手走进来，再换到你，然后灯全亮、镜头升起来开打
+
+  /** t：这个人走了几秒，long：一共走几秒 */
+  private entry: { from: number; t: number; long: number; shot: 0 | 1 | 2 | -1; on: (shot: 0 | 1 | null) => void } | null = null;
+  /** 场馆的灯开了多少：0 = 只有追光 */
+  private house = 1;
+
+  enter(on: (shot: 0 | 1 | null) => void) {
+    this.entry = { from: performance.now(), t: 0, long: 0, shot: -1, on };
+  }
+
+  /** 不看出场了，直接开打 */
+  begin() {
+    const { entry } = this;
+    if (!entry) return;
+    this.entry = null;
+    this.beam.group.visible = false;
+    this.me.figure.root.visible = true;
+    this.me.reset();
+    this.foe.reset();
+    this.setView(this.view);
+    // 从高处落到转播机位
+    if (this.view === 'behind') this.eye.add(V(0, 2.4, -2.6));
+    entry.on(null);
+  }
+
+  /** 返回 true：这一帧是出场，比赛还没开始走 */
+  private parade(real: number) {
+    const e = this.entry!;
+    const m = this.match!;
+    const next = e.t >= e.long;
+    const shot = next ? e.shot + 1 : e.shot;
+    // 联机时对方已经发球了，不能再等；没有显卡画得很慢的，也不拖着
+    if (shot > 1 || performance.now() - e.from > 6000 || m.phase !== 'ready' || m.serving) {
+      this.begin();
+      return false;
+    }
+    const [who, f, other] = shot ? [this.me, m.me, this.foe] : [this.foe, m.foe, this.me];
+    if (next) {
+      e.shot = shot as 0 | 1;
+      e.t = 0;
+      e.long = who.parade(f, shot + this.walkOn);
+      if (shot) this.walkOn++;
+      who.figure.headless(false);
+      who.figure.root.visible = true;
+      other.figure.root.visible = this.arena.net.group.visible = this.shuttle.visible = false;
+      this.beam.group.visible = true;
+      this.ring.group.visible = false;
+      this.target.set(null);
+      this.stand.set(null);
+      this.house = 0;
+      this.o.sound?.crowd(shot ? 0.85 : 0.3, !!shot);
+      e.on(e.shot);
+    }
+    this.clock += real;
+    e.t += real;
+    who.update(real, m, f);
+    const u = clamp(e.t / e.long);
+    const p = who.at;
+    // 脸朝哪边
+    const way = shot ? -1 : 1;
+    this.shine(V(p.x + 1.6, 4.6, p.z + way * 4.2), V(p.x, 0.9, p.z));
+    this.beam.aim(p, way);
+    const tall = this.camera.aspect < 0.9;
+    const h = who.figure.look.height;
+    // 低机位，跟着人往后退，慢慢推近
+    const far = (tall ? 3.9 : 3.6) - 0.7 * u;
+    const side = (shot ? 1 : -1) * (0.75 - 0.5 * u);
+    this.eye.set(p.x + side, 0.62 + 0.4 * u, p.z + way * far);
+    this.camera.position.copy(this.eye);
+    this.camera.fov = tall ? 50 : 38;
+    this.camera.updateProjectionMatrix();
+    this.look.set(p.x + (tall ? 0 : way * -0.34), h * (tall ? 0.5 : 0.52), p.z);
+    this.camera.lookAt(this.look);
+    this.arena.stands.update(real);
+    this.gauge.forEach((g) => (g.mesh.visible = false));
+    this.swoosh.forEach((s) => (s.mesh.visible = false));
+    this.spot.mesh.visible = false;
+    this.lights();
+    return true;
+  }
+  private walkOn = 0;
+
+  /** 灯暗的时候，人后面几米以外都沉进黑里 */
+  private lights() {
+    const k = this.house;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = 3.4 + (16 - 3.4) * k;
+    fog.far = 9.5 + (46 - 9.5) * k;
+    fog.color.set('#080512').lerp(HAZE, k);
   }
 
   /** 换上选的球员、球衣、球鞋和球拍 */
@@ -314,6 +412,11 @@ export class Stage {
     } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && match.me.heavy < 0.15 && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
       // 够不着、扑出去的那一瞬间慢一点，看得清、来得及点。杀过来的球不慢放：接不接得到看反应和预判
       dt *= 0.62;
+    }
+    if (this.entry && this.parade(real)) return;
+    if (this.house < 1) {
+      this.house = Math.min(1, this.house + real / 0.5);
+      this.lights();
     }
     if (this.reel.playing) {
       this.rerun(real);

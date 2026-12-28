@@ -64,6 +64,8 @@ export interface MoveLibrary {
   rests: Rest[];
 }
 
+/** 出场每个人至少几秒 */
+const PARADE = 1.5;
 const HZ = 240;
 const N = MOVING.length;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -488,12 +490,43 @@ export class Mover {
 
   reset() {
     this.play = null;
+    this.parading = 0;
     this.recent = [];
     this.fresh = true;
     this.steps.length = 0;
     this.mood = 'calm';
     this.moodUntil = 0;
   }
+
+  /** 出场：真人朝网走过来的那几段，走完正好停在自己的位置上。pick 换着用，两个人走得不一样。返回走几秒 */
+  parade(f: Fighter, pick: number) {
+    this.reset();
+    const walks = this.lib.rests.filter((r) => r.k === 'after' && r.go[1] > 0.9 && r.t[1] - r.t[0] > 1.5 && r.yaw.every((y) => Math.abs(y) < 0.55));
+    const r = walks[pick % walks.length];
+    // 有的一开头还在从弓步里站起来：从站直了的那一刻开始放
+    const from = this.lib.streams[r.s];
+    sample(from, r.t[1], this.pose);
+    const up = this.pose.hips.y * 0.965;
+    let t = r.t[0];
+    for (; t < r.t[1] - 1; t += 1 / 60) if (sample(from, t, this.pose), this.pose.hips.y > up) break;
+    const play = new Play(this.lib, asMove(r), t);
+    play.hit = true;
+    this.side = f.side;
+    this.hand = f.body.hand;
+    this.size = Math.abs(this.figure.root.scale.y);
+    sample(play.stream, r.t[1], this.pose);
+    play.d0.subVectors(this.spot(f.home.r, f.home.d, V()), this.pose.hips).setY(0);
+    play.d1.copy(play.d0);
+    play.d2.copy(play.d0);
+    this.cut(play);
+    this.fresh = false;
+    // 走得短的放慢一点：来得及看清是谁
+    const long = Math.max(PARADE, r.t[1] - t);
+    this.parading = (r.t[1] - t) / long;
+    return long;
+  }
+  /** 正在出场：放多快；0 = 没在出场 */
+  private parading = 0;
 
   // ———— 场地坐标 ↔ 人自己的坐标（x = 自己的左、z 朝网、网在 0；左手的人镜像）
 
@@ -590,8 +623,11 @@ export class Mover {
     root.rotation.y = f.side === 1 ? Math.PI : 0;
     root.position.set(0, 0, 0);
 
-    this.direct(dt, match, f);
-    if (!this.settle) this.pace(dt, match, f);
+    if (this.parading) this.play!.tau = Math.min(this.play!.until, this.play!.tau + dt * this.parading);
+    else {
+      this.direct(dt, match, f);
+      if (!this.settle) this.pace(dt, match, f);
+    }
     this.compose(dt, match, f);
     this.express(dt, match, f);
     this.lastDt = dt > 0 ? dt : this.lastDt;
