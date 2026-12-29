@@ -653,6 +653,9 @@ html[data-playing] {
 .cup-cell[data-on]::before { border-color: var(--color-stroke); }
 .cup-cell[data-on]::after { background: var(--color-stroke); }
 .cup-seat { display: flex; align-items: center; gap: 0.25rem; min-width: 0; height: 100%; max-height: 2.125rem; padding: 0 0.375rem; border: 2px solid var(--color-divider); border-radius: 10px; background: var(--color-surface); }
+/* 窄屏上长一点的名字：小一号，别截断 */
+@media (width < 64rem) { .cup-seat { padding: 0 0.3125rem; } .cup-seat[data-long] { gap: 0.1875rem; } .cup-seat[data-long] b { font-size: 0.75rem; letter-spacing: -0.02em; } }
+@media (width < 23.25rem) { .cup-seat[data-long] b { font-size: 0.6875rem; letter-spacing: -0.03em; } }
 .cup-seat[data-empty] { border-style: dashed; background: none; }
 .cup-seat[data-out] { color: var(--color-ink-tertiary); }
 .cup-seat[data-out] b { font-weight: 600; }

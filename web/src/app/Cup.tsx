@@ -27,7 +27,7 @@ export function Bracket({ run, mine }: { run: Run; mine: Look }) {
     return (
       <li key={`${round}-${i}`} className="cup-cell" data-round={round} data-on={(round > 0 && level === 0) || undefined}
           style={{ gridColumn: round + 1, gridRow: `${i * 2 ** round + 1} / span ${2 ** round}` }}>
-        <span className="cup-seat" data-me={level === 0 || undefined} data-out={out || undefined} data-empty={level === undefined || undefined} data-live={(round === now && i >> 1 === live) || undefined}>
+        <span className="cup-seat" data-me={level === 0 || undefined} data-out={out || undefined} data-long={who.length > 4 || undefined} data-empty={level === undefined || undefined} data-live={(round === now && i >> 1 === live) || undefined}>
           {round === 0 && level !== undefined && <Tee look={level === 0 ? mine : OPPONENTS[level - 1].look} className="size-5 shrink-0" />}
           <b className="min-w-0 flex-1 truncate">{who}</b>
           {score !== undefined && <span className="tabular-nums">{score}</span>}
