@@ -13,16 +13,36 @@ namespace Badie.Editor
         const string Asset = "Assets/Game/Settings/Court.asset";
         static readonly string Web = Path.GetFullPath(Path.Combine(Application.dataPath, "../../web/public/game"));
 
-        /// <summary>第一次打开工程、网页的数据文件变了以后跑一次</summary>
-        public static void Setup()
+        /// <summary>
+        /// 把网页的人物、动作、头发、衣服抄进来，再一个个查读不读得到。这些不进仓库，漏抄了编译照样过，装到手机上一打开就崩。
+        /// 每次打包开头都跑（Ios.Build、Android.Build）
+        /// </summary>
+        public static void Data()
         {
-            Directory.CreateDirectory("Assets/Game/Settings");
             var into = "Assets/Game/Resources/game";
             Directory.CreateDirectory(into);
             foreach (var from in new[] { "hair", "pop/hair", "pop/wear" }) Directory.CreateDirectory(Path.Combine(into, from));
             foreach (var from in new[] { "", "hair", "pop", "pop/hair", "pop/wear" })
                 foreach (var f in Directory.GetFiles(Path.Combine(Web, from), "*.bin")) File.Copy(f, Path.Combine(into, from, Path.GetFileNameWithoutExtension(f) + ".bytes"), true);
             AssetDatabase.Refresh();
+            var lost = 0;
+            foreach (var from in new[] { "", "hair", "pop", "pop/hair", "pop/wear" })
+                foreach (var f in Directory.GetFiles(Path.Combine(Web, from), "*.bin"))
+                {
+                    var name = Path.Combine("game", from, Path.GetFileNameWithoutExtension(f)).Replace('\\', '/');
+                    if (Resources.Load<TextAsset>(name) is { } t && t.bytes.Length == new FileInfo(f).Length) continue;
+                    Debug.LogError("BADIE 少了数据 " + name);
+                    lost++;
+                }
+            if (lost > 0) throw new Exception($"BADIE 少了 {lost} 个数据文件，不打包");
+            Debug.Log("BADIE 数据文件齐了");
+        }
+
+        /// <summary>第一次打开工程、网页的数据文件变了以后跑一次</summary>
+        public static void Setup()
+        {
+            Directory.CreateDirectory("Assets/Game/Settings");
+            Data();
 
             var court = AssetDatabase.LoadAssetAtPath<CourtPipelineAsset>(Asset);
             if (!court)

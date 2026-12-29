@@ -20,12 +20,13 @@ namespace Badie.Editor
         /// <summary>商店里叫 Badminton Together；手机桌面上图标下面最多放得下十来个字母，写全了会变成“Badminton T…”</summary>
         const string Title = "Badminton Together", Label = "Badminton";
         const string Version = "1.0.0";
-        /// <summary>开屏的底色，和首页的球场一样</summary>
-        static readonly Color32 Court = new(0x1f, 0xa9, 0x7b, 255);
+        /// <summary>开屏的底色：夜紫，和首页的场馆接得上（安卓一样）</summary>
+        static readonly Color32 Night = new(0x19, 0x0a, 0x42, 255);
 
         public static void Build()
         {
 #if UNITY_IOS
+            Make.Data();
             var to = Arg("-to", "Build/ios");
             var phone = Arg("-sdk", "simulator") == "device";
             var target = NamedBuildTarget.iOS;
@@ -108,7 +109,7 @@ namespace Badie.Editor
     <viewController id=""go"" sceneMemberID=""viewController"">
       <view key=""view"" contentMode=""scaleToFill"" id=""floor""><rect key=""frame"" x=""0"" y=""0"" width=""393"" height=""852""/>
         <autoresizingMask key=""autoresizingMask"" widthSizable=""YES"" heightSizable=""YES""/>
-        <color key=""backgroundColor"" red=""{Court.r / 255f}"" green=""{Court.g / 255f}"" blue=""{Court.b / 255f}"" alpha=""1"" colorSpace=""custom"" customColorSpace=""sRGB""/>
+        <color key=""backgroundColor"" red=""{Night.r / 255f}"" green=""{Night.g / 255f}"" blue=""{Night.b / 255f}"" alpha=""1"" colorSpace=""custom"" customColorSpace=""sRGB""/>
       </view>
     </viewController>
     <placeholder placeholderIdentifier=""IBFirstResponder"" id=""first"" userLabel=""First Responder"" sceneMemberID=""firstResponder""/>

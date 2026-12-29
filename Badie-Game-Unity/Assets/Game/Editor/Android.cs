@@ -33,6 +33,7 @@ namespace Badie.Editor
         public static void Build()
         {
 #if UNITY_ANDROID
+            Make.Data();
             var to = Arg("-to", "Build/badie.apk");
             cn = Arg("-flavor", "global") == "cn";
             var target = NamedBuildTarget.Android;
