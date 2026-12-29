@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -140,7 +141,10 @@ namespace Badie.App
         }
     }
 
-    /// <summary>令牌存在哪：iPhone 上是钥匙串（Plugins/iOS/Vault.mm），电脑上试玩存在普通设置里</summary>
+    /// <summary>
+    /// 令牌存在哪：iPhone 上是钥匙串（Plugins/iOS/Vault.mm）；安卓先存在应用自己的文件夹里（SharedPreferences，别的应用读不到，
+    /// 清单里关了备份），以后换成 Keystore 加密；电脑上试玩存在普通设置里
+    /// </summary>
     static class Vault
     {
 #if UNITY_IOS && !UNITY_EDITOR
@@ -158,3 +162,4 @@ namespace Badie.App
 #endif
     }
 }
+#endif

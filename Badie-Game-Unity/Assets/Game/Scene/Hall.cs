@@ -54,6 +54,10 @@ namespace Badie.Scene
                 Put("faces", Make("Badie/Print", m => m.SetTexture("_Map", picture("faces"))));
             }
             boards = Make("Badie/Boards", m => m.SetTexture("_Map", picture(Style.Pop ? "boards-pop" : "boards")));
+#if BADIE_CN
+            // 国内版不露网址：挡板上只剩 badie
+            boards.SetFloat("_Bare", 1);
+#endif
             Put("boards", boards);
             Put("tape", Make("Badie/Net", m => { m.SetFloat("_Tape", 1); m.SetFloat("_Src", 1); m.SetFloat("_Dst", 0); m.SetFloat("_Z", 1); }), CourtPipeline.Shiny);
             Put("net", Make("Badie/Net", m => { m.renderQueue = 3000; m.SetShaderPassEnabled("Cast", false); }));
@@ -76,14 +80,25 @@ namespace Badie.Scene
             var tints = props.Tints;
             var rows = new Seat[all];
             for (var i = 0; i < all; i++) rows[i] = new Seat { p = new Vector3(at[i * 5], at[i * 5 + 1], at[i * 5 + 2]), turn = at[i * 5 + 3], size = at[i * 5 + 4], wear = tints[i * 3], skin = tints[i * 3 + 1], hair = tints[i * 3 + 2] };
-            seats = new GraphicsBuffer(GraphicsBuffer.Target.Structured, all, Marshal.SizeOf<Seat>());
-            seats.SetData(rows);
+            // 走 GLES 的手机不能在顶点里读缓冲，换成一张图（Crowd.shader）
+            var sheet = SystemInfo.graphicsDeviceType is GraphicsDeviceType.OpenGLES3 or GraphicsDeviceType.OpenGLCore ? Sheet(rows) : null;
+            if (sheet) own.Add(sheet);
+            else
+            {
+                seats = new GraphicsBuffer(GraphicsBuffer.Target.Structured, all, Marshal.SizeOf<Seat>());
+                seats.SetData(rows);
+            }
+            void Sit(Material m)
+            {
+                if (sheet) m.SetTexture("_SeatSheet", sheet);
+                else m.SetBuffer("_Seats", seats);
+            }
             fan = props.Mesh("fan");
             stick = props.Mesh("stick");
             own.Add(fan);
             own.Add(stick);
-            fans = Make("Badie/Crowd", m => m.SetBuffer("_Seats", seats));
-            sticks = Make("Badie/Crowd", m => { m.SetBuffer("_Seats", seats); m.SetFloat("_Stick", 1); });
+            fans = Make("Badie/Crowd", Sit);
+            sticks = Make("Badie/Crowd", m => { Sit(m); m.SetFloat("_Stick", 1); });
             if (Style.Pop)
             {
                 // 霓虹场馆的观众是一片紫色的影子，两边球迷的颜色定死，不跟对手换
@@ -96,6 +111,22 @@ namespace Badie.Scene
             Fill(1);
             Wear("#ff7d6b");
             Shader.SetGlobalVector(Bulge, Vector4.zero);
+        }
+
+        /// <summary>一个人一列，从上到下：在哪和朝哪、多大、衣服、皮肤、头发</summary>
+        static Texture2D Sheet(Seat[] rows)
+        {
+            var (n, all) = (rows.Length, new Color[rows.Length * 5]);
+            static Color Four(uint x) => new((x & 255) / 255f, (x >> 8 & 255) / 255f, (x >> 16 & 255) / 255f, (x >> 24) / 255f);
+            for (var i = 0; i < n; i++)
+            {
+                var s = rows[i];
+                (all[i], all[n + i], all[2 * n + i], all[3 * n + i], all[4 * n + i]) = (new Color(s.p.x, s.p.y, s.p.z, s.turn), new Color(s.size, 0, 0), Four(s.wear), Four(s.skin), Four(s.hair));
+            }
+            var t = new Texture2D(n, 5, TextureFormat.RGBAFloat, false, true) { name = "seats", filterMode = FilterMode.Point };
+            t.SetPixels(all);
+            t.Apply(false, true);
+            return t;
         }
 
         static Vector4 Firm(string color)
@@ -152,7 +183,7 @@ namespace Badie.Scene
 
         public void Dispose()
         {
-            seats.Dispose();
+            seats?.Dispose();
             foreach (var o in own) UnityEngine.Object.DestroyImmediate(o);
             UnityEngine.Object.DestroyImmediate(Root);
         }

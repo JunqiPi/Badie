@@ -127,7 +127,7 @@ namespace Badie.App
                 }
                 if (need > 0)
                 {
-                    App.Go(new Till(App, () => App.Go(new Strings(App, Step.Pick, next)), need));
+                    Shop.Go(App, () => App.Go(new Strings(App, Step.Pick, next)), need);
                     return;
                 }
                 if (!mine)

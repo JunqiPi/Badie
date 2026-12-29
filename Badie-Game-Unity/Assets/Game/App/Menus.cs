@@ -16,6 +16,8 @@ namespace Badie.App
         protected bool Lying => App.Lying;
         /// <summary>画面被盖住多少（右边几成、下面几成）：三维里的人往空的那边让</summary>
         public Vector2 Cover;
+        /// <summary>退一层：安卓的返回键。和页上“返回”那个按钮做同一件事；空的 = 已经是最外面一层</summary>
+        public Action Up { get; protected set; }
         protected Page(App app)
         {
             App = app;
@@ -25,7 +27,11 @@ namespace Badie.App
             this.Pin(Mathf.Max(edge, s.xMin), Mathf.Max(edge, s.yMin), Mathf.Max(edge, app.Size.x - s.xMax), Mathf.Max(edge, app.Size.y - s.yMax));
         }
         protected static Label White(string text, float size) => Ui.Word(text, size, Color.white);
-        protected Slab Round(string icon, Action on) => new Slab(Tone.White, 2, 3).Size(50, 44).With(new Icon(icon, 20)).Press(on);
+        protected Slab Round(string icon, Action on)
+        {
+            if (icon == "chevronLeft") Up = on;
+            return new Slab(Tone.White, 2, 3).Size(50, 44).With(new Icon(icon, 20)).Press(on);
+        }
         /// <summary>有多少点数</summary>
         protected Slab Purse() => new Slab(Tone.Butter, 2, 3).Pad(16, 0).Size(null, 44).With(new Icon("coins", 20).Gap(right: 6), Ui.Word(Count(Save.Points), 19));
         public static string Count(int n) => n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
@@ -43,7 +49,11 @@ namespace Badie.App
         public Home(App app) : base(app)
         {
             var gear = Round("gear", () => app.Go(new Options(app, false)));
-            var purse = Purse().Press(() => app.Go(Shop.Open ? new Till(app, () => app.Go(new Home(app))) : new Locker(app, 0)));
+            var purse = Purse().Press(() =>
+            {
+                if (Shop.Open) Shop.Go(app, () => app.Go(new Home(app)));
+                else app.Go(new Locker(app, 0));
+            });
             Add(gear.Pin(0, 0));
             Add(purse.Pin(right: 4, top: 0));
             gear.Slide(-40, 0);
@@ -54,7 +64,13 @@ namespace Badie.App
             var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
             var name = new Big(Lying ? 40 : 46, Color.white) { Text = Bout.MyName(Save.Outfit) };
             var rate = new Slab(Tone.Lime, 2, 3).Pad(14, 3).With(Ui.Word(Say("Overall {n}", ("n", overall)), 17));
-            var doors = new[] { Door(Say("Online"), () => app.Go(new Arena(app))), Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))) };
+            var doors = new[]
+            {
+#if !BADIE_CN
+                Door(Say("Online"), () => app.Go(new Arena(app))),
+#endif
+                Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))),
+            };
             // 横着拿：分两行，别压着人的脚；字长的语言一行放不下，也分两行
             var me = Ui.Column(Ui.Row(name, rate.Gap(12)), Ui.Row(doors).Gap(top: 4, left: -4));
             me[1].style.flexWrap = Wrap.Wrap;
@@ -160,7 +176,7 @@ namespace Badie.App
             Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
             var purse = Purse();
             // 能买的时候，点数旁边多个加号
-            void Till(int short_) => app.Go(new Till(app, () => app.Go(new Locker(app, shelf, trying)), short_));
+            void Till(int short_) => Shop.Go(app, () => app.Go(new Locker(app, shelf, trying)), short_);
             if (Shop.Open) purse.With(new Icon("plus", 14).Gap(7)).Press(() => Till(0));
             Add(Lying ? purse.Pin(62, 0) : purse.Pin(right: 4, top: 0));
 
@@ -391,7 +407,7 @@ namespace Badie.App
                 app.Rival = next;
                 app.Play();
             }, 24).Size(null, Lying ? 60 : 70).Gap(top: gap, right: 5);
-            var home = Plain(Say("Back"), () =>
+            var home = Plain(Say("Back"), Up = () =>
             {
                 app.Rival = next;
                 app.Go(new Home(app));
@@ -475,11 +491,13 @@ namespace Badie.App
             foreach (var (way, text) in new[] { (Intent.Deep, "Clear or lift"), (Intent.Attack, "Smash, push or net kill"), (Intent.Soft, "Drop, net shot or block") })
                 how.Add(Ui.Row(new Gesture(way, 30).Gap(0, 3, 10, 3), Ui.Word(Gesture.Say(way), 14).Size(86), Ui.Text(Say(text), 14, Tone.Soft).Grow()));
             var on_ = playing ? Main(Say("Keep playing"), "play", () => app.Pause(false), 24) : null;
-            var off = Half(playing ? Say("Leave the game") : Say("Back"), () =>
+            // 打着的时候，返回键是接着打
+            Up = () =>
             {
-                if (playing) app.Leave();
+                if (playing) app.Pause(false);
                 else app.Go(new Home(app));
-            }).Grow();
+            };
+            var off = Half(playing ? Say("Leave the game") : Say("Back"), playing ? app.Leave : Up).Grow();
             // 练着的时候：换一项练
             var gym = playing && app.Bout?.Practice != null;
             var draw = playing && app.Bout?.Cup != null;

@@ -91,7 +91,9 @@ namespace Badie.Editor
             App.App.Step = 1 / 60f;
             Indic.On();
             Robot.Prepare("drive", Arg("-save", ""), Arg("-star", ""));
+#if !BADIE_CN
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fake") >= 0) Fakes.Use();
+#endif
         }
 
         /// <summary>跑起来以后 -do 里的步骤才动</summary>
@@ -102,7 +104,7 @@ namespace Badie.Editor
         }
 
         /// <summary>照着步骤点。一步一行：
-        /// wait 秒 | shot 名字 | tap 英文原文 | icon chevronLeft | main（最大的按钮）| leave（不打了，回首页）| press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
+        /// wait 秒 | shot 名字 | tap 英文原文 | icon chevronLeft | main（最大的按钮）| leave（不打了，回首页）| back（安卓的返回键）| press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
         {
             readonly Queue<string> steps = new();
@@ -195,6 +197,11 @@ namespace Badie.Editor
                         left = 0.05f;
                         break;
                     case "leave": App.App.One.Leave(); left = 0.05f; break;
+                    case "back":
+                        App.App.One.Back();
+                        Debug.Log("BADIE 返回 → " + (App.App.One.Where ?? "比赛") + (App.App.One.Bout is { Paused: true } ? "（停着）" : ""));
+                        left = 0.05f;
+                        break;
                     case "main":
                         if (!Robot.Main()) Debug.Log("BADIE 出错 没有大按钮");
                         left = 0.05f;

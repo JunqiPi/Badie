@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -216,7 +217,7 @@ namespace Badie.App
             Lay(first.ToArray(), new VisualElement[]
             {
                 Lying || !Native.Apple ? null : or.Gap(top: 6, bottom: 4), mailBox, wordBox, enter, forgot.Gap(top: 8),
-                Half(Say("Back"), () => done(false)).Gap(top: 6, right: 4),
+                Half(Say("Back"), Up = () => done(false)).Gap(top: 6, right: 4),
             });
         }
         public override Page Again() => new SignIn(App, done, email.value, password.value);
@@ -307,7 +308,7 @@ namespace Badie.App
             (box, nick) = Input(Say("Nickname"), Account.Long(name) is >= 2 and <= 12 && Account.Clean(name) ? name : "", TouchScreenKeyboardType.Default, false, Keep);
             var first = new[] { Title(Say("Nickname")), Ui.Text(Say("This is the name others see on the boards and in online matches."), 15, Color.white).Gap(top: 4, bottom: 8) };
             var ok = Lock(Main(Say("Done"), "", Keep, 21).Size(null, Lying ? 50 : 56).Gap(top: 8, right: 5));
-            Lay(first, new VisualElement[] { box, Ui.Text(Say("2–12 characters. No phone numbers or links."), 13, new Color(1, 1, 1, 0.8f)).Gap(4, 6), ok, Half(Say("Not now"), () => done(false)).Gap(top: 12, right: 4) });
+            Lay(first, new VisualElement[] { box, Ui.Text(Say("2–12 characters. No phone numbers or links."), 13, new Color(1, 1, 1, 0.8f)).Gap(4, 6), ok, Half(Say("Not now"), Up = () => done(false)).Gap(top: 12, right: 4) });
         }
         public override Page Again() => new Naming(App, nick.value, done);
 
@@ -346,7 +347,7 @@ namespace Badie.App
                     app.Go(new Options(app, false), false);
                 }).Gap(top: 12, right: 4),
                 Plain(Say("Delete account"), () => app.Go(new Farewell(app))).Gap(top: 10, right: 4), links.Gap(top: 10),
-                Half(Say("Back"), () => app.Go(new Options(app, false))).Gap(top: 6, right: 4),
+                Half(Say("Back"), Up = () => app.Go(new Options(app, false))).Gap(top: 6, right: 4),
             });
         }
         public override Page Again() => new Passport(App);
@@ -361,7 +362,11 @@ namespace Badie.App
                 Ui.Text(Say("On badie.rsvp and in the Badie app, your profile, friends, messages, reviews and game history go. Here, your points, players and training go, including points you bought. It can’t be undone."), 15, Tone.Soft).Gap(top: 6)).Grow();
             var card = new Slab(Tone.Cream, 2) { Tilt = 0.04f }.Pad(20, 14).With(words);
             var yes = Lock(new Slab(Tone.Coral, 3, 6).Size(null, Lying ? 54 : 60).Pad(20, 0).With(Ui.Word(Say("Yes, delete my account"), Ui.Fit(Say("Yes, delete my account"), 20, Wide - 60))).Press(Delete));
-            Lay(new[] { Title(Say("Delete account")), card.Gap(top: 8) }, new[] { yes.Gap(top: Lying ? 50 : 14, right: 5), Lock(Half(Say("Cancel"), () => app.Go(new Passport(app)))).Gap(top: 14, right: 4) });
+            Lay(new[] { Title(Say("Delete account")), card.Gap(top: 8) }, new[] { yes.Gap(top: Lying ? 50 : 14, right: 5), Lock(Half(Say("Cancel"), Up = () =>
+            {
+                // 正在删就等它删完
+                if (!Busy) app.Go(new Passport(app));
+            })).Gap(top: 14, right: 4) });
         }
         public override Page Again() => Busy ? this : new Farewell(App);
 
@@ -440,14 +445,46 @@ namespace Badie.App
         public static Task<object> Human() => Start(() => BadieHuman(Check, Heard));
         static string Region => BadieCountry();
 #else
+        // 苹果登录只有 iPhone 有
         public static bool Apple => Cloud.Fake != null;
         static Task<object> Pretend => Task.FromResult(Cloud.Fake == null ? cancel : Json.Of(("token", "fake"), ("nonce", "fake"), ("name", ""), ("code", "fake")));
         public static Task<object> SignInWithApple() => Pretend;
         public static Task<object> SignInWithGoogle(string client) => Pretend;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        static readonly AndroidJavaClass net = new("rsvp.badie.play.Net");
+        static bool asking;
+        public static async Task<object> Human()
+        {
+            if (asking) return cancel;
+            asking = true;
+            net.CallStatic("human", Droid.Activity, Check);
+            var said = "";
+            while (said == "")
+            {
+                await Task.Delay(60);
+                said = net.CallStatic<string>("said");
+            }
+            asking = false;
+            return Json.Read(said) ?? Json.Of(("error", "failed"));
+        }
+        /// <summary>返回键：正验着就关掉</summary>
+        public static bool Close()
+        {
+            if (!asking) return false;
+            net.CallStatic("close", Droid.Activity);
+            return true;
+        }
+        static string Region => Droid.Country;
+#else
         public static Task<object> Human() => Task.FromResult<object>(Json.Of(("token", "")));
         static string Region => System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
+#endif
+#endif
+#if !UNITY_ANDROID || UNITY_EDITOR
+        public static bool Close() => false;
 #endif
         /// <summary>哪个国家或地区的手机：资料里要填。看不出来就填美国，和网站一样能在资料里改</summary>
         public static string Country() => Region?.ToUpperInvariant() is { } c && Regex.IsMatch(c, "^[A-Z]{2}$") ? c : "US";
     }
 }
+#endif

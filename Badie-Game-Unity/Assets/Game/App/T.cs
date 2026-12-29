@@ -10,6 +10,10 @@ namespace Badie.App
         static readonly Dictionary<string, string> words = new();
         public static string Language { get; private set; } = "en";
 
+#if BADIE_CN
+        /// <summary>国内版只说简体中文</summary>
+        public static string Phone() => "zh-Hans";
+#else
         public static string Phone() => Application.systemLanguage switch
         {
             SystemLanguage.ChineseSimplified or SystemLanguage.Chinese => "zh-Hans",
@@ -21,8 +25,13 @@ namespace Badie.App
             SystemLanguage.Vietnamese => "vi",
             SystemLanguage.Hindi => "hi",
             // Unity 不认识马来语，问系统
+#if UNITY_ANDROID && !UNITY_EDITOR
+            _ => Droid.Language == "ms" ? "ms" : "en",
+#else
             _ => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ms" ? "ms" : "en",
+#endif
         };
+#endif
 
         public static void Load(string language)
         {

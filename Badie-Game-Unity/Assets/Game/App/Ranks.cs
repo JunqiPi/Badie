@@ -28,6 +28,7 @@ namespace Badie.App
         public Ratings Mine(Save s) => RatingsRules.Level(Live ? RosterRules.RatingsOf(s.Outfit) : RosterRules.RatingsOf(s.Outfit, s.Trained), CloneRules.Even);
     }
 
+#if !BADIE_CN
     /// <summary>排位分：100 分一级，九级以上不封顶</summary>
     public sealed class Standing
     {
@@ -718,6 +719,8 @@ namespace Badie.App
 #if UNITY_IOS && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void badieShare(string text, string url);
         public static void Send(string text, string url) => badieShare(text, url);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        public static void Send(string text, string url) => new AndroidJavaClass("rsvp.badie.play.Net").CallStatic("share", Droid.Activity, text, url);
 #else
         public static void Send(string text, string url)
         {
@@ -1283,7 +1286,7 @@ namespace Badie.App
                 Net.Quit();
                 app.Go(new Arena(app));
             });
-            sheet.Add(Ui.Row(Plain(Say("Back"), Home).Gap(right: 5), side.Grow()).Gap(top: gap, right: 4));
+            sheet.Add(Ui.Row(Plain(Say("Back"), Up = Home).Gap(right: 5), side.Grow()).Gap(top: gap, right: 4));
             if (slide)
             {
                 var i = 0;
@@ -1303,4 +1306,5 @@ namespace Badie.App
         }
         public override Page Again() => new Outcome(App, bout, false);
     }
+#endif
 }

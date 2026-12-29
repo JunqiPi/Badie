@@ -4,6 +4,8 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 /[Bb]uild/
+# 打安卓时的中间文件
+/.utmp/
 *.csproj
 *.sln
 *.slnx

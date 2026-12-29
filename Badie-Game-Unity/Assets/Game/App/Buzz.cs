@@ -18,6 +18,12 @@ namespace Badie.App
         {
             if (!Off) badieBuzz(hard, sharp, tail);
         }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        public static void Ready() => Droid.Ready();
+        static void Go(float hard, float sharp, float tail = 0)
+        {
+            if (!Off) Droid.Buzz(hard, sharp, tail);
+        }
 #else
         public static void Ready() { }
         static void Go(float hard, float sharp, float tail = 0) { }

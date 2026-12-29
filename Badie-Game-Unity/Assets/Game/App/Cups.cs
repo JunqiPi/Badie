@@ -219,7 +219,7 @@ namespace Badie.App
                 if (foe != null) app.PlayCup(run);
                 else app.Enter(CupRules.CupOf(run.Cup));
             }, Ui.Fit(next, 23, wide - (Lying ? 330 : 110))).Size(null, Lying ? 52 : 64);
-            var back = Plain(Say("Back"), () => app.Go(new Home(app)));
+            var back = Plain(Say("Back"), Up = () => app.Go(new Home(app)));
             VisualElement sheet;
             if (Lying) sheet = Ui.Column(Ui.Row(title.Grow(), score), draw.Gap(top: 6), Ui.Row(purse, go.Grow().Gap(8), back.Gap(8)).Gap(top: 8, right: 5));
             else

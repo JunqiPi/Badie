@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -311,3 +312,4 @@ namespace Badie.App
         }
     }
 }
+#endif

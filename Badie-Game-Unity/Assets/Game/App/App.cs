@@ -71,6 +71,9 @@ namespace Badie.App
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Input.multiTouchEnabled = true;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Droid.Smooth(Application.targetFrameRate);
+#endif
             T.Load(Tongue ?? T.Phone());
             Save = new Save(Slot);
             Rival = RosterRules.Opponents[Mathf.Clamp(Save.Progress.Open, 1, ProgressRules.Last) - 1];
@@ -104,7 +107,12 @@ namespace Badie.App
             Net.Side.Resize(Size, Safe, Lying);
             Apply();
             Backstage();
+#if BADIE_CN
+            // 实名认证过了才有首页
+            RealName.Ask(() => Go(new Home(this)));
+#else
             Go(new Home(this));
+#endif
             Stage.Warm();
             Sync.Wake(this);
             Shop.Wake();
@@ -162,10 +170,15 @@ namespace Badie.App
             panel.scale = scale;
             Hud.Resize(Size, Safe, Lying);
             Net.Side.Resize(Size, Safe, Lying);
+#if !BADIE_CN
             if (page is NetPage net) Go(net.Again(), false);
-            else if (page is Home) Go(new Home(this), false);
-            else if (page is Locker l) Go(l.Again(), false);
             else if (page is Desk d) Go(d.Again(), false);
+            else if (page is Till t) Go(t.Again(), false);
+            else if (page is Receipts paid) Go(paid.Again(), false);
+            else
+#endif
+            if (page is Home) Go(new Home(this), false);
+            else if (page is Locker l) Go(l.Again(), false);
             else if (page is Ladder) Go(new Ladder(this), false);
             else if (page is Strings s) Go(s.Again(), false);
             else if (page is Cups c) Go(c.Again(), false);
@@ -173,8 +186,6 @@ namespace Badie.App
             else if (page is Over) Go(new Over(this, Bout, false), false);
             else if (page is Options) Go(new Options(this, mode == Mode.Play), false);
             else if (page is Gym) Go(new Gym(this, Last.Id, Last.Level), false);
-            else if (page is Till t) Go(t.Again(), false);
-            else if (page is Receipts paid) Go(paid.Again(), false);
             else if (page is Report) Go(new Report(this, Last.Id, Last.Level, scored.Hits, scored.Was, scored.Record, false), false);
         }
 
@@ -206,13 +217,20 @@ namespace Badie.App
             if (next is not Strings) Stage.Stringing(null);
             if (mode == Mode.Play) return;
             Stage.MakeRoom(next.Cover);
+            // 站着自己人的那几页
+            var (bare, inside) = (next is Home, next is Home or Locker or Gym or Cups);
+#if !BADIE_CN
+            (bare, inside) = (bare || next is Arena, inside || next is Arena or Lobby);
+#endif
             if (mode == Mode.Menu)
             {
                 Stage.Shift = new Vector2(-next.Cover.x / 2, next.Cover.y / 2);
-                if (next is Home or Arena) Undress();
+                if (bare) Undress();
             }
-            else if (next is Home or Locker or Gym or Cups or Arena or Lobby) Backstage();
+            else if (inside) Backstage();
+#if !BADIE_CN
             if (next is Dossier card) Stage.Wear(card.Outfit);
+#endif
             // 训练练的是自己那个人
             if (next is Gym) Stage.Wear(Mine);
         }
@@ -239,7 +257,10 @@ namespace Badie.App
         {
             if (mode == Mode.Menu && page is Home) Stage.Wear(Save.Outfit);
             // 当作转了一次方向，下一帧重排
-            if (page is Home or Locker or Options or Till or Passport) pixels = default;
+            if (page is Home or Locker or Options) pixels = default;
+#if !BADIE_CN
+            if (page is Till or Passport) pixels = default;
+#endif
         }
         void Close()
         {
@@ -311,6 +332,7 @@ namespace Badie.App
             (cup, versus) = (null, null);
             Play(!Save.Drilled);
         }
+#if !BADIE_CN
         /// <summary>联机、和克隆体打一场</summary>
         public void Face(Versus v)
         {
@@ -332,6 +354,7 @@ namespace Badie.App
             (mode, met) = (Mode.Over, "");
             Hud.Show(false);
         }
+#endif
         /// <summary>打锦标赛的下一场</summary>
         public void PlayCup(Run run)
         {
@@ -480,7 +503,33 @@ namespace Badie.App
         {
             mode = Mode.Over;
             met = "";
-            Go(versus is { Way: not Way.Friend } ? new Arena(this) : new Home(this));
+#if !BADIE_CN
+            if (versus is { Way: not Way.Friend })
+            {
+                Go(new Arena(this));
+                return;
+            }
+#endif
+            Go(new Home(this));
+        }
+        /// <summary>安卓的返回键：打着就暂停，暂停着就接着打；菜单里退一层；首页就回桌面</summary>
+        public void Back()
+        {
+            if (Native.Close()) return;
+            if (entering || curtain) Skip();
+            else if (mode == Mode.Play && page == null) Pause(true);
+            else if (page?.Up is { } up) up();
+            // 一局刚完、结算还没出来的那一下不算首页
+            else if (page is Home || page == null && mode == Mode.Menu) Exit();
+        }
+        /// <summary>回桌面，游戏留在后台</summary>
+        static void Exit()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            Droid.Home();
+#else
+            Debug.Log("BADIE 回桌面");
+#endif
         }
         void OnApplicationPause(bool away)
         {
@@ -488,11 +537,18 @@ namespace Badie.App
             Net?.Look(away);
             if (!away) Sync.Back();
             if (away && mode == Mode.Play && Bout is { Paused: false, Live: false }) Pause(true);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!away) Droid.Smooth(Application.targetFrameRate);
+#endif
         }
 
         void Update()
         {
             Measure();
+#if !UNITY_IOS
+            // 安卓的返回键在 Unity 里就是 Esc
+            if (Input.GetKeyDown(KeyCode.Escape)) Back();
+#endif
             var real = Step > 0 ? Step : Mathf.Min(0.1f, Time.unscaledDeltaTime);
             Now += real;
             if (mode == Mode.Play)
@@ -514,7 +570,11 @@ namespace Badie.App
                 curtain = false;
                 Hud.Plate("", "", "", default, false);
                 Hud.Show(false);
-                Go(Bout.Versus != null ? new Outcome(this, Bout) : Bout.Cup != null ? new Placed(this, Bout) : new Over(this, Bout));
+                if (Bout.Cup != null) Go(new Placed(this, Bout));
+#if !BADIE_CN
+                else if (Bout.Versus != null) Go(new Outcome(this, Bout));
+#endif
+                else Go(new Over(this, Bout));
             }
             Ui.Tick(real);
         }

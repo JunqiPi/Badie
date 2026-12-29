@@ -121,7 +121,7 @@ namespace Badie.App
             var again = passed && level < DrillRules.Top;
             var next = again ? level + 1 : level;
             sheet.Add(Main(again ? Say("Stage {n}", ("n", next)) : Say("Go again"), "play", () => app.Practise(id, next), 23).Size(null, Lying ? 54 : 62).Gap(top: 14, right: 5));
-            var list = Half(Say("Other drills"), app.Train).Grow();
+            var list = Half(Say("Other drills"), Up = app.Train).Grow();
             sheet.Add(Ui.Row(again ? Half(Say("Go again"), () => app.Practise(id, level)).Grow().Gap(right: 6) : null, list).Gap(top: 11, right: 4));
             if (Lying) Add(sheet.Size(Mathf.Min(400, app.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
             else Add(sheet.Pin(0, null, 0, 0));

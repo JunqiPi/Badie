@@ -9,8 +9,15 @@ Shader "Badie/Crowd" {
             #pragma fragment frag
             #pragma target 4.5
             #include "Court.hlsl"
+            #if defined(SHADER_API_GLES3) || defined(SHADER_API_GLCORE)
+            // 走 GLES 的安卓手机，不少显卡在顶点里读不了缓冲：同样的数放在一张图里，一个人一列
+            #define SHEET 1
+            Texture2D<float4> _SeatSheet;
+            struct Seat { float3 p; float turn; float size; };
+            #else
             struct Seat { float3 p; float turn; float size; uint wear; uint skin; uint hair; };
             StructuredBuffer<Seat> _Seats;
+            #endif
             CBUFFER_START(UnityPerMaterial)
             float _Stick;
             float4 _Ours, _Yours; // w = 1：两边球迷的颜色定死，不跟对手换
@@ -22,8 +29,15 @@ Shader "Badie/Crowd" {
             float4 Four(uint x) { return float4(x & 255, (x >> 8) & 255, (x >> 16) & 255, x >> 24) / 255; }
             Mid vert(In i) {
                 uint who = _Stick > 0 ? i.id / 2 : i.id;
+                #ifdef SHEET
+                Seat s;
+                float4 spot = _SeatSheet.Load(int3(who, 0, 0));
+                s.p = spot.xyz; s.turn = spot.w; s.size = _SeatSheet.Load(int3(who, 1, 0)).x;
+                float4 wear = _SeatSheet.Load(int3(who, 2, 0)), skin = _SeatSheet.Load(int3(who, 3, 0)), hair = _SeatSheet.Load(int3(who, 4, 0));
+                #else
                 Seat s = _Seats[who];
                 float4 wear = Four(s.wear), skin = Four(s.skin), hair = Four(s.hair);
+                #endif
                 float side = round(wear.a * 255), phase = skin.a, time = _Cheer.x, excite = _Cheer.y;
                 float3 cloth = side < 0.5 ? ToLinear(wear.rgb) : side < 1.5 ? lerp(_Lime.rgb, _Ours.rgb, _Ours.w) : lerp(_Theirs.rgb, _Yours.rgb, _Yours.w);
                 // 镜头退进自己这头的看台时，这头的观众不画：方一点的屏幕上后脑勺会挡住底线

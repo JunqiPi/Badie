@@ -42,9 +42,15 @@ namespace Badie.App
         /// <summary>服务器上次回答的存档，原样</summary>
         public string Seen = "";
         public readonly List<Owed> Queue = new();
+#if BADIE_CN
+        // 国内版没有账号：能买能练，全在这台手机上算
+        public bool Guest => false;
+        public bool Local => true;
+#else
         public bool Guest => Who == "";
         /// <summary>自动测试用的假账号：能买能练，全在这台机器上算</summary>
         public bool Local => Who == "pilot";
+#endif
         /// <summary>登录了的人换了衣服、改了脸</summary>
         public Action Dressed;
         string worn;

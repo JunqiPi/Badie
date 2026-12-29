@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -265,3 +266,4 @@ namespace Badie.App
         public void Close() => rooms[name].Remove(this);
     }
 }
+#endif

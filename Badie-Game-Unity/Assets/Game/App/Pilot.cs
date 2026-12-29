@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Badie.App
 {
     /// <summary>
-    /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build 加了 -pilot 的包里才有，正式包里一行都没有。步骤从环境变量读：
+    /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build、Android.Build 加了 -pilot 的包里才有，正式包里一行都没有。步骤从环境变量读：
     /// BADIE_DO = "wait 3; shot home; tap Play; until rally; auto 8; shot rally"，BADIE_SAVE = 几点,打赢到第几级,打到几分。
     /// shot 只说一声“该拍了”，画面放慢，等外面拍好、放一个 名字.done 到 Documents 里再往下走。
     /// watch 秒 = 自己不动，记下真的手指点在哪、换到哪页、打到几拍（手指由 Tools/touch 的界面测试来点），Documents 里有了 watch.done 就往下走。
@@ -17,7 +17,12 @@ namespace Badie.App
     public sealed class Pilot : MonoBehaviour
     {
         static bool Done(string what) => File.Exists(Path.Combine(Application.persistentDataPath, what + ".done"));
+#if UNITY_ANDROID
+        // 安卓没有环境变量，跟着打开 App 的那一下带进来：adb shell am start -n 包名/com.unity3d.player.UnityPlayerActivity -e BADIE_DO "…"
+        static string Env(string name) => Droid.Activity.Call<AndroidJavaObject>("getIntent").Call<string>("getStringExtra", name) ?? "";
+#else
         static string Env(string name) => Environment.GetEnvironmentVariable(name) ?? "";
+#endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Before()

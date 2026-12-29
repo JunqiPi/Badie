@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,6 +38,8 @@ namespace Badie.App
 
         public static readonly List<Pack> Packs = new();
         public static bool Open => Packs.Count > 0;
+        /// <summary>去买点数那一页。need：还差多少；back：回到哪</summary>
+        public static void Go(App app, Action back, int need = 0) => app.Go(new Till(app, back, need));
         /// <summary>今天买满五次了</summary>
         public static bool Limit { get; private set; }
         /// <summary>现在在哪一步。Buying：苹果的单子开着；Checking：在送服务器；Late：没送到，过会儿再送；Asking：等家长同意</summary>
@@ -53,7 +56,7 @@ namespace Badie.App
         public static void Wake()
         {
             // 自动测试不碰真的服务器
-            if (awake || (App.Film && Cloud.Fake == null)) return;
+            if (!Store.Here || awake || (App.Film && Cloud.Fake == null)) return;
             awake = true;
             Store.Listen();
             // 换了账号：没送到的再送一次，今天买了几次也重新问
@@ -208,6 +211,7 @@ namespace Badie.App
         [DllImport("__Internal")] static extern void BadieShopFinish(string id);
         [DllImport("__Internal")] static extern void BadieShopRefund(string id);
         [DllImport("__Internal")] static extern string BadieShopNext();
+        public static bool Here => true;
         public static void Listen() => BadieShopListen();
         public static void Load(string ids) => BadieShopLoad(ids);
         public static void Buy(string id, string user) => BadieShopBuy(id, user);
@@ -220,6 +224,8 @@ namespace Badie.App
         /// <summary>假的单子开多久才算付好</summary>
         static float sheet;
         static string buying;
+        /// <summary>安卓还没接付款：不问价钱，Open 一直是假的，哪里都不出现买的入口</summary>
+        public static bool Here => Application.platform != RuntimePlatform.Android;
         public static void Listen() { }
         public static void Load(string ids)
         {
@@ -375,3 +381,4 @@ namespace Badie.App
         static string Money(double amount, string currency) => (whole.Contains(currency) ? amount.ToString("#,0", CultureInfo.InvariantCulture) : (amount / 100).ToString("#,0.00", CultureInfo.InvariantCulture)) + " " + currency;
     }
 }
+#endif

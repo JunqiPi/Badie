@@ -7,12 +7,15 @@ using Badie.Rules;
 
 namespace Badie.App
 {
+#if !BADIE_CN
     /// <summary>对面那个真人：报上来的名字和一身穿戴</summary>
     public sealed class Friend
     {
         public string Name = "";
         public Outfit Outfit = new();
     }
+
+#endif
 
     /// <summary>打到哪了：自己几分、对方几分、该不该自己发球。N：和这个朋友打到第几场了，一场换一个人先发球</summary>
     public struct Going
@@ -21,6 +24,7 @@ namespace Badie.App
         public bool Mine;
     }
 
+#if !BADIE_CN
     /// <summary>正在打的这一场，存在手机里：App 被关掉，30 秒内再打开还能回来</summary>
     public sealed class Seat
     {
@@ -516,4 +520,5 @@ namespace Badie.App
             return new Said { K = SaidKind.Wire, Wire = w };
         }
     }
+#endif
 }

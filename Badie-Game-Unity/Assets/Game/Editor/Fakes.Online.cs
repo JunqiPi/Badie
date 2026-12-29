@@ -1,3 +1,4 @@
+#if !BADIE_CN
 using System;
 using System.Collections.Generic;
 using Badie.App;
@@ -141,3 +142,4 @@ namespace Badie.Editor
         }
     }
 }
+#endif
