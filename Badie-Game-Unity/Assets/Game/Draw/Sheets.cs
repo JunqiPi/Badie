@@ -12,7 +12,7 @@ namespace Badie.Draw
 
     public static class Sheets
     {
-        internal const int Heavy = 900;
+        public const int Heavy = 900;
 
         /// <summary>地上的字：白字透明底，着色器只用透明度</summary>
         public static Canvas FloorWord(ITextPainter text, bool upward = false)

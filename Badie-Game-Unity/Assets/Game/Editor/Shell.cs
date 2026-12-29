@@ -99,7 +99,7 @@ namespace Badie.Editor
         }
 
         /// <summary>照着步骤点。一步一行：
-        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| say（把界面上的字都打出来）</summary>
+        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
         {
             readonly Queue<string> steps = new();
@@ -138,10 +138,11 @@ namespace Badie.Editor
                 }
                 if (marks > 0 && App.App.One.Bout?.Practice is { } p && p.Marks.Count >= marks) (marks, auto, left) = (0, false, 0.12f);
                 if (auto) robot.Play(App.App.Step);
+                robot.Point(App.App.Step);
                 if (left > 0)
                 {
                     left -= App.App.Step;
-                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" : Over()))
+                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" or "Placed" : Over()))
                     {
                         left = 0;
                         eye.enabled = true;
@@ -195,6 +196,11 @@ namespace Badie.Editor
                         robot.Swipe(V(two[0]), V(two[1]));
                         left = 0.05f;
                         break;
+                    // 界面上按住几秒、划过去：hold 200,300 4 | slide 60,300 330,300
+                    case "hold": left = robot.Press(V(rest.Split(' ')[0]), F(rest.Split(' ')[1])); break;
+                    case "slide": left = robot.Slide(V(rest.Split(' ')[0]), V(rest.Split(' ')[1])); break;
+                    case "cup": Robot.Cup(rest); break;
+                    case "lead": Robot.Lead(rest); break;
                     case "say": Robot.Tell(); break;
                 }
             }

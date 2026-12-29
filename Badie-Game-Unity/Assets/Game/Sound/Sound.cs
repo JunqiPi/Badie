@@ -137,6 +137,9 @@ namespace Badie.Sound
         public void Hush() => desk.Hush();
         public float? Beat => (float?)desk?.Beat(delay);
         public void Coins() => desk.Coins();
+        public void Strings(double mine, double foe) => desk.Strings(mine, foe);
+        public void Pluck(double pitch, double length, float strength = 1) => desk.Pluck(pitch, length, strength);
+        public void Zip(double pitch, double length) => desk.Zip(pitch, length);
         public void Chime(int streak) => desk.Chime(streak);
         public void Tick(bool high = false) => desk.Tick(high);
     }

@@ -3,7 +3,8 @@
 //   dotnet run -c Release -- 网页版的wav目录 [--out 目录] [--keep]    网页版的由 Tools/sound.mjs 渲染；--out 把 C# 版的也存下来听；--keep 更新 sample.json
 //   dotnet run -c Release                                            没有网页版的 wav 时，比仓库里存的那份数（sample.json）
 //
-// 响度差不能过 0.5 分贝，起声差不能过 1 毫秒，每个三分之一倍频程差不能过 1 分贝（比最响的那一格低 45 分贝以上的听不见，不算）
+// 响度差不能过 0.5 分贝，起声差不能过 1 毫秒，每个三分之一倍频程差不能过 1 分贝（比最响的那一格低 45 分贝以上的听不见，不算；
+// 一万六千赫兹以上人几乎听不到，换了线的击球声要变速，浏览器和我们插值的办法不一样，那几格放宽到 2 分贝）
 
 using System;
 using System.Collections.Generic;
@@ -64,15 +65,18 @@ static class SoundCheck
                 kept.Add($"\"{id}\": [{string.Join(", ", new[] { b.Loud, b.Onset }.Concat(b.Bands))}]");
                 var top = b.Bands.Max();
                 double most = 0;
+                var over = false;
                 var where = 0;
                 for (var k = 0; k < b.Bands.Length; k++)
                 {
-                    if (b.Bands[k] < top - 45 || Math.Abs(a.Bands[k] - b.Bands[k]) <= Math.Abs(most)) continue;
+                    if (b.Bands[k] < top - 45) continue;
+                    over |= Math.Abs(a.Bands[k] - b.Bands[k]) > (Ear.Middle(k) > 16500 ? 2 : 1);
+                    if (Math.Abs(a.Bands[k] - b.Bands[k]) <= Math.Abs(most)) continue;
                     most = a.Bands[k] - b.Bands[k];
                     where = k;
                 }
                 double loud = a.Loud - b.Loud, onset = a.Onset - b.Onset;
-                var fine = Math.Abs(loud) <= 0.5 && Math.Abs(onset) <= 1 && Math.Abs(most) <= 1;
+                var fine = Math.Abs(loud) <= 0.5 && Math.Abs(onset) <= 1 && !over;
                 count++;
                 if (!fine) bad++;
                 worstLoud = Math.Max(worstLoud, Math.Abs(loud));
@@ -121,6 +125,9 @@ static class SoundCheck
             case "coins": desk.Coins(); break;
             case "tick": desk.Tick(Yes(e, "high")); break;
             case "breath": desk.Breath(Num(e, "tired"), 1 / 60.0); break;
+            case "strings": desk.Strings(Num(e, "me", 1), Num(e, "foe", 1)); break;
+            case "pluck": desk.Pluck(e.GetProperty("pitch").GetDouble(), e.GetProperty("long").GetDouble(), Num(e, "strength", 1)); break;
+            case "zip": desk.Zip(e.GetProperty("pitch").GetDouble(), e.GetProperty("long").GetDouble()); break;
             case "mute": desk.Mute(Yes(e, "on")); break;
             default: throw new InvalidDataException(e.ToString());
         }

@@ -186,6 +186,7 @@ namespace Badie.Sound
                 ref var o = ref line[read & (line.Length - 1)];
                 Take(o);
                 o.Song = null;
+                o.Cue.Tape = null;
                 o.Claps = null;
                 Volatile.Write(ref read, read + 1);
             }
@@ -220,7 +221,7 @@ namespace Badie.Sound
             switch (o.Job)
             {
                 case Job.Voice:
-                    Free().Start(o.Cue, done, Rate, o.Cue.Source switch { Source.Hits => hits, Source.Steps => steps, Source.Noise => noise, _ => null });
+                    Free().Start(o.Cue, done, Rate, o.Cue.Source switch { Source.Hits => hits, Source.Steps => steps, Source.Noise => noise, Source.Own => o.Cue.Tape, _ => null });
                     break;
                 case Job.Firm:
                     foreach (var v in voices)

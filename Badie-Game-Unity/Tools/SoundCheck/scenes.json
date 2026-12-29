@@ -667,5 +667,23 @@
   {"at":4684,"do":"bounce","p":{"x":1.8,"y":0,"z":-5},"speed":30},
   {"at":4684,"do":"crowd","amount":0.8,"mine":1},
   {"at":4984,"do":"dance","id":"dino","beat":0.45454545454545453}
+] },
+{ "name":"strings","seed":21,"blocks":7104, "events": [
+  {"at":64,"do":"strings","me":1.12,"foe":0.9},
+  {"at":64,"do":"hit","stroke":"smash","p":{"x":0.4,"y":2,"z":4},"kmh":300,"quality":1,"mine":1},
+  {"at":704,"do":"strings","me":0.88,"foe":1.1},
+  {"at":704,"do":"hit","stroke":"smash","p":{"x":0.4,"y":2,"z":4},"kmh":300,"quality":1,"mine":1},
+  {"at":1344,"do":"strings","me":1.12,"foe":0.9},
+  {"at":1344,"do":"hit","stroke":"net","p":{"x":0.4,"y":2,"z":4},"kmh":90,"quality":1,"mine":1},
+  {"at":1984,"do":"strings","me":1.12,"foe":0.9},
+  {"at":1984,"do":"hit","stroke":"smash","p":{"x":0.4,"y":2,"z":-4},"kmh":280,"quality":1},
+  {"at":2624,"do":"strings","me":0.9,"foe":1.2},
+  {"at":2624,"do":"hit","stroke":"clear","p":{"x":0.4,"y":2,"z":-4},"kmh":130,"quality":1},
+  {"at":3264,"do":"pluck","pitch":0.8,"long":1,"strength":1},
+  {"at":3904,"do":"pluck","pitch":1,"long":1,"strength":1},
+  {"at":4544,"do":"pluck","pitch":1.2,"long":0.6,"strength":1},
+  {"at":5184,"do":"pluck","pitch":1.4,"long":0.42,"strength":0.7},
+  {"at":5824,"do":"zip","pitch":0.9,"long":0.9},
+  {"at":6464,"do":"zip","pitch":1.25,"long":0.5}
 ] }
 ]

@@ -5,6 +5,7 @@ Shader "Badie/Racket" {
     #include "Court.hlsl"
     CBUFFER_START(UnityPerMaterial)
     float4 _Colors[5];
+    float4 _Shade; // 0、1 号颜色的暗面乘多少；a 是 0 就和别的一样
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float2 u : TEXCOORD0; };
     ENDHLSL
@@ -15,12 +16,13 @@ Shader "Badie/Racket" {
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            struct Mid { float4 at : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; nointerpolation float4 c : COLOR; float z : TEXCOORD2; };
+            struct Mid { float4 at : SV_POSITION; float3 p : TEXCOORD0; float3 n : TEXCOORD1; nointerpolation float4 c : COLOR; nointerpolation float3 s : TEXCOORD3; float z : TEXCOORD2; };
             Mid vert(In i) {
                 Mid o;
                 o.p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
                 o.n = normalize(mul((float3x3)unity_ObjectToWorld, i.n));
                 o.c = _Colors[(int)(i.u.x + 0.5)];
+                o.s = _Shade.a > 0 && i.u.x < 1.5 ? _Shade.rgb : float3(0.3231, 0.2747, 0.4793);
                 o.at = mul(unity_MatrixVP, float4(o.p, 1));
                 o.z = o.at.w;
                 return o;
@@ -28,7 +30,7 @@ Shader "Badie/Racket" {
             float4 frag(Mid i) : SV_Target {
                 float3 n = normalize(i.n), v = normalize(_WorldSpaceCameraPos - i.p), base = i.c.rgb;
                 float d = dot(n, _Sun) * 0.5 + 0.5, w = fwidth(d) + 0.004, lit = smoothstep(0.52 - w, 0.52 + w, d);
-                float3 c = lerp(base * float3(0.3231, 0.2747, 0.4793), base, lit);
+                float3 c = lerp(base * i.s, base, lit);
                 float rim = 1 - max(0, dot(n, v)), rw = fwidth(rim) + 0.01;
                 c += base * 0.35 * smoothstep(0.72 - rw, 0.72 + rw, rim) * step(0, n.y + 0.15) * lit;
                 c += i.c.a * smoothstep(0.955, 0.965, max(0, dot(n, normalize(v + _Sun)))) * lit;

@@ -49,6 +49,8 @@ namespace Badie.App
         /// <summary>测试用：用哪种语言；现在在哪一页</summary>
         public static string Tongue;
         public string Where => page?.GetType().Name;
+        /// <summary>正在打的是锦标赛哪一次报名；null = 平常的比赛</summary>
+        Run cup;
         /// <summary>上一次练的哪项、第几档</summary>
         public (DrillId Id, int Level) Last = (DrillId.Smash, 0);
         /// <summary>成绩卡上的数，转了方向要重排</summary>
@@ -149,6 +151,9 @@ namespace Badie.App
             if (page is Home) Go(new Home(this), false);
             else if (page is Locker) Go(new Locker(this, 0), false);
             else if (page is Ladder) Go(new Ladder(this), false);
+            else if (page is Strings s) Go(s.Again(), false);
+            else if (page is Cups c) Go(c.Again(), false);
+            else if (page is Placed p) Go(p.Again(), false);
             else if (page is Over) Go(new Over(this, Bout, false), false);
             else if (page is Options) Go(new Options(this, mode == Mode.Play), false);
             else if (page is Gym) Go(new Gym(this, Last.Id, Last.Level), false);
@@ -178,6 +183,7 @@ namespace Badie.App
             page = next;
             root.Add(next);
             if (!slide) Settle(next);
+            if (next is not Strings) Stage.Stringing(null);
             if (mode == Mode.Play) return;
             Stage.MakeRoom(next.Cover);
             if (mode == Mode.Menu)
@@ -185,7 +191,7 @@ namespace Badie.App
                 Stage.Shift = new Vector2(-next.Cover.x / 2, next.Cover.y / 2);
                 if (next is Home) Undress();
             }
-            else if (next is Home or Locker or Gym) Backstage();
+            else if (next is Home or Locker or Gym or Cups) Backstage();
             // 训练练的是自己那个人
             if (next is Gym) Stage.Wear(Mine);
         }
@@ -269,9 +275,37 @@ namespace Badie.App
         // ———— 打球
 
         /// <summary>开打。没走过新手关的人先走一遍，随时能跳过</summary>
-        public void Play() => Play(!Save.Drilled);
+        public void Play()
+        {
+            cup = null;
+            Play(!Save.Drilled);
+        }
+        /// <summary>打锦标赛的下一场</summary>
+        public void PlayCup(Run run)
+        {
+            cup = run;
+            Play(false);
+        }
+        /// <summary>报名：抽一张新的对阵图</summary>
+        public void Enter(Cup to)
+        {
+            Save.Put(CupRules.Enter(to, Save.Target, Seed ?? (uint)UnityEngine.Random.Range(0, int.MaxValue)));
+            Save.Keep();
+            if (mode == Mode.Play) mode = Mode.Over;
+            Go(new Cups(this, to.Id));
+        }
+        /// <summary>不打了，回去看对阵图。这一场不算，还能再打</summary>
+        public void Draw()
+        {
+            (mode, met) = (Mode.Over, "");
+            Go(new Cups(this, cup.Cup));
+        }
         /// <summary>再学一遍</summary>
-        public void Learn() => Play(true);
+        public void Learn()
+        {
+            cup = null;
+            Play(true);
+        }
         /// <summary>新手关学完了（或者跳过）：打第一场。学完的人，比赛里不再从头教</summary>
         public void Drilled(bool done)
         {
@@ -319,7 +353,8 @@ namespace Badie.App
         {
             Close();
             mode = Mode.Play;
-            Bout = new Bout(Rival, Stage, Hud, Save, Finished, Seed, lesson);
+            var foe = cup != null ? CupRules.Foe(cup) : Rival;
+            Bout = new Bout(foe, Stage, Hud, Save, Finished, Seed, lesson, cup);
             Touches.Reset();
             Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
             Hud.Show(true);
@@ -332,14 +367,14 @@ namespace Badie.App
                 return;
             }
             // 同一个人再来一局就不再出场
-            if (met == Rival.Name) Hud.Playing(true);
+            if (met == foe.Name) Hud.Playing(true);
             else
             {
                 entering = true;
                 Hud.Playing(false);
                 Stage.Enter(Entry);
             }
-            met = Rival.Name;
+            met = foe.Name;
         }
 
         void Entry(int? shot)
@@ -351,8 +386,8 @@ namespace Badie.App
                 Hud.Playing(true);
                 return;
             }
-            var o = Save.Outfit;
-            if (n == 0) Hud.Plate(Bout.NameOf(Rival.Name), Rival.Level <= 9 ? Say("Level {n}", ("n", Rival.Level)) : "", Rival.Level > 9 ? Say("World Tour") : Say(Rival.City), Tone.Of(Bout.Shown.Look.Shirt), false);
+            var (o, foe) = (Save.Outfit, Bout.Rival);
+            if (n == 0) Hud.Plate(Bout.NameOf(foe.Name), foe.Level <= 9 ? Say("Level {n}", ("n", foe.Level)) : "", cup != null ? Say(CupRules.CupOf(cup.Cup).Name) + " · " + Cups.RoundOf(cup) : foe.Level > 9 ? Say("World Tour") : Say(foe.City), Tone.Of(Bout.Shown.Look.Shirt), false);
             else Hud.Plate(Bout.MyName(o), "", Say("Overall {n}", ("n", (int)RatingsRules.Overall(RosterRules.RatingsOf(o, Save.Trained)))), Tone.Of(RosterRules.LookOf(o).Shirt), true);
         }
 
@@ -361,9 +396,10 @@ namespace Badie.App
             mode = Mode.Over;
             Hud.Playing(false);
             Hud.Nothing();
-            curtainLeft = Stage.Celebrate(b.Won ? 1 : -1, b.Cheer(b.Won));
+            var champion = b.Cup != null && CupRules.Place(b.Cup) == 1;
+            curtainLeft = Stage.Celebrate(b.Won ? 1 : -1, b.Cheer(b.Won), champion ? b.Cup.Cup : null);
             curtain = true;
-            Hud.Plate(b.Won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(Rival.Name))), "", b.Match.Score(1) + "–" + b.Match.Score(-1), b.Won ? Tone.Lime : Tone.Coral, b.Won, true);
+            Hud.Plate(champion ? Say("Champion") : b.Won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(b.Rival.Name))), "", champion ? Say(CupRules.CupOf(b.Cup.Cup).Name) : b.Match.Score(1) + "–" + b.Match.Score(-1), b.Won ? Tone.Lime : Tone.Coral, b.Won, true);
         }
 
         void Skip()
@@ -412,12 +448,14 @@ namespace Badie.App
                 curtain = false;
                 Hud.Plate("", "", "", default, false);
                 Hud.Show(false);
-                Go(new Over(this, Bout));
+                Go(Bout.Cup != null ? new Placed(this, Bout) : new Over(this, Bout));
             }
             Ui.Tick(real);
         }
         static Rect Grown(Rect r, float by) => new(r.x - by, r.y - by, r.width + by * 2, r.height + by * 2);
 
+        /// <summary>界面上的点 → 从镜头射出去的一条线</summary>
+        public Ray Ray(Vector2 at) => eye.ViewportPointToRay(new Vector3(at.x / Size.x, 1 - at.y / Size.y));
         /// <summary>场上一点 → 界面上的点</summary>
         Vector2 ToPanel(Vector3 p)
         {

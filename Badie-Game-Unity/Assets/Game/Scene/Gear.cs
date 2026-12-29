@@ -27,6 +27,8 @@ namespace Badie.Scene
     public sealed class Racket : IDisposable
     {
         public readonly GameObject Root = new("racket");
+        /// <summary>拍线那一层</summary>
+        public readonly GameObject Bed;
         readonly Material frame, strings;
         readonly Vector4[] colors = new Vector4[5];
 
@@ -35,7 +37,7 @@ namespace Badie.Scene
             frame = new Material(Shader.Find("Badie/Racket")) { hideFlags = HideFlags.DontSave };
             strings = new Material(Shader.Find("Badie/Strings")) { hideFlags = HideFlags.DontSave };
             Gear.Put("frame", gear.Racket, frame, Root.transform);
-            Gear.Put("strings", gear.Strings, strings, Root.transform);
+            Bed = Gear.Put("strings", gear.Strings, strings, Root.transform);
             Paint("#ffffff", "#d4f33f", "#fbfaf4", "#17140f");
         }
 

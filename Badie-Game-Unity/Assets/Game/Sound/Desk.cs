@@ -158,10 +158,18 @@ namespace Badie.Sound
         /// <summary>几组声音之间谁响谁轻，片子里已经定好了；这里只有杀球按球速再推一点</summary>
         static float Loud(Clip kind, bool mine, double kmh) => Level * (Heavy(kind) ? 0.9f + 0.2f * (float)Math.Min(1, Math.Max(0, (kmh - 40) / 420)) : 1) * (mine ? 1 : 0.9f);
 
-        static Cue Contact(Clip kind, int i, in Vec p, bool mine, double kmh, double quality)
+        float ours = 1, theirs = 1;
+        /// <summary>两边的线多紧、多细：越紧击球声越脆一点，越松越闷一点。差得不大，还是片子里那几组声音</summary>
+        public void Strings(double mine, double foe)
+        {
+            static float Near(double pitch) => 1 + (float)Math.Max(-0.07, Math.Min(0.07, (pitch - 1) * 0.5));
+            (ours, theirs) = (Near(mine), Near(foe));
+        }
+
+        Cue Contact(Clip kind, int i, in Vec p, bool mine, double kmh, double quality)
         {
             var (_, hit, end) = Clips.Hits[(int)kind][i];
-            var c = new Cue { At = -1, Source = Source.Hits, From = (float)hit, Long = (float)(end - hit), Env = Env.Flat(1) };
+            var c = new Cue { At = -1, Source = Source.Hits, From = (float)hit, Long = (float)(end - hit), Speed = mine ? ours : theirs, Env = Env.Flat(1) };
             Place(ref c, p.X, mine, Heavy(kind) ? quality > 0.9 ? 1.8f : 1.35f : 1, Loud(kind, mine, kmh));
             // 没打在甜区：高的那一层少了，声音发闷
             if (quality < 0.5) (c.Pass, c.C0, c.Q) = (Pass.Low, (float)(2400 + 4000 * quality), 0.5f);
@@ -399,6 +407,25 @@ namespace Badie.Sound
             var hz = 659 * (float)Math.Pow(2, Scale[Math.Min(9, Math.Max(0, streak - 1))] / 12.0);
             Tone(new Cue { Left = 0.13f, Right = 0.13f }, 0, hz, hz, 0.6f, 0.16f, Source.Triangle);
             Tone(new Cue { Left = 0.13f, Right = 0.13f }, 0.07, hz * 1.5f, hz * 1.5f, 0.4f, 0.2f, Source.Triangle);
+        }
+
+        /// <summary>弹一下拍线：噪声灌进一条很短的回环，绕一圈磨掉一点高音，真的弦就是这么衰减的。length 越短音越高，pitch 看磅数和粗细</summary>
+        public void Pluck(double pitch, double length, float strength = 1)
+        {
+            if (muted) return;
+            var size = Math.Max(8, (int)Math.Round(rate / (980 * pitch / Math.Pow(Math.Max(0.42, length), 0.55))));
+            var d = new float[(int)(rate * 0.5)];
+            for (var i = 0; i < size; i++) d[i] = (float)((Dice.Next() * 2 - 1) * Math.Sin(Math.PI * i / size));
+            for (var i = size; i < d.Length; i++) d[i] = 0.5f * (d[i - size] + d[i - size + 1]) * 0.988f;
+            Play(new Cue { At = -1, Source = Source.Own, Tape = new Tape(rate, d), Long = 0.5f, Env = Env.Flat(1), Left = 0.5f * strength, Right = 0.5f * strength });
+        }
+
+        /// <summary>拉一根线：电机一小段往上走的声音，夹子“嗒”一下</summary>
+        public void Zip(double pitch, double length)
+        {
+            if (muted) return;
+            Burst(new Cue { Left = 0.2f, Right = 0.2f }, 0, Pass.Band, 3200, 2600, 3, 0.9f, 0.001f, 0.006f);
+            Pluck(pitch, length, 0.62f);
         }
 
         /// <summary>界面的小声音：写分、按钮</summary>

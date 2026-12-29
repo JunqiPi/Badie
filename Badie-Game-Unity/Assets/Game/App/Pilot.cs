@@ -81,6 +81,7 @@ namespace Badie.App
             Measure();
             if (watching) Watch();
             if (auto) robot.Play(Time.unscaledDeltaTime);
+            robot.Point(Time.unscaledDeltaTime);
             if (shot != null)
             {
                 if (!Done(shot) && (left -= Time.unscaledDeltaTime) > 0) return;
@@ -123,7 +124,7 @@ namespace Badie.App
                         "taught" => () => App.One.Bout is { Course: null },
                         "rally" => () => App.One.Bout is { Match: { Phase: Badie.Rules.Phase.Rally, Hitter: 1 } } && Time.unscaledTime - from > 3,
                         "cut" => () => App.One.Hud.Cutting,
-                        "over" => () => App.One.Where == "Over",
+                        "over" => () => App.One.Where is "Over" or "Placed",
                         "trained" => () => App.One.Where == "Report",
                         _ => throw new ArgumentException(rest),
                     };
@@ -156,6 +157,17 @@ namespace Badie.App
                     App.One.Practise((Badie.Rules.DrillId)Enum.Parse(typeof(Badie.Rules.DrillId), rest.Split(' ')[0], true), int.Parse(rest.Split(' ')[1]));
                     left = 0.1f;
                     break;
+                case "hold":
+                case "slide":
+                    Vector2 V(int i)
+                    {
+                        var p = Array.ConvertAll(rest.Split(' ')[i].Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
+                        return new Vector2(p[0], p[1]);
+                    }
+                    left = what == "hold" ? robot.Press(V(0), float.Parse(rest.Split(' ')[1], CultureInfo.InvariantCulture)) : robot.Slide(V(0), V(1));
+                    break;
+                case "cup": Robot.Cup(rest); break;
+                case "lead": Robot.Lead(rest); break;
                 case "quit": Application.Quit(); break;
                 case "say": Robot.Tell(); break;
                 default: Debug.Log("BADIE 出错 不认识这一步 " + step); break;

@@ -114,6 +114,9 @@ try {
         coins: (s) => s.coins(),
         tick: (s, e) => s.tick(!!e.high),
         breath: (s, e) => s.breath(e.tired),
+        strings: (s, e) => s.tune(e.me ?? 1, e.foe ?? 1),
+        pluck: (s, e) => s.pluck(e.pitch, e.long, e.strength ?? 1),
+        zip: (s, e) => s.zip(e.pitch, e.long),
         mute: (s, e) => s.mute(!!e.on),
       };
       window.render = async (scene) => {
@@ -129,7 +132,7 @@ try {
         // 二、挥拍的风声不是从整格开始的，有时最后一格叠在碰球的头一格上，多出一声“嗒”，有时又错开一格。补法：开始、结束都凑到整格，收尾正好接上碰球。曲子在另一个离线环境里合成，不动它
         const whole = (t) => Math.round(t * 48000) / 48000;
         AudioBufferSourceNode.prototype.start = asis ? start : function (t, from, long) {
-          if (!(this.context instanceof window.AudioContext) || Math.abs(t - whole(t)) < 1e-9) return start.apply(this, arguments);
+          if (t === undefined || !(this.context instanceof window.AudioContext) || Math.abs(t - whole(t)) < 1e-9) return start.apply(this, arguments);
           return start.call(this, whole(t + long) - whole(long), whole(from + long) - whole(long), whole(long));
         };
         Math.random = seeded(scene.seed);

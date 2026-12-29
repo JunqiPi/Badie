@@ -4,7 +4,7 @@ using System;
 
 namespace Badie.Sound
 {
-    public enum Source { Hits, Steps, Noise, Sine, Triangle, Square, Saw }
+    public enum Source { Hits, Steps, Noise, Own, Sine, Triangle, Square, Saw }
 
     /// <summary>什么时候、放什么、怎么放。时间除了 At 都是秒</summary>
     public struct Cue
@@ -13,6 +13,9 @@ namespace Badie.Sound
         public double At, Wait;
         public float Long;
         public Source Source;
+
+        /// <summary>Source.Own：放这一段现算出来的</summary>
+        public Tape Tape;
 
         /// <summary>素材从第几秒放起，放多快。没填快慢 = 原速</summary>
         public float From, Speed;

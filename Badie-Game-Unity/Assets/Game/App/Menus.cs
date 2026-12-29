@@ -54,9 +54,9 @@ namespace Badie.App
             var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
             var name = new Big(Lying ? 40 : 46, Color.white) { Text = Bout.MyName(Save.Outfit) };
             var rate = new Slab(Tone.Lime, 2, 3).Pad(14, 3).With(Ui.Word(Say("Overall {n}", ("n", overall)), 17));
-            var doors = Ui.Row(Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train));
+            var doors = new[] { Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))) };
             // 横着拿：分两行，别压着人的脚；字长的语言一行放不下，也分两行
-            var me = Ui.Column(name, Ui.Row(rate, doors).Gap(top: 4));
+            var me = Ui.Column(Ui.Row(name, rate.Gap(12)), Ui.Row(doors).Gap(top: 4, left: -4));
             me[1].style.flexWrap = Wrap.Wrap;
             if (Lying) me[1].style.maxWidth = app.Size.x * 0.3f;
             foreach (var e in me[1].Children()) e.style.marginBottom = 3;
@@ -207,10 +207,19 @@ namespace Badie.App
             var now = RosterRules.RatingsOf(look, Save.Trained);
             var was = RosterRules.RatingsOf(Save.Outfit, Save.Trained);
             var line = s.Line(id);
+            // 拍子底下：现在穿的线，点了去换
+            VisualElement cords = null;
+            if (s.Key == "racket")
+            {
+                var cord = StringRules.CordOf(Save.Outfit.String);
+                cords = new Slab(Tone.White, 2, 3) { Tilt = 0.1f }.Size(null, Lying ? 42 : 52).Pad(14, 0).Gap(top: Lying ? 6 : 10, right: 4, bottom: 3).With(Strings.Reel(cord, Lying ? 28 : 34).Gap(right: 9),
+                    Ui.Column(Ui.Word(Say(cord.Name) + " · " + Say("{n} lb", ("n", Save.Outfit.Tension)), 16), Lying ? null : Ui.Word(Say("Change strings and tension"), 12, Tone.Soft, false)).Grow(), new Icon("chevronRight", 16)).Press(() => app.Go(new Strings(app)));
+            }
             var words = Ui.Column(Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(id)) : Say(s.Title(id)), 21), line == "" || training ? null : Ui.Text(Say(line), 13, Tone.Soft)).Grow();
             var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit face"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
             body.Add(Ui.Row(words, edit, s.Key == "win" ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
-            if (s.Key != "win") body.Add(training ? Train(app, shelf) : Bars(now, was));
+            if (s.Key != "win") body.Add(training ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 32));
+            if (cords != null && have) body.Add(cords);
             if (!have)
             {
                 var need = s.Price(id) - Save.Points;
@@ -228,11 +237,11 @@ namespace Badie.App
             }
             if (Lying) Add(sheet.Size(Mathf.Min(420, app.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
             else Add(sheet.Pin(0, null, 0, 0));
-            Cover = Lying ? new Vector2(0.5f, 0) : new Vector2(0, 0.44f);
+            Cover = Lying ? new Vector2(0.5f, 0) : new Vector2(0, cords != null ? 0.48f : 0.44f);
         }
 
         /// <summary>七项能力。涨的部分是绿的，掉的是红的</summary>
-        static VisualElement Bars(Ratings now, Ratings was)
+        static VisualElement Bars(Ratings now, Ratings was, float room)
         {
             var grid = Ui.Row().Gap(top: 8);
             grid.style.flexWrap = Wrap.Wrap;
@@ -241,33 +250,42 @@ namespace Badie.App
                 var (a, b) = ((float)Math.Min(now[i], was[i]), (float)Math.Max(now[i], was[i]));
                 var up = now[i] > was[i];
                 static float Part(float n) => Mathf.Max(0.04f, (n - 30) / 69);
-                var bar = new Sketch(0, 9, _ => { });
-                bar.style.width = StyleKeyword.Auto;
-                bar.generateVisualContent += c =>
-                {
-                    var p = c.painter2D;
-                    void Fill(float part, Color tone)
-                    {
-                        var (w, h) = (bar.layout.width * part, bar.layout.height);
-                        p.BeginPath();
-                        p.MoveTo(new Vector2(2, 0));
-                        p.LineTo(new Vector2(w, 0));
-                        p.LineTo(new Vector2(w - 2, h));
-                        p.LineTo(new Vector2(0, h));
-                        p.ClosePath();
-                        p.fillColor = tone;
-                        p.Fill();
-                    }
-                    Fill(1, Tone.Pale);
-                    if (a != b) Fill(Part(b), up ? Tone.Mint : Tone.Pink);
-                    Fill(Part(a), Tone.Ink);
-                };
-                var cell = Ui.Column(Ui.Row(Ui.Word(Say(WordsRules.RatingName[i]), 12, Tone.Soft).Grow(), Ui.Word(((int)now[i]).ToString(), 13)), bar.Gap(top: 2));
+                var bar = Bar(() => (Part(a), Part(b), up));
+                var name = Say(WordsRules.RatingName[i]);
+                var cell = Ui.Column(Ui.Row(Ui.Word(name, Ui.Fit(name, 12, room), Tone.Soft).Grow(), Ui.Word(((int)now[i]).ToString(), 13)), bar.Gap(top: 2));
                 cell.style.width = Length.Percent(24.6f);
                 cell.Pad(4, 4);
                 grid.Add(cell);
             }
             return grid;
+        }
+
+        /// <summary>一条：黑的到 a，多出来到 b 的那一截，涨了是绿的、掉了是红的</summary>
+        public static VisualElement Bar(Func<(float a, float b, bool up)> parts)
+        {
+            var bar = new Sketch(0, 9, _ => { });
+            bar.style.width = StyleKeyword.Auto;
+            bar.generateVisualContent += c =>
+            {
+                var p = c.painter2D;
+                var (a, b, up) = parts();
+                void Fill(float part, Color tone)
+                {
+                    var (w, h) = (bar.layout.width * Mathf.Clamp(part, 0.04f, 1), bar.layout.height);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(2, 0));
+                    p.LineTo(new Vector2(w, 0));
+                    p.LineTo(new Vector2(w - 2, h));
+                    p.LineTo(new Vector2(0, h));
+                    p.ClosePath();
+                    p.fillColor = tone;
+                    p.Fill();
+                }
+                Fill(1, Tone.Pale);
+                if (a != b) Fill(b, up ? Tone.Mint : Tone.Pink);
+                Fill(a, Tone.Ink);
+            };
+            return bar;
         }
 
         /// <summary>自己的人：每一项点一下，花点数加一点</summary>
@@ -439,7 +457,8 @@ namespace Badie.App
             }).Grow();
             // 练着的时候：换一项练
             var gym = playing && app.Bout?.Practice != null;
-            var foot = Ui.Row(off, Half(gym ? Say("Other drills") : Say("How to play"), gym ? app.Train : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
+            var draw = playing && app.Bout?.Cup != null;
+            var foot = Ui.Row(off, Half(gym ? Say("Other drills") : draw ? Say("Back to the draw") : Say("How to play"), gym ? app.Train : draw ? app.Draw : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {

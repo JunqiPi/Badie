@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { loadAthlete } from 'game/scene/athlete.ts';
 import { buildArena } from 'game/scene/arena.ts';
 import { makeRacket, makeShuttle } from 'game/scene/gear.ts';
+import { Prize } from 'game/scene/prize.ts';
+import { Stringer } from 'game/scene/stringer.ts';
 
 type Any = any;
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c') as HTMLCanvasElement });
@@ -292,6 +294,43 @@ const shuttle = new Bag('shuttle');
   });
 }
 
+// ———— 穿线机、奖杯：和球拍一样，颜色写成第几号，描边多粗跟着点走。线、磅数表在 Unity 那边现搭
+const tinted = (bag: Bag, root: THREE.Object3D, slotOf: (o: Any) => number, skip: THREE.Object3D[] = []) => {
+  const back = root.matrixWorld.clone().invert();
+  const all: Any[] = [];
+  const walk = (o: Any) => {
+    if (skip.includes(o)) return;
+    if (o.isMesh) all.push(o);
+    o.children.forEach(walk);
+  };
+  root.children.forEach(walk);
+  const px = new Map<THREE.BufferGeometry, number>();
+  for (const o of all) if (o.material.side === THREE.BackSide) px.set(o.geometry, o.material.uniforms.width.value);
+  for (const o of all) {
+    if (o.material.side === THREE.BackSide || !o.material.isShaderMaterial) continue;
+    const id = slotOf(o);
+    if (!(id >= 0)) throw new Error(bag.name + ' 上有认不出的颜色 ' + o.material.uniforms.color.value.getHexString());
+    bag.add(o.geometry, back.clone().multiply(o.matrixWorld), () => ({ color: WHITE, u: id, v: px.get(o.geometry) ?? 0 }));
+  }
+};
+const parts = [new Bag('bench'), new Bag('turntable'), new Bag('puller'), new Bag('clip')];
+{
+  const s = new Stringer() as Any;
+  s.group.updateMatrixWorld(true);
+  const slot: Record<string, number> = { '7b5cff': 0, d4f33f: 1, '2b2733': 2, e9e4f0: 3, ff8f6b: 4 };
+  const of = (o: Any) => slot[o.material.uniforms.color.value.getHexString()];
+  tinted(parts[0], s.group, of, [s.table, s.head, s.tail, s.clip]);
+  tinted(parts[1], s.table, of, [s.racket.group.parent]);
+  tinted(parts[2], s.head, of);
+  tinted(parts[3], s.clip, of);
+}
+const cup = new Bag('prize');
+{
+  const p = new Prize() as Any;
+  p.group.updateMatrixWorld(true);
+  tinted(cup, p.group, (o) => { const t = p.tint.find((x: Any) => x.mat === o.material); return t ? (t.at ? 1 : 0) : o.material.uniforms.color.value.getHexString() === 'd4f33f' ? 4 : 2; });
+}
+
 // ———— 环境光：白球放在场馆里，六个方向各有多亮
 const ambient: number[] = [];
 {
@@ -320,7 +359,7 @@ const ambient: number[] = [];
 }
 
 const head = {
-  meshes: [far, near, boards, net, tape, haze, banners, pennants, people, stick, racket, strings, shuttle].map((b) => b.done()),
+  meshes: [far, near, boards, net, tape, haze, banners, pennants, people, stick, racket, strings, shuttle, ...parts, cup].map((b) => b.done()),
   fans: n, seats: store(seats), tints: store(tints), ambient,
 };
 const json = new TextEncoder().encode(JSON.stringify(head));

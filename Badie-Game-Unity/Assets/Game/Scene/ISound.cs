@@ -26,6 +26,13 @@ namespace Badie.Scene
         /// <summary>音乐放到第几拍（0–16），没在放是 null</summary>
         float? Beat { get; }
 
+        /// <summary>两边的线多紧（StringRules.PitchOf）：击球声跟着脆一点、闷一点</summary>
+        void Strings(double mine, double foe);
+        /// <summary>弹一下拍线。length：这根线多长（0–1），短的音高</summary>
+        void Pluck(double pitch, double length, float strength = 1);
+        /// <summary>穿线机拉紧一根</summary>
+        void Zip(double pitch, double length);
+
         /// <summary>点数到了、换到东西了</summary>
         void Coins();
         /// <summary>训练打进去了：连着进的第几个，越来越高</summary>

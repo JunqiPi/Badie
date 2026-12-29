@@ -10,7 +10,7 @@ namespace Badie.Scene
     /// <summary>Locker = 更衣室：镜头绕到网前看自己选的球员</summary>
     public enum View { First, Behind, Watch, Locker }
     /// <summary>更衣室里在挑什么，镜头就凑近看什么</summary>
-    public enum Detail { Player, Racket, Shoes, Shirt, Legs, Face, Hair, Back, Win }
+    public enum Detail { Player, Racket, String, Shoes, Shirt, Legs, Face, Hair, Back, Win }
 
     public struct Cut
     {
@@ -69,6 +69,10 @@ namespace Badie.Scene
         readonly Fx.Marker stand = new(0.8f, false);
         /// <summary>训练用的东西，第一次练才做出来</summary>
         Training kit;
+        readonly Props props;
+        Prize prize;
+        /// <summary>穿线机：第一次打开才做</summary>
+        public Bench Bench { get; private set; }
         bool Drilling => Match?.Coach is Practice;
         /// <summary>训练里亮着的那一块</summary>
         public Zone? Lane { set => kit?.Light(value); }
@@ -110,7 +114,7 @@ namespace Badie.Scene
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color32(0x0d, 0x0a, 0x18, 255);
             camera.cullingMask &= ~(1 << 10);
-            var props = new Props(file("props"));
+            props = new Props(file("props"));
             Hall = new Hall(props, picture);
             text = new Lettering(font);
             signs = new Signs(props, text);
@@ -155,7 +159,7 @@ namespace Badie.Scene
             // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
             var (shirt, trim, dye) = (rival.Look.Shirt, rival.Look.Trim, rival.Look.Dye);
             var dark = shirt == "#17140f";
-            if (rival.Racket != null) Hold(foe, KitRules.RacketOf(rival.Racket));
+            if (rival.Racket != null) Hold(foe, rival.Racket, rival.String);
             else foe.Person.Racket.Paint(dark ? trim : shirt, !string.IsNullOrEmpty(dye) ? dye : dark ? "#ffffff" : trim, "#fbfaf4", dark ? "#ffffff" : "#17140f");
             if (match.Demo != null)
             {
@@ -175,6 +179,7 @@ namespace Badie.Scene
             aside = 0;
             cover = default;
             fx.Sweep();
+            prize?.Hide();
             Hall.Groove(null);
             if (house < 1) house = 0.99f;
             me.Person.Visible = true;
@@ -195,14 +200,40 @@ namespace Badie.Scene
             Show(view);
         }
 
-        static void Hold(Side s, Rules.Racket r) => s.Person.Racket.Paint(r.Frame, r.Accent, r.Strings, r.Grip);
+        /// <summary>这支拍穿上这种线是什么颜色</summary>
+        static void Hold(Side s, string racket, string cord)
+        {
+            var r = KitRules.RacketOf(racket);
+            s.Person.Racket.Paint(r.Frame, r.Accent, StringRules.CordOf(cord).Color, r.Grip);
+        }
 
         /// <summary>自己换衣服、换拍子</summary>
         public void Wear(Outfit o)
         {
             me.Person.Dress(RosterRules.LookOf(o));
             me.Mover.Style = RosterRules.PlayerOf(o.Player).Style;
-            Hold(me, KitRules.RacketOf(o.Racket));
+            Hold(me, o.Racket, o.String);
+        }
+
+        /// <summary>把穿线机推到人前面，球拍夹上去；传空就收走</summary>
+        public void Stringing(Outfit o)
+        {
+            if (o != null && Bench == null) Bench = new Bench(props, gear, text);
+            if (Bench == null || (o == null && !Bench.Root.activeSelf)) return;
+            Bench.Root.SetActive(o != null);
+            me.Person.Visible = o == null;
+            Detail = o != null ? Detail.String : Detail.Racket;
+            var b = me.At;
+            if (o == null)
+            {
+                Shine(new Vector3(b.x - 2.2f, 3.1f, b.z + 6), new Vector3(b.x, 0.9f, b.z));
+                return;
+            }
+            Bench.Set(KitRules.RacketOf(o.Racket), StringRules.CordOf(o.String), o.Tension);
+            // 机器的正面朝镜头，拍柄朝人
+            Bench.Root.transform.SetPositionAndRotation(new Vector3(b.x, 0, b.z + 0.92f), Quaternion.Euler(0, 180, 0));
+            // 台面是平的，灯要高一点，不然影子擦着台面全是细纹
+            Shine(new Vector3(b.x - 2, 5.2f, b.z + 2.4f), new Vector3(b.x, 0.9f, b.z + 0.92f));
         }
 
         // ———— 出场：场馆暗下来，追光照着对手走进来，再换到你，然后灯全亮、镜头升起来开打
@@ -326,10 +357,15 @@ namespace Badie.Scene
             else Sound?.Hush();
         }
 
-        /// <summary>win：谁赢了；id：赢的人选的动作。返回跳完一遍要几秒；文件还没到就不演，返回 0</summary>
-        public float Celebrate(int win, string id)
+        /// <summary>win：谁赢了；id：赢的人选的动作；cup：拿了哪一站的冠军，奖杯从旁边冒出来。返回跳完一遍要几秒；文件还没到就不演，返回 0</summary>
+        public float Celebrate(int win, string id, string cup = null)
         {
             if (cheers == null || Match == null) return 0;
+            if (cup != null)
+            {
+                prize ??= new Prize(props);
+                prize.Show(cup, new Vector3(-win * 0.72f, 0, -win * 1.95f), win);
+            }
             var dance = cheers.Win(id);
             me.Mover.Reset();
             foe.Mover.Reset();
@@ -379,7 +415,7 @@ namespace Badie.Scene
             {
                 p.Bar = bar;
                 var drop = bar % 4 == 3;
-                if (bar == 0 || drop) fx.Fire(new Vector3(0, 0, home), bar == 0 ? 70 : 44, bar == 0 ? 1 : 0.86f);
+                if (bar == 0 || drop || (prize is { Shown: true } && bar < 6)) fx.Fire(new Vector3(0, 0, home), bar == 0 ? 70 : 44, bar == 0 ? 1 : 0.86f);
                 Hall.Roar(drop || bar == 0 ? 1 : 0.55f);
             }
             who.Person.Figure.Draw(p.Dance.Id == "dino" && bar % 4 == 3 ? Motion.Mood.Effort : Motion.Mood.Happy, 1, 0);
@@ -393,7 +429,8 @@ namespace Badie.Scene
             // 走台步的：先朝镜头走过来，转身往网前走的时候换到输家那边
             var walks = p.Dance.Beats > 16;
             var turn = bar % 12;
-            var shot = Calm ? "front" : walks ? (turn < 6 ? "front" : "loser") : turn < 4 ? "front" : turn < 6 ? "loser" : turn < 8 ? "low" : "front";
+            // 捧杯的时候镜头不去输家那边
+            var shot = Calm ? "front" : prize is { Shown: true } ? (turn % 8 < 5 || walks ? "front" : "low") : walks ? (turn < 6 ? "front" : "loser") : turn < 4 ? "front" : turn < 6 ? "loser" : turn < 8 ? "low" : "front";
             var big = bar % 4 == 3 && !Calm ? 1 - Mathf.Pow(1 - Mathf.Min(1, inside * 5), 3) : 0;
             if (shot != p.Shot) p.Side = lean;
             p.Shot = shot;
@@ -429,6 +466,7 @@ namespace Badie.Scene
             fx.Beam(b, way, Cold, 0.62f, 0.75f, 0.3f);
             fx.Papering(real);
             fx.Bursts(real);
+            prize?.Step(real, (float)p.Beat, Calm);
             Hall.Groove((float)p.Beat);
             Hall.Step(real);
         }
@@ -495,6 +533,7 @@ namespace Badie.Scene
         public void Show(View view)
         {
             View = view;
+            Stringing(null);
             me.Person.Headless = view == View.First;
             me.Mover.Near = view == View.First;
             var alone = view == View.Locker;
@@ -609,6 +648,7 @@ namespace Badie.Scene
             }
             var step = (float)dt;
             clock += step;
+            Bench?.Step(real);
             me.Mover.Update(dt, match, match.Me);
             foe.Mover.Update(dt, match, match.Foe);
             foe.Person.Figure.Sway(dt);
@@ -642,7 +682,7 @@ namespace Badie.Scene
             // 圈画在要打到球的那个地方：球飞进圈里、圈也收到头，就是出手的时候。
             // 杀过来的球，这个人看清了圈才出来：反应快的人，圈出来得早
             var own = View != View.Watch && View != View.Locker && match.Me.Swing == null && (match.Me.Heavy < 0.15 || match.Since > match.Me.React * 0.5);
-            fx.Ring(World.Of(match.Me.Contact?.P ?? match.ShuttleP), own ? (float?)match.Due : null, (float)Math.Max(match.Me.Hard, match.Me.Heavy), (float)MatchRules.WindowOf(match.Me.Hard, match.Me.Heavy).Clean);
+            fx.Ring(World.Of(match.Me.Contact?.P ?? match.ShuttleP), own ? (float?)match.Due : null, (float)Math.Max(match.Me.Hard, match.Me.Heavy), (float)MatchRules.WindowOf(match.Me.Hard, match.Me.Heavy, match.Me.Skill.Bed).Clean);
             var r = match.Rival;
             var shirt = r.Look.Shirt is "#17140f" or "#ffffff" ? "#d4f33f" : r.Look.Shirt;
             if (signs.Show(CityName(r.City), match.Demo != null ? match.Demo.Name : you, r.Name, match.Demo != null ? match.Score(1) : -1, match.Score(-1), shirt, match.Server == 1 ? 1 : 2)) Hall.Wear(shirt);
@@ -958,12 +998,19 @@ namespace Badie.Scene
             var high = Mathf.Clamp01(((float)m.ShuttleP.Y - 4.4f) / 3);
             switch (View)
             {
+                case View.Locker when Detail == Detail.String:
+                {
+                    // 站在机器前面往下看；开始穿了再凑近，拍面占满空着的那一块
+                    var t = Mathf.Sin(clock * 0.3f) * 0.05f;
+                    var near = (Bench.Busy ? tall ? 0.8f : 0.84f : 1) * (Lying(Camera) ? 1.06f : 1);
+                    return (new Vector3(b.x + t, 0.98f + (tall ? 1.2f : 0.98f) * near, b.z + 0.96f + (tall ? 0.92f : 0.78f) * near), tall ? 40 : 36);
+                }
                 case View.Locker:
                 {
                     // 人占画面的一边，另一边留给选单
                     var h = (float)me.Person.Look.Height;
                     var t = Mathf.Sin(clock * 0.25f) * 0.22f + orbit;
-                    var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Legs => (0.62f, 0.42f), Detail.Racket => (0.72f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), Detail.Hair => (0.4f, 0.86f), Detail.Back => (0.48f, 0.9f), _ => (1f, 0.72f) };
+                    var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Legs => (0.62f, 0.42f), Detail.Racket => (0.62f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), Detail.Hair => (0.4f, 0.86f), Detail.Back => (0.48f, 0.9f), _ => (1f, 0.72f) };
                     var far = (tall ? (Detail is Detail.Player or Detail.Win ? 6 : 5) : 3.7f) * near;
                     return (new Vector3(b.x + Mathf.Sin(t) * far - 0.5f * near, h * up, b.z + Mathf.Cos(t) * far), tall ? 46 : 36);
                 }
@@ -1010,6 +1057,10 @@ namespace Badie.Scene
             float speed;
             switch (View)
             {
+                case View.Locker when Detail == Detail.String:
+                    want = new Vector3(b.x, 0.98f, b.z + 0.92f + (Camera.aspect < 0.9f ? 0.06f : 0.1f));
+                    speed = 5;
+                    break;
                 case View.Locker:
                 {
                     var y = Detail switch { Detail.Win => 0.5f, Detail.Shirt => 0.72f, Detail.Legs => 0.3f, Detail.Racket => 0.5f, Detail.Shoes => 0.09f, Detail.Face => Camera.aspect < 0.9f ? 0.84f : 0.9f, Detail.Hair => 0.91f, Detail.Back => 0.86f, _ => 0.52f };
@@ -1155,6 +1206,8 @@ namespace Badie.Scene
             skin.Dispose();
             cut.Dispose();
             kit?.Dispose();
+            prize?.Dispose();
+            Bench?.Dispose();
             fx.Dispose();
             signs.Dispose();
             gear.Dispose();

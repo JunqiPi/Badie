@@ -1,5 +1,6 @@
 #if UNITY_EDITOR || BADIE_PILOT
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Badie.Rules;
 using UnityEngine;
@@ -47,6 +48,49 @@ namespace Badie.App
             if (e is Label { text: not "" } l) Debug.Log($"BADIE 字 {l.worldBound.x:0},{l.worldBound.y:0} {l.worldBound.width:0}x{l.worldBound.height:0} {l.text}");
             foreach (var c in e.Children()) Tell(c);
         }
+
+        // ———— 界面上的手指：真的走一遍按下、挪、松开
+
+        readonly Queue<(EventType Kind, Vector2 At, float Wait)> finger_ = new();
+        float rest;
+        /// <summary>按住几秒</summary>
+        public float Press(Vector2 at, float seconds)
+        {
+            finger_.Enqueue((EventType.MouseDown, at, seconds));
+            finger_.Enqueue((EventType.MouseUp, at, 0));
+            return seconds + 0.1f;
+        }
+        /// <summary>从这里划到那里，半秒</summary>
+        public float Slide(Vector2 from, Vector2 to)
+        {
+            finger_.Enqueue((EventType.MouseDown, from, 0.02f));
+            for (var i = 1; i <= 20; i++) finger_.Enqueue((EventType.MouseMove, Vector2.Lerp(from, to, i / 20f), 0.025f));
+            finger_.Enqueue((EventType.MouseUp, to, 0));
+            return 0.7f;
+        }
+        /// <summary>每帧叫一次</summary>
+        public void Point(float dt)
+        {
+            if ((rest -= dt) > 0 || finger_.Count == 0) return;
+            var (kind, at, wait) = finger_.Dequeue();
+            rest = wait;
+            var e = new Event { type = kind, mousePosition = at, button = 0 };
+            using EventBase sent = kind == EventType.MouseDown ? PointerDownEvent.GetPooled(e) : kind == EventType.MouseUp ? PointerUpEvent.GetPooled(e) : PointerMoveEvent.GetPooled(e);
+            var on = Root.panel.Pick(at) ?? Root;
+            sent.target = on;
+            on.SendEvent(sent);
+        }
+
+        /// <summary>测试用。cup city 2：报名这一站，已经赢了两轮。lead 10 3：比分改成十比三，我发球</summary>
+        public static void Cup(string rest)
+        {
+            var (id, won) = (rest.Split(' ')[0], int.Parse(rest.Split(' ')[1]));
+            var save = App.One.Save;
+            var run = CupRules.Enter(CupRules.CupOf(id), save.Target, 5);
+            for (var i = 0; i < won; i++) run = CupRules.Played(run, save.Target, save.Target - 4 - i);
+            save.Put(run);
+        }
+        public static void Lead(string rest) => App.One.Bout?.Match.Restore(int.Parse(rest.Split(' ')[0]), int.Parse(rest.Split(' ')[1]), 1);
 
         public void Swipe(Vector2 from, Vector2 to)
         {

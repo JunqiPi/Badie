@@ -32,6 +32,10 @@ namespace Badie.App
         readonly Action<Bout> over;
 
         // 这一场的最好成绩
+        /// <summary>这一场是锦标赛的哪一次报名，打完了是打完以后的对阵图；null = 不是锦标赛</summary>
+        public Run Cup { get; private set; }
+        /// <summary>名次的奖金</summary>
+        public int Purse { get; private set; }
         public int Smash, Rally, Earned;
         public bool NewSmash, NewRally;
         public bool Won => Match.Score(1) > Match.Score(-1);
@@ -55,15 +59,16 @@ namespace Badie.App
         float fooledIn;
         Vec eyeOn;
 
-        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false)
+        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false, Run cup = null)
         {
+            Cup = cup;
             (Rival, this.stage, this.hud, this.save, this.over) = (rival, stage, hud, save, over);
             var o = save.Outfit;
-            var skill = RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), o.Player);
+            var skill = RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), o.Player, StringRules.BedOf(o));
             leaps = RatingsRules.CanLeap(skill);
-            Match = new Match(lesson ? Course.Teacher(rival) : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
+            Match = new Match(lesson ? Course.Teacher(rival) : cup != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
             {
-                Target = save.Target, Hand = RosterRules.PlayerOf(o.Player).Hand,
+                Target = cup?.Target ?? save.Target, Hand = RosterRules.PlayerOf(o.Player).Hand,
                 Human = lesson ? Course.Pupil(skill) : skill,
                 Random = seed is { } s ? new Seeded(s).Next : null,
             });
@@ -75,6 +80,7 @@ namespace Badie.App
             stage.Shift = default;
             stage.OnEvent = On;
             stage.OnCut = OnCut;
+            stage.Sound?.Strings(StringRules.PitchOf(o.String, o.Tension), StringRules.PitchOf(rival.String, rival.Tension));
             Shown = shown;
             hud.Fresh();
             hud.Names(MyName(o), NameOf(rival.Name));
@@ -84,7 +90,7 @@ namespace Badie.App
         public Bout(Rival coach, Stage stage, Hud hud, Save save, Outfit o, DrillId id, int level, Action<Bout> trained, uint? seed = null)
         {
             (Rival, Shown, this.stage, this.hud, this.save, this.trained) = (coach, coach, stage, hud, save, trained);
-            var skill = DrillRules.Trainee(RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), "you"), id);
+            var skill = DrillRules.Trainee(RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), "you", StringRules.BedOf(o)), id);
             leaps = RatingsRules.CanLeap(skill);
             Func<double> luck = seed is { } s ? new Seeded(s).Next : null;
             Match = new Match(coach, new Badie.Rules.Options { Target = 99, Hand = RosterRules.PlayerOf("you").Hand, Human = skill, Random = luck });
@@ -94,6 +100,7 @@ namespace Badie.App
             stage.Shift = default;
             stage.OnEvent = On;
             stage.OnCut = OnCut;
+            stage.Sound?.Strings(StringRules.PitchOf(o.String, o.Tension), StringRules.PitchOf(coach.String, coach.Tension));
             hud.Fresh();
         }
         /// <summary>画在场上的对手：和自己撞色时换了件衣服</summary>
@@ -253,6 +260,13 @@ namespace Badie.App
             save.Progress = next;
             save.Taught = true;
             save.Points += Earned;
+            if (Cup != null)
+            {
+                Cup = CupRules.Played(Cup, mine, theirs);
+                save.Put(Cup);
+                CupRules.Shelve(save.Trophies, Cup);
+                save.Points += Purse = CupRules.PurseOf(CupRules.CupOf(Cup.Cup), CupRules.Place(Cup), m.Target);
+            }
             save.Keep();
             recap = false;
             over(this);
