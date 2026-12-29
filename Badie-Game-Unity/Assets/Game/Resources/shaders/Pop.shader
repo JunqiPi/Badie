@@ -20,7 +20,7 @@ Shader "Badie/Pop" {
     float4 _Shade;
     float4 _PlateColor;
     float4 _Dye;
-    float4 _Colours[13];
+    float4 _Colours[14];
     float4 _Eye;       // 脸那张图的中心在头上多高、一边多少米
     float _Print, _Flip, _Width;
     CBUFFER_END

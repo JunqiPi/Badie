@@ -66,7 +66,7 @@ async function faces() {
     c.fillRect(i * CELL, 0, CELL, CELL);
     c.fillStyle = `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.32).getHexString()}`;
     for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) { const r = 4.6 - (x + y) * 0.24; if (r > 0.5) { c.beginPath(); c.arc(i * CELL + x * 10 + (y % 2) * 5, y * 10, r, 0, 7); c.fill(); } }
-    const strip_ = await strip([toy({ ...plain, who: name })], 20, 1.665 * me.height / 1.775 + (['afro', 'flat', 'mohawk'].includes(me.back ?? '') || me.front === 'pomp' ? 0.05 : 0), 2.95);
+    const strip_ = await strip([toy({ ...plain, who: name })], 20, 1.665 * me.height / 1.775 + (['afro', 'flat', 'mohawk', 'tower', 'quiff', 'knot', 'spiky', 'wild', 'mane'].includes(me.back ?? '') || me.front === 'pomp' ? 0.05 : 0), 2.95);
     const img = new Image();
     img.src = strip_;
     await img.decode();
@@ -78,8 +78,8 @@ async function faces() {
 const wear: Partial<Look> = { skin: '#fdc0a5', hair: '#6b4a8a', front: 'doll', back: 'bob', shirt: '#fc4f90', trim: '#5c225c', shorts: '#7b5cff', accent: '#fde134', shoes: '#ffffff', eye: '#2fa89a' };
 if (POP) SUN.set(-2.2, 6.5, 7).normalize();
 (window as unknown as { shots: Record<string, string> }).shots = POP ? {
-  fronts: await strip(FRONTS.map((front) => ({ ...wear, front, back: 'short' })), 24, 1.72, 2.65),
-  backs: await strip(BACKS.map((back) => ({ ...wear, front: 'none', back })), 142, 1.66, 3.25),
+  fronts: await strip(FRONTS.map((front) => ({ ...wear, front, back: 'short' })), 24, 1.735, 2.85),
+  backs: await strip(BACKS.map((back) => ({ ...wear, front: 'none', back })), 142, 1.67, 3.5),
   tops: await strip(TOPS.map((top) => ({ ...wear, top, bottom: 'wide' })), 20, 1.225, 2.05),
   faces: await faces(),
   bottoms: await strip(BOTTOMS.map((bottom) => ({ ...wear, top: 'tee', bottom })), 20, 0.60, 3.9),
