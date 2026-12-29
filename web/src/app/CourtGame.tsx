@@ -1,6 +1,7 @@
 // 首页的羽毛球小游戏。没开始时，两个电脑球员在后面自己打；点“开打”先选人、选装备、选对手，再开始。
 // 三维部分（three.js、人物模型）用到才下载；浏览器画不了三维就只显示一张图，下面的球馆照常用
 
+import { POP } from '../game/style';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Sound } from '../game/audio';
 import { type Features, pack, shuffle, unpack } from '../game/features';
@@ -1392,8 +1393,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     >
       <div className={playing ? 'game-court' : 'absolute inset-0'}>
       <picture className={`absolute inset-0 transition-opacity duration-500 ${ready ? 'opacity-0' : ''}`}>
-        <source media="(max-aspect-ratio: 1/1)" srcSet="/game/poster-tall.webp" />
-        <img src="/game/poster.webp" alt="" className="size-full object-cover" fetchPriority="high" />
+        <source media="(max-aspect-ratio: 1/1)" srcSet={POP ? '/game/pop/poster-tall.webp' : '/game/poster-tall.webp'} />
+        <img src={POP ? '/game/pop/poster.webp' : '/game/poster.webp'} alt="" className="size-full object-cover" fetchPriority="high" />
       </picture>
       <canvas
         ref={canvas}

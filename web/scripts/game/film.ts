@@ -1,6 +1,7 @@
 // 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
 import type * as THREE from 'three';
 import type { CutIn, CutKind } from '../../src/game/scene/cutin.ts';
+import { CAST } from '../../src/game/scene/pop.ts';
 import { Match, learn } from '../../src/game/match.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
 import { OPPONENTS } from '../../src/game/roster.ts';
@@ -21,7 +22,8 @@ canvas.style.height = `${h}px`;
 const stage = new Stage(canvas, { calm: true, quality: 1, onEvent: (e) => { if (e.type === 'hit') hits.push(`${clock.toFixed(1)} ${e.side === 1 ? '自己' : '对面'} ${JSON.stringify(e).slice(0, 160)}`); } });
 await stage.load('/game/', '#ff5fa8');
 const who = (k: string, d: number) => OPPONENTS.find((r) => r.name.toLowerCase() === q.get(k)) ?? RIVALS[num(k, d)] ?? RIVALS[d];
-const [a, b] = [who('foe', 8), who('me', 7)];
+// star：自己这边换成新玩家的样子（粉头发那位），打法还是 me= 这个人
+const [a, b] = [who('foe', 8), who('me', 7)].map((r, i) => (i && q.has('star') ? { ...r, name: 'You', look: CAST.girl } : r));
 learn([a, b]);
 const match = new Match(a, { demo: b, target: 11 });
 stage.resize(w, h);
@@ -52,9 +54,10 @@ Object.assign(window, {
     if (q.has('near')) {
       const { x, y, z } = stage.me.at;
       const a = (num('near', 180) * Math.PI) / 180;
-      stage.camera.fov = 30;
+      stage.camera.fov = num('fov', 30);
+      stage.camera.filmOffset = num('shift', 0);
       stage.camera.position.set(x - Math.sin(a) * num('far', 5), num('up', 1.5), z - Math.cos(a) * num('far', 5));
-      stage.camera.lookAt(x, y + 0.15, z);
+      stage.camera.lookAt(x, y + num('aim', 0.15), z);
       stage.camera.updateProjectionMatrix();
     }
     stage.render();
