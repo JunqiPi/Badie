@@ -115,7 +115,9 @@ namespace Badie.App
             sheet.style.alignItems = Align.Stretch;
             sheet.With(Ui.Row(name, score));
             if (!passed && level < DrillRules.Top) sheet.Add(Ui.Text(Say("Land {n} to open stage {stage}.", ("n", DrillRules.Pass), ("stage", level + 1)), 15, Tone.Soft).Gap(top: 6));
-            sheet.Add(new Growth(k, Save, slide ? was : null).Gap(top: 12));
+            // 没登录只记最好成绩，能力不涨
+            if (Save.Guest) sheet.Add(new Slab(Tone.White, 2) { Tilt = 0.1f }.Pad(16, 8).Gap(top: 12).With(Ui.Text(Say("Sign in and your player gets better as you train."), 14).Grow(), new Icon("chevronRight", 14).Gap(8)).Press(() => Account.Ask(app, () => { })));
+            else sheet.Add(new Growth(k, Save, slide ? was : null).Gap(top: 12));
             var again = passed && level < DrillRules.Top;
             var next = again ? level + 1 : level;
             sheet.Add(Main(again ? Say("Stage {n}", ("n", next)) : Say("Go again"), "play", () => app.Practise(id, next), 23).Size(null, Lying ? 54 : 62).Gap(top: 14, right: 5));

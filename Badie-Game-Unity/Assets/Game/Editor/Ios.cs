@@ -16,8 +16,12 @@ namespace Badie.Editor
     /// </summary>
     public static class Ios
     {
-        /// <summary>占位的，只给模拟器用；上架前换成在苹果那边注册的</summary>
         const string Id = "rsvp.badie.game";
+        /// <summary>商店里叫 Badminton Together；手机桌面上图标下面最多放得下十来个字母，写全了会变成“Badminton T…”</summary>
+        const string Title = "Badminton Together", Label = "Badminton";
+        const string Version = "1.0.0";
+        /// <summary>开屏的底色，和首页的球场一样</summary>
+        static readonly Color32 Court = new(0x1f, 0xa9, 0x7b, 255);
 
         public static void Build()
         {
@@ -26,6 +30,15 @@ namespace Badie.Editor
             var phone = Arg("-sdk", "simulator") == "device";
             var target = NamedBuildTarget.iOS;
             PlayerSettings.SetApplicationIdentifier(target, Arg("-id", Id));
+            (PlayerSettings.productName, PlayerSettings.bundleVersion) = (Title, Version);
+            // 不放 Unity 的标志，开屏就是一块球场的颜色
+            PlayerSettings.SplashScreen.show = PlayerSettings.SplashScreen.showUnityLogo = false;
+            // 从屏幕边上往上滑是打高远球：第一下给游戏，再滑一下才回桌面
+            PlayerSettings.iOS.deferSystemGesturesMode = UnityEngine.iOS.SystemGestureDeferMode.All;
+            PlayerSettings.iOS.hideHomeButton = false;
+            PlayerSettings.iOS.requiresFullScreen = true;
+            PlayerSettings.statusBarHidden = true;
+            Indic.On();
             PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.IL2CPP);
             // 用反射读的几个类写在 Assets/Game/link.xml 里，不会被剥掉
             PlayerSettings.SetManagedStrippingLevel(target, ManagedStrippingLevel.Medium);
@@ -48,7 +61,13 @@ namespace Badie.Editor
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"BADIE iOS 导出 {report.summary.result} {report.summary.totalSize / 1e6:0} MB {report.summary.totalErrors} 个错");
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
-            else Plist(to + "/Info.plist");
+            else
+            {
+                Plist(to + "/Info.plist");
+                Dress(to);
+                Rights(to);
+                IosShop.Setup(to);
+            }
 #else
             Debug.LogError("BADIE 先切到 iOS：命令里加 -buildTarget iOS");
             EditorApplication.Exit(1);
@@ -64,7 +83,58 @@ namespace Badie.Editor
             p.root.SetBoolean("CADisableMinimumFrameDurationOnPhone", true);
             // 只用系统自带的加密：上传时不用每次回答
             p.root.SetBoolean("ITSAppUsesNonExemptEncryption", false);
+            p.root.SetString("CFBundleDisplayName", Label);
+            // 商店页上写支持哪几种语言，手机设置里也能单独给它换语言
+            var tongues = p.root.CreateArray("CFBundleLocalizations");
+            foreach (var l in new[] { "en", "zh-Hans", "zh-Hant", "ja", "ko", "hi", "th", "vi", "id", "ms" }) tongues.AddString(l);
             p.WriteToFile(file);
+        }
+
+        /// <summary>图标、开屏、隐私清单</summary>
+        static void Dress(string to)
+        {
+            const string from = "Assets/Game/Editor/Store/";
+            // 一张 1024 的就够，各种大小 Xcode 自己缩
+            var icons = to + "/Unity-iPhone/Images.xcassets/AppIcon.appiconset";
+            foreach (var f in Directory.GetFiles(icons)) File.Delete(f);
+            File.Copy(from + "icon.png", icons + "/icon.png");
+            File.WriteAllText(icons + "/Contents.json", "{\"images\":[{\"filename\":\"icon.png\",\"idiom\":\"universal\",\"platform\":\"ios\",\"size\":\"1024x1024\"}],\"info\":{\"author\":\"xcode\",\"version\":1}}");
+
+            foreach (var f in Directory.GetFiles(to, "LaunchScreen-*.storyboard"))
+                File.WriteAllText(f, FormattableString.Invariant($@"<?xml version=""1.0"" encoding=""UTF-8""?>
+<document type=""com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB"" version=""3.0"" toolsVersion=""22505"" targetRuntime=""iOS.CocoaTouch"" propertyAccessControl=""none"" useAutolayout=""YES"" launchScreen=""YES"" useTraitCollections=""YES"" useSafeAreas=""YES"" colorMatched=""YES"" initialViewController=""go"">
+  <dependencies><plugIn identifier=""com.apple.InterfaceBuilder.IBCocoaTouchPlugin"" version=""22504""/></dependencies>
+  <scenes><scene sceneID=""one""><objects>
+    <viewController id=""go"" sceneMemberID=""viewController"">
+      <view key=""view"" contentMode=""scaleToFill"" id=""floor""><rect key=""frame"" x=""0"" y=""0"" width=""393"" height=""852""/>
+        <autoresizingMask key=""autoresizingMask"" widthSizable=""YES"" heightSizable=""YES""/>
+        <color key=""backgroundColor"" red=""{Court.r / 255f}"" green=""{Court.g / 255f}"" blue=""{Court.b / 255f}"" alpha=""1"" colorSpace=""custom"" customColorSpace=""sRGB""/>
+      </view>
+    </viewController>
+    <placeholder placeholderIdentifier=""IBFirstResponder"" id=""first"" userLabel=""First Responder"" sceneMemberID=""firstResponder""/>
+  </objects></scene></scenes>
+</document>
+"));
+
+            File.Copy(from + "PrivacyInfo.xcprivacy.txt", to + "/PrivacyInfo.xcprivacy", true);
+            var file = PBXProject.GetPBXProjectPath(to);
+            var p = new PBXProject();
+            p.ReadFromFile(file);
+            p.AddFileToBuild(p.GetUnityMainTargetGuid(), p.AddFile("PrivacyInfo.xcprivacy", "PrivacyInfo.xcprivacy"));
+            p.WriteToFile(file);
+        }
+
+        /// <summary>要向苹果申请的几样：苹果登录、点朋友发的链接打开、内购</summary>
+        static void Rights(string to)
+        {
+            var file = PBXProject.GetPBXProjectPath(to);
+            var p = new PBXProject();
+            p.ReadFromFile(file);
+            var c = new ProjectCapabilityManager(file, "Unity-iPhone/game.entitlements", null, p.GetUnityMainTargetGuid());
+            c.AddSignInWithApple();
+            c.AddAssociatedDomains(new[] { "applinks:badie.rsvp", "webcredentials:badie.rsvp" });
+            c.AddInAppPurchase();
+            c.WriteToFile();
         }
 #endif
 

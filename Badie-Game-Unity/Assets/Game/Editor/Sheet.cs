@@ -25,7 +25,14 @@ namespace Badie.Editor
         }
         static double Number(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 
-        static Look LookOf(Dictionary<string, string> o)
+        /// <summary>"who=you front=spiky t=0.4" → 一样一样</summary>
+        internal static Dictionary<string, string> Row(string x)
+        {
+            var o = new Dictionary<string, string>();
+            foreach (var p in x.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) o[p.Split('=')[0]] = p.Split('=')[1];
+            return o;
+        }
+        internal static Look LookOf(Dictionary<string, string> o)
         {
             var l = RosterRules.PlayerOf(o.TryGetValue("who", out var who) ? who : "you").Look.Copy();
             (l.Name, l.Number) = ("Test", "7");
@@ -49,12 +56,7 @@ namespace Badie.Editor
 
         public static void Print()
         {
-            var rows = Array.ConvertAll(Arg("-list", "t=0.4").Split(';'), x =>
-            {
-                var o = new Dictionary<string, string>();
-                foreach (var p in x.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) o[p.Split('=')[0]] = p.Split('=')[1];
-                return o;
-            });
+            var rows = Array.ConvertAll(Arg("-list", "t=0.4").Split(';'), Row);
             var size = Array.ConvertAll(Arg("-size", "1800x1200").Split('x'), int.Parse);
             var cols = int.Parse(Arg("-cols", "6"));
             int w = size[0] / cols, h = size[1] / ((rows.Length + cols - 1) / cols);

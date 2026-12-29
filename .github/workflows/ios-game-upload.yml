@@ -1,0 +1,193 @@
+name: iPhone game upload
+
+# 怎么跑：改了这个文件推到开发分支 = 只编译和检查，不碰苹果账号；推一个 ios-game-upload-日期 的标签 = 真的上传。
+# （手动运行的按钮要等这个文件进了 main 才有）
+#
+# 把单独的 iPhone 游戏（Badminton Together，Badie-Game-Unity）签名、上传到 App Store Connect。
+# 会动用户的苹果账号（建证书和描述文件、上传构建），跑之前要用户点头。
+# 工程要先在本机导出真机版，放进草稿 release（做法见 ios-game.yml 开头）：xcode-device.tar.gz
+# 密钥和 App 共用：ASC_KEY_ID、ASC_ISSUER_ID、ASC_PRIVATE_KEY，见 Badie-iOS/docs/APP_STORE.md 第 3 节
+on:
+  push:
+    branches: [ "claude/**" ]
+    paths: [ ".github/workflows/ios-game-upload.yml" ]
+    tags: [ "ios-game-upload-*" ]
+  workflow_dispatch:
+    inputs:
+      check:
+        description: 只编译和检查，不碰苹果账号
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # 草稿 release 只有能写的令牌才看得见；这里只下载
+
+concurrency:
+  # 和 App 的上传排队：签名脚本会清掉同一前缀的旧证书
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build and upload
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      CHECK: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || inputs.check == true }}
+      BUNDLE_IDS: rsvp.badie.game
+      PROFILE_NAME: Badie Game GitHub Actions
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+
+      - name: Get the Xcode project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download ios-game-build -R "$GITHUB_REPOSITORY" -p xcode-device.tar.gz
+          tar xzf xcode-device.tar.gz && rm xcode-device.tar.gz && mv xcode-device project
+          find project -name "*.sh" -exec chmod +x {} +
+          [ -d project/Il2CppOutputProject/IL2CPP/build ] && chmod -R +x project/Il2CppOutputProject/IL2CPP/build
+          # 测试用的自动点不能进商店
+          if grep -rqa "BADIE_DO" project/Il2CppOutputProject/Source/il2cppOutput 2>/dev/null; then echo "::error::这是带自动点的测试包，不能上传"; exit 1; fi
+
+      - name: Write API key
+        if: env.CHECK != 'true'
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          case "$ASC_PRIVATE_KEY" in
+            *"BEGIN PRIVATE KEY"*) ;;
+            *) echo "::error::没有 ASC_PRIVATE_KEY，或者没粘全"; exit 1 ;;
+          esac
+          (umask 077; printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8")
+          echo "ASC_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
+
+      - name: Create certificate and profile
+        id: signing
+        if: env.CHECK != 'true'
+        run: python3 -I Badie-iOS/scripts/asc_signing.py "$RUNNER_TEMP/signing" >> "$GITHUB_OUTPUT"
+
+      - name: Install certificate and profile
+        if: env.CHECK != 'true'
+        run: |
+          cd "$RUNNER_TEMP/signing"
+          /usr/bin/openssl x509 -inform der -in cert.cer -out cert.pem
+          P12_PASSWORD=$(/usr/bin/openssl rand -hex 16)
+          /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out cert.p12 -passout "pass:$P12_PASSWORD"
+          curl -fsSL -o wwdr.cer https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          KEYCHAIN_PASSWORD=$(/usr/bin/openssl rand -hex 16)
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security import wwdr.cer -k "$KEYCHAIN" || true
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # 只打印数量：证书名里有开发者的真名，仓库是公开的
+          security find-identity -v -p codesigning "$KEYCHAIN" | tail -1
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir" && cp profiles/*.mobileprovision "$dir/"
+          done
+
+      # Unity 导出的工程有两个要管的 target：App 自己（要签名、要权限）和 UnityFramework（跟着签，不带描述文件）。
+      # 命令行里写描述文件会套到两个头上，所以直接写进工程里 App 那一个
+      - name: Archive
+        id: archive
+        timeout-minutes: 40
+        working-directory: project
+        run: |
+          BUILD=$(date -u +%Y%m%d.%H%M)
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          plutil -replace CFBundleVersion -string "$BUILD" Info.plist
+          SIGN=(CODE_SIGNING_ALLOWED=NO)
+          if [ "$CHECK" != true ]; then
+            gem list -i xcodeproj > /dev/null || gem install --user-install xcodeproj -v 1.27.0 --no-document
+            ruby - <<'RUBY'
+          require "xcodeproj"
+          p = Xcodeproj::Project.open("Unity-iPhone.xcodeproj")
+          p.targets.each do |t|
+            t.build_configurations.each do |c|
+              s = c.build_settings
+              s["CODE_SIGN_STYLE"] = "Manual"
+              s["DEVELOPMENT_TEAM"] = ENV["TEAM"]
+              s["CODE_SIGN_IDENTITY"] = s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+              s["PROVISIONING_PROFILE_SPECIFIER"] = t.name == "Unity-iPhone" ? "#{ENV["PROFILE_NAME"]} #{ENV["BUNDLE_IDS"]}" : ""
+              s.delete("PROVISIONING_PROFILE")
+            end
+          end
+          p.save
+          RUBY
+            SIGN=()
+          fi
+          set +e
+          xcodebuild archive -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Game.xcarchive" "${SIGN[@]}" > archive.log 2>&1
+          STATUS=$?
+          grep -E "error:|Undefined symbols|ld: " archive.log | sort -u | head -60
+          tail -5 archive.log
+          exit $STATUS
+        env:
+          TEAM: ${{ steps.signing.outputs.team_id }}
+
+      # 少了不会报错，只会在用户手上失效或者被苹果退回来，上传前查一遍
+      - name: Check the app
+        run: |
+          APP=$(find "$RUNNER_TEMP/Game.xcarchive/Products/Applications" -maxdepth 1 -name "*.app" | head -1)
+          python3 -I - "$APP" <<'PY'
+          import plistlib, subprocess, sys, os
+          app = sys.argv[1]
+          info = plistlib.load(open(app + "/Info.plist", "rb"))
+          for k in ("CFBundleIdentifier", "CFBundleDisplayName", "CFBundleShortVersionString", "CFBundleVersion", "MinimumOSVersion", "UIDeviceFamily", "UILaunchStoryboardName", "ITSAppUsesNonExemptEncryption"):
+              print(k, "=", info.get(k))
+          assert info["CFBundleIdentifier"] == "rsvp.badie.game"
+          assert info.get("ITSAppUsesNonExemptEncryption") is False
+          asks = [k for k in info if k.endswith("UsageDescription")]
+          assert not asks, asks
+          assert os.path.exists(app + "/PrivacyInfo.xcprivacy"), "没有隐私清单"
+          assert os.path.exists(app + "/Assets.car"), "没有图标"
+          signed = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", app], capture_output=True).stdout
+          if signed.strip():
+              e = plistlib.loads(signed)
+              assert e.get("com.apple.developer.applesignin") == ["Default"], e
+              assert "applinks:badie.rsvp" in e.get("com.apple.developer.associated-domains", []), e
+              assert not e.get("get-task-allow"), e
+              print("entitlements ok:", ", ".join(sorted(e)))
+          PY
+          du -sh "$APP"
+
+      - name: Upload to App Store Connect
+        if: env.CHECK != 'true'
+        timeout-minutes: 20
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ steps.signing.outputs.team_id }}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>$BUNDLE_IDS</key><string>$PROFILE_NAME $BUNDLE_IDS</string></dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Game.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "### 已上传 ${{ steps.archive.outputs.build }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up
+        if: always()
+        run: |
+          [ -z "$KEYCHAIN" ] || security delete-keychain "$KEYCHAIN" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/AuthKey.p8"

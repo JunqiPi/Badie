@@ -34,6 +34,10 @@ namespace Badie.App
         // 这一场的最好成绩
         /// <summary>这一场是锦标赛的哪一次报名，打完了是打完以后的对阵图；null = 不是锦标赛</summary>
         public Run Cup { get; private set; }
+        /// <summary>联机、和克隆体打的一场；null = 平常的</summary>
+        public readonly Versus Versus;
+        /// <summary>对面是真人：不能暂停，不能放慢</summary>
+        public bool Live => Versus is { Live: true };
         /// <summary>名次的奖金</summary>
         public int Purse { get; private set; }
         public int Smash, Rally, Earned;
@@ -59,21 +63,23 @@ namespace Badie.App
         float fooledIn;
         Vec eyeOn;
 
-        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false, Run cup = null)
+        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false, Run cup = null, Versus versus = null)
         {
-            Cup = cup;
+            (Cup, Versus) = (cup, versus);
             (Rival, this.stage, this.hud, this.save, this.over) = (rival, stage, hud, save, over);
             var o = save.Outfit;
-            var skill = RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), o.Player, StringRules.BedOf(o));
+            var skill = RosterRules.HumanSkill(versus?.Mine(save) ?? RosterRules.RatingsOf(o, save.Trained), o.Player, StringRules.BedOf(o));
             leaps = RatingsRules.CanLeap(skill);
-            Match = new Match(lesson ? Course.Teacher(rival) : cup != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
+            Match = new Match(lesson ? Course.Teacher(rival) : cup != null || versus != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
             {
-                Target = cup?.Target ?? save.Target, Hand = RosterRules.PlayerOf(o.Player).Hand,
+                Target = versus?.Target ?? cup?.Target ?? save.Target, Online = Live, First = versus?.First ?? true, Hand = RosterRules.PlayerOf(o.Player).Hand,
                 Human = lesson ? Course.Pupil(skill) : skill,
                 Random = seed is { } s ? new Seeded(s).Next : null,
             });
             if (lesson) Match.Coach = Course = new Course(Match);
-            if (save.Taught || lesson) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
+            // 断线回来的：接着刚才的比分
+            if (versus?.Now is { } going) Match.Restore(going.Me, going.Foe, going.Mine ? 1 : -1);
+            if (save.Taught || lesson || Live) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
             var shown = rival.Copy();
             shown.Look = RosterRules.Apart(rival.Look, RosterRules.LookOf(o));
             stage.Speed = 1;
@@ -84,7 +90,18 @@ namespace Badie.App
             Shown = shown;
             hud.Fresh();
             hud.Names(MyName(o), NameOf(rival.Name));
-            hud.Score(0, 0, Match.Server);
+            hud.Score(Match.Score(1), Match.Score(-1), Match.Server);
+        }
+        /// <summary>对方断开又回来了：从说好的比分接着打。球还在飞就断了的，这一分归没走的人，不然快输的时候关一下就能重打</summary>
+        public Going Back(bool fresh)
+        {
+            var m = Match;
+            var mine = fresh && m.Phase == Phase.Rally;
+            m.Restore(m.Score(1) + (mine ? 1 : 0), m.Score(-1), mine ? 1 : m.Server);
+            (recap, wiped) = (false, -1);
+            hud.Score(m.Score(1), m.Score(-1), m.Server);
+            hud.Call(Say("{name} is back", ("name", NameOf(Rival.Name))), "", Tone.Lime, false);
+            return new Going { Me = m.Score(1), Foe = m.Score(-1), Mine = m.Server == 1 };
         }
         /// <summary>训练：对面是教练，不算分</summary>
         public Bout(Rival coach, Stage stage, Hud hud, Save save, Outfit o, DrillId id, int level, Action<Bout> trained, uint? seed = null)
@@ -116,9 +133,12 @@ namespace Badie.App
 
         // ———— 场上发生了什么
 
+        /// <summary>自己这一场怎么打的：报给服务器，别人会碰到照这个打的克隆体</summary>
+        public readonly HabitLog Log = new();
         void On(GameEvent e)
         {
             var m = Match;
+            if (Course == null && Practice == null) Log.Add(e);
             if (Course != null)
             {
                 var went = Course.Take(e);
@@ -251,11 +271,12 @@ namespace Badie.App
             var (mine, theirs) = (m.Score(1), m.Score(-1));
             var p = save.Progress;
             // 用比对手强很多的球员打，点数少
-            var edge = RatingsRules.Overall(RosterRules.RatingsOf(save.Outfit, save.Trained)) - rivalOverall[Rival.Level - 1];
+            var edge = Live || Rival.Clone ? 0 : (Versus != null ? CloneRules.Even : RatingsRules.Overall(RosterRules.RatingsOf(save.Outfit, save.Trained))) - rivalOverall[Rival.Level - 1];
             Earned = KitRules.Earned(mine, won, Rival.Level, m.Target, edge);
             // 第一场什么都是纪录，不算
             (NewSmash, NewRally) = (p.Smash > 0 && Smash > p.Smash, p.Rally > 0 && Rally > p.Rally);
-            var next = ProgressRules.Finished(won ? ProgressRules.Won(p, Rival.Level, mine, theirs) : p, won, DateTime.Now);
+            // 联机、和克隆体打的不动对手的进度和连胜
+            var next = Versus != null ? p : ProgressRules.Finished(won ? ProgressRules.Won(p, Rival.Level, mine, theirs) : p, won, DateTime.Now);
             (next.Smash, next.Rally) = (Math.Max(p.Smash, Smash), Math.Max(p.Rally, Rally));
             save.Progress = next;
             save.Taught = true;

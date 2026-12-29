@@ -247,6 +247,8 @@ namespace Badie.App
             s.marginLeft = s.marginRight = s.marginTop = s.marginBottom = 0;
             s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 0;
             s.whiteSpace = WhiteSpace.NoWrap;
+            // 印地文的字母要连写、换位置，普通的排字只会一个一个摆；新的排字器（HarfBuzz）才会
+            if (T.Language == "hi") s.unityTextGenerator = TextGeneratorType.Advanced;
             return l;
         }
         /// <summary>能折行的一段字</summary>

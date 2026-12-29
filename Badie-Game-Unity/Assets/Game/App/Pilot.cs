@@ -124,7 +124,7 @@ namespace Badie.App
                         "taught" => () => App.One.Bout is { Course: null },
                         "rally" => () => App.One.Bout is { Match: { Phase: Badie.Rules.Phase.Rally, Hitter: 1 } } && Time.unscaledTime - from > 3,
                         "cut" => () => App.One.Hud.Cutting,
-                        "over" => () => App.One.Where is "Over" or "Placed",
+                        "over" => () => App.One.Where is "Over" or "Placed" or "Outcome",
                         "trained" => () => App.One.Where == "Report",
                         _ => throw new ArgumentException(rest),
                     };

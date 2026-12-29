@@ -7,10 +7,11 @@
 ## 只有人能做的（苹果的接口不给做）
 
 1. 包名注册好以后（下面的 `register`），在 App Store Connect 点“新建 App”：iOS，名字 Badminton Together，主要语言 English (U.S.)，包名选 `rsvp.badie.game`，SKU `badie-game`，完全访问。
-2. 付费 App 协议、税务、银行：App Store Connect →“商务”。没签好内购卖不了（Badie App 的打赏如果已经在卖，就是签好了）。
-3. App 隐私（网页上填，和 `Assets/Game/Editor/Store/PrivacyInfo.xcprivacy.txt` 一致）：不追踪。都选“和身份关联、用于 App 功能”：Email Address、User ID、Purchase History、Gameplay Content。
-4. Supabase → Authentication → Sign In / Providers → Apple → Client IDs：在原来的后面加 `,rsvp.badie.game`。不加的话苹果登录会报 audience 不对。
-5. 提交审核前，把三档点数勾进这个版本（第一次卖内购要跟着版本一起审），再点“提交以供审核”。
+2. developer.apple.com → Identifiers → `rsvp.badie.game` → Sign in with Apple 右边的 Edit → 选 “Group with an existing primary App ID” → `com.badie.app`。不归到一组，注销账号时撤不了苹果那边的授权。
+3. 付费 App 协议、税务、银行：App Store Connect →“商务”。没签好内购卖不了（Badie App 的打赏如果已经在卖，就是签好了）。
+4. App 隐私（网页上填，和 `Assets/Game/Editor/Store/PrivacyInfo.xcprivacy.txt` 一致）：不追踪。都选“和身份关联、用于 App 功能”：Email Address、User ID、Purchase History、Gameplay Content。
+5. Supabase → Authentication → Sign In / Providers → Apple → Client IDs：在原来的后面加 `,rsvp.badie.game`。不加的话苹果登录会报 audience 不对。
+6. 提交审核前，把三档点数勾进这个版本（第一次卖内购要跟着版本一起审），再点“提交以供审核”。
 
 ## 我能跑的（都会动苹果账号，先问）
 
@@ -33,3 +34,4 @@
 - `Store/frames.mjs`：给截图配标题。`Store/asc_game.py`：上面那几步。
 - `Assets/Game/Editor/Ios.cs`：导出时设名字、图标、开屏、权限、隐私清单，不靠编辑器里点。
 - 审核信息里的联系人和演示账号用 Badie App 填过的那份（同一套账号）。
+- Google 登录先藏着（`Account.Google = false`）：它的客户端号是绑包名的，要在 Google Cloud 给 `rsvp.badie.game` 新建一个 iOS 客户端号，加进 Supabase，再填进 `Account.Client`。原来用 Google 登录 Badie 的人，可以先用同一个邮箱“忘记密码”设一个密码登录。

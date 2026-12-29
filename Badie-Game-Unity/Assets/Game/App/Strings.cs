@@ -116,19 +116,37 @@ namespace Badie.App
             fresh();
 
             var need = mine ? 0 : cord.Price - Save.Points;
-            var go = Main(need > 0 ? Say("{n} more points to go", ("n", Count(need))) : mine ? Say("String it") : Say("Buy for {n} points", ("n", Count(cord.Price))), "", () =>
+            var guest = !mine && Save.Guest;
+            Slab go = null;
+            go = Main(guest ? Say("Sign in to buy players and gear") : need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points to go", ("n", Count(need))) : mine ? Say("String it") : Say("Buy for {n} points", ("n", Count(cord.Price))), "", async () =>
             {
+                if (guest)
+                {
+                    Account.Ask(App, () => { });
+                    return;
+                }
+                if (need > 0)
+                {
+                    App.Go(new Till(App, () => App.Go(new Strings(App, Step.Pick, next)), need));
+                    return;
+                }
                 if (!mine)
                 {
-                    Save.Points -= cord.Price;
-                    Save.Owned.Add("string:" + cord.Id);
-                    Save.Keep();
+                    go.SetEnabled(false);
+                    var wrong = await Sync.Buy("string:" + cord.Id, cord.Price);
+                    if (wrong != "")
+                    {
+                        App.Tell(wrong);
+                        go.SetEnabled(true);
+                        return;
+                    }
                     App.Coins();
+                    if (panel == null) return;
                 }
                 App.Stage.Bench.Begin();
                 App.Go(new Strings(App, Step.Pull, next));
             }, 21).Size(null, Lying ? 46 : 58).Gap(top: Lying ? 4 : 10, right: 5, bottom: 5);
-            go.SetEnabled(need <= 0);
+            go.SetEnabled(guest || need <= 0 || Shop.Open);
             body.Add(go);
             if (Lying) Add(body.Size(Mathf.Min(420, App.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
             else Add(body.Pin(0, null, 0, 0));

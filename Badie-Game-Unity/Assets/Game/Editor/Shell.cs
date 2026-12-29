@@ -44,6 +44,7 @@ namespace Badie.Editor
         /// <summary>打一个能双击玩的 Windows 版，用来在电脑上试：-to 文件夹。加 -pilot 就带上自己点的那一套（Pilot.cs），查打包以后有没有坏</summary>
         public static void Build()
         {
+            Indic.On();
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (468, 1013);
             PlayerSettings.resizableWindow = true;
@@ -88,7 +89,9 @@ namespace Badie.Editor
             App.App.Seed = uint.Parse(Arg("-seed", "7"));
             App.App.Tongue = Arg("-lang", "zh-Hans");
             App.App.Step = 1 / 60f;
-            Robot.Prepare("drive", Arg("-save", ""));
+            Indic.On();
+            Robot.Prepare("drive", Arg("-save", ""), Arg("-star", ""));
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fake") >= 0) Fakes.Use();
         }
 
         /// <summary>跑起来以后 -do 里的步骤才动</summary>
@@ -142,7 +145,7 @@ namespace Badie.Editor
                 if (left > 0)
                 {
                     left -= App.App.Step;
-                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" or "Placed" : Over()))
+                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" or "Placed" or "Outcome" : Over()))
                     {
                         left = 0;
                         eye.enabled = true;

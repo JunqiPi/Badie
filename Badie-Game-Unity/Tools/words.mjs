@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const game = join(here, "../Assets/Game"), web = join(here, "../../web/src/app/locales");
-const own = JSON.parse(readFileSync(join(here, "words.json"), "utf8"));
+// 各写各的：words.json、words-*.json 都算
+const own = Object.assign({}, ...readdirSync(here).filter((f) => /^words(-\w+)?\.json$/.test(f)).map((f) => JSON.parse(readFileSync(join(here, f), "utf8"))));
 const text = (dir) => readdirSync(join(game, dir)).filter((f) => f.endsWith(".cs")).map((f) => readFileSync(join(game, dir, f), "utf8")).join("\n");
 const strings = (code) => new Set([...code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1].replace(/\\'/g, "'")}"`)));
 const app = text("App");

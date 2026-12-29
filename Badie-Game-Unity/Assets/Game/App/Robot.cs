@@ -231,16 +231,23 @@ namespace Badie.App
         }
 
         /// <summary>存盘换个名字，不碰真的。have：几点,打赢到第几级,打到几分；空的 = 第一次打开</summary>
-        public static void Prepare(string slot, string have)
+        public static void Prepare(string slot, string have, string face = "")
         {
             App.Slot = slot;
             PlayerPrefs.DeleteKey(slot);
             if (string.IsNullOrEmpty(have)) return;
             var n = Array.ConvertAll(have.Split(','), s => int.Parse(s, CultureInfo.InvariantCulture));
-            var save = new Save(slot) { Points = n[0], Taught = true, Drilled = true, Aimed = 9, Tips = 99 };
+            var save = new Save(slot) { Who = "pilot", Points = n[0], Taught = true, Drilled = true, Aimed = 9, Tips = 99 };
             for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
             (save.Progress.Smash, save.Progress.Rally) = (214, 9);
             if (n.Length > 2) save.Target = n[2];
+            // 商店图里的人：脸和穿的，练到能跳杀
+            if (face != "")
+            {
+                var wear = face.Split('/');
+                (save.Outfit.Face, save.Outfit.Shirt, save.Outfit.Shoes) = (wear[0], wear.Length > 1 ? wear[1] : save.Outfit.Shirt, wear.Length > 2 ? wear[2] : save.Outfit.Shoes);
+                save.Trained = new Ratings { Power = 26, Speed = 18, Stamina = 14, Touch = 16, Defence = 12, Craft = 14, Jump = 34 };
+            }
             save.Keep();
         }
     }

@@ -1,0 +1,57 @@
+name: iPhone game store page
+
+# 怎么跑：推一个 ios-game-store-哪一步-随便什么 的标签（比如 ios-game-store-text-1），或者进了 main 以后手动运行。
+# iPhone 游戏在 App Store Connect 上的包名、商店页、内购、截图、挂构建（Badie-Game-Unity/Store/asc_game.py）。
+# 除了 list 都会改用户的苹果账号，跑之前要用户点头。从不提交审核
+on:
+  push:
+    tags: [ "ios-game-store-*" ]
+  workflow_dispatch:
+    inputs:
+      what:
+        description: 做哪一步
+        type: choice
+        options: [list, register, text, points, shots, attach]
+        default: list
+
+permissions:
+  contents: write # 草稿 release 只有能写的令牌才看得见；这里只下载截图
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  store:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Which step
+        env:
+          ASKED: ${{ inputs.what }}
+        run: |
+          W="${ASKED:-$(echo "$GITHUB_REF_NAME" | cut -d- -f4)}"
+          case "$W" in list|register|text|points|shots|attach) echo "WHAT=$W" >> "$GITHUB_ENV" ;; *) echo "::error::没有这一步"; exit 1 ;; esac
+      # 截图在本机拍好、配好标题，放在草稿 release 里：store-shots.tar.gz（shots/iphone、shots/ipad、shots/points.png）
+      - name: Get the screenshots
+        if: env.WHAT == 'points' || env.WHAT == 'shots'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ios-game-build -R "$GITHUB_REPOSITORY" -p store-shots.tar.gz && tar xzf store-shots.tar.gz
+      - name: Run
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          (umask 077; printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8")
+          export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          unset ASC_PRIVATE_KEY
+          case "$WHAT" in points) A=shots/points.png ;; shots) A=shots ;; *) A= ;; esac
+          python3 Badie-Game-Unity/Store/asc_game.py "$WHAT" $A
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"

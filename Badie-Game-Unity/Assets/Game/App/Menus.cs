@@ -43,7 +43,7 @@ namespace Badie.App
         public Home(App app) : base(app)
         {
             var gear = Round("gear", () => app.Go(new Options(app, false)));
-            var purse = Purse().Press(() => app.Go(new Locker(app, 0)));
+            var purse = Purse().Press(() => app.Go(Shop.Open ? new Till(app, () => app.Go(new Home(app))) : new Locker(app, 0)));
             Add(gear.Pin(0, 0));
             Add(purse.Pin(right: 4, top: 0));
             gear.Slide(-40, 0);
@@ -54,7 +54,7 @@ namespace Badie.App
             var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
             var name = new Big(Lying ? 40 : 46, Color.white) { Text = Bout.MyName(Save.Outfit) };
             var rate = new Slab(Tone.Lime, 2, 3).Pad(14, 3).With(Ui.Word(Say("Overall {n}", ("n", overall)), 17));
-            var doors = new[] { Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))) };
+            var doors = new[] { Door(Say("Online"), () => app.Go(new Arena(app))), Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))) };
             // 横着拿：分两行，别压着人的脚；字长的语言一行放不下，也分两行
             var me = Ui.Column(Ui.Row(name, rate.Gap(12)), Ui.Row(doors).Gap(top: 4, left: -4));
             me[1].style.flexWrap = Wrap.Wrap;
@@ -148,14 +148,20 @@ namespace Badie.App
     /// <summary>更衣室：上面是穿着新东西的自己，下面挑。点一下就穿上看</summary>
     public sealed class Locker : Page
     {
+        /// <summary>原样再排一次</summary>
+        public readonly Func<Locker> Again;
         public Locker(App app, int shelf, Outfit trying = null) : base(app)
         {
+            Again = () => new Locker(app, shelf, trying);
             var s = Shelf.All[shelf];
             var look = trying ?? Shelf.Copy(Save.Outfit);
             var id = s.Worn(look);
             var have = Save.Has(s, id);
             Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
             var purse = Purse();
+            // 能买的时候，点数旁边多个加号
+            void Till(int short_) => app.Go(new Till(app, () => app.Go(new Locker(app, shelf, trying)), short_));
+            if (Shop.Open) purse.With(new Icon("plus", 14).Gap(7)).Press(() => Till(0));
             Add(Lying ? purse.Pin(62, 0) : purse.Pin(right: 4, top: 0));
 
             var sheet = new VisualElement();
@@ -218,21 +224,37 @@ namespace Badie.App
             var words = Ui.Column(Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(id)) : Say(s.Title(id)), 21), line == "" || training ? null : Ui.Text(Say(line), 13, Tone.Soft)).Grow();
             var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit face"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
             body.Add(Ui.Row(words, edit, s.Key == "win" ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
-            if (s.Key != "win") body.Add(training ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 32));
+            if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 32));
             if (cords != null && have) body.Add(cords);
-            if (!have)
+            // 没登录：点数先在手机上攒着，要花得有个账号
+            if (Save.Guest && (!have || training))
+            {
+                var ask = training ? Say("Sign in to train your player") : Say("Sign in to buy players and gear");
+                body.Add(Main(ask, "", () => Account.Ask(app, () => { }), Ui.Fit(ask, 20, (Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 100)).Size(null, Lying ? 46 : 54).Gap(top: Lying ? 6 : 12, right: 5, bottom: 5));
+            }
+            else if (!have)
             {
                 var need = s.Price(id) - Save.Points;
-                var buy = Main(need > 0 ? Say("{n} more points to go", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), "", () =>
+                Slab buy = null;
+                buy = Main(need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points to go", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), "", async () =>
                 {
-                    Save.Points -= s.Price(id);
-                    Save.Owned.Add(s.Key + ":" + id);
-                    s.Wear(Save.Outfit, id);
-                    Save.Keep();
-                    app.Bought(s);
-                    app.Go(new Locker(app, shelf), false);
+                    if (need > 0)
+                    {
+                        Till(need);
+                        return;
+                    }
+                    buy.SetEnabled(false);
+                    var wrong = await Sync.Buy(s.Key + ":" + id, s.Price(id));
+                    if (wrong == "")
+                    {
+                        s.Wear(Save.Outfit, id);
+                        Save.Keep();
+                        app.Bought(s);
+                    }
+                    else app.Tell(wrong);
+                    if (panel != null) app.Go(new Locker(app, shelf, wrong == "" ? null : look), false);
                 }, 20).Size(null, Lying ? 46 : 54).Gap(top: Lying ? 6 : 12, right: 5, bottom: 5);
-                buy.SetEnabled(need <= 0);
+                buy.SetEnabled(need <= 0 || Shop.Open);
                 body.Add(buy);
             }
             if (Lying) Add(sheet.Size(Mathf.Min(420, app.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
@@ -299,15 +321,16 @@ namespace Badie.App
                 var k = i;
                 var cost = RatingsRules.TrainCost((int)own[i], 1);
                 var full = own[i] >= RatingsRules.TrainMax;
-                var plus = new Slab(Tone.Lime, 2).Size(58, Lying ? 30 : 36).With(full ? new Icon("check", 14) : Ui.Row(new Icon("coins", 11).Gap(right: 3), Ui.Word(cost.ToString(), 14))).Press(() =>
+                var plus = new Slab(Tone.Lime, 2).Size(58, Lying ? 30 : 36).With(full ? new Icon("check", 14) : Ui.Row(new Icon("coins", 11).Gap(right: 3), Ui.Word(cost.ToString(), 14))).Press(async () =>
                 {
+                    grid.SetEnabled(false);
                     var leapt = RatingsRules.JumpFrom;
                     var before = RosterRules.TrainedRatings("you", Save.Trained).Jump;
-                    Save.Points -= cost;
-                    Save.Trained[k]++;
-                    Save.Keep();
-                    app.Spent();
-                    app.Go(new Locker(app, shelf), false);
+                    var wrong = await Sync.Train(k, cost);
+                    if (wrong == "") app.Spent();
+                    else app.Tell(wrong);
+                    if (panel != null) app.Go(new Locker(app, shelf), false);
+                    if (wrong != "") return;
                     // 弹跳练够了：告诉他怎么跳杀
                     if (before < leapt && before + 1 >= leapt) app.Tell(Say(WordsRules.Tips[2].Second));
                 });
@@ -357,7 +380,8 @@ namespace Badie.App
             });
             var streak = Ui.Row().Gap(top: 8);
             if (p.Wins > 1) streak.Add(new Slab(Tone.Lime, 2).Pad(14, 3).Gap(right: 4).With(Ui.Word(Say("{n} wins in a row", ("n", p.Wins)), 14)));
-            if (p.Days > 1) streak.Add(new Slab(Tone.Peach, 2).Pad(14, 3).With(Ui.Word(Say("{n} days in a row", ("n", p.Days)), 14)));
+            if (Save.Guest) streak.Add(new Slab(Tone.White, 2).Pad(14, 3).With(Ui.Word(Say("Sign in to keep your points"), 14), new Icon("chevronRight", 12).Gap(5)).Press(() => Account.Ask(app, () => { })));
+            else if (p.Days > 1) streak.Add(new Slab(Tone.Peach, 2).Pad(14, 3).With(Ui.Word(Say("{n} days in a row", ("n", p.Days)), 14)));
 
             // 赢了接着打下一个，输了再来
             var last = foe.Level >= ProgressRules.Last;
@@ -404,7 +428,7 @@ namespace Badie.App
             style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.62f);
             style.alignItems = Align.Center;
             style.justifyContent = Justify.Center;
-            var title = new Big(Lying ? 36 : 44, Color.white) { Text = playing ? Say("Paused") : Say("Settings") };
+            var title = new Big(Lying ? 36 : 44, Color.white) { Text = playing && app.Bout is not { Live: true } ? Say("Paused") : Say("Settings") };
             title.style.alignSelf = Align.FlexStart;
             Slab Switch(string text, bool on, Action flip) => new Slab(Tone.White, 2, 0).Size(null, 50).Pad(20, 0).Gap(top: 4).With(Ui.Word(text, 17).Grow(), new Slab(on ? Tone.Lime : Tone.Pale, 2).Size(60, 30).With(Ui.Word(on ? Say("On") : Say("Off"), 14))).Press(() =>
             {
@@ -414,6 +438,7 @@ namespace Badie.App
                 app.Go(new Options(app, playing), false);
             });
             var switches = Ui.Column(
+                playing ? null : Account.Row(app),
                 Switch(Say("Sound"), !Save.Muted, () => Save.Muted = !Save.Muted),
                 Switch(Say("Vibration"), !Save.Still, () => Save.Still = !Save.Still),
                 Switch(Say("See through your own eyes"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
@@ -458,7 +483,7 @@ namespace Badie.App
             // 练着的时候：换一项练
             var gym = playing && app.Bout?.Practice != null;
             var draw = playing && app.Bout?.Cup != null;
-            var foot = Ui.Row(off, Half(gym ? Say("Other drills") : draw ? Say("Back to the draw") : Say("How to play"), gym ? app.Train : draw ? app.Draw : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
+            var foot = playing && app.Bout?.Versus != null ? Ui.Row(off).Gap(top: 12, right: 4) : Ui.Row(off, Half(gym ? Say("Other drills") : draw ? Say("Back to the draw") : Say("How to play"), gym ? app.Train : draw ? app.Draw : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {

@@ -14,10 +14,16 @@
           { "/": "/levels/*" },
           { "/": "/*/levels/*" }
         ]
+      },
+      {
+        "appIDs": ["PU482V2DWN.rsvp.badie.game"],
+        "components": [
+          { "/": "/arena/*", "?": { "room": "????????" } }
+        ]
       }
     ]
   },
   "webcredentials": {
-    "apps": ["PU482V2DWN.com.badie.app"]
+    "apps": ["PU482V2DWN.com.badie.app", "PU482V2DWN.rsvp.badie.game"]
   }
 }

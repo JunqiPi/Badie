@@ -5,13 +5,15 @@
 const team = Deno.env.get('APPLE_TEAM_ID') ?? '';
 const keyId = Deno.env.get('APPLE_KEY_ID') ?? '';
 const privateKey = Deno.env.get('APPLE_PRIVATE_KEY') ?? '';
-const clientId = Deno.env.get('APPLE_BUNDLE_ID') ?? 'com.badie.app';
+const appId = Deno.env.get('APPLE_BUNDLE_ID') ?? 'com.badie.app';
+// 羽毛球游戏是单独的 App，同一个开发者账号、同一把私钥。授权码是发给哪个包名的，就得用哪个包名去换
+const gameId = Deno.env.get('APPLE_GAME_BUNDLE_ID') ?? 'rsvp.badie.game';
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const encode = (value: unknown) => base64url(new TextEncoder().encode(JSON.stringify(value)));
 
 /** 给 Apple 的 client secret：用 .p8 私钥签的 ES256 JWT，5 分钟有效 */
-async function clientSecret() {
+async function clientSecret(clientId: string) {
   const der = Uint8Array.from(atob(privateKey.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const now = Math.floor(Date.now() / 1000);
@@ -27,11 +29,12 @@ Deno.serve(async (request) => {
   });
   if (!caller.ok) return new Response('unauthorized', { status: 401 });
 
-  const { code } = await request.json().catch(() => ({}));
+  const { code, client } = await request.json().catch(() => ({}));
   if (typeof code !== 'string' || !code) return new Response('missing_code', { status: 400 });
   if (!team || !keyId || !privateKey) return new Response('not_configured', { status: 503 });
 
-  const secret = await clientSecret();
+  const clientId = client === gameId ? gameId : appId;
+  const secret = await clientSecret(clientId);
   const form = (fields: Record<string, string>) => new URLSearchParams({ client_id: clientId, client_secret: secret, ...fields });
   const tokens = await fetch('https://appleid.apple.com/auth/token', { method: 'POST', body: form({ grant_type: 'authorization_code', code }) });
   if (!tokens.ok) return new Response('apple_token_failed', { status: 502 });

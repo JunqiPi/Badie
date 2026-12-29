@@ -20,7 +20,34 @@ namespace Badie.App
             public int tension = StringRules.Usual;
             public Run[] runs = { };
             public Trophy[] trophies = { };
+            public string who = "", nick = "", seen = "";
+            public Owed[] queue = { };
         }
+
+        /// <summary>还没报给服务器的一件事。断网时先记着，按先后补报</summary>
+        [Serializable]
+        public sealed class Owed
+        {
+            /// <summary>哪个函数、发什么、谁的</summary>
+            public string Do = "", Body = "", Who = "";
+            /// <summary>已经按这件事加减过的点数</summary>
+            public int Points;
+            /// <summary>发过一次、没等到回答：再发以前先看看服务器是不是已经记上了</summary>
+            public bool Asked;
+        }
+        /// <summary>点数、买的东西、练的能力是哪个账号的；空的 = 没登录</summary>
+        public string Who = "";
+        /// <summary>账号的昵称</summary>
+        public string Nick = "";
+        /// <summary>服务器上次回答的存档，原样</summary>
+        public string Seen = "";
+        public readonly List<Owed> Queue = new();
+        public bool Guest => Who == "";
+        /// <summary>自动测试用的假账号：能买能练，全在这台机器上算</summary>
+        public bool Local => Who == "pilot";
+        /// <summary>登录了的人换了衣服、改了脸</summary>
+        public Action Dressed;
+        string worn;
 
         public Progress Progress = new();
         public Outfit Outfit = new();
@@ -69,6 +96,8 @@ namespace Badie.App
             foreach (var r in p.runs) if (CupRules.Sound(r)) Put(r);
             foreach (var t in p.trophies) if (Array.Exists(CupRules.Cups, c => c.Id == t.Cup)) Trophies.Add(t);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first");
+            (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
+            foreach (var x in p.queue) Queue.Add(x);
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
         }
 
@@ -85,8 +114,84 @@ namespace Badie.App
                 player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
+                who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(),
             }));
             PlayerPrefs.Save();
+            var now = Worn;
+            if (worn == now) return;
+            worn = now;
+            if (!Guest) Dressed?.Invoke();
+        }
+
+        /// <summary>身上这一套，写成给服务器的样子</summary>
+        public string Worn => Json.Write(Json.Of(("p_outfit", Json.Of(("player", Outfit.Player), ("racket", Outfit.Racket), ("string", Outfit.String), ("tension", Outfit.Tension), ("shoes", Outfit.Shoes), ("shirt", Outfit.Shirt), ("win", Outfit.Win), ("face", Outfit.Face ?? "")))));
+
+        static readonly string[] abilities = { "power", "speed", "stamina", "touch", "defence", "craft", "jump" };
+        public static string Ability(int k) => abilities[k];
+
+        /// <summary>服务器说的存档。dress：把账号里存着的那一身也穿上</summary>
+        public void Take(object data, bool dress)
+        {
+            Seen = Json.Write(data);
+            Points = data.Int("points");
+            foreach (var x in Queue) if (x.Who == Who) Points += x.Points;
+            Points = Math.Max(0, Points);
+            Owned.Clear();
+            foreach (var x in data.List("owned")) if (x is string id) Owned.Add(id);
+            // 服务器还不会记训练的时候，手机上练出来的先留着
+            var old = !data.Has("reps");
+            for (var i = 0; i < Ratings.Count; i++)
+            {
+                var there = data.Map("trained").Int(abilities[i]);
+                (Trained[i], Reps[i]) = (old ? Math.Max((int)Trained[i], there) : there, old ? Reps[i] : data.Map("reps").Int(abilities[i]));
+            }
+            for (var d = 0; d < 8; d++)
+            {
+                var best = data.Map("drills").List(((DrillId)d).ToString().ToLowerInvariant());
+                for (var i = 0; i < 3 && i < best.Count; i++) if (best[i] is double n) drills[d * 3 + i] = Math.Max(drills[d * 3 + i], (int)n);
+            }
+            foreach (var c in CupRules.Cups)
+            {
+                if (data.At("cups", c.Id) is not { } x) continue;
+                var mine = Trophies.Find(t => t.Cup == c.Id);
+                if (mine == null) Trophies.Add(mine = new Trophy { Cup = c.Id });
+                (mine.Wins, mine.Best) = (Math.Max(mine.Wins, x.Int("wins")), Math.Min(mine.Best, x.Int("best", CupRules.Seats)));
+            }
+            Progress.Open = Math.Max(Progress.Open, Math.Min(ProgressRules.Last, data.Int("open", 1)));
+            foreach (var x in data.List("beaten")) if (x is double n && !Progress.Beaten.Contains((int)n)) Progress.Beaten.Add((int)n);
+            if (dress && data.At("outfit") is { } o)
+            {
+                string Or(string key, string now) => o.Text(key) is { Length: > 0 } v ? v : now;
+                Outfit = new Outfit
+                {
+                    Player = RosterRules.PlayerOf(Or("player", Outfit.Player)).Id, Racket = KitRules.RacketOf(Or("racket", Outfit.Racket)).Id, Shoes = KitRules.ShoesOf(Or("shoes", Outfit.Shoes)).Id,
+                    Shirt = KitRules.ShirtOf(Or("shirt", Outfit.Shirt)).Id, Win = KitRules.CheerOf(Or("win", Outfit.Win)).Id, Face = Or("face", Outfit.Face ?? ""),
+                    String = StringRules.CordOf(Or("string", Outfit.String)).Id, Tension = StringRules.Pounds(o.Num("tension", Outfit.Tension)),
+                };
+                // 手机上捏过脸、账号里还没有：让它存上去
+                worn = o.Text("face") != "" || string.IsNullOrEmpty(Outfit.Face) ? Worn : "";
+            }
+            Keep();
+        }
+
+        /// <summary>退出了、账号删了：账号里的东西不留在手机上。all：连打到第几级、纪录也清掉，只留开关</summary>
+        public void Forget(bool all)
+        {
+            if (all) Queue.RemoveAll(x => x.Who == Who);
+            (Who, Nick, Seen, Points) = ("", "", "", 0);
+            Owned.Clear();
+            for (var i = 0; i < Ratings.Count; i++) Trained[i] = Reps[i] = 0;
+            foreach (var s in Shelf.All) if (!Has(s, s.Worn(Outfit))) s.Wear(Outfit, s.Ids[0]);
+            if (StringRules.CordOf(Outfit.String).Price > 0) Outfit.String = new Outfit().String;
+            if (all)
+            {
+                Progress = new Progress();
+                Outfit = new Outfit();
+                Array.Clear(drills, 0, drills.Length);
+                runs.Clear();
+                Trophies.Clear();
+            }
+            Keep();
         }
 
         /// <summary>这一项三档各进过几个</summary>
@@ -98,6 +203,12 @@ namespace Badie.App
         {
             var at = (int)id * 3 + level - 1;
             drills[at] = Math.Max(drills[at], hits);
+            // 没登录只记最好成绩，能力等登录了再涨（和网页一样）
+            if (Guest)
+            {
+                Keep();
+                return;
+            }
             var k = DrillRules.TrainsOf(id);
             var left = Reps[k] + DrillRules.GainOf(level, hits);
             for (var now = (int)Own[k]; now < RatingsRules.TrainMax && left >= RatingsRules.TrainCost(now, 1); now++)
