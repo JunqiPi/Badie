@@ -267,7 +267,7 @@ export function PauseMenu({ online, touch, steer, first, onResume, onChange, onL
           <button type="button" onClick={onView} className="button button-quiet px-2!">{first ? t('See the whole court') : t('See through your own eyes')}</button>
           <button type="button" onClick={onFull} className="button button-quiet px-2!">{t('Full screen')}</button>
           {onLearn && <button type="button" onClick={onLearn} className="button button-quiet col-span-2">{t('How to play')}</button>}
-          <button type="button" onClick={onChange} className="button button-quiet px-2!">{drill ? t('Train something else') : t('Change players')}</button>
+          <button type="button" onClick={onChange} className="button button-quiet px-2!">{drill ? t('Other drills') : t('Change players')}</button>
           <button type="button" onClick={onLeave} className="button button-quiet px-2!">{t('Leave the game')}</button>
         </div>
       </div>

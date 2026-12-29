@@ -132,6 +132,11 @@ namespace Badie.App
                     (shot, left) = (rest, 25);
                     App.Step = 0.001f;
                     Debug.Log("BADIE 拍 " + rest);
+#if UNITY_STANDALONE
+                    // 电脑上自己拍，存到 BADIE_OUT 这个文件夹
+                    ScreenCapture.CaptureScreenshot(Path.Combine(Env("BADIE_OUT"), rest + ".png"));
+                    left = 0.6f;
+#endif
                     break;
                 case "tap":
                     if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
@@ -146,6 +151,12 @@ namespace Badie.App
                     Screen.orientation = rest switch { "left" => ScreenOrientation.LandscapeLeft, "right" => ScreenOrientation.LandscapeRight, _ => ScreenOrientation.Portrait };
                     left = 1.5f;
                     break;
+                // 直接练一项：drill leap 2
+                case "drill":
+                    App.One.Practise((Badie.Rules.DrillId)Enum.Parse(typeof(Badie.Rules.DrillId), rest.Split(' ')[0], true), int.Parse(rest.Split(' ')[1]));
+                    left = 0.1f;
+                    break;
+                case "quit": Application.Quit(); break;
                 case "say": Robot.Tell(); break;
                 default: Debug.Log("BADIE 出错 不认识这一步 " + step); break;
             }

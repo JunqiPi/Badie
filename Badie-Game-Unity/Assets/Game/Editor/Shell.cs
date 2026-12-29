@@ -41,14 +41,18 @@ namespace Badie.Editor
             Debug.Log("BADIE 界面设好了");
         }
 
-        /// <summary>打一个能双击玩的 Windows 版，用来在电脑上试：-to 文件夹</summary>
+        /// <summary>打一个能双击玩的 Windows 版，用来在电脑上试：-to 文件夹。加 -pilot 就带上自己点的那一套（Pilot.cs），查打包以后有没有坏</summary>
         public static void Build()
         {
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (468, 1013);
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
-            var report = BuildPipeline.BuildPlayer(new[] { Scene }, Arg("-to", "Build") + "/Badie.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { Scene }, locationPathName = Arg("-to", "Build") + "/Badie.exe", target = BuildTarget.StandaloneWindows64,
+                extraScriptingDefines = Array.IndexOf(Environment.GetCommandLineArgs(), "-pilot") >= 0 ? new[] { "BADIE_PILOT" } : null,
+            });
             Debug.Log($"BADIE 打包 {report.summary.result} {report.summary.totalSize / 1e6:0} MB {report.summary.totalErrors} 个错");
         }
 

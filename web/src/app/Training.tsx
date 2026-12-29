@@ -196,7 +196,7 @@ export function DrillCard({ id, level, hits, before, save, busy, signedIn, recor
             <button type="button" onClick={onAgain} className="button button-quiet px-2!">{t('Go again')}</button>
           </>
         ) : <button type="button" autoFocus onClick={onAgain} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Go again')}</button>}
-        <button type="button" onClick={onList} className={`button button-quiet px-2! ${onNext && passed ? '' : 'col-span-2'}`}>{t('Train something else')}</button>
+        <button type="button" onClick={onList} className={`button button-quiet px-2! ${onNext && passed ? '' : 'col-span-2'}`}>{t('Other drills')}</button>
       </div>
     </div>
   );

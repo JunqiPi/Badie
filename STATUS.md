@@ -390,7 +390,9 @@
   - 程序分 `Rules / Motion / Draw / Scene / Sound / App` 六块；画面是自写的管线 `CourtPipeline`；界面用 UI Toolkit、全部写在代码里。改了网页的规则或动作，这边要照着改，然后跑 `Tools/RulesCheck`、`Tools/MotionCheck`（`dotnet run -c Release`）：指纹一样才算搬对。
   - 数据和译文从网页抄：`Make.Setup`（用 `-batchmode -executeMethod Badie.Editor.Make.Setup` 跑）、`node Tools/words.mjs`、`node Tools/sound.mjs`。
   - **编辑器里好的，打包后不一定好**：继承 `ScriptableObject` 的类要单独一个同名文件，不然打包后三维全黑；直接画到屏幕上时上下是反的（`_Flip`）。所以每次大改都要用 `Shell.Build` 打一个 Windows 版真的点一遍（`-measure` 每两秒记一次帧数，`-quiet` 不出声）。
-  - 还没做：登录和云存档、买点数、排行榜、联机、图标、iOS 打包（要先装 6.3 LTS 和 iOS 模块）。
+  - 还没做：登录和云存档、买点数、排行榜、联机、图标、真机。
+  - **以后上 Google Play**（用户 2026-12-28 说的）：和 iPhone 同一套 Unity 工程出安卓包。要满足的（同日查的）：新 App 目标 API 36；2027-02-01 起更新包要支持 16 KB 内存页，第一版就按这个做。个人开发者账号要先封闭测试：12 个人连续 14 天不退出。打算和 Badie App 用同一个 Google 群组、同一批人（找 15–20 个）、同时测；步骤见 `Badie-Android/docs/PLAY_STORE.md` 第 9 节。
+  - 查打包后有没有坏：`Shell.Build -pilot` 打出来的版本会照环境变量 `BADIE_DO` 自己点、把图存到 `BADIE_OUT`（步骤写法见 `App/Pilot.cs`）。
 - **训练**（2026-12-28，还没上线）：更衣室底栏“训练”，也能用 `/arena/?training` 直接打开。八项：杀球（练杀球）、放网和吊球高远（控球）、接杀（反应）、六点步伐（速度）、多拍（体能）、停顿变线（假动作）、跳杀（弹跳）。
   - 每项三档，一次十个，进七个开下一档；5 / 7 / 9 个是一、二、三颗星。教练一个接一个喂球，打进亮着的那一块才算；没进会说差在哪。练的永远是自己那个人；跳杀那项给还不会跳的人先借弹跳。
   - 喂什么球、怎么算进：`src/game/drills.ts`；多球（前一个还没落地教练就喂下一个）在 `match.ts`：`Coach.toss` 有就是多球，满地的球在 `loose`。亮块、球筐、一地的球在 `scene/practice.ts`；菜单、进度条、成绩卡在 `Training.tsx`。

@@ -22,6 +22,8 @@ namespace Badie.App
             Add(Ui.Row(title).Pin(64, 0).Size(null, 44));
 
             // 八项：俯视的小球场、练哪项能力、过了几档
+            // 老尺寸的手机（16:9）横着拿：窄，卡片里不画小球场，把地方让给字
+            var slim = Lying && app.Size.x < 760;
             var grid = Ui.Row();
             grid.style.flexWrap = Wrap.Wrap;
             foreach (var d in DrillRules.All)
@@ -37,12 +39,12 @@ namespace Badie.App
                 // 一行放得下就一行，太长就小一号、折成两行
                 var called = Say(WordsRules.DrillName[(int)d]);
                 var fit = Ui.Fit(called, 15, Lying ? 100 : 86);
-                var name = Ui.Text(called, fit < 12.5f ? 13 : fit, null, true);
+                var name = Ui.Text(called, fit < (slim ? 11 : 12.5f) ? (slim ? fit < 9.5f ? 10.5f : 12 : 13) : fit, null, true);
                 var words = Ui.Column(name, Ui.Word(Say(WordsRules.RatingName[k]) + " " + (int)own[k], 12, on ? Tone.Ink : Tone.Soft, false), pips).Grow();
                 words.style.justifyContent = Justify.Center;
-                var card = new Slab(on ? Tone.Lime : Tone.White, 2, on ? 3 : 0) { Tilt = 0.1f }.Size(null, Lying ? 62 : 74).Pad(12, 0).With(new Plan(d, Lying ? 48 : 58).Gap(right: 9), words).Press(() => app.Go(new Gym(app, to), false));
+                var card = new Slab(on ? Tone.Lime : Tone.White, 2, on ? 3 : 0) { Tilt = 0.1f }.Size(null, Lying ? 62 : 74).Pad(12, 0).With(slim ? null : new Plan(d, Lying ? 48 : 58).Gap(right: 9), words).Press(() => app.Go(new Gym(app, to), false));
                 var cell = new VisualElement { pickingMode = PickingMode.Ignore }.Pad(2, Lying ? 1.5f : 2.5f).With(card);
-                cell.style.width = Length.Percent(50);
+                cell.style.width = Length.Percent(49.6f);
                 grid.Add(cell);
             }
 
@@ -71,7 +73,7 @@ namespace Badie.App
                 sheet.style.flexDirection = FlexDirection.Row;
                 sheet.With(grid.Grow(1.35f), pick.Grow().Gap(left: 14));
                 pick.style.justifyContent = Justify.SpaceBetween;
-                Add(sheet.Size(Mathf.Min(600, app.Size.x * 0.68f)).Pin(right: 0, bottom: 0));
+                Add(sheet.Size(Mathf.Min(600, app.Size.x * (slim ? 0.74f : 0.68f))).Pin(right: 0, bottom: 0));
                 Cover = new Vector2(0.66f, 0);
             }
             else
@@ -117,8 +119,8 @@ namespace Badie.App
             var again = passed && level < DrillRules.Top;
             var next = again ? level + 1 : level;
             sheet.Add(Main(again ? Say("Stage {n}", ("n", next)) : Say("Go again"), "play", () => app.Practise(id, next), 23).Size(null, Lying ? 54 : 62).Gap(top: 14, right: 5));
-            var list = Plain(Say("Train something else"), app.Train, 15).Grow();
-            sheet.Add(Ui.Row(again ? Plain(Say("Go again"), () => app.Practise(id, level), 15).Grow().Gap(right: 6) : null, list).Gap(top: 11, right: 4));
+            var list = Half(Say("Other drills"), app.Train).Grow();
+            sheet.Add(Ui.Row(again ? Half(Say("Go again"), () => app.Practise(id, level)).Grow().Gap(right: 6) : null, list).Gap(top: 11, right: 4));
             if (Lying) Add(sheet.Size(Mathf.Min(400, app.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
             else Add(sheet.Pin(0, null, 0, 0));
             if (slide) sheet.Slide(0, 80, 0.34f);

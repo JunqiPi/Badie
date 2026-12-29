@@ -32,6 +32,8 @@ namespace Badie.App
         /// <summary>最重要的那个按钮：一页只有一个</summary>
         protected static Slab Main(string text, string icon, Action on, float size = 26) => new Slab(Tone.Lime, 3, 6).Size(null, 70).Pad(26, 0).With(icon == "" ? null : new Icon(icon, size * 0.9f).Gap(right: 10), Ui.Word(text, size)).Press(on);
         protected static Slab Plain(string text, Action on, float size = 17) => new Slab(Tone.White, 2, 4).Size(null, 48).Pad(18, 0).With(Ui.Word(text, size)).Press(on);
+        /// <summary>两个并排的按钮：字长的语言自己缩到放得下</summary>
+        protected Slab Half(string text, Action on) => Plain(text, on, Ui.Fit(text, 17, (Mathf.Min(App.Size.x, Lying ? 400 : 480) - 80) / 2 - 38));
         protected static string Place(Rival r) => r.Level > 9 ? Say("World Tour") : Say("Level {n}", ("n", r.Level)) + " · " + Say(r.City);
     }
 
@@ -261,7 +263,7 @@ namespace Badie.App
                     Fill(Part(a), Tone.Ink);
                 };
                 var cell = Ui.Column(Ui.Row(Ui.Word(Say(WordsRules.RatingName[i]), 12, Tone.Soft).Grow(), Ui.Word(((int)now[i]).ToString(), 13)), bar.Gap(top: 2));
-                cell.style.width = Length.Percent(25);
+                cell.style.width = Length.Percent(24.6f);
                 cell.Pad(4, 4);
                 grid.Add(cell);
             }
@@ -295,7 +297,7 @@ namespace Badie.App
                 var (name, now) = (Ui.Word(Say(WordsRules.RatingName[i]), 13, Tone.Soft), Ui.Word(((int)own[i]).ToString(), 18));
                 // 横着拿时矮：名字和数字放一行
                 var cell = Ui.Row(Lying ? Ui.Row(name.Grow(), now.Gap(right: 8)).Grow() : Ui.Column(name, now).Grow(), plus);
-                cell.style.width = Length.Percent(50);
+                cell.style.width = Length.Percent(49.6f);
                 cell.Pad(4, Lying ? 2 : 3);
                 grid.Add(cell);
             }
@@ -349,7 +351,7 @@ namespace Badie.App
                 app.Go(new Home(app));
             }).Grow().Gap(top: 12, right: 6);
             home.Size(null, 48);
-            var sheet = Ui.Column(title, score.Gap(top: 2), stats, purse, streak, go, won && !last ? Ui.Row(home, Plain(Say("Play again"), app.Play).Grow().Gap(top: 12, right: 5)) : Ui.Row(home));
+            var sheet = Ui.Column(title, score.Gap(top: 2), stats, purse, streak, go, won && !last ? Ui.Row(home, Half(Say("Play again"), app.Play).Grow().Gap(top: 12, right: 5)) : Ui.Row(home));
             title.style.alignSelf = score.style.alignSelf = Align.FlexStart;
             var i = 0;
             foreach (var e in new VisualElement[] { title, score, stats, purse, streak, go })
@@ -426,14 +428,14 @@ namespace Badie.App
             foreach (var (way, text) in new[] { (Intent.Deep, "Clear or lift"), (Intent.Attack, "Smash, push or net kill"), (Intent.Soft, "Drop, net shot or block") })
                 how.Add(Ui.Row(new Gesture(way, 30).Gap(0, 3, 10, 3), Ui.Word(Gesture.Say(way), 14).Size(86), Ui.Text(Say(text), 14, Tone.Soft).Grow()));
             var on_ = playing ? Main(Say("Keep playing"), "play", () => app.Pause(false), 24) : null;
-            var off = Plain(playing ? Say("Leave the game") : Say("Back"), () =>
+            var off = Half(playing ? Say("Leave the game") : Say("Back"), () =>
             {
                 if (playing) app.Leave();
                 else app.Go(new Home(app));
             }).Grow();
             // 练着的时候：换一项练
             var gym = playing && app.Bout?.Practice != null;
-            var foot = Ui.Row(off, Plain(gym ? Say("Train something else") : Say("How to play"), gym ? app.Train : app.Learn, gym ? 15 : 17).Grow().Gap(4)).Gap(top: 12, right: 4);
+            var foot = Ui.Row(off, Half(gym ? Say("Other drills") : Say("How to play"), gym ? app.Train : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {

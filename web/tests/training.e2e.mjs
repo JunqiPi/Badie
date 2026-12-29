@@ -75,7 +75,7 @@ try {
   let now = saved();
   assert.deepEqual(now.drills.net, [hits, 0, 0], 'the best is on the account');
   assert.equal((now.reps.touch ?? 0) + 10 * (now.trained.touch ?? 0), hits, 'every one that landed counts');
-  await card.getByRole('button', { name: 'Train something else' }).click();
+  await card.getByRole('button', { name: 'Other drills' }).click();
   await page.getByRole('heading', { name: 'Training' }).waitFor();
 
   // 过了七个：第二档开了，能力条照账号里的写
@@ -89,7 +89,7 @@ try {
   await bar.waitFor({ timeout: SLOW });
   // 练到一半走：不记
   await page.getByRole('button', { name: /^(Pause|Menu)$/ }).click();
-  await page.getByRole('button', { name: 'Train something else' }).click();
+  await page.getByRole('button', { name: 'Other drills' }).click();
   await page.getByRole('heading', { name: 'Training' }).waitFor();
   now = saved();
   assert.deepEqual(now.drills.net, [8, 0, 0]);
