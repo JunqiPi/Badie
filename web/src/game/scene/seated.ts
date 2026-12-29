@@ -155,5 +155,6 @@ export function official(o: Official, material: THREE.Material): THREE.Group {
   const face = new THREE.Mesh(patch, new THREE.MeshBasicMaterial({ map: features(o), transparent: true, depthWrite: false, fog: true }));
   face.renderOrder = 1;
   group.add(skin, new THREE.Mesh(g, line), face);
+  group.scale.setScalar(0.87);
   return group;
 }

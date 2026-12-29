@@ -27,7 +27,7 @@ import { Reel } from './replay.ts';
 import { toy } from './crew.ts';
 import { CAST } from './pop.ts';
 import { SUN, screen as paper } from './toon.ts';
-import { POP } from '../style.ts';
+import { POP, SIZE } from '../style.ts';
 
 /** locker = 更衣室：镜头绕到网前看自己选的球员 */
 export type View = 'first' | 'behind' | 'watch' | 'locker';
@@ -320,7 +320,7 @@ export class Stage {
     this.shine(V(p.x + 1.6, 4.6, p.z + way * 4.2), V(p.x, 0.9, p.z));
     this.beam.aim(p, way);
     const tall = this.camera.aspect < 0.9;
-    const h = who.figure.look.height;
+    const h = who.figure.look.height * SIZE;
     // 低机位，跟着人往后退，慢慢推近
     const far = (tall ? 3.9 : 3.6) - 0.7 * u;
     const side = (shot ? 1 : -1) * (0.75 - 0.5 * u);
@@ -602,7 +602,7 @@ export class Stage {
   portrait() {
     this.detail = 'face';
     const b = this.me.at;
-    const tall = this.me.figure.look.height;
+    const tall = this.me.figure.look.height * SIZE;
     this.shine(V(b.x - 2.4, tall * 0.9 + 0.6, b.z - 6), V(b.x, tall * 0.9, b.z));
   }
 
@@ -1041,7 +1041,7 @@ export class Stage {
     if (this.view === 'locker') {
       // 人占画面的一边，另一边留给选单
       const b = this.me.at;
-      const h = this.me.figure.look.height;
+      const h = this.me.figure.look.height * SIZE;
       const t = Math.sin(this.clock * 0.25) * 0.22 + this.orbit;
       // 多近、多高
       const [near, high] = { string: [0.72, 0.6], player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
@@ -1092,7 +1092,7 @@ export class Stage {
     if (this.view === 'locker') {
       const b = this.me.at;
       const y = { string: 0.5, player: 0.52, win: 0.5, shirt: 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
-      const want = V(b.x, this.me.figure.look.height * y, b.z);
+      const want = V(b.x, this.me.figure.look.height * y * SIZE, b.z);
       if (this.detail === 'hair' || this.detail === 'back' || (POP && this.detail === 'face')) {
         // 人站着会晃、会弯腰：对着头本身，长发多留一点下面
         const { root, pos } = this.me.figure;

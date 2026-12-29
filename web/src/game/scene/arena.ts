@@ -420,7 +420,7 @@ export class Stands {
     for (let i = 0; i < this.all; i++) {
       const p = spots[order[i]];
       q.setFromAxisAngle(Y, p.ry + (rand() - 0.5) * 0.5);
-      const scale = 0.94 + rand() * 0.14;
+      const scale = (0.94 + rand() * 0.14) * (POP ? 0.9 : 1);
       this.fans.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + 0.43, p.z), q, new THREE.Vector3(scale, scale, scale)));
       // 自己这头的球迷多半穿柠檬绿，对面那头穿对手城市的颜色；其余的人穿平常衣服
       const ours = p.z / 9 + (rand() - 0.5) * 0.9;

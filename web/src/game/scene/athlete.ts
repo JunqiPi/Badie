@@ -3,6 +3,7 @@
 // 每根骨头直接存“从站姿转了多少”（世界朝向），位置从骨盆一路往外算。骨头在 three 里全部平放，不套父子
 
 import * as THREE from 'three';
+import { SIZE } from '../style.ts';
 import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
@@ -396,6 +397,7 @@ export class Athlete {
     this.materials.shirt?.uniforms.shoulder?.value.copy(this.wide[0]);
     this.materials.shirt?.uniforms.elbow?.value.copy(this.wide[1]);
     this.root.add(this.racket);
+    this.racket.scale.setScalar(1 / SIZE);
     this.dress(look);
   }
 
@@ -467,7 +469,7 @@ export class Athlete {
       this.hair.wear(look);
       this.face.draw('calm', 1, 0);
       this.show();
-      this.root.scale.setScalar(look.height / STANDARD);
+      this.root.scale.setScalar((look.height / STANDARD) * SIZE);
       return;
     }
     const dye = (name: string, color: string) => this.materials[name].uniforms.dye.value.set(color);
@@ -512,7 +514,7 @@ export class Athlete {
     set('band', look.trim === '#17140f' ? look.shirt : look.trim);
     this.face.draw('calm', 1, 0);
     this.show();
-    this.root.scale.setScalar(look.height / STANDARD);
+    this.root.scale.setScalar((look.height / STANDARD) * SIZE);
   }
 
   /** 潮玩人物换衣服：没下载完之前还穿着旧的（刚开始是只有鞋） */

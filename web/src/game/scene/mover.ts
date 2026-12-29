@@ -10,6 +10,7 @@
 //   击球：手臂再微调一下，拍面正好在球上。
 
 import * as THREE from 'three';
+import { SIZE } from '../style.ts';
 import { base } from '../body.ts';
 import type { Fighter, Match } from '../match.ts';
 import { type Vec, at as flightAt } from '../physics.ts';
@@ -461,9 +462,9 @@ const SLOW = 0.82;
 /** 玩家还没挥：停在击球前这么久的姿势（拍子已经架满） */
 const LOADED = 0.115;
 /** 身子最快多快（米/秒）：真人比赛里百分之九十九的时候不到 4.4。超出来的先欠着，下一帧再补 */
-const FAST = 4.8;
+const FAST = 4.8 / SIZE;
 /** 上身探出去最快多快（米/秒） */
-const LEAN = 5;
+const LEAN = 5 / SIZE;
 /** 发球：碰到球前这么久，手才松开 */
 const LET_GO = 0.09;
 
@@ -604,7 +605,7 @@ export class Mover {
     const a = this.figure;
     const { root } = a;
     this.dancing = true;
-    this.size = a.look.height / 1.775;
+    this.size = (a.look.height / 1.775) * SIZE;
     const { size, pose } = this;
     // 拍点上压低、变宽，拍子中间弹高
     const up = 1 - bob * Math.cos(2 * Math.PI * beat);
@@ -832,7 +833,7 @@ export class Mover {
     const lunge = c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
     const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
-    const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1);
+    const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1) / SIZE;
     const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0);
     const need = m.t[1] - m.t[0];
     const spare = have - need / 0.9;
@@ -858,6 +859,8 @@ export class Mover {
     const far = most * (m.k === 'dive' ? FLY : 1);
     if (extra.length() > far) play.d1.copy(play.d0).addScaledVector(extra.normalize(), far);
     play.sweet.set(this.pose.hips.x + m.at[0], m.h, this.pose.hips.z + m.at[2]).add(play.d1);
+    // 人缩小了、拍子没缩：拍面比动作里远一截
+    if (SIZE !== 1) play.sweet.add(V(0, this.long - this.lib.reach, 0).applyQuaternion(qa.copy(this.pose.q[B.RightHand]).multiply(this.lib.racket)));
     play.d2.copy(play.d1);
     // 刚从地上爬起来：接得慢一点
     this.cut(play, here.y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : BLEND);
@@ -868,6 +871,10 @@ export class Mover {
     return this.lib.moves.find((m) => m.s === r.s && m.k !== 'dive' && Math.abs((m.g === 'serve' ? m.t[1] : m.t[0]) - r.t[1] - 0.34) < 0.03 && (m.g === 'serve') === (r.k === 'serve'));
   }
   private next: Move | null = null;
+  /** 握拍的手到拍面中心多远（人身上的尺寸）：拍子一直是真的大小，不跟着人缩 */
+  private get long() {
+    return this.lib.reach / SIZE;
+  }
 
   /** 这一分结束了：把手上的动作做完，再像真人一样转身走开，不停在原地 */
   private relax(match: Match) {
@@ -1139,7 +1146,7 @@ export class Mover {
     sample(p.stream, p.until, this.pose);
     p.d2.subVectors(home, this.pose.hips).setY(0);
     const extra = vb.subVectors(p.d2, p.d1);
-    const most = 1.0 * Math.max(0.2, p.free);
+    const most = (1.0 * Math.max(0.2, p.free)) / SIZE;
     if (extra.length() > most) p.d2.copy(p.d1).addScaledVector(extra.normalize(), most);
   }
 
@@ -1185,9 +1192,9 @@ export class Mover {
     // 跳起来打的可以跳得更高一点；站着打的最多踮脚
     // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
     const dip = off.y > 0 ? off.y * 0.9 : off.y * 0.5 + Math.min(0, off.y + 0.2) * 0.5;
-    this.lowered = (x > 0 ? w && 1 - smooth(x / p.land) : w) * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 : 0.07);
+    this.lowered = (x > 0 ? w && 1 - smooth(x / p.land) : w) * clamp(dip, -0.4, p.move.jump > 0.05 ? 0.3 + (1 - SIZE) * 1.6 : 0.07);
     const flat = Math.hypot(off.x, off.z);
-    const lean = flat > 0 ? (w * Math.min(f.dive ? 0.46 : 0.32, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
+    const lean = flat > 0 ? (w * Math.min((f.dive ? 0.46 : 0.32) / SIZE ** 2, Math.max(0, flat - 0.08) * 0.7)) / flat : 0;
     // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
     vb.set(off.x * lean, 0, off.z * lean).sub(this.tilt);
     this.tilt.addScaledVector(vb, this.fresh ? 1 : Math.min(1, (LEAN * dt) / Math.max(1e-6, vb.length())));
@@ -1197,7 +1204,7 @@ export class Mover {
     this.lent.set(this.tilt.x, this.lowered, this.tilt.z).addScaledVector(this.slip, owe).addScaledVector(this.surge, quintic(0, 1, 0.3, this.seamAt));
     const go = vb.set(pose.hips.x + this.lent.x - this.was.x, 0, pose.hips.z + this.lent.z - this.was.z);
     if (this.fresh || match.phase === 'ready' || go.length() <= FAST * dt) this.behind.set(0, 0, 0);
-    else this.behind.copy(go).multiplyScalar((FAST * dt) / go.length() - 1).clampLength(0, 0.26);
+    else this.behind.copy(go).multiplyScalar((FAST * dt) / go.length() - 1).clampLength(0, 0.26 / SIZE);
     this.lent.add(this.behind);
     this.was.set(pose.hips.x + this.lent.x, 0, pose.hips.z + this.lent.z);
     a.pos[0].copy(pose.hips).add(this.lent);
@@ -1263,7 +1270,7 @@ export class Mover {
       if (this.settled) {
         // 碰球这一帧：按现在真正画出来的拍面算，一次对准
         this.grip(move);
-        move.add(V(0, this.lib.reach, 0).applyQuaternion(a.racket.quaternion)).multiplyScalar(-1).add(p.target);
+        move.add(V(0, this.long, 0).applyQuaternion(a.racket.quaternion)).multiplyScalar(-1).add(p.target);
         this.last.copy(move);
       } else {
         move.addScaledVector(off, w);
@@ -1285,7 +1292,7 @@ export class Mover {
     if (move.lengthSq() > 1e-8) reach(a, B.RightArm, B.RightForeArm, B.RightHand, V().copy(a.pos[B.RightHand]).add(move), V(-0.5, -0.7, -0.4).applyQuaternion(a.rot[B.Chest]));
     a.apply();
     if (this.settled) {
-      const off = a.sweet(V(), this.lib.reach).sub(p.target);
+      const off = a.sweet(V(), this.long).sub(p.target);
       this.miss = off.length() * this.size;
       this.stray = { x: off.x * -this.side * this.hand * this.size, y: off.y * this.size, z: off.z * -this.side * this.size };
       this.settled = false;
