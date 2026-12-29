@@ -21,7 +21,7 @@ type Way = 'up' | 'down' | 'tap' | 'jump';
 const WAY: Record<Intent, Way> = { deep: 'up', attack: 'down', soft: 'tap' };
 /** 三种打法的颜色，和场上球的尾巴一样 */
 const TINT: Record<Way, string> = { up: 'bg-sky', down: 'bg-butter', tap: 'bg-lime', jump: 'bg-peach' };
-const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Swipe up') : way === 'down' ? t('Swipe down') : way === 'jump' ? (touch ? t('Jump') : t('Right button, slide down')) : touch ? t('Tap') : t('Click'));
+const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Swipe up') : way === 'down' ? t('Swipe down') : way === 'jump' ? (touch ? t('Jump') : t('Right button, swipe down')) : touch ? t('Tap') : t('Click'));
 
 /** 手势：鼠标按着左键往上、往下、点一下；手机上是一根手指 */
 export function Gesture({ way, touch, className = 'size-9' }: { way: Way; touch: boolean; className?: string }) {
@@ -63,7 +63,7 @@ export function Keys({ dir, used }: { dir: { x: number; y: number }; used: { int
           <span /><Key small on={dir.y > 0}>W</Key><span />
           <Key small on={dir.x < 0}>A</Key><Key small on={dir.y < 0}>S</Key><Key small on={dir.x > 0}>D</Key>
         </span>
-        <b>{t('Where it lands')}</b>
+        <b>{t('Aim')}</b>
       </span>
       <span className="flex items-center gap-2"><Key wide>{t('Space')}</Key><b>{t('Hold')}</b></span>
     </div>

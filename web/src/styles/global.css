@@ -563,12 +563,10 @@ html[data-playing] {
 .game-row[data-mine] .game-score { background: #d4f33f; }
 .game-score i { font-style: normal; transform: skewX(-9deg); animation: game-score 340ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes game-score { from { scale: 1.9; opacity: 0; } }
-.game-recap { display: flex; max-width: 36rem; align-items: stretch; border: 2px solid #17140f; background: #fffbf2; color: #17140f; box-shadow: 4px 5px 0 #17140f; font-size: var(--text-subhead); font-weight: 800; transform: skewX(-9deg); }
+.game-recap { display: flex; max-width: 36rem; align-items: stretch; border: 2px solid #17140f; background: #ff7d6b; color: #17140f; box-shadow: 4px 5px 0 #17140f; font-size: var(--text-subhead); font-weight: 800; transform: skewX(-9deg); }
 .game-recap > * { display: grid; align-items: center; transform: skewX(9deg); }
-.game-recap span { position: relative; z-index: 0; padding: 0.5rem 0.875rem; white-space: nowrap; font-weight: 900; }
-.game-recap span::before { content: ''; position: absolute; inset: 0; z-index: -1; border-inline-end: 2px solid #17140f; background: #ff7d6b; transform: skewX(-9deg); }
-.game-recap[data-mine] span::before { background: #d4f33f; }
-.game-recap b { padding: 0.5rem 1rem 0.5rem 0.875rem; text-wrap: balance; }
+.game-recap[data-mine] { background: #d4f33f; }
+.game-recap b { padding: 0.5rem 1.25rem; font-size: var(--text-headline); }
 /* 体力条：白的那层慢半拍，看得出刚才那一下花了多少 */
 .game-legs { position: relative; flex: 1; height: 0.625rem; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.18); }
 .game-legs i { position: absolute; inset: 0; border-radius: 999px; transform-origin: left; transform: scaleX(var(--legs, 1)); }

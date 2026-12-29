@@ -28,9 +28,9 @@ export interface Drill {
 const title = (move: Move, touch: boolean) => ({
   serve: '', up: t('Swipe up'), down: t('Swipe down'), tap: touch ? t('Tap') : t('Click'),
   left: t('Swipe up and left'), right: t('Swipe up and right'),
-  spot: touch ? t('Aim, then swipe') : t('Hold A or D, then slide'),
+  spot: touch ? t('Aim, then swipe') : t('Hold A or D, then swipe'),
   hold: touch ? t('Press and hold') : t('Press Space'),
-  jump: touch ? t('Tap Jump, then swipe down') : t('Hold the right button, then slide down'),
+  jump: touch ? t('Tap Jump, then swipe down') : t('Hold the right button, then swipe down'),
   stand: t('Swipe up again'),
 }[move]);
 

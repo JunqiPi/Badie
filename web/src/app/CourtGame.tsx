@@ -1119,7 +1119,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       board.style.setProperty('--fy', (0.94 - (m.foe.body.d / COURT.halfLength) * 0.87).toFixed(3));
     }
     const remind = high && control.current.device === 'mouse' && jumps.current < 2;
-    if (stand && remind && stand.textContent !== t('Right button: take off')) stand.textContent = t('Right button: take off');
+    if (stand && remind && stand.textContent !== t('Right button: jump')) stand.textContent = t('Right button: jump');
     const foot = waiting ? s.project(toWorld(1, wish, 0)) : remind ? s.project(toWorld(1, m.me.body, 0)) : null;
     put('stand', foot && { x: foot.x, y: foot.y + (remind ? 54 : 26) });
     for (const [el, legs] of [[myLegs.current, m.me.body.legs], [theirLegs.current, m.foe.body.legs]] as const) {
