@@ -102,7 +102,7 @@ namespace Badie.Editor
         }
 
         /// <summary>照着步骤点。一步一行：
-        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
+        /// wait 秒 | shot 名字 | tap 英文原文 | icon chevronLeft | main（最大的按钮）| leave（不打了，回首页）| press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
         {
             readonly Queue<string> steps = new();
@@ -188,6 +188,15 @@ namespace Badie.Editor
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
                     case "tap":
                         if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
+                        left = 0.05f;
+                        break;
+                    case "icon":
+                        if (!Robot.Icon(rest)) Debug.Log("BADIE 出错 没找到图标 " + rest);
+                        left = 0.05f;
+                        break;
+                    case "leave": App.App.One.Leave(); left = 0.05f; break;
+                    case "main":
+                        if (!Robot.Main()) Debug.Log("BADIE 出错 没有大按钮");
                         left = 0.05f;
                         break;
                     case "press":

@@ -743,7 +743,7 @@ namespace Badie.App
         readonly Sketch bars;
         string foe = "", note = "";
         int shown = -1;
-        bool lying;
+        bool lying, flipped;
         float close;
 
         public Aside(Online net)
@@ -785,7 +785,7 @@ namespace Badie.App
         }
         public void Resize(Vector2 size, Rect safe, bool lying)
         {
-            this.lying = lying;
+            (this.lying, flipped) = (lying, false);
             const float edge = 14;
             this.Pin(Mathf.Max(edge, safe.xMin), Mathf.Max(edge, safe.yMin), Mathf.Max(edge, size.x - safe.xMax), Mathf.Max(edge, size.y - safe.yMax));
             bars.Pin(206, 66);
@@ -870,7 +870,15 @@ namespace Badie.App
                 shown = strength;
                 bars.MarkDirtyRepaint();
             }
-            said.Pin(0, playing ? 108 : 0);
+            // 横着拿看成绩单：右边是成绩，说话的按钮挪到左边
+            var left = lying && !playing;
+            if (left != flipped)
+            {
+                flipped = left;
+                talk.Pin(left ? 0 : (float?)null, 0, left ? (float?)null : 58);
+                menu.Pin(left ? 0 : (float?)null, 52, left ? (float?)null : 4);
+            }
+            said.Pin(left ? 62 : 0, playing ? 108 : left ? 4 : 0);
             if (m.Phase != Phase.Rally)
             {
                 Pop(ref mine, true);
@@ -1224,6 +1232,8 @@ namespace Badie.App
             var here = v.Live && Net.State == Online.Link.Playing;
             // 打到一半没了的
             var broken = bout.Match.Phase != Phase.Over;
+            // 没打完就没有收场的镜头，场地还在后面：压暗，不和人叠在一起
+            if (broken) style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.62f);
             var wide = Lying ? Mathf.Min(400, app.Size.x * 0.48f) : app.Size.x - 32;
             var (box, gap) = Lying ? (new Vector2(70, 54), 7) : (new Vector2(92, 74), 10);
             var says = broken ? Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("{name} left the match", ("name", foe)) : bout.Won ? Say("You beat {name}", ("name", foe)) : Say("{name} won this one", ("name", foe));
@@ -1243,9 +1253,10 @@ namespace Badie.App
             if (!broken)
             {
                 VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2).Size(null, Lying ? 50 : 56).Pad(16, 0).Grow().Gap(right: 2).With(
-                    Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New best"), 11)) : null), Ui.Word(value, 18)).Grow());
-                sheet.Add(Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally)).Gap(top: gap));
-                sheet.Add(new Slab(Tone.Butter, 2, 3).Size(null, 44).Pad(18, 0).Gap(top: 6, right: 4).With(new Icon("coins", 20).Gap(right: 8), Ui.Word("+" + bout.Earned, 20).Grow(), Ui.Word(Say("{n} points", ("n", Count(Save.Points))), 14, Tone.Soft)));
+                    Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record && !Lying ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New best"), 11)) : null), Ui.Word(value, 18)).Grow());
+                sheet.Add(Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally), Lying ? new Slab(Tone.Butter, 2).Size(null, 50).Pad(14, 0).With(new Icon("coins", 16).Gap(right: 5), Ui.Word("+" + bout.Earned, 17)) : null).Gap(top: gap));
+                // 横着拿矮：点数和上面两个放一行
+                if (!Lying) sheet.Add(new Slab(Tone.Butter, 2, 3).Size(null, 44).Pad(18, 0).Gap(top: 6, right: 4).With(new Icon("coins", 20).Gap(right: 8), Ui.Word("+" + bout.Earned, 20).Grow(), Ui.Word(Say("{n} points", ("n", Count(Save.Points))), 14, Tone.Soft)));
             }
 
             void Home()
@@ -1262,7 +1273,7 @@ namespace Badie.App
                 var go = Go(Net.Again == 1 ? Say("Waiting for {name}…", ("name", foe)) : Net.Again == 2 ? Say("{name} wants to play again", ("name", foe)) : Say("Play again"), Net.Again == 1 ? "" : "play", Net.More);
                 go.SetEnabled(Net.Again != 1);
                 sheet.Add(go);
-                if (paired) side = Half(next, () => Net.Seek(v.Way));
+                if (paired) side = Plain(next, () => Net.Seek(v.Way), Ui.Fit(next, 17, wide - 190));
             }
             else if (paired) sheet.Add(Go(next, "bolt", () => Net.Seek(v.Way)));
             else if (v.Live) sheet.Add(Notice(Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("Your friend has left."), false, Tone.Peach).Gap(top: gap, right: 4));
@@ -1272,7 +1283,7 @@ namespace Badie.App
                 Net.Quit();
                 app.Go(new Arena(app));
             });
-            sheet.Add(Ui.Row(Half(Say("Back"), Home).Grow().Gap(right: 5), side.Grow()).Gap(top: gap, right: 4));
+            sheet.Add(Ui.Row(Plain(Say("Back"), Home).Gap(right: 5), side.Grow()).Gap(top: gap, right: 4));
             if (slide)
             {
                 var i = 0;

@@ -33,6 +33,31 @@ namespace Badie.App
             return found != null && found.Poke();
         }
 
+        /// <summary>点图标按钮：比如 chevronLeft</summary>
+        public static bool Icon(string name)
+        {
+            Slab found = null;
+            Root.Query<Icon>().ForEach(i =>
+            {
+                if (found != null || i.Name != name) return;
+                for (VisualElement e = i; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
+                for (VisualElement e = i; e != null; e = e.parent) if (e is Slab s && s.CanPoke) { found = s; return; }
+            });
+            return found != null && found.Poke();
+        }
+        /// <summary>点这一页最大的那个按钮</summary>
+        public static bool Main()
+        {
+            Slab found = null;
+            float Area(VisualElement e) => e.worldBound.width * e.worldBound.height;
+            Root.Query<Slab>().ForEach(s =>
+            {
+                for (VisualElement e = s; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
+                if (s.CanPoke && s.worldBound.height > 40 && (found == null || Area(s) > Area(found))) found = s;
+            });
+            return found != null && found.Poke();
+        }
+
         /// <summary>点这个位置（界面上的点）</summary>
         public static bool Press(Vector2 at)
         {

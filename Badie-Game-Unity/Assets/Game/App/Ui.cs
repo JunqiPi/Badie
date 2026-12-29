@@ -213,6 +213,7 @@ namespace Badie.App
         }
         public string Name
         {
+            get => name;
             set
             {
                 if (name == value) return;
