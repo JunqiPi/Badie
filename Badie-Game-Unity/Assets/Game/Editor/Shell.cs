@@ -90,7 +90,9 @@ namespace Badie.Editor
             App.App.Tongue = Arg("-lang", "zh-Hans");
             App.App.Step = 1 / 60f;
             Indic.On();
-            Robot.Prepare("drive", Arg("-save", ""), Arg("-star", ""));
+            // -keep：接着上一次的存档，看关掉重开东西还在不在
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-keep") >= 0) App.App.Slot = "drive";
+            else Robot.Prepare("drive", Arg("-save", ""), Arg("-star", ""));
 #if !BADIE_CN
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-fake") >= 0) Fakes.Use();
 #endif
