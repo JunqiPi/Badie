@@ -100,8 +100,18 @@ jobs:
           # 第一次打开的人：英文，先捏一个自己再上场
           run first "" "wait 5; shot home; tap Play {name}; wait 2; shot maker; tap Play {name}; wait 2; shot enter; until rally; shot rally"
           # 打过一阵的人：中文，竖着打到杀球特写，横过来接着打完一局五分的，出成绩单
-          run played 1240,4,5 "wait 5; shot home; tap Play {name}; until rally; shot rally; until cut; shot cut; turn left; until rally; shot lying; turn portrait; until over; wait 2; shot over; tap Back; wait 2; turn left; shot home-lying" \
+          run played 1240,4,5 "wait 5; shot home; tap Play {name}; wait 1; tap Play {name}; until rally; shot rally; until cut; shot cut; turn left; until rally; shot lying; turn portrait; until over; wait 2; shot over; tap Back; wait 2; turn left; shot home-lying" \
             -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+          # 真的用手指点：首页 → 捏人 → 上场，挥拍，横过来再挥。游戏自己不动，只记点到了什么
+          touch=(-project Badie-Game-Unity/Tools/touch/Touch.xcodeproj -scheme Touch -destination "id=$PHONE" -derivedDataPath build-touch)
+          if xcodebuild build-for-testing "${touch[@]}" > out/touch-build.log 2>&1; then
+            run touch 1240,4,5 "wait 5; shot home; watch 60; shot end" &
+            for _ in $(seq 60); do [ -e out/touch-home.png ] && break; sleep 1; done; sleep 2
+            xcodebuild test-without-building "${touch[@]}" > out/touch-test.log 2>&1 || { tail -20 out/touch-test.log; echo touch-test >> bad; }
+            wait
+            grep -a "BADIE 页\|BADIE 手指\|BADIE 我" out/touch.log | head -60
+            grep -aq "BADIE 我打到第" out/touch.log || echo touch-swing >> bad
+          else tail -20 out/touch-build.log; echo touch-build >> bad; fi
           for l in zh-Hant ja ko th hi vi; do run $l 1240,4,5 "wait 5; shot home" -AppleLanguages "($l)"; done
           [ ! -e bad ] || { echo "有问题的：$(tr '\n' ' ' < bad)"; exit 1; }
 

@@ -11,6 +11,7 @@ namespace Badie.App
     /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build 加了 -drill 的包里才有，正式包里一行都没有。步骤从环境变量读：
     /// BADIE_DO = "wait 3; shot home; tap Play; until rally; auto 8; shot rally"，BADIE_SAVE = 几点,打赢到第几级,打到几分。
     /// shot 只说一声“该拍了”，画面放慢，等外面拍好、放一个 名字.done 到 Documents 里再往下走。
+    /// watch 秒 = 自己不动，记下真的手指点在哪、换到哪页、打到几拍（手指由 Tools/touch 的界面测试来点）。
     /// 每两秒记一次：平均、最慢一帧多少毫秒，声音最响多少
     /// </summary>
     public sealed class Drill : MonoBehaviour
@@ -34,7 +35,9 @@ namespace Badie.App
         readonly float[] heard = new float[1024];
         float left, since, worst, loud;
         int counted;
-        bool auto;
+        bool auto, watching;
+        string page;
+        int side, mine;
         Func<bool> until;
         string shot;
 
@@ -58,9 +61,22 @@ namespace Badie.App
             (since, worst, counted, loud) = (0, 0, 0, 0);
         }
 
+        void Watch()
+        {
+            var where = App.One.Where ?? "比赛";
+            if (where != page) Debug.Log($"BADIE 页 {page} → {where}");
+            page = where;
+            for (var i = 0; i < Input.touchCount; i++)
+                if (Input.GetTouch(i) is { phase: TouchPhase.Began } t) Debug.Log($"BADIE 手指 {t.position.x / Screen.width:0.00},{1 - t.position.y / Screen.height:0.00}");
+            var now = App.One.Bout?.Match.Hitter ?? 0;
+            if (now == 1 && side != 1) Debug.Log($"BADIE 我打到第 {++mine} 拍");
+            side = now;
+        }
+
         void LateUpdate()
         {
             Measure();
+            if (watching) Watch();
             if (auto) robot.Play(Time.unscaledDeltaTime);
             if (shot != null)
             {
@@ -91,6 +107,7 @@ namespace Badie.App
             {
                 case "wait": (left, auto) = (Seconds(), false); break;
                 case "auto": (left, auto) = (Seconds(), true); break;
+                case "watch": (left, auto, watching) = (Seconds(), false, true); break;
                 // 自己打，打到出现这个为止：rally 来回了几拍 | cut 杀球特写 | over 出了成绩单
                 case "until":
                     (left, auto) = (420, true);
