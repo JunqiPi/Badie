@@ -350,7 +350,7 @@ export class Athlete {
           this.arms.push(...was);
           return;
         }
-        const line = ink();
+        const line = this.pop ? plum(2.7) : inked();
         this.lines.push(line);
         for (const m of [this.materials[name], line]) {
           const arm = new THREE.SkinnedMesh(made[i], m);
@@ -459,7 +459,7 @@ export class Athlete {
       set('clip', colours.patch);
       // 推短的两边：发色往深紫里压
       this.materials.under.uniforms.color.value.set(look.hair).lerp(v2.set('#33163f'), 0.95);
-      set('wrist', look.trim);
+      set('wrist', look.accent ?? look.trim);
       const u = this.materials.wear.uniforms;
       u.print.value = look.dye ? PRINTS.indexOf(look.print ?? 'plain') : 0;
       u.dye.value.set(look.dye || look.shirt);
