@@ -1672,7 +1672,7 @@ function Nameplate({ mine, look, name, level, line, small }: { small?: boolean; 
 function Intro({ rival }: { rival: Rival }) {
   return (
     <div className="sticker animate-sheet flex w-full max-w-md items-center gap-3 p-3.5">
-      <Shirt look={rival.look} n={rival.level} />
+      <Shirt look={rival.look} n={rival.level} name={rival.name} />
       <div className="min-w-0">
         <p className="text-headline">{nameOf(rival)} <span className="text-footnote font-bold text-ink-secondary">{placeOf(rival)}</span></p>
         <p className="text-subhead text-ink-secondary">{t(rival.line)}</p>
@@ -1752,7 +1752,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
     <div className="grid gap-4 pb-2">
       <div className="sticker animate-sheet grid gap-4 p-5">
         <div className="flex items-center gap-3">
-          <Shirt look={rival.look} n={rival.level} />
+          <Shirt look={rival.look} n={rival.level} name={rival.name} />
           <div className="min-w-0 flex-1">
             <h2 className="text-title2 text-balance">{away ? t('You were away for too long.') : alone ? t('{name} left the match', { name: nameOf(rival) }) : victory ? t('You beat {name}', { name: nameOf(rival) }) : t('{name} won this one', { name: nameOf(rival) })}</h2>
             <p className="text-footnote font-bold text-ink-secondary">{levelText(rival)}</p>

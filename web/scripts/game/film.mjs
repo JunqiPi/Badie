@@ -27,6 +27,8 @@ try {
     await open();
   }
   const shot = async () => Buffer.from((await page.evaluate(() => window.next())).split(',')[1], 'base64');
+  // 特写切进来以后拍
+  if (q.has('cut')) await page.evaluate(() => { window.cutin(); window.next(10); });
   if (out === 'hits') console.log((await page.evaluate(() => window.hits)).join('\n'));
   else if (/\.jpg$/.test(out)) writeFileSync(out, await shot());
   else {

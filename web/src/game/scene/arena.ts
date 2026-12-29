@@ -3,6 +3,7 @@
 // 颜色按 Badie 的样子来：地胶绿、墨色描边、柠檬和马卡龙色的牌子；球要看得清，所以对面背后压暗、上面更暗
 
 import * as THREE from 'three';
+import { OFFICIALS, official, spectator } from './seated.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURT, netHeight } from '../physics.ts';
 import { RIVALS } from '../rivals.ts';
@@ -401,6 +402,7 @@ export class Stands {
           float beat = mix(sin(time * (5. + 3. * aPhase) + aPhase * 40.), pulse, groove * step(.3, fract(aPhase * 7.)));
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来
+          ${POP ? '// 三种发型，每个人只留一种，其余的缩成一点\n          float cut = 1. + floor(fract(aPhase * 13.7) * 3.);\n          if (kind.y > .5 && abs(kind.y - cut) > .5) transformed = vec3(0., .6, 0.);' : ''}
           float hand = smoothstep(.2, .34, position.z) * step(1.5, k) * step(k, 2.5) * step(position.y, .45);
           transformed.y += hand * excite * (.45 + .2 * beat) * step(.5, aPhase);
           transformed.x += position.y * .04 * sin(time * .7 + aPhase * 20.);`,
@@ -832,8 +834,10 @@ function judges(fan: THREE.BufferGeometry) {
   g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
   const body = pooled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 2.4);
   const seat = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.6 });
+  let who = 0;
   const put = (x: number, y: number, z: number, ry: number, chair = true) => {
-    const m = new THREE.Mesh(g, body);
+    const m = POP ? official(OFFICIALS[who === 0 ? 0 : 1 + (who % 3)], body) : new THREE.Mesh(g, body);
+    who++;
     m.position.set(x, y, z);
     m.rotation.y = ry;
     m.castShadow = true;
@@ -957,7 +961,7 @@ function bake(group: THREE.Group) {
 export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeometry, accent: string, detail: number): Arena {
   const group = new THREE.Group();
   const net = new Net();
-  const stands = new Stands(fan, detail, accent);
+  const stands = new Stands(POP ? spectator() : fan, detail, accent);
   const screen = new Screen();
   const umpire = chair();
   umpire.position.set(-4.15, 0, 0);

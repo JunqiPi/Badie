@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { Athlete } from './athlete.ts';
 import { B } from './athlete.ts';
 import { screen, SUN } from './toon.ts';
+import { POP } from '../style.ts';
 
 export type CutKind = 'smash' | 'save' | 'finish';
 /** 一共多少秒 */
@@ -179,13 +180,14 @@ export class CutIn {
     // 得分那张连肩膀一起拍，别的只拍眉眼到嘴
     const bust = kind === 'finish';
     const flip = Math.sign(who.root.scale.x) * turn;
-    const middle = by(0, bust ? 0.045 : 0.05, 0.02).add(who.pos[B.Head]).applyMatrix4(matrixWorld);
+    const middle = by(0, POP ? (bust ? 0.03 : 0.028) : bust ? 0.045 : 0.05, 0.02).add(who.pos[B.Head]).applyMatrix4(matrixWorld);
     const way = by(flip * 0.42, 0.02, 1).normalize().transformDirection(matrixWorld);
-    this.camera.position.copy(middle).addScaledVector(way, 1.25 * k);
+    this.camera.position.copy(middle).addScaledVector(way, (POP ? 2.2 : 1.25) * k);
     // 头歪的时候镜头只跟一半：留一点歪，才像在使劲
     this.camera.up.copy(by(0, 1, 0).transformDirection(matrixWorld)).lerp(new THREE.Vector3(0, 1, 0), 0.5).normalize();
-    this.camera.near = (bust ? 0.7 : 0.95) * k;
-    this.camera.fov = bust ? 25 : 17;
+    this.camera.near = (POP ? 1.4 : bust ? 0.7 : 0.95) * k;
+    // 潮玩人物的头大一倍，镜头退远些
+    this.camera.fov = POP ? (bust ? 23 : 12.5) : bust ? 25 : 17;
     this.camera.updateProjectionMatrix();
     this.camera.lookAt(middle);
     // 只留这个人和灯
@@ -243,8 +245,8 @@ export class CutIn {
     u.big.value = at.half * { smash: 2.45, save: 2.45, finish: 2.5 }[kind];
     // 笑的那张整个头冲出上沿；使劲那张只要眉眼，关在色带里
     u.pop.value = kind === 'finish' ? 1 : 0;
-    u.tint.value.fromArray(mine ? [0.831, 0.953, 0.247] : [1, 0.49, 0.42]);
-    u.deep.value.fromArray(mine ? [0.62, 0.76, 0.1] : [0.87, 0.29, 0.25]);
+    u.tint.value.fromArray(mine ? [0.831, 0.953, 0.247] : POP ? [1, 0.31, 0.62] : [1, 0.49, 0.42]);
+    u.deep.value.fromArray(mine ? [0.62, 0.76, 0.1] : POP ? [0.66, 0.1, 0.58] : [0.87, 0.29, 0.25]);
     this.shoot(renderer, scene, who, mine ? -1 : 1, kind);
   }
 

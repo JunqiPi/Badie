@@ -1,4 +1,6 @@
 // 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
+import type * as THREE from 'three';
+import type { CutIn, CutKind } from '../../src/game/scene/cutin.ts';
 import { Match, learn } from '../../src/game/match.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
 import { OPPONENTS } from '../../src/game/roster.ts';
@@ -37,6 +39,13 @@ if (q.has('find')) for (let left = num('nth', 1), i = 0; found < 0 && i < 200 / 
 }
 Object.assign(window, {
   stage, match, hits, found,
+  // cut=smash|save|finish：切一张特写进来；side=-1 是对面的
+  cutin() {
+    const s = stage as unknown as { cut: CutIn; renderer: THREE.WebGLRenderer; scene: THREE.Scene };
+    const mine = num('side', 1) === 1;
+    (mine ? stage.me : stage.foe).figure.face.draw(q.get('cut') === 'finish' ? 'happy' : 'effort', 1, 0);
+    s.cut.play(q.get('cut') as CutKind, (mine ? stage.me : stage.foe).figure, mine, s.renderer, s.scene);
+  },
   next(n = 1) {
     for (let i = 0; i < n; i++) stage.tick(step);
     // near=角度：贴着自己这边的人拍，0 是正面，180 是背后

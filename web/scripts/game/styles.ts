@@ -1,6 +1,7 @@
 // 给捏人界面拍发型小图：刘海一条、后发一条，每格一款，顺序照 features.ts。用 styles.mjs 跑，存成 public/game/hair/fronts.webp、backs.webp
 import * as THREE from 'three';
 import { BACKS, BOTTOMS, FRONTS, SHOWN, TOPS } from '../../src/game/features.ts';
+import { CREW, toy } from '../../src/game/scene/crew.ts';
 import type { Look } from '../../src/game/rivals.ts';
 import { Athlete, B, loadAthlete } from '../../src/game/scene/athlete.ts';
 import { POP } from '../../src/game/style.ts';
@@ -49,12 +50,37 @@ async function strip(looks: Partial<Look>[], turn: number, high: number, far: nu
   return out.toDataURL('image/webp', 0.8);
 }
 
+/** 头像：每人一格，底色照这个人的主色，带网点 */
+async function faces() {
+  const out = document.createElement('canvas');
+  const names = Object.keys(CREW);
+  out.width = CELL * names.length;
+  out.height = CELL;
+  const c = out.getContext('2d')!;
+  const dull = (x: string) => { const n = new THREE.Color(x).getHSL({ h: 0, s: 0, l: 0 }); return n.s < 0.25 || n.l < 0.22 || n.l > 0.8; };
+  for (const [i, name] of names.entries()) {
+    const me = CREW[name];
+    const base = new THREE.Color([me.trim, me.shorts, me.accent, me.shirt].find((x) => x && !dull(x)) ?? '#fc4f90');
+    c.fillStyle = `#${base.getHexString()}`;
+    c.fillRect(i * CELL, 0, CELL, CELL);
+    c.fillStyle = `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.32).getHexString()}`;
+    for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) { const r = 4.6 - (x + y) * 0.24; if (r > 0.5) { c.beginPath(); c.arc(i * CELL + x * 10 + (y % 2) * 5, y * 10, r, 0, 7); c.fill(); } }
+    const strip_ = await strip([toy({ ...plain, name })], 20, 1.665 * me.height / 1.775 + (['afro', 'flat', 'mohawk'].includes(me.back ?? '') || me.front === 'pomp' ? 0.05 : 0), 2.95);
+    const img = new Image();
+    img.src = strip_;
+    await img.decode();
+    c.drawImage(img, i * CELL, 0);
+  }
+  return out.toDataURL('image/webp', 0.86);
+}
+
 const wear: Partial<Look> = { skin: '#fdc0a5', hair: '#6b4a8a', front: 'doll', back: 'bob', shirt: '#fc4f90', trim: '#5c225c', shorts: '#7b5cff', accent: '#fde134', shoes: '#ffffff', eye: '#2fa89a' };
 if (POP) SUN.set(-2.2, 6.5, 7).normalize();
 (window as unknown as { shots: Record<string, string> }).shots = POP ? {
   fronts: await strip(FRONTS.map((front) => ({ ...wear, front, back: 'short' })), 24, 1.72, 2.65),
   backs: await strip(BACKS.map((back) => ({ ...wear, front: 'none', back })), 142, 1.66, 3.25),
   tops: await strip(TOPS.map((top) => ({ ...wear, top, bottom: 'wide' })), 20, 1.225, 2.05),
+  faces: await faces(),
   bottoms: await strip(BOTTOMS.map((bottom) => ({ ...wear, top: 'tee', bottom })), 20, 0.60, 3.9),
 } : {
   fronts: await strip(FRONTS.slice(0, SHOWN.front).map((front) => ({ front, back: 'short' })), 24, 1.7, 1.62),

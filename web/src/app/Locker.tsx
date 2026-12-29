@@ -11,7 +11,8 @@ import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, traine
 import { jumpTips, ratingName } from '../game/words';
 import { priceOf } from '../game/price';
 import { itemId, type GameSave, type Kind } from './gameSave';
-import { levelText, personName, Shirt, Tee } from './GameHud';
+import { levelText, personName, Portrait, Shirt, Tee } from './GameHud';
+import { POP } from '../game/style';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { Badge } from './Ladder';
@@ -250,7 +251,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
     <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
       <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
       <div className="flex items-center gap-3 rounded-2xl border-2 border-stroke bg-lime p-3 text-on-accent">
-        <Shirt look={rival.look} n={rival.level} />
+        <Shirt look={rival.look} n={rival.level} name={rival.name} />
         <div className="min-w-0">
           <p className="truncate text-headline">{personName(rival.name)}</p>
           <p className="text-footnote font-bold">{t(rival.line)}</p>
@@ -261,7 +262,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
           <li key={r.level}>
             <button type="button" role="radio" aria-checked={r.level === rival.level} onClick={() => onRival(r)}
                     className={`press flex w-full items-center gap-2.5 rounded-2xl border-2 px-2.5 py-1 text-left ${r.level === rival.level ? 'border-stroke bg-surface-muted' : 'border-divider bg-surface'}`}>
-              <Shirt look={r.look} n={r.level} small />
+              <Shirt look={r.look} n={r.level} name={r.name} small />
               <span className="min-w-0 flex-1">
                 <b className="block truncate text-subhead">{personName(r.name)}</b>
                 <span className="block truncate text-footnote text-ink-secondary">{levelText(r)}</span>
@@ -394,6 +395,14 @@ function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) 
       <svg viewBox="0 0 56 56" aria-hidden="true" className="size-9">
         <path d="M19 6 5 13l5 13 6-2.5V50h24V23.5l6 2.5 5-13-14-7c-1.5 4-4.5 6-9 6s-7.5-2-9-6Z" fill="#ffffff" {...ink} strokeDasharray="4 3" />
       </svg>
+    );
+  }
+  if (POP && kind === 'player' && id !== 'you') {
+    return (
+      <span className="relative block">
+        <Portrait name={playerOf(id).name} className="size-10" />
+        <b className="absolute -right-1.5 -bottom-1 rounded-md border-2 border-stroke bg-surface px-1 text-[0.6875rem] leading-tight font-black tabular-nums">{value}</b>
+      </span>
     );
   }
   return (

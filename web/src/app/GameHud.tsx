@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode, type Ref } from 'react';
 import type { Device } from '../game/input';
 import type { Look, Rival } from '../game/rivals';
+import { POP, PORTRAITS } from '../game/style';
 import type { Intent, Stroke } from '../game/strokes';
 import type { Steer } from '../game/course';
 import { controls, lessons, strokeName, tips } from '../game/words';
@@ -130,7 +131,14 @@ export function Tee({ look, children, className }: { look: Pick<Look, 'shirt' | 
 }
 
 /** 号码衣 */
-export function Shirt({ look, n, small = false }: { look: Look; n: number; small?: boolean }) {
+/** 球员头像：新画风才有，名单里没有的人回 null */
+export function Portrait({ name, className }: { name: string; className: string }) {
+  const i = POP ? PORTRAITS.indexOf(name.toLowerCase().split(' ')[0]) : -1;
+  return i < 0 ? null : <i aria-hidden="true" className={`block shrink-0 rounded-xl border-2 border-stroke bg-no-repeat ${className}`} style={{ backgroundImage: 'url(/game/pop/icons/faces.webp)', backgroundSize: `${PORTRAITS.length * 100}% 100%`, backgroundPositionX: `${(i / (PORTRAITS.length - 1)) * 100}%` }} />;
+}
+
+export function Shirt({ look, n, name, small = false }: { look: Look; n: number; name?: string; small?: boolean }) {
+  if (POP && name && PORTRAITS.includes(name.toLowerCase().split(' ')[0])) return <Portrait name={name} className={small ? 'size-11' : 'size-16'} />;
   return (
     <span aria-hidden="true" className={`relative grid shrink-0 place-items-center ${small ? 'size-10' : 'size-14'}`}>
       <Tee look={look} className="absolute inset-0 size-full" />
