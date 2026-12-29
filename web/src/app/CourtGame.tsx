@@ -1392,6 +1392,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       ref={frame}
       aria-label={t('Badminton Together')}
       data-game={mode}
+      data-pop={POP || undefined}
+      style={POP ? ({ '--game-court': '#0b86b8' } as React.CSSProperties) : undefined}
       className={playing ? 'game-shell fixed inset-0 z-50 text-ink' : 'sticker relative isolate h-[clamp(27rem,calc(100svh-7rem-var(--tabbar)),52rem)] overflow-hidden rounded-[28px]! bg-[#17122a]!'}
     >
       <div className={playing ? 'game-court' : 'absolute inset-0'}>

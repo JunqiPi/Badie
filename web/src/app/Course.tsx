@@ -64,7 +64,7 @@ export function Motion({ move, touch }: { move: Move; touch: boolean }) {
   const pad = move === 'spot';
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" data-move={move} className={`game-motion size-16 shrink-0 rounded-2xl border-2 border-stroke text-on-accent ${tint}`} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
-      {pad && touch && <g strokeWidth="2.4"><rect x="7" y="17" width="23" height="30" rx="3" fill="#1fa97b" /><path d="M18.5 17v20M7 37h23" stroke="#fff" strokeWidth="1.6" /><circle data-part="spot" cx="12" cy="23" r="4.6" fill="var(--color-lime)" /></g>}
+      {pad && touch && <g strokeWidth="2.4"><rect x="7" y="17" width="23" height="30" rx="3" fill="var(--game-court, #1fa97b)" /><path d="M18.5 17v20M7 37h23" stroke="#fff" strokeWidth="1.6" /><circle data-part="spot" cx="12" cy="23" r="4.6" fill="var(--color-lime)" /></g>}
       {pad && !touch && <g data-part="key"><rect x="6" y="21" width="22" height="22" rx="6" fill="#fff" /><path d="m13 38 4-12 4 12M14.4 34h5.2" strokeWidth="2.8" /></g>}
       <g transform={pad ? 'translate(14 0)' : undefined}>
         {move === 'tap' || move === 'hold' ? <circle data-part="ring" cx="32" cy="32" r="17" /> : <path data-part="trail" d={move === 'down' || move === 'jump' ? 'M32 17v30M24.5 40l7.5 7.5 7.5-7.5' : move === 'left' ? 'M44 47 22 18M20.5 28 21 16.6l10.6 4' : move === 'right' ? 'M20 47 42 18M43.5 28 43 16.6l-10.6 4' : 'M32 47V17M24.5 24l7.5-7.5 7.5 7.5'} opacity="0.32" />}

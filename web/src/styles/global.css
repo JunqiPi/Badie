@@ -596,7 +596,7 @@ html[data-playing] {
 .game-jump[hidden] { display: none; }
 .game-jump:active { translate: 2px 3px; box-shadow: 1px 1px 0 #17140f; }
 /* 手机上选落点的小球场：对面半场，底边是网 */
-.game-aim { position: absolute; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: max(1.25rem, env(safe-area-inset-left)); width: 6.5rem; height: 7.75rem; border: 3px solid #17140f; border-radius: 18px; background: #1fa97b; box-shadow: 3px 4px 0 #17140f; pointer-events: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; animation: pop 220ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+.game-aim { position: absolute; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: max(1.25rem, env(safe-area-inset-left)); width: 6.5rem; height: 7.75rem; border: 3px solid #17140f; border-radius: 18px; background: var(--game-court, #1fa97b); box-shadow: 3px 4px 0 #17140f; pointer-events: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; animation: pop 220ms cubic-bezier(0.2, 1.3, 0.4, 1); }
 .game-aim[hidden] { display: none; }
 /* 训练里亮着的那一块，在小球场上也标出来 */
 .game-aim u { position: absolute; inset: var(--zt, 0) var(--zr, 0) var(--zb, 0) var(--zl, 0); display: none; border: 2px solid #17140f; border-radius: 5px; background: var(--color-lime); pointer-events: none; }
@@ -791,6 +791,12 @@ html[data-playing] {
 .game-cut[data-shape='flat'] { top: 41.5%; width: 26%; font-size: 3.3cqi; }
 @keyframes game-cut { 0% { opacity: 0; transform: translateX(var(--from, 3rem)); } 11% { opacity: 1; transform: none; } 86% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--from, 3rem)); } }
 .game-cut:not([data-mine]) { --from: -3rem; }
+
+/* 新画风：场馆外面一圈也是夜里的紫色，带一层网点；直接写在底上的字换成浅色 */
+.game-shell[data-pop] { background: radial-gradient(circle, #3a1c86 1.6px, transparent 1.9px) 0 0 / 16px 16px, linear-gradient(160deg, #2a1266, #190a42 70%); }
+.game-shell[data-pop] > .game-keys, .game-shell[data-pop] > .game-bar { color: #fff7ee; }
+.game-shell[data-pop] > .game-bar :where(button, a, input) { color: var(--color-ink); }
+.game-shell[data-pop] > .game-keys { --color-ink-secondary: #c9b6f5; }
 
 /* 贴在场上的标签：位置每帧由脚本改 */
 .game-tag { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 0.3em; padding: 0.15em 0.55em; border: 2px solid #17140f; border-radius: 999px; background: #ffffff; color: #17140f; font-size: clamp(0.75rem, 1.05cqi, 1.125rem); font-weight: 800; white-space: nowrap; pointer-events: none; will-change: transform; }

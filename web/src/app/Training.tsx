@@ -32,7 +32,7 @@ function Plan({ id, className }: { id: DrillId; className: string }) {
   const { lit, path, feed } = PLAN[id];
   return (
     <svg viewBox="0 0 40 57" aria-hidden="true" className={className} fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="1.25" y="1.25" width="37.5" height="54.5" rx="5" fill="#1fa97b" stroke="#17140f" strokeWidth="2.5" />
+      <rect x="1.25" y="1.25" width="37.5" height="54.5" rx="5" fill="var(--game-court, #1fa97b)" stroke="#17140f" strokeWidth="2.5" />
       <path d="M4 4v49M36 4v49M4 10h32M4 47h32M20 4v14M20 39v14M4 18h32M4 39h32" stroke="#fff" strokeOpacity="0.45" />
       {lit.map((d) => <path key={d} d={d} fill="#d4f33f" stroke="#17140f" strokeWidth="1.6" />)}
       <path d="M2 28.5h36" stroke="#17140f" strokeWidth="2.6" />
