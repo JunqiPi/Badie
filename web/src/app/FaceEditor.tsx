@@ -135,7 +135,7 @@ function HairPage({ face, onChange, onView }: { face: Features; onChange: (f: Fe
 function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs'; names: string[]; value: number; onChange: (i: number) => void }) {
   const picked = useRef<HTMLButtonElement>(null);
   // 打开这一页时，选中的那格要看得见
-  useEffect(() => picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), []);
+  useEffect(() => { picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []);
   return (
     <div role="radiogroup" aria-label={name} className="grid min-w-0 gap-1.5">
       <span aria-hidden="true" className="text-footnote font-bold text-ink-secondary">{name}</span>
