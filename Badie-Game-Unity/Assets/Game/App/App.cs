@@ -79,7 +79,7 @@ namespace Badie.App
             eye.targetTexture = Paper;
             Measure(true);
             Lettering.Local = Type.Own;
-            Stage = new Stage(eye, n => Resources.Load<TextAsset>(n == "props" ? "art/props" : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
+            Stage = new Stage(eye, n => Resources.Load<TextAsset>(n.StartsWith("props") ? "art/" + n : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
             Stage.CityName = c => Say(c);
             Stage.Rehearse(Resources.Load<TextAsset>("game/cheers").bytes);
             // 自动截图的时候不出声

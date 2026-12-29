@@ -25,7 +25,7 @@ namespace Badie.Editor
             var to = Arg("-out", "poster");
             var camera = new GameObject("eye").AddComponent<Camera>();
             camera.targetTexture = new RenderTexture(1800, 1800, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
-            using var stage = new Stage(camera, n => Resources.Load<TextAsset>(n == "props" ? "art/props" : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
+            using var stage = new Stage(camera, n => Resources.Load<TextAsset>(n.StartsWith("props") ? "art/" + n : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
             stage.Play(new Match(RosterRules.Opponents[3], new Rules.Options { Random = new Seeded(7).Next }), View.Behind, "You", new Outfit());
             for (var i = 0; i < 30; i++) stage.Tick(1 / 60f);
             var cut = typeof(Stage).GetField("cut", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stage);

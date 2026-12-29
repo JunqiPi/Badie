@@ -32,7 +32,9 @@ namespace Badie.Scene
             banner.SetFloat("_Lit", 1);
             banner.SetFloat("_Reach", 2.2f);
             plane = new Mesh { name = "screen" };
-            plane.vertices = new[] { new Vector3(-4.8f, 6.15f, 19.4f), new Vector3(4.8f, 6.15f, 19.4f), new Vector3(-4.8f, 8.85f, 19.4f), new Vector3(4.8f, 8.85f, 19.4f) };
+            // 霓虹场馆的看台矮，大屏挂到看台前面，高一点，露出后面的窗
+            var (low, far) = Rules.Style.Pop ? (8.05f, 15.1f) : (6.15f, 19.4f);
+            plane.vertices = new[] { new Vector3(-4.8f, low, far), new Vector3(4.8f, low, far), new Vector3(-4.8f, low + 2.7f, far), new Vector3(4.8f, low + 2.7f, far) };
             plane.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
             plane.colors32 = new Color32[4];
             plane.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };

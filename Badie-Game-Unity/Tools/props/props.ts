@@ -7,6 +7,7 @@ import { buildArena } from 'game/scene/arena.ts';
 import { makeRacket, makeShuttle } from 'game/scene/gear.ts';
 import { Prize } from 'game/scene/prize.ts';
 import { Stringer } from 'game/scene/stringer.ts';
+import { POP } from 'game/style.ts';
 
 type Any = any;
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c') as HTMLCanvasElement });
@@ -89,6 +90,9 @@ const png = (name: string, c: HTMLCanvasElement) => (files[name] = c.toDataURL('
 
 // ———— 场馆。远的（看台、屋顶、墙）和近的（挡板、裁判、包，要投影子）分两个
 const far = new Bag('far'), near = new Bag('near'), boards = new Bag('boards'), net = new Bag('net'), tape = new Bag('tape'), haze = new Bag('haze'), banners = new Bag('banners'), pennants = new Bag('pennants');
+// 霓虹场馆才有的：窗外的夜景、灯带的亮芯和光晕、裁判（带描边）和他们的脸
+const panes = new Bag('panes'), tubes = new Bag('tubes'), halos = new Bag('halos'), judges = new Bag('judges'), faces = new Bag('faces');
+const views: HTMLCanvasElement[] = [], masks: HTMLCanvasElement[] = [];
 const { stands, screen } = arena;
 const special = new Set<THREE.Object3D>([stands.fans, stands.sticks, stands.flashes, screen.mesh, ...screen.pennants.group.children, ...screen.banners.group.children, ...arena.net.group.children.slice(0, 3)]);
 
@@ -106,10 +110,48 @@ function pooledReach(m: Any) {
 const boardMaps: { image: HTMLCanvasElement; fill: string; type: string }[] = [];
 let groundSeen = false;
 const m4 = new THREE.Matrix4();
+/** 霓虹场馆里和别的不一样的几种，认出来就放好 */
+function odd(o: Any): boolean {
+  const mat = o.material, g = o.geometry, uv = g.attributes.uv;
+  // 裁判的描边：粗细记在身子上
+  if (mat.isShaderMaterial) return mat.side === THREE.BackSide;
+  if (g.attributes.line) {
+    const vc = g.attributes.color;
+    judges.add(g, o.matrixWorld, (i) => ({ color: new THREE.Color(vc.getX(i), vc.getY(i), vc.getZ(i)), a: mat.roughness, u: reachOf(mat), v: 4.4 }));
+    return true;
+  }
+  if (!mat.isMeshBasicMaterial) return false;
+  if (o.isInstancedMesh && mat.toneMapped === false) {
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m4);
+      const m = m4.clone().premultiply(o.matrixWorld);
+      // 灯带的两头和里侧看不见，光晕只要一片
+      if (mat.map) halos.add(g, m, (k) => ({ color: mat.color, u: uv.getX(k), v: uv.getY(k) }));
+      else tubes.add(g, m, () => ({ color: mat.color }));
+    }
+    return true;
+  }
+  if (!mat.map) return false;
+  const [bag, all] = mat.transparent ? [faces, masks] : [panes, views];
+  if (!all.includes(mat.map.image)) all.push(mat.map.image);
+  const row = all.indexOf(mat.map.image);
+  bag.add(g, o.matrixWorld, (i) => ({ color: WHITE, a: row / 255, u: uv.getX(i), v: uv.getY(i) }));
+  return true;
+}
+/** 几张一样大的画从上到下拼成一张，贴图坐标跟着挪 */
+function stack(name: string, bag: Bag, all: HTMLCanvasElement[]) {
+  const c = document.createElement('canvas');
+  c.width = all[0].width;
+  c.height = all[0].height * all.length;
+  all.forEach((q, i) => c.getContext('2d')!.drawImage(q, 0, i * q.height));
+  for (const d of bag.data) d[11] = 1 - (Math.round(d[9] * 255) + 1 - d[11]) / all.length;
+  png(name, c);
+}
 arena.group.traverse((o: Any) => {
   if (!o.isMesh || special.has(o)) return;
   if (o.geometry.type === 'PlaneGeometry' && o.receiveShadow && o.geometry.parameters.width === 46) { groundSeen = true; return; }
   const list = Array.isArray(o.material) ? o.material : [o.material];
+  if (POP && !Array.isArray(o.material) && odd(o)) return;
   if (list[0].isShaderMaterial) {
     const uv = o.geometry.attributes.uv;
     haze.add(o.geometry, o.matrixWorld, (i) => ({ color: WHITE, u: uv.getX(i), v: uv.getY(i) }));
@@ -127,7 +169,7 @@ arena.group.traverse((o: Any) => {
     bag.add(g, m, (i) => {
       color.copy(mat.color).multiplyScalar(1 / top).multiply(tint);
       if (vc) color.multiply(new THREE.Color(vc.getX(i), vc.getY(i), vc.getZ(i)));
-      return { color: color.clone(), a: mat.roughness ?? 1, u: lit ? reach : -top, v: mat.side === THREE.BackSide ? 1 : 0 };
+      return { color: color.clone(), a: mat.roughness ?? 1, u: lit ? reach : -top, v: POP ? (lit && mat.emissive.r + mat.emissive.g > 0 ? mat.emissiveIntensity : 0) : mat.side === THREE.BackSide ? 1 : 0 };
     }, cull);
   };
   if (Array.isArray(o.material)) {
@@ -156,10 +198,14 @@ arena.group.traverse((o: Any) => {
   } else put(o.geometry, o.material, o.matrixWorld);
 });
 if (!groundSeen) throw new Error('没认出地面');
+if (POP) {
+  stack('skyline', panes, views);
+  stack('faces', faces, masks);
+}
 
 // 挡板上的字：四条拼一张。红 = 字和边，绿 = 拼缝。颜色在着色器里给，对面那条才能跟着对手换
 {
-  const fills = ['#17140f', '#17140f', '#c8beff', '#a8d8ff'], types = [accent, '#d4f33f', '#17140f', '#17140f'];
+  const fills = POP ? Array(4).fill('#35125f') : ['#17140f', '#17140f', '#c8beff', '#a8d8ff'], types = POP ? Array(4).fill('#c58cff') : [accent, '#d4f33f', '#17140f', '#17140f'];
   const H = 200;
   const all = document.createElement('canvas');
   all.width = 4096;
@@ -172,20 +218,21 @@ if (!groundSeen) throw new Error('没认出地面');
     // accent 和底色几乎一样，认不出字：换个颜色重画一遍再量
     let src = d;
     let type = types[i];
-    if (i === 0) {
+    const again = i === 0 && !POP;
+    if (again) {
       arena.screen.recolor('#d4f33f');
       type = '#d4f33f';
-      const again = document.createElement('canvas');
-      again.width = 4096; again.height = H;
-      const y = again.getContext('2d')!;
+      const sheet = document.createElement('canvas');
+      sheet.width = 4096; sheet.height = H;
+      const y = sheet.getContext('2d')!;
       y.drawImage(boardMaps[0].image, 0, 1, boardMaps[0].image.width, boardMaps[0].image.height - 2, 0, 0, 4096, H);
       src = y.getImageData(0, 0, 4096, H);
     }
     const [f, t] = [rgb(fills[i]), rgb(type)];
     const long = t.reduce((s, v, k) => s + (v - f[k]) ** 2, 0);
     for (let p = 0; p < 4096 * H; p++) {
-      const a = p * 4 + (i ? i * H * 4096 * 4 : 0);
-      const s = i ? a : p * 4;
+      const a = p * 4 + i * H * 4096 * 4;
+      const s = again ? p * 4 : a;
       const k = f.reduce((q, v, j) => q + (src.data[s + j] - v) * (t[j] - v), 0) / long;
       d.data[a] = byte(Math.max(0, Math.min(1, k)));
       d.data[a + 1] = d.data[a + 2] = 0;
@@ -237,8 +284,9 @@ if (!groundSeen) throw new Error('没认出地面');
 
 // ———— 观众：一个人的网格 + 每个人坐哪、穿什么
 const people = new Bag('fan');
-const kind = fan.attributes.color;
-people.add(fan, new THREE.Matrix4(), (i) => ({ color: WHITE, u: Math.round(kind.getX(i) * 3) }));
+const who = POP ? stands.fans.geometry : fan;
+const kind = who.attributes.kind ?? who.attributes.color;
+people.add(who, new THREE.Matrix4(), (i) => ({ color: WHITE, u: Math.round(kind.getX(i) * 3), v: POP ? kind.getY(i) : 0 }));
 const stick = new Bag('stick');
 stick.add(stands.sticks.geometry, new THREE.Matrix4(), () => ({ color: WHITE }));
 const n = stands.all as number;
@@ -359,7 +407,7 @@ const ambient: number[] = [];
 }
 
 const head = {
-  meshes: [far, near, boards, net, tape, haze, banners, pennants, people, stick, racket, strings, shuttle, ...parts, cup].map((b) => b.done()),
+  meshes: [far, near, boards, net, tape, haze, banners, pennants, ...(POP ? [panes, tubes, halos, judges, faces] : []), people, stick, racket, strings, shuttle, ...parts, cup].map((b) => b.done()),
   fans: n, seats: store(seats), tints: store(tints), ambient,
 };
 const json = new TextEncoder().encode(JSON.stringify(head));

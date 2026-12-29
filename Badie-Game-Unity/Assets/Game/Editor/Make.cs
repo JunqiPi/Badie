@@ -19,8 +19,8 @@ namespace Badie.Editor
             Directory.CreateDirectory("Assets/Game/Settings");
             var into = "Assets/Game/Resources/game";
             Directory.CreateDirectory(into);
-            Directory.CreateDirectory(into + "/hair");
-            foreach (var from in new[] { "", "hair" })
+            foreach (var from in new[] { "hair", "pop/hair", "pop/wear" }) Directory.CreateDirectory(Path.Combine(into, from));
+            foreach (var from in new[] { "", "hair", "pop", "pop/hair", "pop/wear" })
                 foreach (var f in Directory.GetFiles(Path.Combine(Web, from), "*.bin")) File.Copy(f, Path.Combine(into, from, Path.GetFileNameWithoutExtension(f) + ".bytes"), true);
             AssetDatabase.Refresh();
 
@@ -44,7 +44,7 @@ namespace Badie.Editor
             PlayerSettings.companyName = "Badie";
             PlayerSettings.productName = "Badie Game";
             EditorSettings.serializationMode = SerializationMode.ForceText;
-            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp), ("hair-fronts", TextureWrapMode.Clamp), ("hair-backs", TextureWrapMode.Clamp) })
+            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("boards-pop", TextureWrapMode.Clamp), ("skyline", TextureWrapMode.Clamp), ("faces", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp), ("hair-fronts", TextureWrapMode.Clamp), ("hair-backs", TextureWrapMode.Clamp), ("pop-fronts", TextureWrapMode.Clamp), ("pop-backs", TextureWrapMode.Clamp), ("pop-tops", TextureWrapMode.Clamp), ("pop-bottoms", TextureWrapMode.Clamp), ("pop-people", TextureWrapMode.Clamp) })
             {
                 var im = (TextureImporter)AssetImporter.GetAtPath($"Assets/Game/Resources/art/{name}.png");
                 im.sRGBTexture = true;
@@ -101,7 +101,7 @@ namespace Badie.Editor
             var camera = new GameObject("eye").AddComponent<Camera>();
             var paper = new RenderTexture(size[0], size[1], 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             camera.targetTexture = paper;
-            using var stage = new Stage(camera, n => Resources.Load<TextAsset>(n == "props" ? "art/props" : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
+            using var stage = new Stage(camera, n => Resources.Load<TextAsset>(n.StartsWith("props") ? "art/" + n : "game/" + n).bytes, n => Resources.Load<Texture2D>("art/" + n), Resources.Load<Font>("fonts/Nunito-Black"));
             var rivals = Badie.Rules.RosterRules.Opponents;
             var rival = rivals[int.Parse(Arg("-rival", "3"))];
             var seed = new Badie.Rules.Seeded(uint.Parse(Arg("-seed", "7")));

@@ -138,6 +138,9 @@ namespace Badie.Rules
         public string Front, Back;
         /// <summary>挑染的颜色；前面带 tip: 是只染发梢</summary>
         public string Streak;
+        /// <summary>潮玩人物穿哪一款上衣、下装（FeaturesRules.Tops / Bottoms），长不长睫毛；不写就给一套默认的</summary>
+        public string Top, Bottom;
+        public bool? Lash;
         /// <summary>捏出来的脸；没有就是原来画的那种</summary>
         public Drawn? Face;
 

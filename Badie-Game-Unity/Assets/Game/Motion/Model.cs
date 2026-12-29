@@ -41,6 +41,9 @@ namespace Badie.Motion
         public readonly V3[] Bones;
         /// <summary>脸上的眼睛、嘴在哪</summary>
         public readonly V3 Eye, Mouth;
+        /// <summary>脸那张图一边对应头上多少米；衣服调色板每一格的名字。潮玩人物才有</summary>
+        public readonly double Span;
+        public readonly string[] Colours = new string[0];
         /// <summary>头发文件才有：会甩的几条，两边推没推光（1 = 头皮上画青茬）</summary>
         public readonly Link[] Links = new Link[0];
         public readonly double Shaved;
@@ -57,6 +60,12 @@ namespace Badie.Motion
             {
                 Eye = h["face"]["eye"].V3;
                 Mouth = h["face"]["mouth"].V3;
+                if (h["face"]["span"] != null) Span = h["face"]["span"].Number;
+            }
+            if (h["colours"] != null)
+            {
+                Colours = new string[h["colours"].Count];
+                for (var i = 0; i < Colours.Length; i++) Colours[i] = h["colours"][i].Text;
             }
             if (h["shaved"] != null) Shaved = h["shaved"].Number;
             if (h["links"] != null)

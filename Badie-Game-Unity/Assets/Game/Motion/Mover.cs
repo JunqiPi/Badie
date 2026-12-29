@@ -47,9 +47,9 @@ namespace Badie.Motion
         /// <summary>玩家还没挥：停在击球前这么久的姿势（拍子已经架满）</summary>
         const double Loaded = 0.115;
         /// <summary>身子最快多快（米/秒）：真人比赛里百分之九十九的时候不到 4.4。超出来的先欠着，下一帧再补</summary>
-        const double Fast = 4.8;
+        static double Fast => 4.8 / Rules.Style.Size;
         /// <summary>上身探出去最快多快（米/秒）</summary>
-        const double Lean = 5;
+        static double Lean => 5 / Rules.Style.Size;
         /// <summary>发球：碰到球前这么久，手才松开</summary>
         const double LetGo = 0.09;
 
@@ -168,6 +168,10 @@ namespace Badie.Motion
         double moodUntil;
         double blink = 2;
         double lowered, sag;
+        /// <summary>握拍的手到拍面中心多远（人身上的尺寸）：拍子一直是真的大小，不跟着人缩</summary>
+        double Far => lib.Reach / Rules.Style.Size;
+        /// <summary>手臂短的人击球时身子往前送了几成</summary>
+        double reach;
         bool fresh = true;
         /// <summary>正在出场：放多快；0 = 没在出场</summary>
         double parading;
@@ -333,7 +337,7 @@ namespace Badie.Motion
         {
             var a = Figure;
             dancing = true;
-            size = a.Height / 1.775;
+            size = a.Height / 1.775 * Rules.Style.Size;
             // 拍点上压低、变宽，拍子中间弹高
             var up = 1 - bob * Cos(2 * Pi * beat);
             var wide = Math.Sqrt(up);
@@ -532,7 +536,7 @@ namespace Badie.Motion
             var lunge = able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
-            var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1);
+            var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1) / Rules.Style.Size;
             var m = Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0);
             var need = m.T1 - m.T0;
             var spare = have - need / 0.9;
@@ -560,6 +564,8 @@ namespace Badie.Motion
             var far = most * (m.Dive ? Fly : 1);
             if (extra.Length > far) q.D1 = q.D0 + extra.Normalized * far;
             q.Sweet = new V3(pose.Hips.X + m.At.X, m.H, pose.Hips.Z + m.At.Z) + q.D1;
+            // 人缩小了、拍子没缩：拍面比动作里远一截
+            if (Rules.Style.Size != 1) q.Sweet += new V3(0, Far - lib.Reach, 0).Turn(pose.Q[Bone.RightHand] * lib.Racket);
             q.D2 = q.D1;
             // 刚从地上爬起来：接得慢一点
             Cut(q, here.Y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : Blend);
@@ -942,7 +948,7 @@ namespace Badie.Motion
             p.Clip.Sample(p.Until, pose);
             p.D2 = (Spot(BodyRules.Base(f.Last, f.Shuttle)) - pose.Hips).Flat();
             var extra = p.D2 - p.D1;
-            var most = 1.0 * Max(0.2, p.Free);
+            var most = Max(0.2, p.Free) / Rules.Style.Size;
             if (extra.Length > most) p.D2 = p.D1 + extra.Normalized * most;
         }
 
@@ -981,9 +987,9 @@ namespace Badie.Motion
             // 跳起来打的可以跳得更高一点；站着打的最多踮脚
             // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
             var dip = off.Y > 0 ? off.Y * 0.9 : off.Y * 0.5 + Min(0, off.Y + 0.2) * 0.5;
-            lowered = (x > 0 && w != 0 ? 1 - Smooth(x / p.Land) : w) * Clamp(dip, -0.4, p.Move.Jump > 0.05 ? 0.3 : 0.07);
+            lowered = (x > 0 && w != 0 ? 1 - Smooth(x / p.Land) : w) * Clamp(dip, -0.4, p.Move.Jump > 0.05 ? 0.3 + (1 - Rules.Style.Size) * 1.6 : 0.07);
             var flat = Hypot(off.X, off.Z);
-            var lean = flat > 0 ? w * Min(f.Dive ? 0.46 : 0.32, Max(0, flat - 0.08) * 0.7) / flat : 0;
+            var lean = flat > 0 ? w * Min((f.Dive ? 0.46 : 0.32) / (Rules.Style.Size * Rules.Style.Size), Max(0, flat - 0.08) * 0.7) / flat : 0;
             // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
             var further = new V3(off.X * lean, 0, off.Z * lean) - tilt;
             tilt += further * (fresh ? 1 : Min(1, Lean * dt / Max(1e-6, further.Length)));
@@ -993,18 +999,26 @@ namespace Badie.Motion
             lent = new V3(tilt.X, lowered, tilt.Z) + slip * owe + surge * Seam.Quintic(0, 1, 0.3, seamAt);
             var go = new V3(pose.Hips.X + lent.X - was.X, 0, pose.Hips.Z + lent.Z - was.Z);
             if (fresh || match.Phase == Phase.Ready || go.Length <= Fast * dt) behind = default;
-            else behind = (go * (Fast * dt / go.Length - 1)).ClampLength(0, 0.26);
+            else behind = (go * (Fast * dt / go.Length - 1)).ClampLength(0, 0.26 / Rules.Style.Size);
             lent += behind;
             was = new V3(pose.Hips.X + lent.X, 0, pose.Hips.Z + lent.Z);
             a.Pos[0] = pose.Hips + lent;
-            a.Fit(swing);
+            // 打完就换到别的片段时，送出去的身子也是一点点收回来的，不在一帧里弹回去
+            reach = fresh ? swing : Max(swing, reach - dt * 5.5);
+            a.Fit(reach);
 
             Stand(dt, p);
-            Aim(dt, p, off, w, swing);
+            // 发球是照标准身材录的，不用对球。缩小了的人够不到那么高：拍面和捏球的手一起往上送
+            if (group == Group.Serve && Rules.Style.Size != 1)
+            {
+                Limb.Reach(a, Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand, a.Pos[Bone.LeftHand] + off * swing, new V3(0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]));
+                Aim(dt, p, off, swing, swing);
+            }
+            else Aim(dt, p, off, w, swing);
             a.Apply();
             if (settled)
             {
-                var gap = a.Sweet(lib.Reach) - p.Target;
+                var gap = a.Sweet(Far) - p.Target;
                 Miss = gap.Length * size;
                 Stray = Court(gap);
                 settled = false;
@@ -1093,7 +1107,7 @@ namespace Badie.Motion
                 if (settled)
                 {
                     // 碰球这一帧：按现在真正画出来的拍面算，一次对准
-                    move = (Handle() + new V3(0, lib.Reach, 0).Turn(a.RacketRot)) * -1 + p.Target;
+                    move = (Handle() + new V3(0, Far, 0).Turn(a.RacketRot)) * -1 + p.Target;
                 }
                 else
                 {

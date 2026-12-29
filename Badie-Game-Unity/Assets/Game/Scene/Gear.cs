@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Badie.Scene
@@ -11,6 +12,20 @@ namespace Badie.Scene
         public void Dispose()
         {
             foreach (var m in new[] { Racket, Strings, Shuttle }) UnityEngine.Object.DestroyImmediate(m);
+        }
+
+        /// <summary>粗黑边要的：同一个地方的几个点，法线合成一个方向往外推，圆角和棱上的黑边才连得上。存在第二套贴图坐标里</summary>
+        public static Mesh Round(Mesh mesh)
+        {
+            var (at, way) = (mesh.vertices, mesh.normals);
+            var sum = new Dictionary<Vector3Int, Vector3>();
+            Vector3Int Key(Vector3 p) => Vector3Int.RoundToInt(p * 10000);
+            // 一个面切成好几个三角形，朝向一样的只算一次
+            var seen = new HashSet<(Vector3Int, Vector3Int)>();
+            for (var i = 0; i < at.Length; i++) if (seen.Add((Key(at[i]), Vector3Int.RoundToInt(way[i] * 50)))) sum[Key(at[i])] = (sum.TryGetValue(Key(at[i]), out var s) ? s : default) + way[i];
+            for (var i = 0; i < at.Length; i++) if (sum[Key(at[i])] is { sqrMagnitude: > 1e-4f } s) way[i] = s.normalized;
+            mesh.SetUVs(1, way);
+            return mesh;
         }
 
         public static GameObject Put(string name, Mesh mesh, Material m, Transform on)
@@ -36,6 +51,7 @@ namespace Badie.Scene
         {
             frame = new Material(Shader.Find("Badie/Racket")) { hideFlags = HideFlags.DontSave };
             strings = new Material(Shader.Find("Badie/Strings")) { hideFlags = HideFlags.DontSave };
+            Root.transform.localScale = Vector3.one / (float)Rules.Style.Size;
             Gear.Put("frame", gear.Racket, frame, Root.transform);
             Bed = Gear.Put("strings", gear.Strings, strings, Root.transform);
             Paint("#ffffff", "#d4f33f", "#fbfaf4", "#17140f");

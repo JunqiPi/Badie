@@ -28,6 +28,8 @@ static class MotionCheck
     static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        // 网页版在 node 里跑的是原来那套画风
+        Badie.Rules.Style.Pop = false;
         var folder = args.Length > 0 ? args[0] : Web();
         var clock = Stopwatch.StartNew();
         var athlete = File.ReadAllBytes(Path.Combine(folder, "athlete.bin"));

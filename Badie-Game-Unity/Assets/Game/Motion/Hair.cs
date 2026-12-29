@@ -52,10 +52,19 @@ namespace Badie.Motion
         }
     }
 
+    /// <summary>挡头发的身体的一节：从哪根骨头的哪儿到哪根骨头的哪儿、多粗。坐标是站姿时的（米）</summary>
+    struct Block
+    {
+        public int A, B;
+        public V3 From, To;
+        public double Wide;
+        public Block(int a, V3 from, int b, V3 to, double wide) => (A, From, B, To, Wide) = (a, from, b, to, wide);
+        public static implicit operator Block((int A, V3 From, int B, V3 To, double Wide) b) => new Block(b.A, b.From, b.B, b.To, b.Wide);
+    }
+
     public sealed class Hair
     {
-        /// <summary>挡头发的身体：从哪根骨头的哪儿到哪根骨头的哪儿、多粗。坐标是站姿时的（米）</summary>
-        static readonly (int A, V3 From, int B, V3 To, double Wide)[] blocks =
+        static readonly Block[] plain =
         {
             (Bone.Head, new V3(0, 1.712, -0.022), Bone.Head, new V3(0, 1.7, 0.01), 0.088),
             (Bone.Neck1, new V3(0, 1.44, -0.075), Bone.Neck2, new V3(0, 1.575, -0.022), 0.062),
@@ -68,10 +77,12 @@ namespace Badie.Motion
         readonly Figure man;
         readonly Dictionary<string, Lock> known = new Dictionary<string, Lock>();
         readonly List<Lock> worn = new List<Lock>(2);
-        readonly double[] caps = new double[blocks.Length * Strand.Capsule];
+        /// <summary>潮玩人物的身体另有一套，写在模型文件里</summary>
+        readonly Block[] blocks;
+        readonly double[] caps;
         /// <summary>每根胶囊两头离骨头多远；现在多粗，胖瘦不一样</summary>
-        readonly V3[] from = new V3[blocks.Length], to = new V3[blocks.Length];
-        readonly double[] thick = new double[blocks.Length];
+        readonly V3[] from, to;
+        readonly double[] thick;
         string front, back;
 
         /// <summary>现在头上的：没有、一块或两块</summary>
@@ -83,7 +94,15 @@ namespace Badie.Motion
         /// <summary>每换一次发型加一</summary>
         public int Changed { get; private set; }
 
-        internal Hair(Figure man) => this.man = man;
+        internal Hair(Figure man)
+        {
+            this.man = man;
+            blocks = man.Skeleton.Blocks ?? plain;
+            caps = new double[blocks.Length * Strand.Capsule];
+            from = new V3[blocks.Length];
+            to = new V3[blocks.Length];
+            thick = new double[blocks.Length];
+        }
 
         /// <summary>换发型。和上次一样就不动，返回 false</summary>
         internal bool Wear(Look look)
@@ -113,7 +132,7 @@ namespace Badie.Motion
         internal void Fit()
         {
             var skull = man.Form?.Skull ?? Skull.Plain;
-            V3[] rest = man.Rest, still = man.Skeleton.At;
+            V3[] rest = man.Rest, still = man.Skeleton.Own;
             foreach (var l in worn)
                 foreach (var c in l.Chains)
                 {
@@ -129,12 +148,12 @@ namespace Badie.Motion
                 ref readonly var b = ref blocks[i];
                 from[i] = i > 0 ? b.From - still[b.A] : skull.Onto(b.From) - rest[Bone.Head];
                 to[i] = i > 0 ? b.To - still[b.B] : skull.Onto(b.To) - rest[Bone.Head];
-                thick[i] = i > 0 ? b.Wide + (man.Form == null ? 0 : More(b, rest[b.A], still[b.A])) : b.Wide * skull.Scale;
+                thick[i] = i > 0 ? b.Wide + (man.Form == null || blocks != plain ? 0 : More(b, rest[b.A], still[b.A])) : b.Wide * skull.Scale;
             }
         }
 
         /// <summary>身上贴着这根胶囊的那些点，比标准身材往外挪了多少。挪得多的说话份量重，头发才不会陷进最鼓的那块</summary>
-        double More(in (int A, V3 From, int B, V3 To, double Wide) block, in V3 rest, in V3 still)
+        double More(in Block block, in V3 rest, in V3 still)
         {
             var a = block.From;
             var l = block.To - a;

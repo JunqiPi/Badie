@@ -67,7 +67,7 @@ namespace Badie.Scene
             white.SetVector("_Shade", Vector4.one);
             Mesh Own(string name)
             {
-                var m = props.Mesh(name);
+                var m = props.Mesh(name, Rules.Style.Pop);
                 made.Add(m);
                 return m;
             }
@@ -435,7 +435,7 @@ namespace Badie.Scene
 
         public Prize(Props props)
         {
-            mesh = props.Mesh("prize");
+            mesh = props.Mesh("prize", Rules.Style.Pop);
             metal = new Material(Shader.Find("Badie/Racket")) { hideFlags = HideFlags.DontSave };
             Gear.Put("cup", mesh, metal, Root.transform);
             Root.SetActive(false);

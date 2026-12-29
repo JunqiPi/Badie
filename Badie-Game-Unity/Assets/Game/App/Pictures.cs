@@ -34,6 +34,40 @@ namespace Badie.App
             return e;
         }
 
+        /// <summary>球员：新画风里是头像，名单里没有的人、原来的画风都是号码衣</summary>
+        public static VisualElement Who(string name, Look look, float size, string number = "")
+        {
+            var i = Style.Pop ? Array.IndexOf(Style.Portraits, name.ToLowerInvariant().Split(' ')[0]) : -1;
+            if (i < 0) return Tee(look, size, number);
+            var art = Resources.Load<Texture2D>("art/pop-people");
+            var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(i % 8) * size, -(i / 8) * size).Size(size * 8, size * art.height / 128f);
+            all.style.backgroundImage = art;
+            return Frame(size, all);
+        }
+
+        /// <summary>头像外面一圈黑边</summary>
+        public static VisualElement Frame(float size, VisualElement face)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore }.Size(size, size);
+            e.style.overflow = Overflow.Hidden;
+            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = size * 0.2f;
+            e.Add(face);
+            var line = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(0, 0, 0, 0);
+            line.style.borderTopLeftRadius = line.style.borderTopRightRadius = line.style.borderBottomLeftRadius = line.style.borderBottomRightRadius = size * 0.2f;
+            line.style.borderTopWidth = line.style.borderBottomWidth = line.style.borderLeftWidth = line.style.borderRightWidth = 2;
+            line.style.borderTopColor = line.style.borderBottomColor = line.style.borderLeftColor = line.style.borderRightColor = Tone.Ink;
+            e.Add(line);
+            return e;
+        }
+
+        /// <summary>自己的头像：现拍的</summary>
+        public static VisualElement Me(Texture shot, float size)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(0, 0, 0, 0);
+            e.style.backgroundImage = shot switch { RenderTexture r => Background.FromRenderTexture(r), _ => Background.FromTexture2D((Texture2D)shot) };
+            return Frame(size, e);
+        }
+
         static void Print(Painter2D p, string print, Color dye, Vector2 at, float k)
         {
             void Line(string d, float width) => Ink.Draw(p, d, at, k, null, dye, width);
@@ -79,7 +113,7 @@ namespace Badie.App
             {
                 case "player":
                     var who = RosterRules.PlayerOf(id);
-                    return Tee(who.Look, size, who.Look.Number ?? "");
+                    return id == "you" ? Tee(who.Look, size, who.Look.Number ?? "") : Who(who.Name, who.Look, size, who.Look.Number ?? "");
                 case "shirt":
                     if (id == "own") return new Sketch(size, size, p => Ink.Draw(p, Shape, default, size / 56, Color.white, Tone.Soft, 2.4f));
                     var s = KitRules.ShirtOf(id);

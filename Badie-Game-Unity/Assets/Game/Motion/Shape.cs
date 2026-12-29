@@ -57,8 +57,8 @@ namespace Badie.Motion
         public Skull Skull = Skull.Plain;
         /// <summary>比标准体型粗了多少（米）：躯干两侧、肚子、后背、大腿、小腿、上臂。手臂和拍子照这个让开</summary>
         public readonly double[] Thick = new double[6];
-        /// <summary>身上的每一块，次序照 Shapes.Names</summary>
-        public readonly Fitted[] Parts;
+        /// <summary>身上的每一块，次序照 Shapes.Names；潮玩人物的照 Closet.Get</summary>
+        public Fitted[] Parts { get; private set; }
         /// <summary>粗网格上每个点挪多少、法线转多少</summary>
         internal readonly float[][] Move, Turn;
         /// <summary>算的时候借用的格子</summary>
@@ -74,6 +74,23 @@ namespace Badie.Motion
             Turn = Array.ConvertAll(shapes.Cages, (c) => new float[c.Points.Length]);
             One = Array.ConvertAll(shapes.Cages, (c) => new float[c.Points.Length]);
             Two = Array.ConvertAll(shapes.Cages, (c) => new float[c.Points.Length]);
+        }
+
+        /// <summary>潮玩人物：先空着，穿了衣服才有零件</summary>
+        internal Form()
+        {
+            Rest = new float[Figure.Count * 3];
+            Parts = new Fitted[0];
+        }
+
+        /// <summary>换一套零件。和身上的一样就不动，返回 false</summary>
+        internal bool Wear(Part[] parts)
+        {
+            var same = parts.Length == Parts.Length;
+            for (var i = 0; same && i < parts.Length; i++) same = Parts[i].Part == parts[i];
+            if (same) return false;
+            Parts = Array.ConvertAll(parts, (p) => Array.Find(Parts, (x) => x.Part == p) ?? new Fitted(p));
+            return true;
         }
 
         /// <summary>没有这一块就是 null</summary>

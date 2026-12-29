@@ -1,5 +1,6 @@
 using System;
 using Badie.Motion;
+using Badie.Rules;
 using UnityEngine;
 
 namespace Badie.Scene
@@ -87,13 +88,14 @@ namespace Badie.Scene
             var bust = kind == CutKind.Finish;
             var flip = mirror * turn;
             Vector3 By(double x, double y, double z) => root.TransformVector(World.Of(new V3(x, y, z).Turn(head))).normalized;
-            var middle = root.TransformPoint(World.Of(new V3(0, bust ? 0.045 : 0.05, 0.02).Turn(head) + f.Pos[Bone.Head]));
+            var middle = root.TransformPoint(World.Of(new V3(0, f.Skeleton.Neck + (Style.Pop ? (bust ? 0.03 : 0.028) : bust ? 0.045 : 0.05), 0.02).Turn(head) + f.Pos[Bone.Head]));
             var t = lens.transform;
-            t.position = middle + By(flip * 0.42, 0.02, 1) * (1.25f * k);
+            t.position = middle + By(flip * 0.42, 0.02, 1) * ((Style.Pop ? 2.2f : 1.25f) * k);
             // 头歪的时候镜头只跟一半：留一点歪，才像在使劲
             t.rotation = Quaternion.LookRotation(middle - t.position, Vector3.Lerp(By(0, 1, 0), Vector3.up, 0.5f));
-            lens.nearClipPlane = (bust ? 0.7f : 0.95f) * k;
-            lens.fieldOfView = bust ? 25 : 17;
+            // 潮玩人物的头大一倍，镜头退远些
+            lens.nearClipPlane = (Style.Pop ? 1.4f : bust ? 0.7f : 0.95f) * k;
+            lens.fieldOfView = Style.Pop ? (bust ? 23 : 12.5f) : bust ? 25 : 17;
             lens.aspect = 1;
             lens.targetTexture = shot;
 
@@ -119,6 +121,21 @@ namespace Badie.Scene
         readonly Quat[] wasRot = new Quat[Figure.Count];
         readonly V3[] wasPos = new V3[Figure.Count];
 
+        /// <summary>给这个人拍一张方头像：主色底、网点、人。只有一张，下次再拍就换掉</summary>
+        public Texture Snap(Person who, Camera screen, Color tint)
+        {
+            if (!stamp) stamp = new Material(Shader.Find("Badie/Stamp")) { hideFlags = HideFlags.DontSave };
+            if (!face) face = new RenderTexture(128, 128, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "selfie", hideFlags = HideFlags.DontSave };
+            Shoot(who, screen, 1, CutKind.Finish);
+            stamp.SetVector("_Tint", tint);
+            var was = RenderTexture.active;
+            Graphics.Blit(shot, face, stamp);
+            RenderTexture.active = was;
+            return face;
+        }
+        Material stamp;
+        RenderTexture face;
+
         /// <summary>先画一次，第一次用的时候不会卡</summary>
         public void Warm(Person who, Camera screen) => Shoot(who, screen, 1, CutKind.Finish);
 
@@ -137,8 +154,8 @@ namespace Badie.Scene
             material.SetVector(Where, new Vector4(side, up, girth, reach));
             // 笑的那张整个头冲出上沿；使劲那张只要眉眼，关在色带里
             material.SetVector(Who, new Vector4(Mathf.Min(reach * 0.36f, half * 1.55f), half * (kind == CutKind.Finish ? 2.5f : 2.45f), kind == CutKind.Finish ? 1 : 0, 0));
-            material.SetVector("_Tint", mine ? new Vector4(0.831f, 0.953f, 0.247f) : new Vector4(1, 0.49f, 0.42f));
-            material.SetVector("_Deep", mine ? new Vector4(0.62f, 0.76f, 0.1f) : new Vector4(0.87f, 0.29f, 0.25f));
+            material.SetVector("_Tint", mine ? new Vector4(0.831f, 0.953f, 0.247f) : Style.Pop ? new Vector4(1, 0.31f, 0.62f) : new Vector4(1, 0.49f, 0.42f));
+            material.SetVector("_Deep", mine ? new Vector4(0.62f, 0.76f, 0.1f) : Style.Pop ? new Vector4(0.66f, 0.1f, 0.58f) : new Vector4(0.87f, 0.29f, 0.25f));
             Shoot(who, screen, mine ? -1 : 1, kind);
         }
 
@@ -177,6 +194,9 @@ namespace Badie.Scene
         {
             if (shot) shot.Release();
             UnityEngine.Object.DestroyImmediate(shot);
+            if (face) face.Release();
+            UnityEngine.Object.DestroyImmediate(face);
+            UnityEngine.Object.DestroyImmediate(stamp);
             UnityEngine.Object.DestroyImmediate(material);
             UnityEngine.Object.DestroyImmediate(mesh);
             UnityEngine.Object.DestroyImmediate(holder);

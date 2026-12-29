@@ -23,17 +23,41 @@ Shader "Badie/Floor" {
             }
             float Band(float c, float a, float b, float w) { return saturate((min(b, c + w * 0.5) - max(a, c - w * 0.5)) / w); }
             float RoundBox(float2 p, float2 b, float r) { float2 q = abs(p) - b + r; return length(max(q, 0)) + min(max(q.x, q.y), 0) - r; }
+            /// 灯带在地上的倒影：把视线照镜子一样弹出去，看打到四面挡板的哪个高度。和网页一样按 z 朝自己算
+            float3 Strips(float3 p, float3 seen, float scuff, float onHall) {
+                p.z = -p.z; seen.z = -seen.z;
+                float3 pink = float3(1, 0.10, 0.62), cyan = float3(0.06, 0.80, 1), off = float3(-seen.x, seen.y, -seen.z), a = abs(p), shine = 0;
+                float rough = 0.75 + 0.5 * Noise(p.xz * float2(9, 2.5)) + 0.4 * scuff;
+                float run = (off.z < 0 ? -9.7 - p.z : 9.7 - p.z) / (abs(off.z) < 0.001 ? 0.001 : off.z);
+                float3 at = p + off * run;
+                float strip = exp(-pow(abs((at.y - 0.86) / (0.16 + 0.055 * run) / rough), 2)) / (1 + run * 0.22);
+                shine += lerp(pink, cyan, smoothstep(4.6, 5.6, abs(at.x))) * strip * (1 - smoothstep(5.8, 8.2, abs(at.x))) * step(0, run);
+                run = (off.x < 0 ? -6.1 - p.x : 6.1 - p.x) / (abs(off.x) < 0.001 ? 0.001 : off.x);
+                at = p + off * run;
+                strip = exp(-pow(abs((at.y - 0.86) / (0.16 + 0.07 * run) / rough), 2)) / (1 + run * 0.5);
+                shine += lerp(pink, cyan, smoothstep(-0.4, 0.4, sin(at.z * 0.62 + 1))) * strip * (1 - smoothstep(8.6, 10.4, abs(at.z))) * step(0, run);
+                shine *= (0.10 + 0.9 * pow(1 - seen.y, 3)) * lerp(0.22, 1.6, onHall);
+                // 场边两团灯光落在地上：品红在左右，青在底线外
+                float2 q = float2((a.x - 4.5) / 0.85, (abs(a.z - 4.9) - 1.7) / 1.9), r = float2((a.z - 8.2) / 0.8, (a.x - 2.5) / 1.2);
+                return shine + (pink * exp(-dot(q, q)) + lerp(float3(0.22, 0.10, 1), pink, 0.7) * exp(-dot(r, r))) * 0.16 * rough;
+            }
             float4 frag(Mid i) : SV_Target {
                 float2 g = i.p.xz, a = abs(g);
                 float wx = max(fwidth(g.x), 1e-4), wz = max(fwidth(g.y), 1e-4);
                 float3 court = float3(0.030, 0.335, 0.190), apron = float3(0.016, 0.195, 0.125), hall = float3(0.034, 0.028, 0.085);
+                if (_Neon > 0) {
+                    court = lerp(float3(0.0035, 0.225, 0.330), float3(0.020, 0.085, 0.300), smoothstep(3.2, 7.4, length(g * float2(1.35, 0.92))) * 0.75);
+                    apron = hall = float3(0.036, 0.017, 0.178);
+                }
                 float e = RoundBox(g, float2(4.35, 8.3), 0.12);
                 float we = max(fwidth(e), 1e-4);
                 float inX = Band(a.x, -1, 3.05, wx), inZ = Band(a.y, -1, 6.7, wz);
                 float3 c = lerp(apron, court, inX * inZ);
                 // 外圈一道墨线、一道奶白边，像贴纸的边
-                c = lerp(float3(0.88, 0.84, 0.76), c, saturate(0.5 - (e + 0.07) / we));
-                c = lerp(float3(0.010, 0.008, 0.006), c, saturate(0.5 - e / we));
+                if (_Neon < 1) {
+                    c = lerp(float3(0.88, 0.84, 0.76), c, saturate(0.5 - (e + 0.07) / we));
+                    c = lerp(float3(0.010, 0.008, 0.006), c, saturate(0.5 - e / we));
+                }
                 float3 far = lerp(hall, hall * 1.5, step(0.5, frac(floor(g.x / 0.9) * 0.5 + floor(g.y / 0.9) * 0.5)) * 0.55);
                 c = lerp(far, c, saturate(0.5 - (e - 0.055) / we));
                 // 场地线：全部 4 厘米宽
@@ -70,7 +94,8 @@ Shader "Badie/Floor" {
                 float dz = (frac(up.y / 1.75) - 0.5) * 1.75;
                 glow *= 0.55 + 0.45 * exp(-dz * dz / 0.4);
                 float graze = 0.045 + 0.955 * pow(1 - v.y, 5);
-                o += float3(1, 0.96, 0.86) * glow * graze * 1.15 * (1 - 0.35 * rub);
+                o += lerp(float3(1, 0.96, 0.86) * 1.15, float3(1, 0.16, 0.70) * 0.9, _Neon) * glow * graze * (1 - 0.35 * rub);
+                if (_Neon > 0) o += Strips(i.p, v, scuff, 1 - inX * inZ);
                 // 人和球在地上的倒影：越贴地越清楚，被地胶的纹理揉开一点
                 if (_Glass > 0) {
                     float2 q = i.at.xy * _Paper.zw;

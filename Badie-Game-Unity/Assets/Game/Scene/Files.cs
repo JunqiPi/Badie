@@ -52,7 +52,8 @@ namespace Badie.Scene
             new(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2),
         };
 
-        public Mesh Mesh(string name)
+        /// <summary>round：粗黑边要的，棱和圆角上往一个方向推（Gear.Round）</summary>
+        public Mesh Mesh(string name, bool round = false)
         {
             var h = Array.Find(pack.Head.meshes, m => m.name == name) ?? throw new ArgumentException(name);
             var mesh = new Mesh { name = name };
@@ -64,6 +65,7 @@ namespace Badie.Scene
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, h.indices));
             // 不量一遍大小，镜头背对球场中心时整块看台、挡板都会被当成看不见
             mesh.RecalculateBounds();
+            if (round) Gear.Round(mesh);
             mesh.UploadMeshData(true);
             return mesh;
         }

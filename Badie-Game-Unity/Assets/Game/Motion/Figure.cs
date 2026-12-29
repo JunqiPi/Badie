@@ -41,13 +41,24 @@ namespace Badie.Motion
         /// <summary>先是会动的 23 根，后面是分担扭转的。模型的权重按这个次序</summary>
         public readonly string[] Names;
         public readonly int[] Parents;
-        /// <summary>站姿时每根骨头在哪</summary>
+        /// <summary>站姿时每根骨头在哪：动作都是这副标准身材的人录的</summary>
         public readonly V3[] At;
+        /// <summary>模型自己的站姿。潮玩人物腿长头大，和录动作的人不一样；别的模型就是 At</summary>
+        public readonly V3[] Own;
+        /// <summary>潮玩人物</summary>
+        public readonly bool Pop;
+        /// <summary>脖子短了多少：看脸的镜头是照标准身材的头定的，要往上补这么多</summary>
+        public double Neck => At[Bone.Head].Y - Own[Bone.Head].Y;
+        /// <summary>挡头发的身体，写在模型文件里的；没有就用 Hair.cs 里那一套</summary>
+        internal readonly Block[] Blocks;
         /// <summary>握拍点：在握拍手自己的坐标里</summary>
         public readonly V3 Grip;
         public readonly Twist[] Twists;
         /// <summary>体型数据；没有就人人一个身材</summary>
         public Shapes Shapes;
+        /// <summary>潮玩人物的体型和衣橱</summary>
+        public PopShapes PopShapes;
+        public Closet Closet;
         /// <summary>按名字（front-…、back-…）拿一块头发，同一块给同一份；没有就都是光头</summary>
         public Func<string, Model> Hairs;
 
@@ -66,6 +77,22 @@ namespace Badie.Motion
                 Parents[i] = list[i]["parent"].Int;
                 At[i] = list[i]["at"].V3;
             }
+            Own = At;
+            Pop = head["pop"] != null;
+            if (head["base"] != null)
+            {
+                At = new V3[list.Count];
+                for (var i = 0; i < At.Length; i++) At[i] = head["base"][i < Figure.Count ? i : Parents[i]].V3;
+            }
+            if (head["blocks"] != null)
+            {
+                Blocks = new Block[head["blocks"].Count];
+                for (var i = 0; i < Blocks.Length; i++)
+                {
+                    var b = head["blocks"][i];
+                    Blocks[i] = new Block(Array.IndexOf(Names, b[0].Text), new V3(b[1].Number, b[2].Number, b[3].Number), Array.IndexOf(Names, b[4].Text), new V3(b[5].Number, b[6].Number, b[7].Number), b[8].Number);
+                }
+            }
             Grip = head["grip"].V3;
             Twists = new Twist[Names.Length - Figure.Count];
             var states = new List<string>();
@@ -82,7 +109,7 @@ namespace Badie.Motion
                 var f = (name[1][0] - '0') / 2.0;
                 var part = reverse ? f - 1 + (f == 0 ? 0.12 : 0) : kind == "Shin" ? f * 0.6 : f;
                 if (!states.Contains(name[0])) states.Add(name[0]);
-                Twists[i] = new Twist { At = at, From = Parents[at], Child = child, State = states.IndexOf(name[0]), Axis = (At[child] - At[at]).Normalized, Part = part, Reverse = reverse, Lead = f == 0 };
+                Twists[i] = new Twist { At = at, From = Parents[at], Child = child, State = states.IndexOf(name[0]), Axis = (Own[child] - Own[at]).Normalized, Part = part, Reverse = reverse, Lead = f == 0 };
             }
         }
     }
@@ -139,6 +166,8 @@ namespace Badie.Motion
         public readonly Form Form;
         public int Shaped { get; private set; }
         Shape shape;
+        /// <summary>潮玩人物换过几身衣服：画面层看它要不要重做网格</summary>
+        public int Clothed { get; private set; }
         /// <summary>比标准身材粗了多少（米）：躯干两侧、肚子、后背、大腿、小腿、上臂</summary>
         public readonly double[] Thick;
         /// <summary>头发；没有头发数据就是 null</summary>
@@ -154,8 +183,9 @@ namespace Badie.Motion
             Array.Fill(Rot, Quat.Identity);
             Array.Fill(TwistRot, Quat.Identity);
             for (var i = 0; i < bobs.Length; i++) bobs[i].Fresh = true;
-            Array.Copy(skeleton.At, Rest, Count);
-            if (skeleton.Shapes != null) Form = new Form(skeleton.Shapes);
+            Array.Copy(skeleton.Own, Rest, Count);
+            if (skeleton.PopShapes != null) Form = new Form();
+            else if (skeleton.Shapes != null) Form = new Form(skeleton.Shapes);
             Thick = Form?.Thick ?? new double[6];
             if (skeleton.Hairs != null) Hair = new Hair(this);
             Dress(look);
@@ -164,28 +194,32 @@ namespace Badie.Motion
         /// <summary>换一个人：身高、体型。衣服颜色归画面层管</summary>
         public void Dress(Look look)
         {
-            var reshaped = Reshape(look.Height, look.Shape);
+            // 换衣服：身上的零件换一套，再照这个人的身材变一遍
+            var changing = Skeleton.Closet != null && Form.Wear(Skeleton.Closet.Get(look));
+            if (changing) Clothed++;
+            var reshaped = Reshape(look.Height, look.Shape, changing);
             if (Hair != null)
             {
                 var changed = Hair.Wear(look);
                 if (changed || reshaped) Hair.Fit();
                 if (changed) Hair.Hang();
             }
-            RootScale = new V3(1, 1, 1) * (look.Height / Shapes.Standard);
+            RootScale = new V3(1, 1, 1) * (look.Height / Shapes.Standard * Style.Size);
             Draw(Mood.Calm, 1, 0);
         }
 
         /// <summary>换体型：原地写，不要新内存。和上次一样就不算，返回 false</summary>
-        bool Reshape(double height, in Shape next)
+        bool Reshape(double height, in Shape next, bool anyway)
         {
-            var same = Shaped > 0 && height == Height && next.Same(shape);
+            var same = !anyway && Shaped > 0 && height == Height && next.Same(shape);
             Height = height;
             if (Form == null || same) return false;
             shape = next;
             Shaped++;
-            Skeleton.Shapes.Build(height, next, Form);
+            if (Skeleton.PopShapes != null) Skeleton.PopShapes.Build(height, next, Form);
+            else Skeleton.Shapes.Build(height, next, Form);
             var rest = Form.Rest;
-            for (var i = 0; i < Count; i++) Rest[i] = new V3(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]) + Skeleton.At[i];
+            for (var i = 0; i < Count; i++) Rest[i] = new V3(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]) + Skeleton.Own[i];
             return true;
         }
 
@@ -226,6 +260,8 @@ namespace Badie.Motion
             Chain(Skeleton.At);
             Trod[0] = Pos[Bone.RightFoot];
             Trod[1] = Pos[Bone.LeftFoot];
+            // 厚底鞋：脚踝比标准身材高
+            if (Skeleton.Pop) for (var k = 0; k < 2; k++) Trod[k].Y += Rest[legs[k] + 2].Y - Skeleton.At[legs[k] + 2].Y;
             Gap = Pos[hand];
             // 手肘、手各让开多少：右手的，左手的
             V3 elbow0 = Beside(Pos[Bone.RightForeArm], Thick[5]), hand0 = Beside(Pos[hand], 0);
@@ -330,7 +366,7 @@ namespace Badie.Motion
         public V3 Sweet(double reach = 0.47) => new V3(0, reach, 0).Turn(RacketRot) + RacketAt;
 
         /// <summary>同上，换成场地坐标</summary>
-        public V3 World(double reach) => Frame.Compose(RootAt, RootRot, RootScale).Apply(Sweet(reach));
+        public V3 World(double reach) => Frame.Compose(RootAt, RootRot, RootScale).Apply(Sweet(reach / Style.Size));
 
         // ———— 布和头发：六个小弹簧，各追着身上的一个点
 

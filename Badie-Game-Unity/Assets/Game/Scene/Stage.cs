@@ -112,9 +112,9 @@ namespace Badie.Scene
             camera.nearClipPlane = 0.06f;
             camera.farClipPlane = 90;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color32(0x0d, 0x0a, 0x18, 255);
+            camera.backgroundColor = Style.Pop ? new Color32(0x15, 0x08, 0x33, 255) : new Color32(0x0d, 0x0a, 0x18, 255);
             camera.cullingMask &= ~(1 << 10);
-            props = new Props(file("props"));
+            props = new Props(file(Style.Pop ? "props-pop" : "props"));
             Hall = new Hall(props, picture);
             text = new Lettering(font);
             signs = new Signs(props, text);
@@ -127,7 +127,7 @@ namespace Badie.Scene
             var moves = new MoveLibrary(file("moves"));
             foreach (var s in new[] { me, foe })
             {
-                s.Person = new Person(skin, RosterRules.LookOf(new Outfit()), gear, text);
+                s.Person = new Person(skin, Style.Pop ? (s == me ? CrewRules.Girl : CrewRules.Boy) : RosterRules.LookOf(new Outfit()), gear, text);
                 s.Mover = new Mover(s.Person.Figure, moves);
             }
             me.Person.Root.name = "me";
@@ -152,7 +152,7 @@ namespace Badie.Scene
                 var l = r.Look.Copy();
                 l.Name ??= r.Name;
                 l.Number ??= r.Level.ToString();
-                return l;
+                return Style.Pop ? CrewRules.Toy(l) : l;
             }
             foe.Person.Dress(Worn(rival));
             foe.Mover.Style = rival.Style;
@@ -210,10 +210,23 @@ namespace Badie.Scene
         /// <summary>自己换衣服、换拍子</summary>
         public void Wear(Outfit o)
         {
-            me.Person.Dress(RosterRules.LookOf(o));
+            var look = RosterRules.LookOf(o);
+            me.Person.Dress(Style.Pop ? CrewRules.Toy(look, o.Shirt != "own", o.Shoes != "court") : look);
             me.Mover.Style = RosterRules.PlayerOf(o.Player).Style;
             Hold(me, o.Racket, o.String);
         }
+
+        /// <summary>自己的头像。换了样子才重拍；人还没画出来就是 null</summary>
+        public Texture Selfie()
+        {
+            var look = me.Person.Look;
+            if (look == null) return null;
+            if (selfie == null || !ReferenceEquals(look, faced)) selfie = cut.Snap(me.Person, Camera, UnityEngine.ColorUtility.TryParseHtmlString(look.Accent ?? "#fc4f90", out var c) ? c : Color.magenta);
+            faced = look;
+            return selfie;
+        }
+        Texture selfie;
+        Look faced;
 
         /// <summary>把穿线机推到人前面，球拍夹上去；传空就收走</summary>
         public void Stringing(Outfit o)
@@ -302,7 +315,7 @@ namespace Badie.Scene
             var way = shot == 1 ? -1 : 1;
             Shine(new Vector3(p.x + 1.6f, 4.6f, p.z - way * 4.2f), new Vector3(p.x, 0.9f, p.z));
             var tall = Camera.aspect < 0.9f;
-            var h = (float)who.Person.Look.Height;
+            var h = (float)(who.Person.Look.Height * Style.Size);
             // 低机位，跟着人往后退，慢慢推近
             var far = (tall ? 3.9f : 3.6f) - 0.7f * u;
             var side = (shot == 1 ? 1 : -1) * (0.75f - 0.5f * u);
@@ -364,7 +377,7 @@ namespace Badie.Scene
             if (cup != null)
             {
                 prize ??= new Prize(props);
-                prize.Show(cup, new Vector3(-win * 0.72f, 0, -win * 1.95f), win);
+                prize.Show(cup, new Vector3(-win * (Style.Pop ? 1.08f : 0.72f), 0, -win * (Style.Pop ? 2.3f : 1.95f)), win);
             }
             var dance = cheers.Win(id);
             me.Mover.Reset();
@@ -489,7 +502,7 @@ namespace Badie.Scene
         {
             Light.House = house;
             Light.Range = new Vector2(3.4f + 12.6f * house, 9.5f + 36.5f * house);
-            Light.Haze = Color.Lerp(new Color32(0x08, 0x05, 0x12, 255), new Color32(0x23, 0x1c, 0x42, 255), house);
+            Light.Haze = Color.Lerp(new Color32(0x08, 0x05, 0x12, 255), Style.Pop ? new Color32(0x2a, 0x11, 0x58, 255) : new Color32(0x23, 0x1c, 0x42, 255), house);
         }
 
         // ———— 镜头怎么摆
@@ -566,7 +579,7 @@ namespace Badie.Scene
         {
             Detail = Detail.Face;
             var b = me.At;
-            var tall = (float)me.Person.Look.Height;
+            var tall = (float)(me.Person.Look.Height * Style.Size);
             Shine(new Vector3(b.x - 2.4f, tall * 0.9f + 0.6f, b.z + 6), new Vector3(b.x, tall * 0.9f, b.z));
         }
 
@@ -1008,9 +1021,11 @@ namespace Badie.Scene
                 case View.Locker:
                 {
                     // 人占画面的一边，另一边留给选单
-                    var h = (float)me.Person.Look.Height;
+                    var h = (float)(me.Person.Look.Height * Style.Size);
                     var t = Mathf.Sin(clock * 0.25f) * 0.22f + orbit;
                     var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Legs => (0.62f, 0.42f), Detail.Racket => (0.62f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), Detail.Hair => (0.4f, 0.86f), Detail.Back => (0.48f, 0.9f), _ => (1f, 0.72f) };
+                    // 潮玩人物的头大，看脸看头发要退远一点
+                    if (Style.Pop && Detail is Detail.Face or Detail.Hair or Detail.Back) near *= 1.36f;
                     var far = (tall ? (Detail is Detail.Player or Detail.Win ? 6 : 5) : 3.7f) * near;
                     return (new Vector3(b.x + Mathf.Sin(t) * far - 0.5f * near, h * up, b.z + Mathf.Cos(t) * far), tall ? 46 : 36);
                 }
@@ -1064,9 +1079,10 @@ namespace Badie.Scene
                 case View.Locker:
                 {
                     var y = Detail switch { Detail.Win => 0.5f, Detail.Shirt => 0.72f, Detail.Legs => 0.3f, Detail.Racket => 0.5f, Detail.Shoes => 0.09f, Detail.Face => Camera.aspect < 0.9f ? 0.84f : 0.9f, Detail.Hair => 0.91f, Detail.Back => 0.86f, _ => 0.52f };
-                    want = new Vector3(b.x, (float)me.Person.Look.Height * y, b.z);
+                    want = new Vector3(b.x, (float)(me.Person.Look.Height * Style.Size) * y, b.z);
                     // 人站着会晃、会弯腰：对着头本身，长发多留一点下面
-                    if (Detail is Detail.Hair or Detail.Back) want = me.Person.Root.transform.TransformPoint(World.Of(me.Person.Figure.Pos[Bone.Head])) + Vector3.up * (Detail == Detail.Back ? -0.02f : 0.05f);
+                    if (Detail is Detail.Hair or Detail.Back || Style.Pop && Detail == Detail.Face)
+                        want = me.Person.Root.transform.TransformPoint(World.Of(me.Person.Figure.Pos[Bone.Head] + V3.Up * me.Person.Figure.Skeleton.Neck)) + Vector3.up * (Style.Pop ? (Detail == Detail.Hair ? 0.1f : Detail == Detail.Back ? 0.02f : 0.07f) : Detail == Detail.Back ? -0.02f : 0.05f);
                     if (Detail == Detail.Racket) want = Vector3.Lerp(want, me.Person.Racket.Root.transform.TransformPoint(new Vector3(0, 0.4f, 0)), 0.75f);
                     speed = 5;
                     break;
@@ -1186,6 +1202,8 @@ namespace Badie.Scene
             foe.Person.Lite = !close;
             me.Person.Lite = !close && !strong;
             signs.Shown = !Drilling && (Camera.aspect < 0.9f || View == View.Watch);
+            // 霓虹场馆的后墙是一圈窗：转播机位退到窗外面去了，窗框和夜景会挡住球场，离镜头近的这一截不画（画面里最近的地面在七米以外）
+            Camera.nearClipPlane = Style.Pop && View == View.Behind && !(party != null || entry != null || reel.Playing) && Camera.transform.position.z < -13 ? Lying(Camera) ? 6 : Camera.aspect < 0.9f ? 3 : 4.5f : 0.06f;
             Camera.ResetProjectionMatrix();
             if (Shift != default)
             {

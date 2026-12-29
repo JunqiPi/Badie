@@ -8,10 +8,12 @@ using static Badie.App.T;
 
 namespace Badie.App
 {
-    /// <summary>捏人：脸、头发、身体三页。改的是三维里那个人，马上看得到。第一次打球先到这里，已经随便配好一个</summary>
+    /// <summary>捏人：脸、头发、衣服、身体四页（原来的画风没有衣服那页）。改的是三维里那个人，马上看得到。第一次打球先到这里，已经随便配好一个</summary>
     public sealed class Maker : Page
     {
-        static readonly (string Name, Detail See)[] tabs = { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Body", Detail.Player) };
+        static readonly (string Name, Detail See)[] tabs = Style.Pop
+            ? new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Clothes", Detail.Player), ("Body", Detail.Player) }
+            : new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Body", Detail.Player) };
         static readonly (string Name, int At)[] shapes = { ("Eyes", 3), ("Eyebrows", 4), ("Mouth", 5), ("Extras", 6) };
 
         Features face;
@@ -32,11 +34,12 @@ namespace Badie.App
                 next();
             }
             Add(Round("chevronLeft", () => Leave(() => app.Go(fresh ? new Home(app) : new Locker(app, 0)))).Pin(0, 0));
-            var dice = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(16, 0).With(new Icon("dice", 20).Gap(right: 6), Ui.Word(Say("Random"), 16)).Press(() => Set(tab switch
+            var dice = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(16, 0).With(new Icon("dice", 20).Gap(right: 6), Ui.Word(Say("Random"), 16)).Press(() => Set(tabs[tab].Name switch
             {
                 // 在哪一页就只换哪一页的，别的页挑好的不动
-                0 => Only(FeaturesRules.Shuffle(luck.NextDouble)),
-                1 => FeaturesRules.ShuffleHair(face, luck.NextDouble),
+                "Face" => Only(FeaturesRules.Shuffle(luck.NextDouble)),
+                "Hair" => FeaturesRules.ShuffleHair(face, luck.NextDouble),
+                "Clothes" => FeaturesRules.ShuffleWear(face, luck.NextDouble),
                 _ => FeaturesRules.ShuffleBody(face, luck.NextDouble),
             }));
             Add(Lying ? dice.Pin(62, 0) : dice.Pin(right: 4, top: 0));
@@ -93,7 +96,7 @@ namespace Badie.App
                 ((Label)heads[i][0]).style.color = i == to ? Tone.Lime : Tone.Ink;
             }
             See(tabs[to].See);
-            Fill(to switch { 0 => Faces(), 1 => Hairs(), _ => Bodies() });
+            Fill(tabs[to].Name switch { "Face" => Faces(), "Hair" => Hairs(), "Clothes" => Wears(), _ => Bodies() });
         }
         void Fill(VisualElement e)
         {
@@ -170,6 +173,12 @@ namespace Badie.App
                 mid.style.alignItems = Align.Center;
                 page.Add(Ui.Row(new Slab(Tone.White, 2).Size(56, 46).With(new Icon("chevronLeft", 18)).Press(() => By(-1)), mid, new Slab(Tone.Lime, 2).Size(56, 46).With(new Icon("chevronRight", 18)).Press(() => By(1))).Gap(top: 5));
             }
+            if (Style.Pop) page.Add(Switch("Long lashes", () => face.Lash == 1, on =>
+            {
+                var next = face;
+                next.Lash = on ? 1 : 0;
+                Set(next);
+            }));
             return page;
         }
 
@@ -179,19 +188,19 @@ namespace Badie.App
         {
             var page = Ui.Column();
             page.Add(Small(Say("Fringe")));
-            page.Add(Styles("fronts", FeaturesRules.Fronts.Length, () => FeaturesRules.HairsOf(face).Front, i =>
+            page.Add(Styles("fronts", FeaturesRules.FrontsShown, () => FeaturesRules.HairsOf(face).Front, i =>
             {
                 Set(FeaturesRules.WithFront(face, i));
                 See(Detail.Hair);
             }));
             page.Add(Small(Say("Back and sides")).Gap(top: 8));
-            page.Add(Styles("backs", FeaturesRules.Backs.Length, () => FeaturesRules.HairsOf(face).Back, i =>
+            page.Add(Styles("backs", FeaturesRules.BacksShown, () => FeaturesRules.HairsOf(face).Back, i =>
             {
                 Set(FeaturesRules.WithBack(face, i));
                 See(Detail.Back);
             }));
             page.Add(Small(Say("Hair colour")).Gap(top: 8));
-            page.Add(Swatches(FeaturesRules.Hairs, () => face.Hair, i => Set(Put(1, i)), 9));
+            page.Add(Swatches(new ArraySegment<string>(FeaturesRules.Hairs, 0, FeaturesRules.HairsShown), () => face.Hair, i => Set(Put(1, i)), Mathf.Max(9, FeaturesRules.HairsShown)));
 
             // 0 不染；1… 挑几束；再往后染发梢，颜色一样排
             var count = FeaturesRules.Dyes.Length;
@@ -220,18 +229,48 @@ namespace Badie.App
             page.Add(Ui.Row(Small(Say("Dye")).Grow(), Way("Streaks", false), Way("Ends", true)).Gap(top: 10, bottom: 2));
             page.Add(Swatches(FeaturesRules.Dyes, Dye, Paint, 6, true));
 
-            var band = new Slab(Tone.Pale, 2).Size(60, 30).With(Ui.Word("", 14)).Press(() =>
+            if (!Style.Pop) page.Add(Switch("Headband", () => FeaturesRules.Banded(face), on =>
             {
-                Set(FeaturesRules.WithBand(face, !FeaturesRules.Banded(face)));
+                Set(FeaturesRules.WithBand(face, on));
                 See(Detail.Hair);
-            });
+            }));
+            return page;
+        }
+
+        /// <summary>开关：一行字，右边一个钮</summary>
+        VisualElement Switch(string name, Func<bool> now, Action<bool> turn)
+        {
+            var b = new Slab(Tone.Pale, 2).Size(60, 30).With(Ui.Word("", 14)).Press(() => turn(!now()));
             Sync(() =>
             {
-                var on = FeaturesRules.Banded(face);
-                band.Fill = on ? Tone.Lime : Tone.Pale;
-                ((Label)band[0]).text = on ? Say("On") : Say("Off");
+                b.Fill = now() ? Tone.Lime : Tone.Pale;
+                ((Label)b[0]).text = now() ? Say("On") : Say("Off");
             });
-            page.Add(Ui.Row(Ui.Word(Say("Headband"), 16).Grow(), band).Gap(top: 10));
+            return Ui.Row(Ui.Word(Say(name), 16).Grow(), b).Gap(top: 10);
+        }
+
+        // ———— 衣服
+
+        /// <summary>上衣一件、下装一件，随便搭</summary>
+        VisualElement Wears()
+        {
+            var page = Ui.Column();
+            page.Add(Small(Say("Tops")));
+            page.Add(Styles("tops", FeaturesRules.Tops.Length, () => face.Top, i =>
+            {
+                var next = face;
+                next.Top = i;
+                Set(next);
+                See(Detail.Shirt);
+            }));
+            page.Add(Small(Say("Bottoms")).Gap(top: 8));
+            page.Add(Styles("bottoms", FeaturesRules.Bottoms.Length, () => face.Bottom, i =>
+            {
+                var next = face;
+                next.Bottom = i;
+                Set(next);
+                See(Detail.Legs);
+            }));
             return page;
         }
 
@@ -239,7 +278,7 @@ namespace Badie.App
         VisualElement Styles(string sheet, int count, Func<int> now, Action<int> pick)
         {
             const float size = 68;
-            var art = Resources.Load<Texture2D>("art/hair-" + sheet);
+            var art = Resources.Load<Texture2D>((Style.Pop ? "art/pop-" : "art/hair-") + sheet);
             var row = Ui.Scroll(ScrollViewMode.Horizontal).Size(null, size + 8).Gap(-12, 3, -12);
             row.contentContainer.Pad(12, 0);
             for (var i = 0; i < count; i++)

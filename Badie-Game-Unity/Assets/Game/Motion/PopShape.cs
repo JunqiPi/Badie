@@ -1,0 +1,228 @@
+// 潮玩人物的衣橱和体型。
+// 衣橱：上衣一件、下装一件，用到才读，和鞋子拼成一块（画一次）。
+// 体型：不用数据文件。每根骨头挪到哪、变粗多少直接算，模型上的点按自己跟哪几根骨头走来变。
+//
+// 对应网页版的 popwear.ts
+
+using System;
+using System.Collections.Generic;
+using Badie.Rules;
+
+namespace Badie.Motion
+{
+    public sealed class Closet
+    {
+        readonly Model body;
+        readonly Func<string, Model> file;
+        readonly Dictionary<string, Part[]> made = new Dictionary<string, Part[]>();
+
+        /// <summary>file：按名字（top-…、bottom-…）拿一件衣服</summary>
+        public Closet(Model body, Func<string, Model> file) => (this.body, this.file) = (body, file);
+
+        /// <summary>穿上这一身以后身上有哪几块：皮肤、头、衣服鞋子，有露出来的腿和肩膀就再加一块（用皮肤的颜色）</summary>
+        public Part[] Get(Look look)
+        {
+            string top = look.Top ?? "zip", bottom = look.Bottom ?? "wide", key = top + "/" + bottom;
+            if (made.TryGetValue(key, out var parts)) return parts;
+            Model a = file("top-" + top), b = file("bottom-" + bottom);
+            var list = new List<Part> { body["skin"], body["head"], Join("wear", body["wear"], a["wear"], b["wear"]) };
+            // 没袖子的上衣露肩膀；下装自己带着露出来的那截腿
+            var shoulders = top == "tank" ? body["shoulders"] : null;
+            if (shoulders != null || b["legs"] != null) list.Add(Join("legs", shoulders, b["legs"]));
+            return made[key] = list.ToArray();
+        }
+
+        /// <summary>几块拼成一块：点挨着放，三角形的编号往后挪。空的跳过</summary>
+        static Part Join(string name, params Part[] some)
+        {
+            var list = Array.FindAll(some, (p) => p != null);
+            T[] All<T>(Func<Part, T[]> of)
+            {
+                var size = 0;
+                foreach (var p in list) size += of(p).Length;
+                var into = new T[size];
+                var at = 0;
+                foreach (var p in list)
+                {
+                    of(p).CopyTo(into, at);
+                    at += of(p).Length;
+                }
+                return into;
+            }
+            ushort[] Tris(Func<Part, ushort[]> of)
+            {
+                var into = All(of);
+                int at = 0, first = 0;
+                foreach (var p in list)
+                {
+                    for (var n = of(p).Length; n > 0; n--, at++) into[at] = (ushort)(into[at] + first);
+                    first += p.Count;
+                }
+                return into;
+            }
+            var count = 0;
+            foreach (var p in list) count += p.Count;
+            return new Part
+            {
+                Name = name, Count = count, Spots = All((p) => p.Spots), Facing = All((p) => p.Facing), Ink = All((p) => p.Ink), Joints = All((p) => p.Joints), Weights = All((p) => p.Weights), Paint = All((p) => p.Paint),
+                Full = Tris((p) => p.Full), Lite = Tris((p) => p.Lite ?? p.Full),
+            };
+        }
+    }
+
+    public sealed class PopShapes
+    {
+        /// <summary>每根骨头：原来在哪、现在在哪、朝哪，再加沿着骨头拉长多少、变粗多少</summary>
+        struct Way
+        {
+            public V3 From, To, Axis;
+            public double Long, Thick;
+        }
+
+        readonly Skeleton bones;
+        readonly Way[] way;
+        readonly V3[] now = new V3[Figure.Count];
+        static readonly V3 pivot = new V3(0, 1.448, -0.01);
+        static readonly int[] spine = { Bone.Hips, Bone.Spine1, Bone.Spine2, Bone.Chest, Bone.Neck1, Bone.Neck2, Bone.Head, Bone.LeftShoulder, Bone.RightShoulder };
+
+        public PopShapes(Skeleton bones)
+        {
+            this.bones = bones;
+            way = new Way[bones.Names.Length];
+        }
+
+        static double Unit(double x) => JsMath.Clamp(x, -1, 1);
+        static double Smooth(double t)
+        {
+            var x = Math.Min(1, Math.Max(0, t));
+            return x * x * (3 - 2 * x);
+        }
+
+        /// <summary>照身高和滑杆算出一副身材：骨架、头、每一块的点和法线，都写进 into</summary>
+        public void Build(double height, in Shape shape, Form into)
+        {
+            var at = bones.Own;
+            var tall = Unit((height - Shapes.Standard) / 0.225);
+            double fat = Unit(shape.Weight), big = Unit(shape.Muscle), legs = Unit(shape.Legs), reach = Unit(shape.Reach), shoulders = Unit(shape.Shoulders), hips = Unit(shape.Hips), waist = Unit(shape.Waist), chest = Unit(shape.Chest), neck = Unit(shape.Neck);
+            double arms = Unit(shape.Arms), forearms = Unit(shape.Forearms), thighs = Unit(shape.Thighs), calves = Unit(shape.Calves);
+            var leg = 1 + 0.09 * legs + 0.055 * tall;
+            var arm = 1 + 0.08 * reach + 0.03 * tall;
+            var trunk = 1 - 0.06 * legs;
+            var up = (leg - 1) * (at[Bone.LeftLeg].Y - at[Bone.LeftFoot].Y);
+            foreach (var i in spine) now[i] = new V3(at[i].X, at[Bone.Hips].Y + up + (at[i].Y - at[Bone.Hips].Y) * trunk, at[i].Z);
+            var wide = 0.032 * shoulders + 0.018 * big + 0.012 * fat;
+            var hipWide = 0.014 * hips + 0.012 * fat;
+            for (var side = 0; side < 2; side++)
+            {
+                int first = side == 0 ? Bone.LeftShoulder : Bone.RightShoulder, thigh = first + 4, x = side == 0 ? 1 : -1;
+                void Go(int a, double k, double dx = 0) => now[a + 1] = now[a] + (at[a + 1] - at[a]) * k + new V3(x * dx, 0, 0);
+                Go(first, 1, wide);
+                Go(first + 1, arm);
+                Go(first + 2, arm);
+                now[thigh] = at[thigh] + new V3(x * hipWide, up, 0);
+                Go(thigh, leg);
+                Go(thigh + 1, leg);
+                Go(thigh + 2, 1);
+            }
+            // 每一种骨头变粗多少、拉长多少
+            (double Thick, double Long) Of(int bone)
+            {
+                var kind = bone >= Bone.LeftShoulder ? bone - 8 : bone;
+                switch (kind)
+                {
+                    case Bone.Hips: return (1 + 0.22 * fat + 0.05 * big + 0.12 * hips, trunk);
+                    case Bone.Spine1: return (1 + 0.36 * fat + 0.02 * big + 0.18 * waist, trunk);
+                    case Bone.Spine2: return (1 + 0.34 * fat + 0.08 * big + 0.16 * waist, trunk);
+                    case Bone.Chest: return (1 + 0.24 * fat + 0.20 * big + 0.13 * chest + 0.07 * shoulders, trunk);
+                    case Bone.Neck1: case Bone.Neck2: return (1 + 0.10 * fat + 0.13 * big + 0.16 * neck, 1);
+                    case Bone.RightShoulder: return (1 + 0.08 * fat + 0.10 * big, 1);
+                    case Bone.RightArm: return (1 + 0.20 * fat + 0.28 * big + 0.20 * arms, arm);
+                    case Bone.RightForeArm: return (1 + 0.15 * fat + 0.22 * big + 0.17 * forearms, arm);
+                    case Bone.RightHand: return (1 + 0.04 * fat + 0.03 * big, 1);
+                    case Bone.RightLeg: return (1 + 0.18 * fat + 0.13 * big + 0.14 * thighs, leg);
+                    case Bone.RightShin: return (1 + 0.13 * fat + 0.15 * big + 0.16 * calves, leg);
+                    default: return (1, 1);
+                }
+            }
+            for (var i = 0; i < way.Length; i++)
+            {
+                // 分担扭转的骨头跟着自己那一节
+                var p = i < Figure.Count ? i : bones.Parents[i];
+                var kind = p >= Bone.LeftShoulder ? p - 8 : p;
+                var limb = kind == Bone.RightArm || kind == Bone.RightForeArm || kind == Bone.RightLeg || kind == Bone.RightShin;
+                var (thick, longer) = Of(p);
+                way[i] = new Way { From = at[p], To = now[p], Axis = limb ? (at[p + 1] - at[p]).Normalized : V3.Up, Long = longer, Thick = thick };
+            }
+            for (var i = 0; i < Figure.Count; i++)
+            {
+                var d = now[i] - at[i];
+                into.Rest[i * 3] = (float)d.X;
+                into.Rest[i * 3 + 1] = (float)d.Y;
+                into.Rest[i * 3 + 2] = (float)d.Z;
+            }
+            var scale = 1 + 0.07 * Unit(shape.Head) - 0.035 * tall;
+            into.Skull = new Skull { Scale = scale, At = pivot * (1 - scale) + (now[Bone.Head] - at[Bone.Head]) };
+            double belly = Of(Bone.Spine1).Thick - 1, upper = Of(Bone.RightArm).Thick - 1;
+            (into.Thick[0], into.Thick[1], into.Thick[2]) = (0.12 * belly, 0.1 * belly, 0.1 * belly);
+            (into.Thick[3], into.Thick[4], into.Thick[5]) = (0.07 * (Of(Bone.RightLeg).Thick - 1), 0.05 * (Of(Bone.RightShin).Thick - 1), 0.04 * upper);
+            double face = Unit(shape.Face), jaw = Unit(shape.Jaw), chin = Unit(shape.Chin);
+            foreach (var p in into.Parts)
+            {
+                if (p.Part.Name == "head") Head(p, into.Skull, face, jaw, chin);
+                else Carve(p);
+            }
+        }
+
+        static void Head(Fitted p, in Skull skull, double face, double jaw, double chin)
+        {
+            var still = p.Part.Spots;
+            for (var i = 0; i < still.Length; i += 3)
+            {
+                double y = still[i + 1];
+                // 脸宽管太阳穴往下，下颌管下巴两边，下巴管最底下那一截
+                var x = still[i] * (1 + 0.06 * face * Smooth((1.78 - y) / 0.16) + 0.085 * jaw * Smooth((1.60 - y) / 0.1));
+                var low = y - 0.016 * chin * Smooth((1.56 - y) / 0.1);
+                p.Spots[i] = (float)(x * skull.Scale + skull.At.X);
+                p.Spots[i + 1] = (float)(low * skull.Scale + skull.At.Y);
+                p.Spots[i + 2] = (float)(still[i + 2] * skull.Scale + skull.At.Z);
+            }
+        }
+
+        void Carve(Fitted into)
+        {
+            var part = into.Part;
+            float[] still = part.Spots, spots = into.Spots;
+            sbyte[] facing = part.Facing, normals = into.Facing;
+            byte[] bone = part.Joints, weight = part.Weights;
+            for (var v = 0; v < part.Count; v++)
+            {
+                int p = v * 3, o = v * 4;
+                double x = 0, y = 0, z = 0, a = 0, b = 0, c = 0, sum = 0;
+                double sx = still[p], sy = still[p + 1], sz = still[p + 2], fx = facing[p], fy = facing[p + 1], fz = facing[p + 2];
+                for (var k = 0; k < 4; k++)
+                {
+                    double w = weight[o + k];
+                    if (w == 0) continue;
+                    ref readonly var q = ref way[bone[o + k]];
+                    double dx = sx - q.From.X, dy = sy - q.From.Y, dz = sz - q.From.Z;
+                    var t = (dx * q.Axis.X + dy * q.Axis.Y + dz * q.Axis.Z) * (q.Long - q.Thick);
+                    x += w * (q.To.X + dx * q.Thick + q.Axis.X * t);
+                    y += w * (q.To.Y + dy * q.Thick + q.Axis.Y * t);
+                    z += w * (q.To.Z + dz * q.Thick + q.Axis.Z * t);
+                    var u = (fx * q.Axis.X + fy * q.Axis.Y + fz * q.Axis.Z) * (1 / q.Long - 1 / q.Thick);
+                    a += w * (fx / q.Thick + q.Axis.X * u);
+                    b += w * (fy / q.Thick + q.Axis.Y * u);
+                    c += w * (fz / q.Thick + q.Axis.Z * u);
+                    sum += w;
+                }
+                spots[p] = (float)(x / sum);
+                spots[p + 1] = (float)(y / sum);
+                spots[p + 2] = (float)(z / sum);
+                var l = 127 / Math.Max(1e-6, Math.Sqrt(a * a + b * b + c * c));
+                normals[p] = (sbyte)Math.Floor(a * l + 0.5);
+                normals[p + 1] = (sbyte)Math.Floor(b * l + 0.5);
+                normals[p + 2] = (sbyte)Math.Floor(c * l + 0.5);
+            }
+        }
+    }
+}

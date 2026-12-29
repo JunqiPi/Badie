@@ -69,7 +69,7 @@ namespace Badie.Editor
             // 只有人：没有影子、倒影、雾
             (Badie.Scene.Light.Plain, Badie.Scene.Light.Glass, Badie.Scene.Light.Ink, Badie.Scene.Light.Range) = (true, 0, 1, new Vector2(50, 90));
             using var skin = new Skin(n => Resources.Load<TextAsset>("game/" + n).bytes);
-            using var gear = new Gear(new Props(Resources.Load<TextAsset>("art/props").bytes));
+            using var gear = new Gear(new Props(Resources.Load<TextAsset>(Style.Pop ? "art/props-pop" : "art/props").bytes));
             using var who = new Person(skin, LookOf(rows[0]), gear, new Lettering(Resources.Load<Font>("fonts/Nunito-Black")));
             who.Racket.Root.SetActive(false);
             var sheet = new Texture2D(size[0], size[1], TextureFormat.RGB24, false);

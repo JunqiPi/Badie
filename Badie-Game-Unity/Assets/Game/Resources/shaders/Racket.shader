@@ -7,7 +7,7 @@ Shader "Badie/Racket" {
     float4 _Colors[5];
     float4 _Shade; // 0、1 号颜色的暗面乘多少；a 是 0 就和别的一样
     CBUFFER_END
-    struct In { float3 p : POSITION; float3 n : NORMAL; float2 u : TEXCOORD0; };
+    struct In { float3 p : POSITION; float3 n : NORMAL; float2 u : TEXCOORD0; float3 r : TEXCOORD1; }; // r：黑边往哪推，没有就照法线
     ENDHLSL
     SubShader {
         Pass {
@@ -47,7 +47,7 @@ Shader "Badie/Racket" {
             struct Mid { float4 at : SV_POSITION; float z : TEXCOORD0; };
             Mid vert(In i) {
                 Mid o;
-                float3 n = normalize(mul((float3x3)unity_ObjectToWorld, i.n));
+                float3 n = normalize(mul((float3x3)unity_ObjectToWorld, dot(i.r, i.r) > 0 ? i.r : i.n));
                 o.at = mul(unity_MatrixVP, mul(unity_ObjectToWorld, float4(i.p, 1)));
                 o.z = o.at.w;
                 if (i.u.y <= 0) { o.at = 0; return o; }

@@ -25,6 +25,9 @@ float _House;           // 场馆的灯开了多少，0 = 只有追光
 float3 _HazeColor;      // 远处沉进去的颜色（sRGB）
 float4 _HazeRange;      // 近、远、墨线粗细的倍数、没用
 float4 _Paper;          // 画面多少像素：宽、高、1/宽、1/高
+float4 _SunLight, _SkyLight, _EarthLight, _Air; // 太阳、天光、地面反上来的光、四面八方的一点余光
+float4 _Dusk;           // 灯照不到的地方沉成什么颜色
+float _Neon;            // 1 = 霓虹场馆
 float4x4 _ShadeMatrix;  // 场地坐标 → 影子贴图
 float4 _ShadeSize;      // 一格多大、几格
 Texture2D _ShadeMap;
@@ -42,7 +45,7 @@ float3 Fog(float3 c, float depth) {
 /// 灯只打在场上：离场地越远、越高，越沉进暗紫色里。reach 越大，亮的地方越远
 float3 Pool(float3 p, float reach) {
     float away = length(max(abs(p.xz) - float2(4.3, 8.4), 0)) * (0.15 / reach) + max(p.y - 1.2, 0) * (0.17 / reach);
-    return lerp(float3(0.13, 0.11, 0.27), 1, exp(-away));
+    return lerp(_Dusk.rgb, 1, exp(-away));
 }
 
 /// Khronos 的中性压高光：颜色不变灰，和网页版同一条曲线
@@ -71,13 +74,11 @@ float Lit(float3 p, float3 n) {
     return sum / 9;
 }
 
-static const float3 SUN = float3(1, 0.8963, 0.7157) * 2.7;   // #fff3dc
-static const float3 SKY = float3(0.9823, 0.9387, 1) * 1.7;   // #fdf8ff
-static const float3 GROUND = float3(0.1589, 0.4233, 0.2918) * 1.7; // #6fae93
+#define SUN _SunLight.rgb
 
 /// 不发亮的东西：天光 + 太阳
 float3 Matte(float3 base, float3 n, float sun) {
-    return base / 3.14159265 * (lerp(GROUND, SKY, n.y * 0.5 + 0.5) + SUN * max(0, dot(n, _Sun)) * sun) + base * 0.026;
+    return base / 3.14159265 * (lerp(_EarthLight.rgb, _SkyLight.rgb, n.y * 0.5 + 0.5) + SUN * max(0, dot(n, _Sun)) * sun) + base * _Air.rgb;
 }
 /// 太阳在光滑表面上的亮斑
 float Shine(float3 n, float3 v, float rough) {
@@ -89,6 +90,19 @@ float Shine(float3 n, float3 v, float rough) {
     float V = 0.5 / max(1e-4, nl * sqrt(nv * nv * (1 - a2) + a2) + nv * sqrt(nl * nl * (1 - a2) + a2));
     return D * V * (0.04 + 0.96 * pow(1 - vh, 5)) * nl;
 }
+
+/// 黑描边：背面往外推 px 个像素（近了略粗、远了略细）。at 是裁剪空间的位置，n 是场地坐标的法线
+float4 Inked(float4 at, float3 n, float px, float least) {
+    float2 dir = normalize(mul((float3x3)unity_MatrixVP, n).xy * _Paper.xy + 1e-6);
+    at.xy += dir * px * clamp(3.2 / at.w, least, 1.7) * _HazeRange.z * 2 * _Paper.zw * at.w;
+#if UNITY_REVERSED_Z
+    at.z -= 0.0002 * at.w;
+#else
+    at.z += 0.0004 * at.w;
+#endif
+    return at;
+}
+static const float3 BLACK = float3(0.0040, 0.0018, 0.0060); // #0d0612
 
 float Hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5453); }
 float Noise(float2 p) {

@@ -26,10 +26,10 @@ namespace Badie.Scene
         readonly SkinnedMeshRenderer[] hair = new SkinnedMeshRenderer[2];
         /// <summary>第一视角里只留影子：有影子的、没影子的</summary>
         readonly Material veil, none;
-        readonly Material[] worn, veiled;
+        Material[] worn, veiled;
         readonly Dictionary<string, Material> made = new();
         readonly List<UnityEngine.Object> own = new();
-        readonly Badie.Draw.Face face;
+        readonly IFace face;
         readonly Texture2D facePaper, platePaper;
         readonly Plate plate;
         readonly Material[] swaying, folded;
@@ -45,56 +45,73 @@ namespace Badie.Scene
             ("shorts", "_SHORTS", "#8f86b4", 0, true, true), ("shortsTrim", "_SHORTS", "#8f86b4", 0, true, false), ("sock", "_SOCK", "#8f86b4", 0, true, false), ("upper", "_SHOE", "#8f86b4", 0.25f, true, true),
             ("sole", "_SOLE", "#8f86b4", 0, true, false), ("lace", "_PLAIN", "#8f86b4", 0, false, false), ("band", "_PLAIN", "#8f86b4", 0, true, false), ("wrist", "_PLAIN", "#8f86b4", 0, true, false), ("hair", "_HAIR", "#5d5470", 0, true, true),
         };
+        /// <summary>潮玩人物的：鞋和衣服是一整块，按调色板上色。tip 发梢，tie 发圈，clip 发卡，under 推短的两边</summary>
+        static readonly (string part, string key, string shade, float gloss, bool ink, bool cast)[] Toys =
+        {
+            ("skin", "_SKIN", "#f7cdc6", 0, true, true), ("head", "_HEAD", "#f7cdc6", 0, true, true), ("wear", "_WEAR", "#cfa3c4", 0, true, true), ("wrist", "_PLAIN", "#cfa3c4", 0, true, false),
+            ("hair", "_HAIR", "#b9709c", 0, true, true), ("under", "_PLAIN", "#b9709c", 0, true, true), ("tip", "_PLAIN", "#cfa3c4", 0, true, true), ("tie", "_PLAIN", "#cfa3c4", 0, true, true), ("clip", "_PLAIN", "#cfa3c4", 0, true, true),
+        };
+        readonly bool pop;
+        readonly Vector4[] colours;
 
         public Person(Skin skin, Look look, Gear gear, ITextPainter text)
         {
             this.skin = skin;
+            pop = skin.Pop;
             var skeleton = skin.Skeleton;
             Figure = new Figure(skeleton, look);
             suit = new Suit(Figure);
             Root = new GameObject("person");
-            face = new Badie.Draw.Face(look, skin.Model.Eye.X, skin.Model.Eye.Y, skin.Model.Mouth.Y, 1024, true);
+            face = pop ? new PopFace(look, skin.Model.Eye.X, skin.Model.Eye.Y, skin.Model.Mouth.Y, skin.Model.Span, 1024, true) : new Badie.Draw.Face(look, skin.Model.Eye.X, skin.Model.Eye.Y, skin.Model.Mouth.Y, 1024, true);
             facePaper = Sheet(1024, 1024, false);
             plate = new Plate(text, true);
             platePaper = Sheet(1024, 512, true);
-            folds ??= Fixed(Folds.Cloth(), TextureWrapMode.Repeat);
-            lines ??= Fixed(Folds.Collar(), TextureWrapMode.Clamp);
+            if (!pop)
+            {
+                folds ??= Fixed(Folds.Cloth(), TextureWrapMode.Repeat);
+                lines ??= Fixed(Folds.Collar(), TextureWrapMode.Clamp);
+            }
 
             bones = new Transform[skeleton.Names.Length];
             for (var i = 0; i < bones.Length; i++) bones[i] = Joint(i < Figure.Count ? skeleton.Names[i] : "twist");
             crown = Joint("crown");
-            foreach (var k in Kinds)
+            colours = new Vector4[skin.Model.Colours.Length];
+            foreach (var k in pop ? Toys : Kinds)
             {
-                var m = new Material(Shader.Find("Badie/Toon")) { name = k.part, hideFlags = HideFlags.DontSave };
+                var m = new Material(Shader.Find(pop ? "Badie/Pop" : "Badie/Toon")) { name = k.part, hideFlags = HideFlags.DontSave };
                 foreach (var other in m.shaderKeywords) m.DisableKeyword(other);
                 m.EnableKeyword(k.key);
                 m.SetVector(ShadeId, Paint.Of(k.shade));
-                m.SetFloat("_Gloss", k.gloss);
-                m.SetFloat("_Eye", (float)skin.Model.Eye.Y);
-                m.SetVector("_Shoulder", Web(skeleton.At[Bone.LeftArm]));
-                m.SetVector("_Elbow", Web(skeleton.At[Bone.LeftForeArm]));
-                m.SetVector("_Collar", Web(skeleton.At[Bone.Neck1] + new V3(0, -0.005, 0.05)));
-                m.SetTexture("_Folds", k.part == "shortsTrim" ? Texture2D.blackTexture : folds);
-                m.SetTexture("_Lines", lines);
-                if (k.part == "head") m.SetTexture("_Face", facePaper);
-                if (k.part == "shirt") m.SetTexture("_Plate", platePaper);
+                if (pop) m.SetVector("_Eye", new Vector4((float)skin.Model.Eye.Y, (float)skin.Model.Span));
+                else
+                {
+                    m.SetFloat("_Gloss", k.gloss);
+                    m.SetFloat("_Eye", (float)skin.Model.Eye.Y);
+                    m.SetVector("_Shoulder", Web(skeleton.At[Bone.LeftArm]));
+                    m.SetVector("_Elbow", Web(skeleton.At[Bone.LeftForeArm]));
+                    m.SetVector("_Collar", Web(skeleton.At[Bone.Neck1] + new V3(0, -0.005, 0.05)));
+                    m.SetTexture("_Folds", k.part == "shortsTrim" ? Texture2D.blackTexture : folds);
+                    m.SetTexture("_Lines", lines);
+                }
+                if (k.part == "head" || pop && k.part == "hair") m.SetTexture("_Face", facePaper);
+                if (k.part is "shirt" or "wear") m.SetTexture("_Plate", platePaper);
                 m.SetShaderPassEnabled("Ink", k.ink);
                 m.SetShaderPassEnabled("Cast", k.cast);
                 made[k.part] = m;
                 own.Add(m);
             }
-            swaying = Array.ConvertAll(new[] { "shirt", "trim", "shorts", "shortsTrim", "hair" }, n => made[n]);
-            folded = new[] { made["shirt"], made["shorts"] };
+            if (pop) made["legs"] = made["skin"];
+            swaying = pop ? new Material[0] : Array.ConvertAll(new[] { "shirt", "trim", "shorts", "shortsTrim", "hair" }, n => made[n]);
+            folded = pop ? swaying : new[] { made["shirt"], made["shorts"] };
             veil = Hidden(true);
             none = Hidden(false);
-            worn = Array.ConvertAll(Shapes.Names, n => made[n]);
-            veiled = Array.ConvertAll(Shapes.Names, n => Array.Find(Kinds, k => k.part == n).cast ? veil : none);
+            Sew();
             body = Hang("body", suit.Body, bones, worn);
             arms = Hang("arms", suit.Arms, bones, Array.ConvertAll(Suit.ArmParts, n => made[n]));
             arms.enabled = false;
             var held = (Transform[])bones.Clone();
             held[Bone.Head] = crown;
-            band = Hang("band", skin.Band.Whole, held, new[] { made["band"] });
+            if (!pop) band = Hang("band", skin.Band.Whole, held, new[] { made["band"] });
             for (var i = 0; i < 2; i++) hair[i] = Hang("hair", null, held, new[] { made["hair"] });
             Racket = new Racket(gear);
             Racket.Root.transform.SetParent(Root.transform, false);
@@ -106,6 +123,13 @@ namespace Badie.Scene
             var t = new GameObject(name).transform;
             t.SetParent(Root.transform, false);
             return t;
+        }
+
+        /// <summary>身上每一块用哪种料子</summary>
+        void Sew()
+        {
+            worn = Array.ConvertAll(suit.Parts, n => made[n]);
+            veiled = Array.ConvertAll(suit.Parts, n => pop || Array.Find(Kinds, k => k.part == n).cast ? veil : none);
         }
 
         /// <summary>看不见的料子，只投影子（或者连影子也没有）</summary>
@@ -161,10 +185,15 @@ namespace Badie.Scene
         {
             Look = face.Look = look;
             Figure.Dress(look);
-            suit.Fit();
+            if (suit.Fit()) Sew();
             if (headless) suit.Cut();
             Set("skin", look.Skin);
             Set("head", look.Skin);
+            if (pop)
+            {
+                Toy(look);
+                return;
+            }
             var print = string.IsNullOrEmpty(look.Dye) ? 0 : Mathf.Max(0, Array.IndexOf(KitRules.Prints, look.Print ?? "plain"));
             Set("shirt", Lift(look.Shirt));
             Dye("shirt", string.IsNullOrEmpty(look.Dye) ? look.Shirt : look.Dye);
@@ -204,6 +233,31 @@ namespace Badie.Scene
             Show();
         }
 
+        /// <summary>潮玩人物的颜色</summary>
+        void Toy(Look look)
+        {
+            var names = skin.Model.Colours;
+            for (var i = 0; i < names.Length; i++) colours[i] = Paint.Of(CrewRules.Colour(look, names[i]));
+            var wear = made["wear"];
+            wear.SetVectorArray("_Colours", colours);
+            Set("hair", look.Hair);
+            var streak = look.Streak;
+            if (!string.IsNullOrEmpty(streak) && streak.StartsWith("tip:", StringComparison.Ordinal)) streak = streak.Substring(4);
+            Set("tip", string.IsNullOrEmpty(streak) ? look.Hair : streak);
+            Set("tie", look.Trim);
+            Set("clip", CrewRules.Colour(look, "patch"));
+            // 推短的两边：发色往深紫里压
+            made["under"].SetVector(ColorId, Color.Lerp(Paint.Of(look.Hair), Paint.Of("#33163f"), 0.95f));
+            Set("wrist", look.Trim);
+            wear.SetFloat("_Print", string.IsNullOrEmpty(look.Dye) ? 0 : Mathf.Max(0, Array.IndexOf(KitRules.Prints, look.Print ?? "plain")));
+            Dye("wear", string.IsNullOrEmpty(look.Dye) ? look.Shirt : look.Dye);
+            var c = Paint.Of(look.Shirt);
+            wear.SetVector("_PlateColor", Paint.Of(0.3f * c.r + 0.59f * c.g + 0.11f * c.b > 0.18f ? PopFace.Plum : "#fff1e2"));
+            if (plate.Draw(look.Name ?? "", look.Number ?? "")) Send(plate.Canvas, platePaper);
+            Comb();
+            Show();
+        }
+
         /// <summary>色相、饱和度、明度，按线性的颜色算（和网页一样）</summary>
         static (float h, float s, float l) Tone(Color c)
         {
@@ -231,6 +285,8 @@ namespace Badie.Scene
                 locks[i] = l == null ? default : skin.Lock(l, Figure.Hair.Open, banded);
                 hair[i].sharedMesh = lite ? locks[i].Light : locks[i].Whole;
                 if (l == null) continue;
+                dyed[i] = Array.ConvertAll(locks[i].Kinds, n => made[n]);
+                hid[i] = Array.ConvertAll(locks[i].Kinds, _ => veil);
                 var on = new Transform[l.Pos.Length];
                 on[0] = crown;
                 for (var k = 1; k < on.Length; k++, used++)
@@ -244,7 +300,8 @@ namespace Badie.Scene
         }
         int combed;
         bool wasBanded;
-        readonly (Mesh Whole, Mesh Light)[] locks = new (Mesh, Mesh)[2];
+        readonly Skin.Piece[] locks = new Skin.Piece[2];
+        readonly Material[][] dyed = new Material[2][], hid = new Material[2][];
 
         // ———— 每帧
 
@@ -259,7 +316,7 @@ namespace Badie.Scene
             for (var i = 0; i < Figure.Count; i++) bones[i].SetLocalPositionAndRotation(World.Of(f.Pos[i]), World.Of(f.Rot[i]));
             var twists = f.Skeleton.Twists;
             for (var i = 0; i < twists.Length; i++) bones[Figure.Count + i].SetLocalPositionAndRotation(World.Of(f.Pos[twists[i].At]), World.Of(f.TwistRot[i]));
-            crown.SetLocalPositionAndRotation(World.Of(f.Crown(f.Skeleton.At[Bone.Head])), bones[Bone.Head].localRotation);
+            crown.SetLocalPositionAndRotation(World.Of(f.Crown(f.Skeleton.Own[Bone.Head])), bones[Bone.Head].localRotation);
             var used = 0;
             foreach (var l in f.Hair.Worn) for (var i = 1; i < l.Pos.Length; i++) strands[used++].SetLocalPositionAndRotation(World.Of(l.Pos[i]), World.Of(l.Rot[i]));
             Racket.Root.transform.SetLocalPositionAndRotation(World.Of(f.RacketAt), World.Of(f.RacketRot));
@@ -268,7 +325,7 @@ namespace Badie.Scene
             var pull = new Vector4((float)f.PullTwist, (float)f.PullLeft, (float)f.PullRight, (float)f.PullHip);
             foreach (var m in folded) m.SetVector(PullId, pull);
             // 左手的人整个是镜像的：正反面 Unity 自己会换，衣服上的字要翻回来
-            made["shirt"].SetFloat(FlipId, f.RootScale.X < 0 ? -1 : 1);
+            made[pop ? "wear" : "shirt"].SetFloat(FlipId, f.RootScale.X < 0 ? -1 : 1);
             if (face.Draw((Badie.Draw.Mood)(int)f.Mood, f.EyesOpen, f.Gaze)) Send(face.Canvas, facePaper);
         }
 
@@ -287,7 +344,7 @@ namespace Badie.Scene
                 if (value == lite) return;
                 lite = value;
                 suit.Lite = lite;
-                band.sharedMesh = lite ? skin.Band.Light : skin.Band.Whole;
+                if (band) band.sharedMesh = lite ? skin.Band.Light : skin.Band.Whole;
                 for (var i = 0; i < 2; i++) hair[i].sharedMesh = lite ? locks[i].Light : locks[i].Whole;
             }
         }
@@ -323,11 +380,11 @@ namespace Badie.Scene
         {
             body.sharedMaterials = headless ? veiled : worn;
             arms.enabled = headless;
-            band.enabled = !headless && Look.Cut == "band";
-            foreach (var r in hair)
+            if (band) band.enabled = !headless && Look.Cut == "band";
+            for (var i = 0; i < 2; i++)
             {
-                r.enabled = r.sharedMesh;
-                r.sharedMaterial = headless ? veil : made["hair"];
+                hair[i].enabled = hair[i].sharedMesh;
+                if (hair[i].sharedMesh) hair[i].sharedMaterials = headless ? hid[i] : dyed[i];
             }
         }
 

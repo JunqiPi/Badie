@@ -17,11 +17,15 @@ namespace Badie.Scene
         public static Vector2 Range = new(16, 46);
         public static int ShadeSize = 2048;
         /// <summary>地胶上的倒影多清楚，0 = 不画</summary>
-        public static float Glass = 0.55f;
-        /// <summary>墨线粗细的倍数：按画面短边算，手机上和电脑上看着一样粗</summary>
+        public static float Glass = Rules.Style.Pop ? 0.3f : 0.55f;
+        /// <summary>墨线粗细的倍数：按画面短边算，手机上和电脑上看着一样粗。潮玩画风的黑边要粗，手机上按网页的点数算</summary>
         public static float Ink = 0;
         /// <summary>单独拍一个人：没有影子</summary>
         public static bool Plain;
+        /// <summary>太阳、天光、地面反上来的光、余光、灯照不到的地方：两种场馆各一套</summary>
+        public static readonly bool Neon = Rules.Style.Pop;
+        public static readonly Color SunLight = Paint.Of(Neon ? "#ffeef8" : "#fff3dc") * 2.7f, SkyLight = Neon ? Paint.Of("#e4dcff") * 1.75f : Paint.Of("#fdf8ff") * 1.7f,
+            EarthLight = Neon ? Paint.Of("#5a6cff") * 1.75f : Paint.Of("#6fae93") * 1.7f, Air = Neon ? new(0.014f, 0.011f, 0.036f) : new(0.026f, 0.026f, 0.026f), Dusk = Neon ? new(0.34f, 0.24f, 0.52f) : new(0.13f, 0.11f, 0.27f);
     }
 
     /// <summary>
@@ -33,7 +37,8 @@ namespace Badie.Scene
         static readonly ShaderTagId Court = new("Court"), Ink = new("Ink"), Cast = new("Cast");
         static readonly int ShadeId = Shader.PropertyToID("_ShadeMap"), MatrixId = Shader.PropertyToID("_ShadeMatrix"), SizeId = Shader.PropertyToID("_ShadeSize"),
             SunId = Shader.PropertyToID("_Sun"), HazeId = Shader.PropertyToID("_HazeColor"), RangeId = Shader.PropertyToID("_HazeRange"), PaperId = Shader.PropertyToID("_Paper"),
-            HouseId = Shader.PropertyToID("_House"), GlassId = Shader.PropertyToID("_Glass"), MirrorId = Shader.PropertyToID("_Mirror"), MirrorDepth = Shader.PropertyToID("_MirrorDepth"), EyeId = Shader.PropertyToID("_WorldSpaceCameraPos"), FlipId = Shader.PropertyToID("_Flip");
+            HouseId = Shader.PropertyToID("_House"), GlassId = Shader.PropertyToID("_Glass"), MirrorId = Shader.PropertyToID("_Mirror"), MirrorDepth = Shader.PropertyToID("_MirrorDepth"), EyeId = Shader.PropertyToID("_WorldSpaceCameraPos"), FlipId = Shader.PropertyToID("_Flip"),
+            SunLight = Shader.PropertyToID("_SunLight"), SkyLight = Shader.PropertyToID("_SkyLight"), EarthLight = Shader.PropertyToID("_EarthLight"), AirId = Shader.PropertyToID("_Air"), DuskId = Shader.PropertyToID("_Dusk"), NeonId = Shader.PropertyToID("_Neon");
         /// <summary>能映在地上的东西放这一层</summary>
         public const int Shiny = 8;
 
@@ -77,8 +82,14 @@ namespace Badie.Scene
             var w = camera.pixelWidth;
             var h = camera.pixelHeight;
             cmd.SetGlobalVector(SunId, Light.Sun);
+            cmd.SetGlobalVector(SunLight, Light.SunLight);
+            cmd.SetGlobalVector(SkyLight, Light.SkyLight);
+            cmd.SetGlobalVector(EarthLight, Light.EarthLight);
+            cmd.SetGlobalVector(AirId, Light.Air);
+            cmd.SetGlobalVector(DuskId, Light.Dusk);
+            cmd.SetGlobalFloat(NeonId, Light.Neon ? 1 : 0);
             cmd.SetGlobalVector(HazeId, Light.Haze);
-            var ink = Light.Ink > 0 ? Light.Ink : Mathf.Clamp(Mathf.Min(w, h) / 760f, 0.7f, 2.4f);
+            var ink = Light.Ink > 0 ? Light.Ink : Light.Neon ? Mathf.Clamp(Mathf.Min(w, h) / 430f, 0.7f, 2.8f) : Mathf.Clamp(Mathf.Min(w, h) / 760f, 0.7f, 2.4f);
             cmd.SetGlobalVector(RangeId, new Vector4(Light.Range.x, Light.Range.y, ink, 0));
             cmd.SetGlobalVector(PaperId, new Vector4(w, h, 1f / w, 1f / h));
             cmd.SetGlobalFloat(HouseId, Light.House);

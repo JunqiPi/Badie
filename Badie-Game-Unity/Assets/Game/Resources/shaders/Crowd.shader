@@ -1,6 +1,6 @@
 // 看台上的人和充气棒：一个网格画一千多遍，起伏在这儿算。压暗、偏紫，退到后面去，让人和球跳出来
 Shader "Badie/Crowd" {
-    Properties { [HideInInspector] _Stick ("Stick", Float) = 0 }
+    Properties { [HideInInspector] _Stick ("Stick", Float) = 0 _Ours ("Ours", Vector) = (0,0,0,0) _Yours ("Theirs", Vector) = (0,0,0,0) }
     SubShader {
         Pass {
             Tags { "LightMode" = "Court" }
@@ -13,6 +13,7 @@ Shader "Badie/Crowd" {
             StructuredBuffer<Seat> _Seats;
             CBUFFER_START(UnityPerMaterial)
             float _Stick;
+            float4 _Ours, _Yours; // w = 1：两边球迷的颜色定死，不跟对手换
             CBUFFER_END
             float4 _Cheer;      // 几秒、多兴奋、跟着音乐的那一下、跟不跟音乐
             float4 _Lime, _Theirs;
@@ -24,7 +25,9 @@ Shader "Badie/Crowd" {
                 Seat s = _Seats[who];
                 float4 wear = Four(s.wear), skin = Four(s.skin), hair = Four(s.hair);
                 float side = round(wear.a * 255), phase = skin.a, time = _Cheer.x, excite = _Cheer.y;
-                float3 cloth = side < 0.5 ? ToLinear(wear.rgb) : side < 1.5 ? _Lime.rgb : _Theirs.rgb;
+                float3 cloth = side < 0.5 ? ToLinear(wear.rgb) : side < 1.5 ? lerp(_Lime.rgb, _Ours.rgb, _Ours.w) : lerp(_Theirs.rgb, _Yours.rgb, _Yours.w);
+                // 镜头退进自己这头的看台时，这头的观众不画：方一点的屏幕上后脑勺会挡住底线
+                bool gone = _WorldSpaceCameraPos.z < -10.5 && s.p.z < -11;
                 float3 p = i.p, n = i.n, c;
                 if (_Stick > 0) {
                     float hand = (i.id & 1) ? 1 : -1;
@@ -43,6 +46,8 @@ Shader "Badie/Crowd" {
                     c = k < 0.5 ? float3(0.055, 0.05, 0.10) : k < 1.5 ? cloth : k < 2.5 ? ToLinear(skin.rgb) : ToLinear(hair.rgb);
                     c = lerp(c * 0.27, float3(0.034, 0.024, 0.085), 0.38);
                     float beat = lerp(sin(time * (5 + 3 * phase) + phase * 40), _Cheer.z, _Cheer.w * step(0.3, frac(phase * 7)));
+                    // 三种发型，每个人只留一种
+                    if (i.u.y > 0.5 && abs(i.u.y - 1 - floor(frac(phase * 13.7) * 3)) > 0.5) gone = true;
                     float y0 = p.y;
                     p.y += excite * max(0, beat) * 0.16 * step(0.35, phase) + 0.006 * sin(time * 1.4 + phase * 30);
                     // 兴奋时手举起来
@@ -57,7 +62,7 @@ Shader "Badie/Crowd" {
                 Mid o;
                 // 离得远，明暗按点算就够了
                 o.c = Matte(c, n, 1) * Pool(p, _Stick > 0 ? 1.25 : 1);
-                if (_Stick > 0 && hair.a * 255 < 0.5) { o.at = 0; o.p = 0; o.z = 0; return o; }
+                if (gone || _Stick > 0 && hair.a * 255 < 0.5) { o.at = 0; o.p = 0; o.z = 0; return o; }
                 o.p = p;
                 o.at = mul(unity_MatrixVP, float4(p, 1));
                 o.z = o.at.w;

@@ -94,7 +94,7 @@ namespace Badie.Scene
             }
             const float Top = 0.25f, Low = 0.19f, High = 0.4f, Lip = 0.022f;
             Vector3 Out(float a) => new(Mathf.Cos(a), 0, Mathf.Sin(a));
-            Ring(26, 1, (a, u) => (Out(a) * Mathf.Lerp(Low, Top, u) + Vector3.up * (High * u), Out(a) + Vector3.down * 0.15f), new Vector2(0, 2.2f));
+            Ring(26, 1, (a, u) => (Out(a) * Mathf.Lerp(Low, Top, u) + Vector3.up * (High * u), Out(a) + Vector3.down * 0.15f), new Vector2(0, Style.Pop ? 4.4f : 2.2f));
             // 里面看得见的那层：深一点，不描边
             Ring(26, 1, (a, u) => (Out(a) * (Top * u) + Vector3.up * (High - 0.05f), Vector3.up), new Vector2(0, 0));
             Ring(26, 8, (a, u) =>
@@ -102,7 +102,7 @@ namespace Badie.Scene
                 var t = u * 2 * Mathf.PI;
                 var n = Out(a) * Mathf.Cos(t) + Vector3.up * Mathf.Sin(t);
                 return (Out(a) * Top + Vector3.up * High + n * Lip, n);
-            }, new Vector2(1, 1.6f));
+            }, new Vector2(1, Style.Pop ? 3.4f : 1.6f));
             var m = new Mesh { name = "bucket", hideFlags = HideFlags.DontSave };
             m.SetVertices(at);
             m.SetNormals(way);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using Badie.Rules;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -41,10 +42,18 @@ namespace Badie.Scene
                 o.AddComponent<MeshRenderer>().sharedMaterial = m;
                 return o;
             }
-            var far = Make("Badie/Hall", m => m.SetShaderPassEnabled("Cast", false));
-            Put("far", far);
-            Put("near", Make("Badie/Hall"));
-            boards = Make("Badie/Boards", m => m.SetTexture("_Map", picture("boards")));
+            Put("far", Make("Badie/Hall", m => { m.SetShaderPassEnabled("Cast", false); m.SetShaderPassEnabled("Ink", false); }));
+            Put("near", Make("Badie/Hall", m => m.SetShaderPassEnabled("Ink", false)));
+            if (Style.Pop)
+            {
+                // 窗外的夜景、灯带、带描边的裁判
+                Put("panes", Make("Badie/Print", m => { m.SetTexture("_Map", picture("skyline")); m.SetVector("_Color", Paint.Of("#b9b0d8")); m.SetFloat("_Clear", 1); }));
+                Put("tubes", Make("Badie/Glow"));
+                Put("halos", Make("Badie/Glow", m => { m.renderQueue = 2950; m.SetFloat("_Halo", 1); m.SetFloat("_Dst", 1); m.SetFloat("_Z", 0); }));
+                Put("judges", Make("Badie/Hall", m => m.SetFloat("_Line", 1)));
+                Put("faces", Make("Badie/Print", m => m.SetTexture("_Map", picture("faces"))));
+            }
+            boards = Make("Badie/Boards", m => m.SetTexture("_Map", picture(Style.Pop ? "boards-pop" : "boards")));
             Put("boards", boards);
             Put("tape", Make("Badie/Net", m => { m.SetFloat("_Tape", 1); m.SetFloat("_Src", 1); m.SetFloat("_Dst", 0); m.SetFloat("_Z", 1); }), CourtPipeline.Shiny);
             Put("net", Make("Badie/Net", m => { m.renderQueue = 3000; m.SetShaderPassEnabled("Cast", false); }));
@@ -75,10 +84,25 @@ namespace Badie.Scene
             own.Add(stick);
             fans = Make("Badie/Crowd", m => m.SetBuffer("_Seats", seats));
             sticks = Make("Badie/Crowd", m => { m.SetBuffer("_Seats", seats); m.SetFloat("_Stick", 1); });
+            if (Style.Pop)
+            {
+                // 霓虹场馆的观众是一片紫色的影子，两边球迷的颜色定死，不跟对手换
+                fans.SetVector("_Ours", Firm("#b0409c"));
+                fans.SetVector("_Yours", Firm("#3f74c4"));
+                sticks.SetVector("_Ours", Firm("#ff4fd8"));
+                sticks.SetVector("_Yours", Firm("#3df2ff"));
+            }
             Shader.SetGlobalVector(Lime, Paint.Of("#d4f33f"));
             Fill(1);
             Wear("#ff7d6b");
             Shader.SetGlobalVector(Bulge, Vector4.zero);
+        }
+
+        static Vector4 Firm(string color)
+        {
+            Vector4 c = Paint.Of(color);
+            c.w = 1;
+            return c;
         }
 
         /// <summary>换对手：对面那头的球迷、挡板上的字换成他的颜色</summary>

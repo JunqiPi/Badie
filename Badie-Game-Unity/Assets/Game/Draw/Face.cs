@@ -8,7 +8,7 @@ namespace Badie.Draw
 {
     public enum Mood : byte { Calm, Focus, Effort, Happy, Tired }
 
-    public sealed class Face
+    public sealed class Face : IFace
     {
         /// <summary>画布一边对应头上多少米</summary>
         public const double Span = 0.26;
@@ -22,12 +22,12 @@ namespace Badie.Draw
         static readonly double[] Teeth = { -0.011, 0, 0.011 };
         static readonly double[] Freckles = { 0.022, 0.026, 0.031, 0.031, 0.04, 0.025, 0.027, 0.037, 0.037, 0.038 };
 
-        public readonly Canvas Canvas;
+        public Canvas Canvas { get; }
         readonly Canvas c;
         readonly int size;
         readonly double eye, eyeY, mouthY;
         readonly Gradient cheek = new Gradient(), iris = new Gradient();
-        public Look Look;
+        public Look Look { get; set; }
 
         // 上一次画的是什么
         bool drawn;

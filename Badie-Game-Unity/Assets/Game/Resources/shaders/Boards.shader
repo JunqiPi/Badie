@@ -29,6 +29,7 @@ Shader "Badie/Boards" {
                 float3 lime = float3(0.6584, 0.9047, 0.0497), dark = float3(0.0086, 0.0070, 0.0048), lavender = float3(0.5776, 0.5149, 1), sky = float3(0.3916, 0.6867, 1);
                 float3 fill = i.row < 1.5 ? dark : i.row < 2.5 ? lavender : sky;
                 float3 type = i.row < 0.5 ? _Rival.rgb : i.row < 1.5 ? lime : dark;
+                if (_Neon > 0) { fill = float3(0.0356, 0.0060, 0.1144); type = float3(0.5583, 0.2623, 1); } // #35125f、#c58cff，四面一样
                 float3 base = lerp(fill, type, ink), n = normalize(i.n);
                 float3 c = Matte(base, n, Lit(i.p, n)) + base * _Glow;
                 return float4(Fog(Neutral(c * Pool(i.p, 2)), i.z), 1);

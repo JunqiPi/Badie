@@ -383,7 +383,9 @@ namespace Badie.Scene
         public void Beam(Vector3 at, float toward, Color tint, float wide, float cone, float pool)
         {
             at.y = 0;
-            Ground(under, at.x, 0.006f, at.z, 2.7f * wide, Tone(tint * pool, 1), Pool, 1);
+            // 网页是在显示器的亮度上叠的，青色地面叠完还是青的；这里在线性亮度上叠，颜色要补回来，不然地面发灰、夜景变褐
+            var floor = Light.Neon ? tint * new Color(0.4f, 1.84f, 2.93f) : tint;
+            Ground(under, at.x, 0.006f, at.z, 2.7f * wide, Tone(floor * pool, 1), Pool, 1);
             // 光柱：边上淡、中间亮，越往下越散
             var lean = Quaternion.Euler(-toward * 0.24f * Mathf.Rad2Deg, 0, -0.16f * Mathf.Rad2Deg);
             const int Sides = 40;
@@ -401,6 +403,7 @@ namespace Badie.Scene
                         var p = at + lean * new Vector3(way.x * radius, h * 7, way.z * radius);
                         var facing = Mathf.Abs(Vector3.Dot((lean * way).normalized, (eye - p).normalized));
                         var k = Mathf.Pow(facing, 2.2f) * (0.05f + 0.2f * h) * Mathf.SmoothStep(0, 1, h / 0.12f) * cone;
+                        if (Light.Neon) k *= k * 0.12f;
                         return new Corner { P = p, C = Tone(tint * k, 1), U = new Vector4(0, 0, Flat, 1) };
                     }
                     Corner c = Make(rows[r]), d = Make(rows[r + 1]);

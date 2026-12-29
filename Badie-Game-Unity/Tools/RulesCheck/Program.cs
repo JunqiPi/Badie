@@ -19,6 +19,8 @@ static class Program
     static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        // 网页版在 node 里跑的是原来那套画风
+        Badie.Rules.Style.Pop = false;
         var file = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "sample.jsonl");
         var units = new Tally("单个函数");
         var line = new Tally("传话筒");

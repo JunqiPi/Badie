@@ -72,7 +72,7 @@ namespace Badie.App
                 app.Go(new Home(app), false);
             });
             var text = Ui.Column(Ui.Word(Bout.NameOf(foe.Name), 21, Tone.Ink), Ui.Word(Place(foe), 14, Tone.Ink, false));
-            var card = new Slab(Tone.Coral, 2, 0).Size(null, 58).Pad(14, 0).Grow().With(Pictures.Tee(foe.Look, 42, foe.Level.ToString()).Gap(right: 8), text.Grow(), Save.Progress.Beaten.Contains(foe.Level) ? new Icon("check", 20) : null).Press(() => app.Go(new Ladder(app)));
+            var card = new Slab(Tone.Coral, 2, 0).Size(null, 58).Pad(14, 0).Grow().With(Pictures.Who(foe.Name, foe.Look, 42, foe.Level.ToString()).Gap(right: 8), text.Grow(), Save.Progress.Beaten.Contains(foe.Level) ? new Icon("check", 20) : null).Press(() => app.Go(new Ladder(app)));
             var row = Ui.Row(Turn("chevronLeft", -1), card.Gap(-3, 0, -3), Turn("chevronRight", 1));
             row.Slide(60, 0, 0.36f, 0.1f);
             var go = Main(Say("Play {name}", ("name", Bout.NameOf(foe.Name))), "play", () =>
@@ -115,7 +115,7 @@ namespace Badie.App
                 line.style.overflow = Overflow.Hidden;
                 line.style.textOverflow = TextOverflow.Ellipsis;
                 var row = new Slab(on ? Tone.Lime : Tone.Cream, 2, on ? 4 : 0).Size(null, 62).Pad(14, 0).Gap(0, 0, 6, on ? 10 : 6).With(
-                    Pictures.Tee(r.Look, 44, r.Level.ToString()).Gap(right: 10),
+                    Pictures.Who(r.Name, r.Look, 44, r.Level.ToString()).Gap(right: 10),
                     Ui.Column(Ui.Row(Ui.Word(Bout.NameOf(r.Name), 19), Ui.Word(r.Level > 9 ? Say("World Tour") : Say(r.City), 13, Tone.Soft, false).Gap(7, 3)), line).Grow(),
                     beaten ? new Icon("check", 20).Gap(8) : null).Press(() =>
                 {
@@ -203,7 +203,7 @@ namespace Badie.App
                     app.Go(new Locker(app, shelf, next), false);
                 });
                 card.style.flexDirection = FlexDirection.Column;
-                card.With(Pictures.Of(s, x, Lying ? 32 : 40), Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(x)) : Say(s.Title(x)), 13).Gap(top: Lying ? 0 : 2), under.Size(null, 15));
+                card.With(Style.Pop && s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, Lying ? 32 : 40) : Pictures.Of(s, x, Lying ? 32 : 40), Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(x)) : Say(s.Title(x)), 13).Gap(top: Lying ? 0 : 2), under.Size(null, 15));
                 row.Add(card);
             }
             body.Add(row);
