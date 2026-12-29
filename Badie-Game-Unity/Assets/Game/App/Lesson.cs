@@ -130,7 +130,7 @@ namespace Badie.App
                 p.LineTo(P(31, 47));
                 p.LineTo(P(9, 47));
                 p.ClosePath();
-                p.fillColor = Tone.Green;
+                p.fillColor = Tone.Court;
                 p.Fill();
                 p.strokeColor = Tone.Ink;
                 p.lineWidth = 2.4f * k;

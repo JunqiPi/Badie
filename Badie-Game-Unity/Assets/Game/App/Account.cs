@@ -83,7 +83,7 @@ namespace Badie.App
         {
             pickingMode = PickingMode.Position;
             this.Pin(0, 0, 0, 0);
-            style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.8f);
+            this.Shade(0.8f);
             style.alignItems = Align.Center;
             style.justifyContent = Justify.Center;
         }

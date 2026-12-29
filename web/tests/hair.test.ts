@@ -5,8 +5,11 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { BACKS, banded, BODY, BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
 import { RIVALS } from '../src/game/rivals.ts';
-import { ROSTER } from '../src/game/roster.ts';
+import type { Outfit } from '../src/game/kit.ts';
+import { lookOf, OPPONENTS, ROSTER } from '../src/game/roster.ts';
 import { decode } from '../src/game/scene/athlete.ts';
+import { CREW, toy } from '../src/game/scene/crew.ts';
+import { PORTRAITS } from '../src/game/style.ts';
 import { type ChainShape, STEP, strand, swing, whereabouts } from '../src/game/scene/strands.ts';
 
 const folder = new URL('../public/game/hair/', import.meta.url);
@@ -273,4 +276,15 @@ test('上衣、下装、睫毛存得下，老版本存的读得回来', () => {
   const old = [...pack({ ...FACE, front: 2, back: 3 }).split('.')].slice(0, 28).join('.');
   assert.deepEqual(unpack(old), { ...FACE, front: 2, back: 3 });
   assert.deepEqual(unpack(`${old}.90.91.7`), { ...FACE, front: 2, back: 3 });
+});
+
+test('新画风按球员的 id 认人：叫 Li 的朋友还是自己的样子，用 Li 这位球员的才是 Li', () => {
+  const kit = { racket: 'basic', shirt: 'own', shoes: 'court' };
+  const mine = lookOf({ player: 'you', ...kit } as Outfit);
+  assert.equal(mine.who, undefined);
+  assert.equal(toy({ ...mine, name: 'Li' }).hair, toy(mine).hair);
+  assert.equal(toy(lookOf({ player: 'li', ...kit } as Outfit)).hair, CREW.li.hair);
+  for (const { look, name } of OPPONENTS) assert.ok(look.who && CREW[look.who] && PORTRAITS.includes(look.who), name);
+  for (const { id, look } of ROSTER.slice(1)) assert.equal(look.who, id);
+  assert.deepEqual(PORTRAITS, Object.keys(CREW));
 });

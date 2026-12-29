@@ -54,6 +54,7 @@ namespace Badie.Rules
             r.Name = "Coach";
             r.City = "";
             var look = r.Look.Copy();
+            look.Who = "coach";
             (look.Shirt, look.Trim, look.Shorts, look.Print, look.Dye) = ("#17140f", "#d4f33f", "#17140f", null, null);
             r.Look = look;
             return r;

@@ -685,6 +685,15 @@ export class Mover {
     return best!;
   }
 
+  /** 不去够球的话，碰球那一刻拍面在哪。先把 pose 摆到碰球那一刻 */
+  private face(play: Play) {
+    const { at, h } = play.move;
+    const { hips, q } = this.pose;
+    play.sweet.set(hips.x + at[0], h, hips.z + at[2]).add(play.d1);
+    // 人缩小了、拍子没缩：拍面比动作里远一截
+    if (SIZE !== 1) play.sweet.add(V(0, this.long - this.lib.reach, 0).applyQuaternion(qa.copy(q[B.RightHand]).multiply(this.lib.racket)));
+  }
+
   /** 换到另一拍：现在的姿势和新姿势的差记下来，慢慢消掉 */
   private cut(play: Play, blend = BLEND) {
     const first = this.fresh || !this.play;
@@ -806,6 +815,10 @@ export class Mover {
         play.d1.copy(p.d0);
         play.d2.copy(p.d0);
         play.target.copy(p.target);
+        if (SIZE !== 1 && m.g === 'serve') {
+          sample(play.stream, m.t[1], this.pose);
+          this.face(play);
+        }
         this.cut(play, 0.16);
       }
       return;
@@ -858,9 +871,7 @@ export class Mover {
     const extra = vb.subVectors(play.d1, play.d0);
     const far = most * (m.k === 'dive' ? FLY : 1);
     if (extra.length() > far) play.d1.copy(play.d0).addScaledVector(extra.normalize(), far);
-    play.sweet.set(this.pose.hips.x + m.at[0], m.h, this.pose.hips.z + m.at[2]).add(play.d1);
-    // 人缩小了、拍子没缩：拍面比动作里远一截
-    if (SIZE !== 1) play.sweet.add(V(0, this.long - this.lib.reach, 0).applyQuaternion(qa.copy(this.pose.q[B.RightHand]).multiply(this.lib.racket)));
+    this.face(play);
     play.d2.copy(play.d1);
     // 刚从地上爬起来：接得慢一点
     this.cut(play, here.y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : BLEND);
@@ -1186,7 +1197,9 @@ export class Mover {
     // 击球前后：差的那一点，身子高低先补一些，剩下的手臂补
     const tc = p.move.t[1];
     const x = p.tau - tc;
-    const swing = p.move.g === 'rest' || p.move.g === 'home' ? 0 : x < 0 ? smooth(1 + x / 0.28) : 1 - smooth(x / 0.3);
+    // 缩小了的人发球，两只手要往上送（见下面“手臂”）：离碰球只剩零点二秒才切进来，从切进来那一刻起慢慢送
+    const serve = SIZE !== 1 && p.move.g === 'serve';
+    const swing = p.move.g === 'rest' || p.move.g === 'home' ? 0 : x < 0 ? smooth(1 + x / (serve ? Math.min(0.28, tc - p.from) : 0.28)) : 1 - smooth(x / 0.3);
     const w = p.move.g === 'serve' ? 0 : swing;
     const off = this.bump.copy(p.target).sub(p.sweet);
     // 跳起来打的可以跳得更高一点；站着打的最多踮脚
@@ -1266,14 +1279,25 @@ export class Mover {
     a.racket.quaternion.copy(a.rot[B.RightHand]).multiply(this.lib.racket);
     // 手臂长短和标准身材不一样：击球前后把差的补上，拍面还在球上
     const move = V().copy(a.gap).multiplyScalar(swing);
-    if (w > 0) {
+    // 发球是照标准身材录的，不用对球。缩小了的人够不到那么高：拍面和捏球的手一起往上送。换到下一段动作了，慢慢放回去
+    const arm = serve ? swing : w;
+    if (serve) {
+      this.sent = swing;
+      this.up.copy(off);
+      this.over.copy(a.gap);
+    } else if (this.sent) {
+      this.sent = this.fresh || this.sent < 0.002 ? 0 : this.sent * Math.exp(-dt * 14);
+      move.addScaledVector(this.up, this.sent).addScaledVector(this.over, this.sent);
+    }
+    if (this.sent) reach(a, B.LeftArm, B.LeftForeArm, B.LeftHand, V().copy(a.pos[B.LeftHand]).addScaledVector(this.up, this.sent), V(0.5, -0.7, -0.4).multiplyScalar(this.sent).applyQuaternion(a.rot[B.Chest]));
+    if (arm > 0) {
       if (this.settled) {
         // 碰球这一帧：按现在真正画出来的拍面算，一次对准
         this.grip(move);
         move.add(V(0, this.long, 0).applyQuaternion(a.racket.quaternion)).multiplyScalar(-1).add(p.target);
         this.last.copy(move);
       } else {
-        move.addScaledVector(off, w);
+        move.addScaledVector(off, arm);
         move.x -= this.tilt.x + this.behind.x;
         move.z -= this.tilt.z + this.behind.z;
         move.y -= this.lowered;
@@ -1284,12 +1308,12 @@ export class Mover {
       const l = move.length();
       if (l > 0.45) move.multiplyScalar(0.45 / l);
       if (this.settled) {
-        this.last.copy(move).sub(vb.copy(off).add(a.gap).multiplyScalar(w).sub(vc.set(this.tilt.x, this.lowered, this.tilt.z)));
+        this.last.copy(move).sub(vb.copy(off).add(a.gap).multiplyScalar(arm).sub(vc.set(this.tilt.x, this.lowered, this.tilt.z)));
         this.owed = 1;
       }
     }
     if (!this.settled) this.clear(move, dt);
-    if (move.lengthSq() > 1e-8) reach(a, B.RightArm, B.RightForeArm, B.RightHand, V().copy(a.pos[B.RightHand]).add(move), V(-0.5, -0.7, -0.4).applyQuaternion(a.rot[B.Chest]));
+    if (move.lengthSq() > 1e-8) reach(a, B.RightArm, B.RightForeArm, B.RightHand, V().copy(a.pos[B.RightHand]).add(move), V(-0.5, -0.7, -0.4).multiplyScalar(this.sent && !w ? this.sent : 1).applyQuaternion(a.rot[B.Chest]));
     a.apply();
     if (this.settled) {
       const off = a.sweet(V(), this.long).sub(p.target);
@@ -1330,6 +1354,10 @@ export class Mover {
   private settled = false;
   private last = V();
   private owed = 0;
+  /** 发球时两只手往上送了几成、一共送多少，手臂短的那一截 */
+  private sent = 0;
+  private up = V();
+  private over = V();
   private pushed = V();
 
   /** 握拍点现在在哪 */

@@ -1,6 +1,6 @@
 // 潮玩画风里每个人的样子。名单、本事、价钱还是 rivals.ts 和 roster.ts 的，这里只管长相和穿着。
 // 比赛里人只有一百多像素高，涂黑了也要分得出是谁：每人一个大特点（头发、体型、衣服轮廓），颜色和旁边的人错开。
-// 自己捏的人（没有名字，或者名字不在下面）照捏出来的发型、颜色和身材，衣服给一套默认的。
+// 按 look.who（球员的 id）找，不看名字：联机的朋友叫什么都行。自己捏的人（没有 who）照捏出来的发型、颜色和身材，衣服给一套默认的。
 
 import type { Look } from '../rivals.ts';
 import { CAST } from './pop.ts';
@@ -56,11 +56,11 @@ const LONG = new Set(['bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'side
 
 /** worn：玩家给这个人换过球衣、球鞋，颜色就照换上的来 */
 export function toy(look: Look, worn: { shirt?: boolean; shoes?: boolean } = {}): Look {
-  const me = CREW[(look.name ?? '').toLowerCase().split(' ')[0]];
+  const me = CREW[look.who ?? ''];
   const colours = (k: Look): Partial<Look> => ({ ...(worn.shirt ? { shirt: k.shirt, trim: lift(k.trim, PLUM), shorts: lift(k.shorts, INKY), print: k.print, dye: k.dye } : {}), ...(worn.shoes ? { shoes: lift(k.shoes, INKY), accent: k.accent, gum: k.gum } : {}) });
   if (me) return { ...look, print: undefined, dye: undefined, gum: undefined, cut: 'short', ...me, ...colours(look) };
   // 还没捏过的新玩家
-  if (!look.face && !look.name) return { ...CAST.girl, number: look.number, ...colours(look) };
+  if (!look.face && !look.who) return { ...CAST.girl, number: look.number, ...colours(look) };
   const lash = look.lash ?? LONG.has(look.back ?? '');
   return {
     ...look, hair: lift(look.hair, '#33204a'), streak: look.streak && (look.streak.startsWith('tip:') ? `tip:${lift(look.streak.slice(4), '#33204a')}` : lift(look.streak, '#33204a')),

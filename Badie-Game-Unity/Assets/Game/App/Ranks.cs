@@ -965,7 +965,7 @@ namespace Badie.App
         protected void Dim()
         {
             var dim = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-200, -200, -200, -200);
-            dim.style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.62f);
+            dim.Shade();
             Add(dim);
         }
         protected static void Clip(Label l)
@@ -1233,7 +1233,7 @@ namespace Badie.App
             // 打到一半没了的
             var broken = bout.Match.Phase != Phase.Over;
             // 没打完就没有收场的镜头，场地还在后面：压暗，不和人叠在一起
-            if (broken) style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.62f);
+            if (broken) this.Shade();
             var wide = Lying ? Mathf.Min(400, app.Size.x * 0.48f) : app.Size.x - 32;
             var (box, gap) = Lying ? (new Vector2(70, 54), 7) : (new Vector2(92, 74), 10);
             var says = broken ? Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("{name} left the match", ("name", foe)) : bout.Won ? Say("You beat {name}", ("name", foe)) : Say("{name} won this one", ("name", foe));

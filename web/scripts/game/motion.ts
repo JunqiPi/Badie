@@ -6,6 +6,10 @@ import { Athlete, B, MOVING, loadAthlete } from '../../src/game/scene/athlete.ts
 import { Mover, loadMoves } from '../../src/game/scene/mover.ts';
 import type { Intent } from '../../src/game/strokes.ts';
 
+// 固定的随机数：同一份代码每次量出来都一样，改前改后才能比
+let dice = 7;
+Math.random = () => (dice = (dice * 1664525 + 1013904223) >>> 0) / 4294967296;
+
 const D = 1 / 120;
 const SECONDS = 25;
 /** 相邻两帧角速度差超过这个（度/秒）算突跳；击球前后本来就快，不算 */
@@ -20,6 +24,7 @@ const near = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => {
 learn(RIVALS);
 const [asset, library] = await Promise.all([loadAthlete(new URLSearchParams(location.search).get('look') === 'pop' ? '/game/pop/athlete.bin' : '/game/athlete.bin'), loadMoves('/game/moves.bin')]);
 const misses: number[] = [];
+const serves: number[] = [];
 const slides: number[] = [];
 const hips: number[] = [];
 const pops: string[] = [];
@@ -65,7 +70,11 @@ function watch(start: number, human: boolean) {
       const stream = w.mover.drag?.id.split(' ')[1] ?? 0;
       if (human && e.side === 1) (own[library.streams[+stream].id[0] === 'U' ? library.streams[+stream].id : '借的'] ??= []).push(e.shot.stroke);
       w.mover.struck(e.p, e.grip, e.shot.stroke, match.clock);
-      if (match.shots.length < 2) continue;
+      if (match.shots.length < 2) {
+        w.mover.update(0, match, w.f);
+        serves.push(w.mover.miss ?? 0);
+        continue;
+      }
       w.mover.update(0, match, w.f);
       misses.push(w.mover.miss ?? 0);
       const from = match.shots.at(-2)!;
@@ -109,12 +118,16 @@ for (let s = 5; s < 17; s++) watch(s, true);
 const dives = far.filter((r) => r[1].includes('鱼跃'));
 const cm = (x: number) => (x * 100).toFixed(1);
 console.log(`拍面离球：中位 ${cm(at(misses, 0.5))}，90% ${cm(at(misses, 0.9))}，最大 ${cm(at(misses, 1))} 厘米（${misses.length} 拍）；鱼跃 ${dives.length} 拍，其中超过 30 厘米 ${dives.filter((r) => r[0] > 0.3).length}`);
+console.log(`发球拍面离球：中位 ${cm(at(serves, 0.5))}，90% ${cm(at(serves, 0.9))}，最大 ${cm(at(serves, 1))} 厘米（${serves.length} 拍）`);
 console.log(far.toSorted((a, b) => b[0] - a[0]).slice(0, 9).map((r) => r[1]).join('\n'));
 console.log(`踩住的脚滑动：中位 ${at(slides, 0.5).toFixed(3)}，90% ${at(slides, 0.9).toFixed(2)} 米/秒`);
 const quick = runs.filter((r) => r[0] > 8 && r[1].includes(" rally "));
 console.log(`回合里一帧挪得太快（超过 8 米/秒）：${quick.length} 帧`);
 console.log(`跑动：99% ${at(hips, 0.99).toFixed(1)}，最大 ${at(hips, 1).toFixed(1)} 米/秒\n${runs.toSorted((a, b) => b[0] - a[0]).slice(0, 8).map((r) => r[1]).join('\n')}`);
 console.log(`拍子穿过身体：${((through / frames) * 100).toFixed(2)}% 的帧`);
+const where: Record<string, number> = {};
+for (const p of pops) where[p.split(' ')[3]] = (where[p.split(' ')[3]] ?? 0) + 1;
+console.log(`突跳都在：${Object.entries(where).toSorted((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('，')}`);
 console.log(`突跳 ${pops.length} 次\n${pops.filter((_, i) => i % Math.ceil(pops.length / 14) === 0).join('\n')}`);
 console.log(`玩家用自己的动作：${Object.entries(own).map(([k, v]) => `${k} ${v.length} 拍（${[...new Set(v)].join('、')}）`).join('，')}`);
 document.title = 'ready';

@@ -169,7 +169,7 @@ export class Hair {
 
   /** 头的大小、身子的胖瘦变了：发型套到新的头上，挡头发的身体也重新量一遍 */
   fit() {
-    const { skull, rest, base, shaped } = this.man;
+    const { skull, rest, own, shaped } = this.man;
     const onto = (out: THREE.Vector3, at: ArrayLike<number>) => out.set(at[0] * skull.scale + skull.x, at[1] * skull.scale + skull.y, at[2] * skull.scale + skull.z);
     m0.makeScale(skull.scale, skull.scale, skull.scale).setPosition(skull.x, skull.y, skull.z);
     for (const { mesh, ink } of this.meshes) for (const m of [mesh, ink]) m.bindMatrix.copy(m0);
@@ -183,7 +183,7 @@ export class Hair {
     }
     this.ends = this.blocks.map(([a, ax, ay, az, b, bx, by, bz], i) => ([[a, ax, ay, az], [b, bx, by, bz]] as [Bone, number, number, number][]).map(([bone, x, y, z]) => {
       const at = new THREE.Vector3(x, y, z);
-      return { bone: B[bone], at: i ? at.sub((this.man.asset.head.blocks ? rest : base)[B[bone]]) : onto(at, [x, y, z]).sub(rest[B.Head]) };
+      return { bone: B[bone], at: i ? at.sub(own[B[bone]]) : onto(at, [x, y, z]).sub(rest[B.Head]) };
     }));
     // 身上贴着每根胶囊的那些点，比标准身材往外挪了多少。挪得多的说话份量重，头发才不会陷进最鼓的那块
     const sum = this.blocks.map(() => [0, 0]);
@@ -200,7 +200,7 @@ export class Hair {
           v0.set(from[p] - ax - lx * u, from[p + 1] - ay - ly * u, from[p + 2] - az - lz * u);
           const far = v0.length();
           if (Math.abs(far - wide) > 0.015 || v0.z > 0) continue;
-          v1.set(to[p] - from[p], to[p + 1] - from[p + 1], to[p + 2] - from[p + 2]).sub(rest[B[a]]).add(base[B[a]]);
+          v1.set(to[p] - from[p], to[p + 1] - from[p + 1], to[p + 2] - from[p + 2]).sub(rest[B[a]]).add(own[B[a]]);
           const more = v0.dot(v1) / far;
           sum[i][0] += more * Math.abs(more);
           sum[i][1] += Math.abs(more);

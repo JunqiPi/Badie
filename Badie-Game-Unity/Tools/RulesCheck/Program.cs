@@ -439,7 +439,7 @@ static class Units
 
     static IEnumerable<object> Looks(Look l)
     {
-        var r = new List<object> { l.Name, l.Number, l.Eye, l.Skin, l.Hair, l.Cut, l.Shirt, l.Trim, l.Shorts, l.Shoes, l.Print, l.Dye, l.Accent, l.Gum, l.Height, l.Front, l.Back, l.Streak, FeaturesRules.HairOf(l).Front, FeaturesRules.HairOf(l).Back };
+        var r = new List<object> { l.Who, l.Name, l.Number, l.Eye, l.Skin, l.Hair, l.Cut, l.Shirt, l.Trim, l.Shorts, l.Shoes, l.Print, l.Dye, l.Accent, l.Gum, l.Height, l.Front, l.Back, l.Streak, FeaturesRules.HairOf(l).Front, FeaturesRules.HairOf(l).Back };
         for (var i = BodyPart.Weight; i <= BodyPart.Chin; i++) r.Add(l.Shape[i]);
         r.Add(l.Face?.Eyes);
         r.Add(l.Face?.Extra);

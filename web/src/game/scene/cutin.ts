@@ -200,7 +200,7 @@ export class CutIn {
     // 得分那张连肩膀一起拍，别的只拍眉眼到嘴
     const bust = kind === 'finish';
     const flip = Math.sign(who.root.scale.x) * turn;
-    const middle = by(0, POP ? (bust ? 0.03 : 0.028) : bust ? 0.045 : 0.05, 0.02).add(who.pos[B.Head]).applyMatrix4(matrixWorld);
+    const middle = by(0, who.neck + (POP ? (bust ? 0.03 : 0.028) : bust ? 0.045 : 0.05), 0.02).add(who.pos[B.Head]).applyMatrix4(matrixWorld);
     const way = by(flip * 0.42, 0.02, 1).normalize().transformDirection(matrixWorld);
     this.camera.position.copy(middle).addScaledVector(way, (POP ? 2.2 : 1.25) * k);
     // 头歪的时候镜头只跟一半：留一点歪，才像在使劲

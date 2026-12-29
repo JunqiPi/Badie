@@ -1095,8 +1095,8 @@ export class Stage {
       const want = V(b.x, this.me.figure.look.height * y * SIZE, b.z);
       if (this.detail === 'hair' || this.detail === 'back' || (POP && this.detail === 'face')) {
         // 人站着会晃、会弯腰：对着头本身，长发多留一点下面
-        const { root, pos } = this.me.figure;
-        root.localToWorld(want.copy(pos[B.Head])).y += POP ? { hair: 0.1, back: 0.02 }[this.detail as string] ?? 0.07 : this.detail === 'back' ? -0.02 : 0.05;
+        const { root, pos, neck } = this.me.figure;
+        root.localToWorld(want.copy(pos[B.Head]).setY(pos[B.Head].y + neck)).y += POP ? { hair: 0.1, back: 0.02 }[this.detail as string] ?? 0.07 : this.detail === 'back' ? -0.02 : 0.05;
       }
       if (this.detail === 'racket') {
         const { racket } = this.me.figure;
@@ -1201,6 +1201,12 @@ export class Stage {
     const close = Boolean(this.party || this.entry || this.replaying || this.view === 'locker');
     this.foe.figure.lite = !close;
     this.me.figure.lite = !close && this.o.quality <= 0.6;
+    // 霓虹场馆的后墙是一圈窗：转播机位退到窗外面去了，窗框和夜景会挡住球场，离镜头近的这一截不画（画面里最近的地面在七米以外）
+    const near = POP && !close && this.view === 'behind' && this.camera.position.z > 13 ? (this.low ? 6 : this.camera.aspect < 0.9 ? 3 : 4.5) : 0.06;
+    if (near !== this.camera.near) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
+    }
     this.renderer.render(this.scene, this.camera);
     this.cut.render(this.renderer);
   }

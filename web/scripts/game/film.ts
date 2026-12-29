@@ -1,11 +1,12 @@
 // 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { CutIn, CutKind } from '../../src/game/scene/cutin.ts';
 import type { CupId } from '../../src/game/cup.ts';
 import { CAST } from '../../src/game/scene/pop.ts';
 import { Match, learn } from '../../src/game/match.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
 import { OPPONENTS } from '../../src/game/roster.ts';
+import { B } from '../../src/game/scene/athlete.ts';
 import { Stage } from '../../src/game/scene/stage.ts';
 import type { View } from '../../src/game/scene/stage.ts';
 
@@ -29,6 +30,8 @@ learn([a, b]);
 const match = new Match(a, { demo: b, target: 11 });
 stage.resize(w, h);
 stage.play(match, a, (q.get('view') ?? 'behind') as View, 'You');
+// detail=face|hair|back：更衣室里对着头看
+if (q.has('detail')) stage.detail = q.get('detail') as typeof stage.detail;
 // 发型和衣服到齐了再拍
 await Promise.all([stage.me, stage.foe].flatMap((m) => [m.figure.hair.ready, m.figure.clothed]));
 const step = 1 / num('fps', 30);
@@ -56,13 +59,14 @@ Object.assign(window, {
   },
   next(n = 1) {
     for (let i = 0; i < n; i++) stage.tick(step);
-    // near=角度：贴着自己这边的人拍，0 是正面，180 是背后
+    // near=角度：贴着自己这边的人拍，0 是正面，180 是背后；on=RightHand 对着那根骨头
     if (q.has('near')) {
-      const { x, y, z } = stage.me.at;
+      const { root, pos } = stage.me.figure;
+      const { x, y, z } = q.has('on') ? root.localToWorld(new THREE.Vector3().copy(pos[B[q.get('on') as keyof typeof B]])) : stage.me.at;
       const a = (num('near', 180) * Math.PI) / 180;
       stage.camera.fov = num('fov', 30);
       stage.camera.filmOffset = num('shift', 0);
-      stage.camera.position.set(x - Math.sin(a) * num('far', 5), num('up', 1.5), z - Math.cos(a) * num('far', 5));
+      stage.camera.position.set(x - Math.sin(a) * num('far', 5), q.has('on') ? y + num('up', 0) : num('up', 1.5), z - Math.cos(a) * num('far', 5));
       stage.camera.lookAt(x, y + num('aim', 0.15), z);
       stage.camera.updateProjectionMatrix();
     }

@@ -247,6 +247,12 @@ export class Athlete {
   private wide = [new THREE.Vector3(), new THREE.Vector3()];
   /** 标准身材的站姿：动作都是这样的人录的 */
   base: THREE.Vector3[] = [];
+  /** 模型自己的站姿。潮玩人物腿长头大，和录动作的人不一样；原来的人物就是 base */
+  own: THREE.Vector3[] = [];
+  /** 脖子短了多少：看脸的镜头是照标准身材的头定的，要往上补这么多 */
+  get neck() {
+    return this.base[B.Head].y - this.own[B.Head].y;
+  }
   /** 自己这副身材的零件，和省面数的那一档 */
   shaped = new Map<string, THREE.BufferGeometry>();
   private slim = new Map<string, THREE.BufferGeometry>();
@@ -291,8 +297,9 @@ export class Athlete {
         this.bones.push(bone);
       }
     });
-    this.base = head.base ? head.base.map((v) => new THREE.Vector3(...v)) : this.rest.map((v) => v.clone());
-    [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.base[b]));
+    this.own = this.rest.map((v) => v.clone());
+    this.base = head.base ? head.base.map((v) => new THREE.Vector3(...v)) : this.own;
+    [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.own[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
     head.bones.slice(head.moving).forEach((b, i) => {
@@ -555,7 +562,7 @@ export class Athlete {
     const body = shapes.body(look) as Body;
     this.skull = body.skull;
     this.thick = body.thick;
-    this.rest.forEach((r, i) => r.fromArray(body.rest, i * 3).add(this.base[i]));
+    this.rest.forEach((r, i) => r.fromArray(body.rest, i * 3).add(this.own[i]));
     head.bones.forEach((b, i) => {
       const at = this.rest[i < head.moving ? i : b.parent];
       this.skeleton.boneInverses[i].makeTranslation(-at.x, -at.y, -at.z);

@@ -43,6 +43,8 @@ export interface Skill {
 export type Taste = Partial<Record<Stroke | 'cross' | 'body' | 'repeat', number>>;
 
 export interface Look {
+  /** 哪一位球员（roster.ts 的 id，九位对手是小写的名字）：潮玩样子和头像按它找。自己捏的人没有；名字是自己起的，不拿来认人 */
+  who?: string;
   /** 印在背后的名字和号码 */
   name?: string;
   number?: string;
@@ -116,7 +118,7 @@ export const RIVALS: Rival[] = [
     line: 'First month on court. Puts everything back down the middle.',
     skill: skill(0.56, 0.8, 0.36, 1.5, 0.64, [64, 0.64, 0], 0.05, 0.1, 0.0, 0, 0),
     taste: { clear: 1.6, lift: 1.6, smash: 0.15, drop: 0.4, net: 0.5, cross: 0.3, body: 2.2 },
-    look: { skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', front: 'airy', back: 'braids', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7,
+    look: { who: 'aino', skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', front: 'airy', back: 'braids', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7,
       shape: { weight: 0.3, muscle: -0.4, shoulders: -0.5, chest: -0.2, hips: 0.35, arms: -0.2, forearms: -0.3, neck: -0.6, face: 0.35, jaw: -0.4, chin: -0.35 } },
   },
   {
@@ -124,7 +126,7 @@ export const RIVALS: Rival[] = [
     line: 'Lifts everything high and waits for you to miss.',
     skill: skill(0.64, 0.95, 0.31, 1.22, 0.74, [67, 0.74, 0], 0.2, 0.25, 0.18, 0, 0),
     taste: { clear: 2.4, lift: 2.2, smash: 0.2, drop: 0.5, drive: 0.4, net: 0.5, cross: 0.7 },
-    look: { skin: '#e8b48f', hair: '#7a4b2a', cut: 'curly', front: 'curls', back: 'curls', shirt: '#ffc98f', trim: '#17140f', shorts: '#3a4a6b', shoes: '#ffffff', height: 1.82,
+    look: { who: 'tom', skin: '#e8b48f', hair: '#7a4b2a', cut: 'curly', front: 'curls', back: 'curls', shirt: '#ffc98f', trim: '#17140f', shorts: '#3a4a6b', shoes: '#ffffff', height: 1.82,
       shape: { weight: 0.6, muscle: -0.5, shoulders: -0.2, waist: 0.35, calves: -0.2, legs: 0.1, face: 0.25, chin: 0.2 } },
   },
   {
@@ -132,7 +134,7 @@ export const RIVALS: Rival[] = [
     line: 'Soft hands. Drops it short the moment you step back.',
     skill: skill(0.70, 0.95, 0.28, 0.9, 0.79, [71, 0.76, 0.08], 0.3, 0.45, 0.38, 0.1, 0.05),
     taste: { drop: 2.6, net: 1.6, block: 1.6, clear: 1.0, smash: 0.35, cross: 1.2 },
-    look: { skin: '#c98f63', hair: '#1c1512', cut: 'bun', front: 'airy', back: 'buns', streak: 'tip:#ff9ac4', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65,
+    look: { who: 'nok', skin: '#c98f63', hair: '#1c1512', cut: 'bun', front: 'airy', back: 'buns', streak: 'tip:#ff9ac4', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65,
       shape: { weight: -0.45, muscle: -0.4, shoulders: -0.6, waist: -0.3, hips: 0.1, arms: -0.4, forearms: -0.35, neck: -0.6, head: 0.15, jaw: -0.6, chin: -0.3 } },
   },
   {
@@ -141,7 +143,7 @@ export const RIVALS: Rival[] = [
     style: 1,
     skill: skill(0.78, 1.0, 0.25, 0.94, 0.83, [79, 0.83, 0.16], 0.45, 0.7, 0.45, 0.2, 0),
     taste: { drive: 2.6, push: 2.4, smash: 1.5, clear: 0.6, lift: 0.6, net: 0.7, body: 2.0 },
-    look: { skin: '#edc19d', hair: '#201a17', cut: 'short', front: 'comma', back: 'block', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78,
+    look: { who: 'min-jun', skin: '#edc19d', hair: '#201a17', cut: 'short', front: 'comma', back: 'block', shirt: '#a8d8ff', trim: '#17140f', shorts: '#ffffff', shoes: '#d4f33f', height: 1.78,
       shape: { weight: 0.15, muscle: 0.35, shoulders: 0.25, thighs: 0.35, legs: -0.4, neck: 0.3, face: 0.35, jaw: 0.4, chin: -0.3 } },
   },
   {
@@ -149,7 +151,7 @@ export const RIVALS: Rival[] = [
     line: 'Left-handed. Your usual corner is her best one.',
     skill: skill(0.84, 1.05, 0.24, 0.86, 0.845, [84, 0.86, 0.2], 0.5, 0.65, 0.6, 0.3, 0.1),
     taste: { smash: 1.2, drop: 1.3, cross: 1.5 },
-    look: { skin: '#a86a43', hair: '#17110e', cut: 'tail', front: 'side', back: 'braid', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72,
+    look: { who: 'priya', skin: '#a86a43', hair: '#17110e', cut: 'tail', front: 'side', back: 'braid', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72,
       shape: { weight: -0.2, shoulders: -0.35, waist: -0.4, hips: 0.25, arms: -0.3, forearms: -0.3, legs: 0.4, reach: 0.3, neck: -0.6, face: -0.3, jaw: -0.4 } },
   },
   {
@@ -157,7 +159,7 @@ export const RIVALS: Rival[] = [
     line: 'Owns the net. Make him lift and you have a chance.',
     skill: skill(0.91, 1.05, 0.22, 0.79, 0.85, [89, 0.88, 0.22], 0.58, 0.75, 0.64, 0.4, 0.15),
     taste: { net: 2.0, drop: 1.4, block: 1.4, kill: 1.6, lift: 0.7, repeat: 1.3 },
-    look: { skin: '#d8a273', hair: '#17110e', cut: 'crop', front: 'crop', back: 'buzz', shirt: '#ffe36e', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76,
+    look: { who: 'wei', skin: '#d8a273', hair: '#17110e', cut: 'crop', front: 'crop', back: 'buzz', shirt: '#ffe36e', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76,
       shape: { weight: 0.3, muscle: 0.3, shoulders: 0.1, thighs: 0.3, calves: 0.3, legs: -0.5, reach: -0.2, neck: 0.35, head: 0.2, face: 0.5, jaw: 0.2 } },
   },
   {
@@ -166,7 +168,7 @@ export const RIVALS: Rival[] = [
     style: 1,
     skill: skill(0.95, 1.1, 0.21, 0.77, 0.86, [100, 0.94, 0.34], 0.58, 0.75, 0.66, 0.45, 0.12),
     taste: { smash: 1.9, 'jump-smash': 1.9, clear: 0.9, drop: 1.0, net: 1.2 },
-    look: { skin: '#f0c6a6', hair: '#e2c27a', cut: 'band', front: 'tendrils', back: 'pony', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.84,
+    look: { who: 'freja', skin: '#f0c6a6', hair: '#e2c27a', cut: 'band', front: 'tendrils', back: 'pony', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.84,
       shape: { muscle: 0.15, shoulders: -0.1, waist: -0.5, hips: 0.2, arms: -0.2, forearms: -0.2, thighs: 0.25, calves: 0.2, legs: 0.5, reach: 0.2, neck: -0.45, jaw: -0.2, chin: 0.2 } },
   },
   {
@@ -174,7 +176,7 @@ export const RIVALS: Rival[] = [
     line: 'Holds the racket still, then sends it where you just left.',
     skill: skill(0.98, 1.12, 0.2, 0.71, 0.875, [95, 0.92, 0.28], 0.68, 0.8, 0.7, 0.55, 0.3),
     taste: { repeat: 1.8, net: 1.4, push: 1.3, drop: 1.3 },
-    look: { skin: '#b57a4e', hair: '#17110e', cut: 'short', front: 'curls', back: 'fade', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', shoes: '#d4f33f', height: 1.74,
+    look: { who: 'rafi', skin: '#b57a4e', hair: '#17110e', cut: 'short', front: 'curls', back: 'fade', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', shoes: '#d4f33f', height: 1.74,
       shape: { weight: -0.5, muscle: 0.1, waist: -0.2, arms: -0.2, calves: 0.2, legs: 0.3, reach: 0.4, neck: -0.2, face: -0.35, jaw: 0.2 } },
   },
   {
@@ -183,7 +185,7 @@ export const RIVALS: Rival[] = [
     style: 0,
     skill: skill(1.03, 1.25, 0.19, 0.65, 0.89, [97, 0.94, 0.28], 0.8, 0.85, 0.76, 0.65, 0.2),
     taste: {},
-    look: { skin: '#f0cba9', hair: '#1b1614', cut: 'bun', front: 'blunt', back: 'bob', shirt: '#ffffff', trim: '#d22f35', shorts: '#d22f35', shoes: '#ffffff', height: 1.68,
+    look: { who: 'haruka', skin: '#f0cba9', hair: '#1b1614', cut: 'bun', front: 'blunt', back: 'bob', shirt: '#ffffff', trim: '#d22f35', shorts: '#d22f35', shoes: '#ffffff', height: 1.68,
       shape: { weight: -0.35, muscle: -0.1, shoulders: -0.5, waist: -0.3, hips: 0.15, arms: -0.35, forearms: -0.3, calves: 0.3, legs: -0.2, neck: -0.55, head: 0.2, face: 0.1, jaw: -0.55, chin: -0.4 } },
   },
 ];

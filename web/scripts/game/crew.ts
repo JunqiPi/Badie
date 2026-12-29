@@ -25,7 +25,7 @@ const c = sheet.getContext('2d')!;
 document.body.append(sheet);
 for (const [i, name] of names.entries()) {
   const scene = new THREE.Scene();
-  const look = name in CAST ? CAST[name as keyof typeof CAST] : toy({ ...CAST.boy, name, number: `${i + 1}` });
+  const look = name in CAST ? CAST[name as keyof typeof CAST] : toy({ ...CAST.boy, who: name, name, number: `${i + 1}` });
   const man = new Athlete(asset, look);
   scene.add(man.root);
   await Promise.all([man.hair.ready.catch(() => console.error('no hair', name)), man.clothed]);

@@ -155,7 +155,7 @@ namespace Badie.App
             generateVisualContent += c =>
             {
                 var p = c.painter2D;
-                Ink.Draw(p, "M6.25 1.25H33.75A5 5 0 0 1 38.75 6.25V50.75A5 5 0 0 1 33.75 55.75H6.25A5 5 0 0 1 1.25 50.75V6.25A5 5 0 0 1 6.25 1.25Z", default, k, Tone.Green, Tone.Ink, 2.5f);
+                Ink.Draw(p, "M6.25 1.25H33.75A5 5 0 0 1 38.75 6.25V50.75A5 5 0 0 1 33.75 55.75H6.25A5 5 0 0 1 1.25 50.75V6.25A5 5 0 0 1 6.25 1.25Z", default, k, Tone.Court, Tone.Ink, 2.5f);
                 Ink.Draw(p, "M4 4v49M36 4v49M4 10h32M4 47h32M20 4v14M20 39v14M4 18h32M4 39h32", default, k, null, new Color(1, 1, 1, 0.45f), 1);
                 if (lit != "") Ink.Draw(p, lit, default, k, Tone.Lime, Tone.Ink, 1.6f);
                 Ink.Draw(p, "M2 28.5h36", default, k, null, Tone.Ink, 2.6f);

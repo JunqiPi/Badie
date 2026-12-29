@@ -33,7 +33,7 @@ namespace Badie.Editor
         {
             if (who == "girl") return CrewRules.Girl.Copy();
             if (who == "boy") return CrewRules.Boy.Copy();
-            return CrewRules.Toy(new Look { Name = who, Number = "7" });
+            return CrewRules.Toy(new Look { Who = who, Name = who, Number = "7" });
         }
 
         public static void Print()

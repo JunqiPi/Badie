@@ -239,7 +239,7 @@ export class Drill implements Coach {
 }
 
 /** 教练：黑衣服，荧光绿的边 */
-export const COACH: Rival = { ...RIVALS[5], name: 'Coach', city: '', look: { ...RIVALS[5].look, shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', print: undefined, dye: undefined } };
+export const COACH: Rival = { ...RIVALS[5], name: 'Coach', city: '', look: { ...RIVALS[5].look, who: 'coach', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', print: undefined, dye: undefined } };
 
 /** 教练：多拍的时候哪儿都接得到 */
 export const feeder = (rival: Rival): Rival => ({

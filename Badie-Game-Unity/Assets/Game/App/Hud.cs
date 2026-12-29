@@ -511,7 +511,7 @@ namespace Badie.App
             p.fillColor = Tone.Ink;
             p.Fill();
             Box(p, new Rect(0, 0, w, h), 16);
-            p.fillColor = Tone.Green;
+            p.fillColor = Tone.Court;
             p.Fill();
             p.strokeColor = Tone.Ink;
             p.lineWidth = 3;

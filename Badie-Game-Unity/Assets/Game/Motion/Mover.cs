@@ -181,6 +181,9 @@ namespace Badie.Motion
         bool settle, settled;
         V3 last;
         double owed;
+        /// <summary>发球时两只手往上送了几成、一共送多少，手臂短的那一截</summary>
+        double sent;
+        V3 up, over;
         V3 pushed;
         /// <summary>去接高球：时间比一拍动作长，先用真人的脚步走一段，到 Until（这一球飞了多久）再接挥拍那一拍</summary>
         double leadBall = -1, leadUntil;
@@ -415,6 +418,14 @@ namespace Badie.Motion
             return best;
         }
 
+        /// <summary>不去够球的话，碰球那一刻拍面在哪。先把 pose 摆到碰球那一刻</summary>
+        void Face(Play p)
+        {
+            p.Sweet = new V3(pose.Hips.X + p.Move.At.X, p.Move.H, pose.Hips.Z + p.Move.At.Z) + p.D1;
+            // 人缩小了、拍子没缩：拍面比动作里远一截
+            if (Rules.Style.Size != 1) p.Sweet += new V3(0, Far - lib.Reach, 0).Turn(pose.Q[Bone.RightHand] * lib.Racket);
+        }
+
         /// <summary>换到另一拍：现在的姿势和新姿势的差记下来，慢慢消掉</summary>
         void Cut(Play p, double blend = Blend)
         {
@@ -563,9 +574,7 @@ namespace Badie.Motion
             var extra = q.D1 - q.D0;
             var far = most * (m.Dive ? Fly : 1);
             if (extra.Length > far) q.D1 = q.D0 + extra.Normalized * far;
-            q.Sweet = new V3(pose.Hips.X + m.At.X, m.H, pose.Hips.Z + m.At.Z) + q.D1;
-            // 人缩小了、拍子没缩：拍面比动作里远一截
-            if (Rules.Style.Size != 1) q.Sweet += new V3(0, Far - lib.Reach, 0).Turn(pose.Q[Bone.RightHand] * lib.Racket);
+            Face(q);
             q.D2 = q.D1;
             // 刚从地上爬起来：接得慢一点
             Cut(q, here.Y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : Blend);
@@ -621,6 +630,11 @@ namespace Badie.Motion
                 var q = Start(m, m.Group == Group.Serve ? m.T1 - left : Max(p.Clip.T0, m.T0 - left));
                 q.D0 = q.D1 = q.D2 = p.D0;
                 q.Target = p.Target;
+                if (Rules.Style.Size != 1 && m.Group == Group.Serve)
+                {
+                    q.Clip.Sample(m.T1, pose);
+                    Face(q);
+                }
                 Cut(q, 0.16);
             }
         }
@@ -981,7 +995,9 @@ namespace Badie.Motion
             // 击球前后：差的那一点，身子高低先补一些，剩下的手臂补
             var x = p.Tau - p.Move.T1;
             var group = p.Move.Group;
-            var swing = group == Group.Rest || group == Group.Home ? 0 : x < 0 ? Smooth(1 + x / 0.28) : 1 - Smooth(x / 0.3);
+            // 缩小了的人发球，两只手要往上送（见 Aim）：离碰球只剩零点二秒才切进来，从切进来那一刻起慢慢送
+            var serve = Rules.Style.Size != 1 && group == Group.Serve;
+            var swing = group == Group.Rest || group == Group.Home ? 0 : x < 0 ? Smooth(1 + x / (serve ? Min(0.28, p.Move.T1 - p.From) : 0.28)) : 1 - Smooth(x / 0.3);
             var w = group == Group.Serve ? 0 : swing;
             var off = p.Target - p.Sweet;
             // 跳起来打的可以跳得更高一点；站着打的最多踮脚
@@ -1008,13 +1024,7 @@ namespace Badie.Motion
             a.Fit(reach);
 
             Stand(dt, p);
-            // 发球是照标准身材录的，不用对球。缩小了的人够不到那么高：拍面和捏球的手一起往上送
-            if (group == Group.Serve && Rules.Style.Size != 1)
-            {
-                Limb.Reach(a, Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand, a.Pos[Bone.LeftHand] + off * swing, new V3(0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]));
-                Aim(dt, p, off, swing, swing);
-            }
-            else Aim(dt, p, off, w, swing);
+            Aim(dt, p, off, w, swing, serve);
             a.Apply();
             if (settled)
             {
@@ -1096,13 +1106,27 @@ namespace Badie.Motion
         }
 
         /// <summary>手臂：把拍面对到球上，再从身体里让出来</summary>
-        void Aim(double dt, Play p, in V3 off, double w, double swing)
+        void Aim(double dt, Play p, in V3 off, double w, double swing, bool serve)
         {
             var a = Figure;
             a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
             // 手臂长短和标准身材不一样：击球前后把差的补上，拍面还在球上
             var move = a.Gap * swing;
-            if (w > 0)
+            // 发球是照标准身材录的，不用对球。缩小了的人够不到那么高：拍面和捏球的手一起往上送。换到下一段动作了，慢慢放回去
+            var arm = serve ? swing : w;
+            if (serve)
+            {
+                sent = swing;
+                up = off;
+                over = a.Gap;
+            }
+            else if (sent > 0)
+            {
+                sent = fresh || sent < 0.002 ? 0 : sent * Exp(-dt * 14);
+                move += (up + over) * sent;
+            }
+            if (sent > 0) Limb.Reach(a, Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand, a.Pos[Bone.LeftHand] + up * sent, new V3(0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]) * sent);
+            if (arm > 0)
             {
                 if (settled)
                 {
@@ -1111,7 +1135,7 @@ namespace Badie.Motion
                 }
                 else
                 {
-                    move += off * w;
+                    move += off * arm;
                     move.X -= tilt.X + behind.X;
                     move.Z -= tilt.Z + behind.Z;
                     move.Y -= lowered;
@@ -1123,12 +1147,12 @@ namespace Badie.Motion
                 if (l > 0.45) move *= 0.45 / l;
                 if (settled)
                 {
-                    last = move - ((off + a.Gap) * w - new V3(tilt.X, lowered, tilt.Z));
+                    last = move - ((off + a.Gap) * arm - new V3(tilt.X, lowered, tilt.Z));
                     owed = 1;
                 }
             }
             if (!settled) Clear(ref move, dt);
-            if (move.LengthSq > 1e-8) Limb.Reach(a, Bone.RightArm, Bone.RightForeArm, Bone.RightHand, a.Pos[Bone.RightHand] + move, new V3(-0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]));
+            if (move.LengthSq > 1e-8) Limb.Reach(a, Bone.RightArm, Bone.RightForeArm, Bone.RightHand, a.Pos[Bone.RightHand] + move, new V3(-0.5, -0.7, -0.4).Turn(a.Rot[Bone.Chest]) * (sent > 0 && w == 0 ? sent : 1));
         }
 
         /// <summary>发球前：球捏在左手指尖上，碰球前一瞬间才松手，落到拍面上</summary>

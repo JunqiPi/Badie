@@ -11,7 +11,9 @@ namespace Badie.App
     public static class Tone
     {
         public static readonly Color Ink = Of("#17140f"), Cream = Of("#fffbf2"), Paper = Of("#f5efe2"), White = Color.white, Lime = Of("#d4f33f"), Coral = Of("#ff7d6b"), Butter = Of("#ffe36e"), Sky = Of("#a8d8ff"),
-            Peach = Of("#ffc98f"), Mint = Of("#8fe3b0"), Pink = Of("#ff9ac4"), Lavender = Of("#cdbcff"), Soft = Of("#5b554b"), Pale = Of("#ede6d8"), Green = Of("#1fa97b");
+            Peach = Of("#ffc98f"), Mint = Of("#8fe3b0"), Pink = Of("#ff9ac4"), Lavender = Of("#cdbcff"), Soft = Of("#5b554b"), Pale = Of("#ede6d8");
+        /// <summary>小球场的底色：霓虹场馆是蓝场，原来的是绿场</summary>
+        public static Color Court => Of(Rules.Style.Pop ? "#0b86b8" : "#1fa97b");
         public static Color Of(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
         /// <summary>纯黑的球衣提亮一点，墨线才看得见</summary>
         public static Color Cloth(string hex) => Of(hex == "#17140f" ? "#2b2733" : hex);
@@ -238,6 +240,33 @@ namespace Badie.App
 
     public static class Ui
     {
+        static Texture2D dot;
+        /// <summary>面板后面压暗，人和观众不抢字。霓虹场馆里是夜里的紫色，带一层网点</summary>
+        public static T Shade<T>(this T e, float deep = 0.62f) where T : VisualElement
+        {
+            if (!Rules.Style.Pop)
+            {
+                e.style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, deep);
+                return e;
+            }
+            var night = Tone.Of("#220d58");
+            night.a = Mathf.Min(0.94f, deep + 0.26f);
+            e.style.backgroundColor = night;
+            if (!dot)
+            {
+                const int n = 48;
+                dot = new Texture2D(n, n, TextureFormat.RGBA32, false) { name = "dot", hideFlags = HideFlags.HideAndDontSave };
+                var all = new Color32[n * n];
+                for (var i = 0; i < all.Length; i++) all[i] = new Color32(0x4a, 0x26, 0xa6, (byte)(255 * Mathf.Clamp01(5.6f - new Vector2(i % n - (n - 1) / 2f, i / n - (n - 1) / 2f).magnitude)));
+                dot.SetPixels32(all);
+                dot.Apply(false, true);
+            }
+            e.style.backgroundImage = dot;
+            e.style.backgroundRepeat = new BackgroundRepeat(Repeat.Repeat, Repeat.Repeat);
+            e.style.backgroundSize = new BackgroundSize(16, 16);
+            return e;
+        }
+
         public static Label Word(string text, float size, Color? color = null, bool black = true)
         {
             var l = new Label(text) { pickingMode = PickingMode.Ignore };

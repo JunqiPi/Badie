@@ -332,7 +332,7 @@ namespace Badie.App
             (this.back, this.orders) = (back, orders);
             pickingMode = PickingMode.Position;
             var dim = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-200, -200, -200, -200);
-            dim.style.backgroundColor = new Color(0.05f, 0.03f, 0.1f, 0.62f);
+            dim.Shade();
             Add(dim);
             Add(Round("chevronLeft", back).Pin(0, 0));
             var title = Say("Purchases");

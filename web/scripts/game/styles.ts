@@ -4,7 +4,7 @@ import { BACKS, BOTTOMS, FRONTS, SHOWN, TOPS } from '../../src/game/features.ts'
 import { CREW, toy } from '../../src/game/scene/crew.ts';
 import type { Look } from '../../src/game/rivals.ts';
 import { Athlete, B, loadAthlete } from '../../src/game/scene/athlete.ts';
-import { POP } from '../../src/game/style.ts';
+import { POP, SIZE } from '../../src/game/style.ts';
 import { screen, SUN } from '../../src/game/scene/toon.ts';
 
 /** 成品一格多大；拍的时候大一倍再缩，线条细一点 */
@@ -41,8 +41,9 @@ async function strip(looks: Partial<Look>[], turn: number, high: number, far: nu
     man.apply();
     man.racket.visible = false;
     man.face.draw('calm', 1, 0);
-    camera.position.set(0, high + far * 0.1, far);
-    camera.lookAt(0, high, 0);
+    // 场上的人缩小了，镜头跟着缩，小图不变
+    camera.position.set(0, high + far * 0.1, far).multiplyScalar(SIZE);
+    camera.lookAt(0, high * SIZE, 0);
     renderer.render(scene, camera);
     c.drawImage(renderer.domElement, i * CELL, 0, CELL, CELL);
     scene.remove(man.root);
@@ -65,7 +66,7 @@ async function faces() {
     c.fillRect(i * CELL, 0, CELL, CELL);
     c.fillStyle = `#${base.clone().lerp(new THREE.Color('#ffffff'), 0.32).getHexString()}`;
     for (let y = 0; y < 13; y++) for (let x = 0; x < 13; x++) { const r = 4.6 - (x + y) * 0.24; if (r > 0.5) { c.beginPath(); c.arc(i * CELL + x * 10 + (y % 2) * 5, y * 10, r, 0, 7); c.fill(); } }
-    const strip_ = await strip([toy({ ...plain, name })], 20, 1.665 * me.height / 1.775 + (['afro', 'flat', 'mohawk'].includes(me.back ?? '') || me.front === 'pomp' ? 0.05 : 0), 2.95);
+    const strip_ = await strip([toy({ ...plain, who: name })], 20, 1.665 * me.height / 1.775 + (['afro', 'flat', 'mohawk'].includes(me.back ?? '') || me.front === 'pomp' ? 0.05 : 0), 2.95);
     const img = new Image();
     img.src = strip_;
     await img.decode();

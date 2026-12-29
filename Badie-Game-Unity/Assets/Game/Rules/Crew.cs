@@ -1,6 +1,6 @@
 // 潮玩画风里每个人的样子。名单、本事、价钱还是 Rivals.cs 和 Roster.cs 的，这里只管长相和穿着。
 // 比赛里人只有一百多像素高，涂黑了也要分得出是谁：每人一个大特点（头发、体型、衣服轮廓），颜色和旁边的人错开。
-// 自己捏的人（没有名字，或者名字不在下面）照捏出来的发型、颜色和身材，衣服给一套默认的。
+// 按 Look.Who（球员的 Id）找，不看名字：联机的朋友叫什么都行。自己捏的人（没有 Who）照捏出来的发型、颜色和身材，衣服给一套默认的。
 //
 // 对应网页版的 scene/crew.ts，和 scene/pop.ts 里的 CAST
 
@@ -60,14 +60,15 @@ namespace Badie.Rules
         /// <summary>这个人的潮玩样子。shirt、shoes：玩家给这个人换过球衣、球鞋，颜色就照换上的来</summary>
         public static Look Toy(Look look, bool shirt = false, bool shoes = false)
         {
-            Crew.TryGetValue((look.Name ?? "").ToLowerInvariant().Split(' ')[0], out var me);
+            // 按球员的 Id 找，不看名字：联机的朋友叫什么都行
+            Crew.TryGetValue(look.Who ?? "", out var me);
             // 还没捏过的新玩家
-            var fresh = me == null && look.Face == null && string.IsNullOrEmpty(look.Name);
+            var fresh = look.Face == null && string.IsNullOrEmpty(look.Who);
             Look l;
             if (me != null || fresh)
             {
                 l = (me ?? Girl).Copy();
-                (l.Name, l.Number) = (fresh ? null : look.Name, look.Number);
+                (l.Who, l.Name, l.Number) = (look.Who, fresh ? null : look.Name, look.Number);
                 l.Cut ??= "short";
             }
             else

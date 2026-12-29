@@ -35,9 +35,9 @@ namespace Badie.App
         }
 
         /// <summary>球员：新画风里是头像，名单里没有的人、原来的画风都是号码衣</summary>
-        public static VisualElement Who(string name, Look look, float size, string number = "")
+        public static VisualElement Who(Look look, float size, string number = "")
         {
-            var i = Style.Pop ? Array.IndexOf(Style.Portraits, name.ToLowerInvariant().Split(' ')[0]) : -1;
+            var i = Style.Pop ? Array.IndexOf(Style.Portraits, look.Who ?? "") : -1;
             if (i < 0) return Tee(look, size, number);
             var art = Resources.Load<Texture2D>("art/pop-people");
             var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(i % 8) * size, -(i / 8) * size).Size(size * 8, size * art.height / 128f);
@@ -113,7 +113,7 @@ namespace Badie.App
             {
                 case "player":
                     var who = RosterRules.PlayerOf(id);
-                    return id == "you" ? Tee(who.Look, size, who.Look.Number ?? "") : Who(who.Name, who.Look, size, who.Look.Number ?? "");
+                    return id == "you" ? Tee(who.Look, size, who.Look.Number ?? "") : Who(who.Look, size, who.Look.Number ?? "");
                 case "shirt":
                     if (id == "own") return new Sketch(size, size, p => Ink.Draw(p, Shape, default, size / 56, Color.white, Tone.Soft, 2.4f));
                     var s = KitRules.ShirtOf(id);

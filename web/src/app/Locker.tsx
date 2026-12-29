@@ -253,7 +253,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
     <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
       <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
       <div className="flex items-center gap-3 rounded-2xl border-2 border-stroke bg-lime p-3 text-on-accent">
-        <Shirt look={rival.look} n={rival.level} name={rival.name} />
+        <Shirt look={rival.look} n={rival.level} />
         <div className="min-w-0">
           <p className="truncate text-headline">{personName(rival.name)}</p>
           <p className="text-footnote font-bold">{t(rival.line)}</p>
@@ -264,7 +264,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
           <li key={r.level}>
             <button type="button" role="radio" aria-checked={r.level === rival.level} onClick={() => onRival(r)}
                     className={`press flex w-full items-center gap-2.5 rounded-2xl border-2 px-2.5 py-1 text-left ${r.level === rival.level ? 'border-stroke bg-surface-muted' : 'border-divider bg-surface'}`}>
-              <Shirt look={r.look} n={r.level} name={r.name} small />
+              <Shirt look={r.look} n={r.level} small />
               <span className="min-w-0 flex-1">
                 <b className="block truncate text-subhead">{personName(r.name)}</b>
                 <span className="block truncate text-footnote text-ink-secondary">{levelText(r)}</span>
@@ -402,7 +402,7 @@ function Swatch({ kind, id, value, selfie }: { kind: Kind; id: string; value: nu
   if (POP && kind === 'player' && (id !== 'you' || selfie)) {
     return (
       <span className="relative block">
-        {id === 'you' ? <img src={selfie} alt="" className="size-10 rounded-xl border-2 border-stroke object-cover" /> : <Portrait name={playerOf(id).name} className="size-10" />}
+        {id === 'you' ? <img src={selfie} alt="" className="size-10 rounded-xl border-2 border-stroke object-cover" /> : <Portrait who={id} className="size-10" />}
         <b className="absolute -right-1.5 -bottom-1 rounded-md border-2 border-stroke bg-surface px-1 text-[0.6875rem] leading-tight font-black tabular-nums">{value}</b>
       </span>
     );
