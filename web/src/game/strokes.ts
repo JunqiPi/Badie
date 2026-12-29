@@ -463,3 +463,13 @@ export function serve(b: Body, from: Vec, high: boolean, aim: number, spread: nu
   const used = shot ?? strongest(from, to, 45 * DEG, 30);
   return { stroke: high ? 'serve-high' : 'serve-low', intent: high ? 'deep' : 'soft', v: used.v, flight: used.flight, target };
 }
+
+/** 多球：教练喂的一个球，想喂到哪就到哪，没有误差 */
+export function toss(from: Vec, { intent, target, flat = 0, speed: fast = 60 }: { intent: Intent; target: Spot; flat?: number; speed?: number }): Shot {
+  const far = (from.z > 0 ? -1 : 1) as Side;
+  const to = toWorld(far, target);
+  const shot = (intent === 'deep' ? lob(from, to, (64 - 18 * flat) * DEG, 90)
+    : intent === 'soft' ? flattest(from, to, { cap: 16, margin: 0.14 })
+    : flattest(from, to, { cap: fast, margin: 0.06, highest: 6 })) ?? lob(from, to, 60 * DEG, 60) ?? strongest(from, to, 50 * DEG, 60);
+  return { stroke: intent === 'deep' ? 'lift' : intent === 'soft' ? 'net' : 'smash', intent, v: shot.v, flight: shot.flight, target };
+}

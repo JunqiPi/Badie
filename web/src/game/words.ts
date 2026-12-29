@@ -1,5 +1,6 @@
 // 每一分结束后的一句话：为什么赢、为什么输，顺便教一点真羽毛球。英文原文就是译文的 key
 
+import type { DrillId, Fault } from './drills.ts';
 import type { Reason } from './match.ts';
 import type { Ratings } from './ratings.ts';
 import type { Intent, Stroke } from './strokes.ts';
@@ -11,6 +12,25 @@ export const strokeName: Record<Stroke, string> = {
 
 export const ratingName: Record<keyof Ratings, string> = {
   power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Control', defence: 'Reaction', craft: 'Deception', jump: 'Jump',
+};
+
+/** 训练：叫什么、怎么算进 */
+export const drillName: Record<DrillId, string> = {
+  smash: 'Smash', net: 'Net shot', drop: 'Drop and clear', block: 'Smash return', corners: 'Six corners', rally: 'Long rally', hold: 'Hold and switch', leap: 'Jump smash',
+};
+export const drillLine: Record<DrillId, string> = {
+  smash: 'Smash into the lit lane.',
+  net: 'Drop it into the box, tight to the net.',
+  drop: 'Drop it short or clear it deep. The box shows which.',
+  block: 'Meet the smash and drop it into the box.',
+  corners: 'Get to every corner and send it back in.',
+  rally: 'Keep one shuttle going for twenty shots.',
+  hold: 'Hold the shuttle first, then hit it into the box.',
+  leap: 'Jump first, then smash into the lit lane.',
+};
+/** 没进：差在哪 */
+export const faultLine: Record<Fault, string> = {
+  miss: 'Missed it', net: 'Into the net', out: 'Out', side: 'Other side', line: 'Closer to the line', short: 'Shorter', deep: 'Deeper', jump: 'Jump first', hold: 'Hold it first', smash: 'Slide down to smash',
 };
 
 /** 三种打法都会了以后，每隔几分教一样：[键盘和鼠标, 手指] */

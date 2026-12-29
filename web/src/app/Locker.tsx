@@ -28,7 +28,7 @@ const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', l
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, onFace, onFriend, onRanked, standing, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, onFace, onFriend, onRanked, onTraining, standing, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -52,6 +52,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   onFace: () => void;
   onFriend: () => void;
   onRanked: () => void;
+  onTraining: () => void;
   standing: Standing | null;
   onClose: () => void;
   rival: Rival;
@@ -271,7 +272,8 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
                     className={`press h-11 min-w-11 rounded-full border-2 text-subhead font-black tabular-nums lg:min-w-14 ${target === n ? 'border-stroke bg-lime text-on-accent' : 'border-stroke bg-surface'}`}>{n}</button>
           ))}
         </div>
-        <button type="button" onClick={onFriend} className="button button-quiet px-3! max-lg:flex-1 lg:px-5!"><Icon name="users" className="size-5 shrink-0" />{t('Play a friend')}</button>
+        <button type="button" onClick={onTraining} className="button button-quiet min-w-0 px-3! max-lg:flex-1 lg:px-5!"><Icon name="challenge" className="size-5 shrink-0" /><span className="truncate">{t('Training')}</span></button>
+        <button type="button" data-icon onClick={onFriend} aria-label={t('Play a friend')} className="button button-quiet px-3! lg:px-5!"><Icon name="users" className="size-5 shrink-0" /><span className="max-lg:hidden">{t('Play a friend')}</span></button>
       </div>
       <div className="flex gap-2 lg:contents">
         <button type="button" onClick={onRanked} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="trophy" className="size-5 shrink-0" />}{t('Ranked')}</button>

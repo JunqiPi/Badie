@@ -1057,7 +1057,8 @@ export class Mover {
       // 还没决定挥：拍子架满，等着
       if (!sw) next = Math.min(next, Math.max(p.tau, tc - set));
       p.tau = Math.min(tc, next);
-      if (sw || left < 0.12) this.aimAt(flightAt(match.flight!, Math.min(match.flight!.end - 0.02, at)).p, dt);
+      // 多球的教练打的是手里的下一个，不是场上飞着的那个
+      if (sw || left < 0.12) this.aimAt(match.multi && f.side === -1 ? c.p : flightAt(match.flight!, Math.min(match.flight!.end - 0.02, at)).p, dt);
       return;
     }
     if (p.move.g === 'home' && match.phase === 'rally' && match.hitter !== f.side) {

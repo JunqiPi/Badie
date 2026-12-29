@@ -7,6 +7,7 @@ import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { cloneOf, EVEN, HabitLog } from '../game/clone';
 import { Course, pupil, teacher, type Steer } from '../game/course';
+import { COACH, Drill as Workout, type DrillId, feeder, openTo, TOP, trainee, trainsOf } from '../game/drills';
 import { type Device, type Dir, listen, padAim, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
 import { CHEERS, earned, OUTFIT, type Outfit } from '../game/kit';
@@ -14,10 +15,10 @@ import { COURT } from '../game/physics';
 import { ease, finished, LAST, loadProgress, saveProgress, won, type Progress } from '../game/progress';
 import { canLeap, level, overall } from '../game/ratings';
 import { type Look, RIVALS, type Rival } from '../game/rivals';
-import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained } from '../game/roster';
+import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained, trainedRatings } from '../game/roster';
 import type { Stage, StageOptions, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
-import { because, jumpTips, slideTip, strokeName, tips } from '../game/words';
+import { because, faultLine, jumpTips, slideTip, strokeName, tips } from '../game/words';
 import { CourseBar, CourseCard, EndCard, PickCard, type Drill } from './Course';
 import { AimPad, Board, type Call, Callout, CutLine, type CutText, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { counts } from './counts';
@@ -26,6 +27,7 @@ import { Badge, Climb, Ladder } from './Ladder';
 import { type Duel, type Stand, type Standing, useLadder } from './standings';
 import { FaceEditor } from './FaceEditor';
 import { Locker } from './Locker';
+import { bestOf, DrillBar, DrillCard, DrillHint, Training } from './Training';
 import { Arrival, Points } from './PointShop';
 import { usePointShop } from './buying';
 import { myName, newCode, Room, roomLink, roomOf, type Friend } from './online';
@@ -119,7 +121,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [curtain, setCurtain] = useState<1 | -1 | null>(null);
   const lift = useRef(0);
   const card = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'room' | 'rank' | 'play' | 'over'>('idle');
+  const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'room' | 'rank' | 'gym' | 'play' | 'over'>('idle');
   const room = useRef<Room | null>(null);
   const [online, setOnline] = useState<RoomState | null>(null);
   const round = useRef({ n: 0, me: false, them: false });
@@ -174,6 +176,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const drilled = useRef('');
   /** 做成别的了：卡片晃一下 */
   const [nudge, setNudge] = useState(0);
+  /** 训练：正在练就有 */
+  const workout = useRef<Workout | null>(null);
+  /** 有结果的打了几个：变了就重画进度 */
+  const [marks, setMarks] = useState(0);
+  /** 练完了：成绩卡 */
+  const [scored, setScored] = useState<{ hits: number; before: { at: number; reps: number }; record: boolean; busy: boolean } | null>(null);
+  /** 上一次练的 */
+  const [practised, setPractised] = useState<{ id: DrillId; level: number } | null>(null);
   /** 跳过几次了：头两次提醒一下怎么跳 */
   const jumps = useRef(0);
 
@@ -299,8 +309,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   /** 这一场自己怎么打的 */
   const log = useRef(new HabitLog());
 
-  /** even：排位，和电脑打也拉平，也不因为连输就放水。lesson：新手关，对面是教练 */
-  const start = useCallback((next: Rival, saved: Progress, friend?: { first: boolean; target: number }, even = false, lesson = false) => {
+  /** even：排位，和电脑打也拉平，也不因为连输就放水。lesson：新手关，对面是教练。drill：训练，练的是自己那个人 */
+  const start = useCallback((next: Rival, set: Progress, friend?: { first: boolean; target: number }, even = false, lesson = false, drill?: { id: DrillId; level: number }) => {
+    const saved = drill ? { ...set, outfit: { ...set.outfit, player: 'you' } } : set;
     const { current: s } = stage;
     const { current: k } = tools;
     if (!s || !k) return;
@@ -311,7 +322,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       room.current = null;
       setOnline(null);
     }
-    const m = lesson
+    const m = drill
+      ? new k.Match(next, { target: 99, human: trainee(humanSkill(ratingsOf(saved.outfit, trained.current)), drill.id), hand })
+      : lesson
       ? new k.Match(teacher(next), { target: saved.target, human: pupil(humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player)), hand })
       : friend
       ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
@@ -321,25 +334,29 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     match.current = m;
     course.current = lesson ? new Course(m, control.current.device === 'touch') : null;
     m.coach = course.current;
+    workout.current = drill ? new Workout(m, drill.id, drill.level) : null;
+    if (workout.current) m.train(workout.current);
+    setMarks(0);
+    setScored(null);
     drilled.current = '';
     setDrill(null);
     setNudge(0);
     log.current = new HabitLog();
     if (import.meta.env.DEV || import.meta.env.PUBLIC_TRIAL) Object.assign(window, { badieMatch: m, badieStage: s });
-    setRival(next);
+    if (!drill) setRival(next);
     setScore([0, 0]);
     setServer(m.server);
     setPoint(null);
     setCall(null);
     setBest({ smash: 0, rally: 0, record: [], points: 0 });
     setTip('');
-    setIntro(!lesson);
+    setIntro(!lesson && !drill);
     setServing(false);
     setMode('play');
     wiped.current = 0;
     setWipe(0);
     setRerun(false);
-    learned.current = new Set(saved.taught || friend || lesson ? ['deep', 'attack', 'soft'] : []);
+    learned.current = new Set(saved.taught || friend || lesson || drill ? ['deep', 'attack', 'soft'] : []);
     lessonNow.current = null;
     tries.current = { deep: 0, attack: 0, soft: 0 };
     setLesson(null);
@@ -360,7 +377,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setCurtain(null);
     // 庆祝动作趁打球的时候下载
     void s.rehearse().catch(() => {});
-    if (lesson) return setEntry(null);
+    if (lesson || drill) return setEntry(null);
     const who = `${next.level} ${next.name}`;
     if (met.current === who || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEntry(null);
@@ -460,7 +477,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const saved = loadProgress();
     const m = new k.Match(OPPONENTS[saved.open - 1], { target: 11, hand: playerOf(saved.outfit.player).hand });
     match.current = m;
-    course.current = null;
+    course.current = workout.current = null;
     forfeit();
     room.current?.quit();
     room.current = null;
@@ -563,6 +580,30 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (now) search.current();
   }, [lock, ladder.refresh]);
 
+  /** 训练：挑一项 */
+  const gym = useCallback(() => {
+    lock();
+    stage.current?.wear({ ...loadProgress().outfit, player: 'you' });
+    setMode('gym');
+  }, [lock]);
+  const drillOn = (id: DrillId, level: number) => {
+    setPractised({ id, level });
+    start(feeder(COACH), loadProgress(), undefined, false, false, { id, level });
+  };
+  /** 十个打完了：最好成绩先记在这个浏览器里，登录了的再报给服务器涨能力 */
+  const drillDone = (w: Workout) => {
+    const k = trainsOf(w.id);
+    const all = bestOf(w.id, progress.drills, account.save?.drills);
+    const old = all[w.level - 1];
+    all[w.level - 1] = Math.max(old, w.hits);
+    keep({ ...progress, drills: { ...progress.drills, [w.id]: all } });
+    setScored({ hits: w.hits, before: { at: trainedRatings('you', trained.current)[k], reps: account.save?.reps?.[k] ?? 0 }, record: old > 0 && w.hits > old, busy: account.signedIn });
+    void account.drill(w.id, w.level, w.hits).then((wrong) => {
+      if (wrong) toast(wrong, 'error');
+      setScored((s) => s && { ...s, busy: false });
+    });
+  };
+
   /** 开房间，或者进朋友的房间 */
   const meet = useCallback(async (code: string | null) => {
     lock();
@@ -619,6 +660,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (!open || !ready) return;
     if (invited.current) void meet(invited.current);
     else if (new URLSearchParams(location.search).has('ranked')) openRank();
+    else if (new URLSearchParams(location.search).has('training')) gym();
     else enter();
     invited.current = null;
   }, [open, ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -667,7 +709,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   const quit = useCallback(() => {
     forfeit();
-    course.current = null;
+    course.current = workout.current = null;
     room.current?.quit();
     room.current = null;
     // 登录的人从 /arena/ 进来：一步回到首页（发现），不停在小游戏的封面
@@ -684,7 +726,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   handler.current = (e) => {
     const m = match.current;
-    if (!m || m.demo || mode === 'locker' || mode === 'face' || mode === 'room' || mode === 'rank') {
+    if (!m || m.demo || mode === 'locker' || mode === 'face' || mode === 'room' || mode === 'rank' || mode === 'gym') {
       if (m?.demo && e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
       return;
     }
@@ -698,6 +740,26 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         // 没有比分，照样要切一下镜头再发球
         wiped.current = -1;
       }
+      if (e.type !== 'hit' && e.type !== 'swing' && e.type !== 'tape') return;
+    }
+    const { current: w } = workout;
+    if (w) {
+      const r = w.take(e);
+      if (r) {
+        setMarks(w.marks.length);
+        if (r.good) {
+          stage.current?.scored(r.at);
+          sound.current?.chime(w.streak);
+          if (w.streak > 2 && r.at) setCall({ text: `×${w.streak}`, tone: 'lime', big: w.streak % 5 === 0, key: m.clock + 0.01 });
+        } else {
+          sound.current?.tick();
+          setCall({ text: t(faultLine[r.fault!]), tone: 'peach', key: m.clock + 0.01 });
+        }
+        if (w.done) window.setTimeout(() => workout.current === w && drillDone(w), 900);
+        if (!r.good) return;
+      }
+      // 没有比分，照样要切一下镜头再发球
+      if (e.type === 'point') wiped.current = -1;
       if (e.type !== 'hit' && e.type !== 'swing' && e.type !== 'tape') return;
     }
     log.current.add(e);
@@ -869,6 +931,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       // 点画在线里面，和场上亮的那个圈是同一个地方
       board.style.setProperty('--x', (0.5 + d.x * 0.35).toFixed(3));
       board.style.setProperty('--y', d.y > 0 ? '0.2' : d.y < 0 ? '0.77' : '0.46');
+      const z = workout.current?.zone;
+      board.toggleAttribute('data-zone', Boolean(z));
+      if (z) {
+        // 和白点一个算法：对面的左右是反的，底边是网
+        const x = (r: number) => 0.5 - (r / COURT.halfSingles) * 0.42;
+        const y = (d: number) => 0.94 - (d / COURT.halfLength) * 0.87;
+        for (const [k, v] of [['--zl', x(z.r1)], ['--zr', 1 - x(z.r0)], ['--zt', y(z.d1)], ['--zb', 1 - y(z.d0)]] as const) board.style.setProperty(k, `${(v * 100).toFixed(1)}%`);
+      }
       board.style.setProperty('--fx', (0.5 - (m.foe.body.r / COURT.halfSingles) * 0.42).toFixed(3));
       board.style.setProperty('--fy', (0.94 - (m.foe.body.d / COURT.halfLength) * 0.87).toFixed(3));
     }
@@ -997,6 +1067,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       return;
     }
     if (m.online) speak(m);
+    if (workout.current) s.zone = workout.current.zone;
     guide(m, s);
     if (paused.current) {
       s.speed = 0;
@@ -1171,6 +1242,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
             {rerun ? null
               : drill && course.current ? (drill.step === 'pick' ? drill.card && <PickCard onPick={pick} /> : drill.step === 'end' ? drill.card && <EndCard name={personName(rival.name)} onPlay={() => drillOver(true)} onAgain={learn} />
                 : <CourseCard drill={drill} touch={device === 'touch'} nudge={nudge} />)
+              : scored && practised && workout.current ? (
+                <DrillCard key={marks} id={practised.id} level={practised.level} {...scored} save={account.save} signedIn={account.signedIn}
+                  onAgain={() => drillOn(practised.id, practised.level)} onNext={practised.level < TOP ? () => drillOn(practised.id, practised.level + 1) : undefined} onList={gym} />
+              ) : workout.current ? marks < 2 && !call && <DrillHint id={workout.current.id} touch={device === 'touch'} />
               : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
               : point ? <Recap key={point.key} point={point} />
               : online?.status === 'left' || online?.status === 'away' ? <Hint>{goneText(online)}</Hint>
@@ -1198,7 +1273,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       {((mode === 'play' && entry === null) || (mode === 'over' && curtain === null)) && (
         <header className="game-top">
           {mode === 'play' && drill && <CourseBar drill={drill} />}
-          {mode === 'play' && !drill && <Board rows={[
+          {mode === 'play' && workout.current && <DrillBar drill={workout.current} marks={marks} />}
+          {mode === 'play' && !drill && !workout.current && <Board rows={[
             { name: progress.outfit.player === 'you' ? t('You') : personName(me.name), score: score[0], serving: server === 1, mine: true, legs: myLegs },
             { name: nameOf(rival), score: score[1], serving: server === -1, mine: false, legs: theirLegs },
           ]} />}
@@ -1277,7 +1353,7 @@ richest={richest}
             stage.current?.wear(o);
             if (stage.current?.detail === 'win') void stage.current.audition(o.win);
           }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
+          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} onTraining={gym} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
         />
       )}
       {mode === 'rank' && (
@@ -1287,12 +1363,15 @@ richest={richest}
           onClose={lock}
         />
       )}
+      {mode === 'gym' && (
+        <Training bests={progress.drills} save={account.save} signedIn={account.signedIn} first={practised && { ...practised, level: Math.min(practised.level, openTo(bestOf(practised.id, progress.drills, account.save?.drills))) }} onStart={drillOn} onClose={lock} />
+      )}
       {mode === 'room' && online && <Lobby state={online} onClose={quit} onBack={lock} />}
 
       {mode === 'play' && <Keys dir={dir} used={used} />}
       {mode === 'play' && menu && (
         <PauseMenu
-          online={Boolean(online)} touch={device === 'touch'} steer={progress.steer} onSteer={(steer) => keep({ ...progress, steer })} onLearn={online || ranked.current ? undefined : learn} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={lock} onLeave={quit} onFull={full}
+          online={Boolean(online)} touch={device === 'touch'} steer={progress.steer} onSteer={(steer) => keep({ ...progress, steer })} onLearn={online || ranked.current || workout.current ? undefined : learn} drill={Boolean(workout.current)} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={workout.current ? gym : lock} onLeave={quit} onFull={full}
           onView={() => {
             const view = progress.view === 'first' ? 'behind' : 'first';
             keep({ ...progress, view });

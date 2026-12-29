@@ -598,6 +598,9 @@ html[data-playing] {
 /* 手机上选落点的小球场：对面半场，底边是网 */
 .game-aim { position: absolute; bottom: max(1.25rem, env(safe-area-inset-bottom)); left: max(1.25rem, env(safe-area-inset-left)); width: 6.5rem; height: 7.75rem; border: 3px solid #17140f; border-radius: 18px; background: #1fa97b; box-shadow: 3px 4px 0 #17140f; pointer-events: auto; touch-action: none; user-select: none; -webkit-touch-callout: none; animation: pop 220ms cubic-bezier(0.2, 1.3, 0.4, 1); }
 .game-aim[hidden] { display: none; }
+/* 训练里亮着的那一块，在小球场上也标出来 */
+.game-aim u { position: absolute; inset: var(--zt, 0) var(--zr, 0) var(--zb, 0) var(--zl, 0); display: none; border: 2px solid #17140f; border-radius: 5px; background: var(--color-lime); pointer-events: none; }
+.game-aim[data-zone] u { display: block; }
 .game-aim i { position: absolute; left: calc(var(--x, 0.5) * 100%); top: calc(var(--y, 0.5) * 100%); translate: -50% -50%; border: 2.5px solid #17140f; border-radius: 999px; pointer-events: none; }
 .game-aim i[data-dot='foe'] { left: calc(var(--fx, 0.5) * 100%); top: calc(var(--fy, 0.5) * 100%); width: 0.875rem; height: 0.875rem; background: #ffffff; }
 .game-aim i[data-dot='aim'] { width: 1.875rem; height: 1.875rem; background: var(--color-lime); opacity: 0; scale: 1.6; transition: top 90ms, opacity 90ms, scale 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -616,7 +619,7 @@ html[data-playing] {
 /* 手机横着：卡片靠边，别挡着人。选落点那一步小球场在左边，卡片就去右边 */
 @media (height < 30rem) and (orientation: landscape) {
   .game-note:has([data-step]) { justify-items: start; padding-right: 0; }
-  .game-note:has([data-step='spot']) { justify-items: end; }
+  .game-note:has([data-step='spot'], [data-step='drill']) { justify-items: end; }
   .game-note > [data-step] { max-width: 19.5rem; }
 }
 .game-pip { width: 0.875rem; height: 0.875rem; border: 2px solid var(--color-stroke); border-radius: 999px; background: var(--color-surface-muted); }
@@ -627,6 +630,19 @@ html[data-playing] {
 .game-course i { flex: 1; height: 0.4375rem; border-radius: 999px; background: rgb(255 255 255 / 0.2); transition: background 240ms; }
 .game-course i[data-on] { background: var(--color-lime); }
 .game-course i[data-now] { background: #ffffff; }
+/* 训练：没进的那格是空的，正在打的那格发白 */
+.game-drill { width: min(17rem, 56vw); }
+.game-drill i[data-on] { animation: pop 260ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+.game-drill i[data-miss] { background: #ff7d6b; opacity: 0.6; }
+.game-gym { grid-template-rows: auto minmax(0, 1fr) auto; }
+@media (width >= 64rem) { .game-panel.game-gym { width: 25rem; align-self: center; } }
+@media (width < 64rem) and (height >= 30rem) { .game-gym { max-height: min(78svh, 40rem); } }
+/* 手机横着：左边挑练什么，右边挑第几档 */
+@media (width < 64rem) and (height < 30rem) {
+  .game-shell > .game-gym { grid-template: auto minmax(0, 1fr) / 1.35fr 1fr; column-gap: 1rem; }
+  .game-gym h2 { grid-column: 1 / -1; }
+  .game-gym-pick { align-content: center; border: 0 !important; padding: 0 !important; }
+}
 .game-motion [data-part] { transform-box: fill-box; transform-origin: center; }
 .game-motion [data-part='hand'] { animation: game-slide 1.5s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
 .game-motion[data-move='down'], .game-motion[data-move='jump'] { --dy: 1; }
@@ -702,7 +718,7 @@ html[data-playing] {
   .game-shell > .game-bar > * { position: relative; }
   .game-shell > .game-bar > :first-child { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); left: calc(max(0.75rem, env(safe-area-inset-left)) + 3.5rem); right: calc(max(0.75rem, env(safe-area-inset-right)) + 6.75rem); }
 }
-@media (width < 44rem) and (height < 30rem) { .game-shell > .game-bar .button { padding-inline: 0.625rem !important; } .game-shell > .game-bar .button svg { display: none; } }
+@media (width < 44rem) and (height < 30rem) { .game-shell > .game-bar .button { padding-inline: 0.625rem !important; } .game-shell > .game-bar .button:not([data-icon]) svg { display: none; } }
 @media (width >= 100rem) { .game-shell { --ui: 1.12; } }
 @media (width >= 120rem) { .game-shell { --ui: 1.22; } }
 @media (width >= 150rem) { .game-shell { --ui: 1.42; } }
