@@ -447,6 +447,15 @@
 - Cloudflare 打开 Web Analytics（网站已经接好代码）。
 - 删掉不用的环境变量 `SUPABASE_READONLY_DB_URL`。
 
+### 新画风：潮玩人物＋霓虹场馆（2026-12-29，分支 `claude/game-street-pop`，没推 main）
+
+- 网址带 `?look=pop` 才看得到（`web/src/game/style.ts` 的 `POP`）；不带就是旧样子，留着兜底。
+- 人物、衣服、发型：`scripts/game/pop.py`、`popwear.py`、`pophair.py` 生成 `public/game/pop/`；名单和搭配在 `scene/crew.ts`；捏人多了“衣服”一页。
+- 场上的人缩到 `SIZE = 0.86`，球拍不缩；`LOOK=pop node scripts/game/motion.mjs` 量够不够得到球、脚滑不滑。
+- 观众和裁判在 `scene/seated.ts`；特写、奖杯、穿线机、头像（`icons/faces.webp`）、入口封面（`pop/poster*.webp`）都换了。
+- 头像和小图：`node scripts/game/styles.mjs pop`；封面：`scripts/game/film.mjs`，参数见 `film.ts` 的注释。
+- 没做：手机上量帧数；iPhone 版（Unity）正在搬。
+
 ### 球员换成新模型（2026-12-28，分支 `claude/game-real-motion`，没推 main）
 
 - **人物重做**（`athlete.bin` 第 3 版，806 KB，原来 526 KB）：衣服是真布料模拟垂出来的，头发一束一束，脸重画，背后有名字和号码。每位球员有自己的身板（`Look.build`：厚薄、肩宽）。做法和从头做一遍的命令写在 `web/scripts/game/dress.py` 开头：`tailor.py` 裁片 → `drape.py`（Blender 5.2 无窗口）垂布 → `dress.py` 组装打包。
