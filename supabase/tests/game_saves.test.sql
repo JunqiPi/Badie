@@ -22,7 +22,7 @@ select pg_temp.login(1);
 select throws_ok($$ select * from public.game_saves $$, '42501', null, '不能直接读表');
 select throws_ok($$ select * from public.game_items $$, '42501', null, '价目表也不能直接读');
 select is((public.game_open(9999, 4, '{1,2,3,3,99}'))->>'points', '600', '没登录时攒的点数最多带 600');
-select is((public.game_open(500, 2, '{5}')) - 'outfit', '{"points": 600, "owed": 0, "owned": [], "trained": {}, "reps": {}, "drills": {}, "open": 4, "beaten": [1, 2, 3, 5]}'::jsonb, '再打开不会重复加点数，等级取高的');
+select is((public.game_open(500, 2, '{5}')) - 'outfit', '{"points": 600, "owed": 0, "owned": [], "trained": {}, "reps": {}, "drills": {}, "cups": {}, "open": 4, "beaten": [1, 2, 3, 5]}'::jsonb, '再打开不会重复加点数，等级取高的');
 select is((public.game_finish(3, 11, 5, 11, 60))->>'points', '660', '打赢一场加点数');
 select is((public.game_finish(3, 11, 5, 11, 60))->>'points', '660', '20 秒内再报一场不算');
 select pg_temp.later();

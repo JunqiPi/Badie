@@ -1,5 +1,6 @@
 // 每一分结束后的一句话：为什么赢、为什么输，顺便教一点真羽毛球。英文原文就是译文的 key
 
+import type { CupId } from './cup.ts';
 import type { DrillId, Fault } from './drills.ts';
 import type { Reason } from './match.ts';
 import type { Ratings } from './ratings.ts';
@@ -88,3 +89,7 @@ export const because: Record<Reason, [string, string]> = {
   fooled: ['They went the wrong way.', 'You went the wrong way.'],
   stretched: ['You had them at full stretch, and they missed.', 'You were at full stretch. A high lift buys time.'],
 };
+
+export const cupName: Record<CupId, string> = { city: 'City Cup', national: 'National Cup', masters: 'Masters Cup' };
+/** 第几轮：0 八强，1 四强，2 决赛 */
+export const roundName = ['Quarterfinal', 'Semifinal', 'Final'];

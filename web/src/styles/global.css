@@ -589,8 +589,8 @@ html[data-playing] {
 /* 成绩单：竖屏贴在下面，横屏靠右，后面的人接着跳 */
 .game-card { position: absolute; inset: auto 0 0; z-index: 10; max-height: 62svh; overflow-y: auto; overscroll-behavior: contain; padding: 0.5rem max(0.625rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.625rem, env(safe-area-inset-left)); animation: game-card 420ms cubic-bezier(0.2, 1.1, 0.4, 1) both; }
 @keyframes game-card { from { opacity: 0; translate: 0 2rem; } }
-@media (width >= 48rem), (height < 30rem) and (orientation: landscape) { .game-card { inset: 0 0 0 auto; width: min(26rem, 52%); max-height: none; display: grid; align-content: center; } }
-@media (width >= 64rem) { .game-card { grid-area: court; position: relative; inset: auto; justify-self: end; width: 25rem; max-height: 100%; padding: 1rem; margin-inline-end: max(0px, calc((100% - (100svh - 8rem * var(--ui)) * 1.7) / 2)); zoom: var(--ui); } }
+@media (width >= 48rem), (height < 30rem) and (orientation: landscape) { .game-card { inset: 0 0 0 auto; width: min(26rem, 52%); max-height: none; display: grid; align-content: safe center; } }
+@media (width >= 64rem) { .game-card { grid-area: court; position: relative; inset: auto; justify-self: end; width: 25rem; max-height: 100%; padding: 4.5rem 1rem 1rem; margin-inline-end: max(0px, calc((100% - (100svh - 8rem * var(--ui)) * 1.7) / 2)); zoom: var(--ui); } }
 @keyframes game-legs { to { opacity: 0.45; } }
 .game-jump { position: absolute; bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 1.25rem); right: max(1.25rem, env(safe-area-inset-right)); display: grid; place-items: center; width: 5rem; height: 5rem; border: 3px solid #17140f; border-radius: 999px; background: var(--color-peach); box-shadow: 3px 4px 0 #17140f; color: #17140f; font-size: 1.0625rem; font-weight: 900; pointer-events: auto; touch-action: none; user-select: none; }
 .game-jump[hidden] { display: none; }
@@ -642,6 +642,32 @@ html[data-playing] {
   .game-shell > .game-gym { grid-template: auto minmax(0, 1fr) / 1.35fr 1fr; column-gap: 1rem; }
   .game-gym h2 { grid-column: 1 / -1; }
   .game-gym-pick { align-content: center; border: 0 !important; padding: 0 !important; }
+}
+/* 锦标赛的对阵图：左边八个人，往右一轮一轮剩下的；自己那一路是绿的 */
+.cup-tree { --gap: 0.75rem; display: grid; grid-template: repeat(8, minmax(1.625rem, 1fr)) / minmax(0, 1.42fr) minmax(0, 1fr) minmax(0, 1fr) auto; column-gap: var(--gap); row-gap: 0.25rem; margin: 0; padding: 0; list-style: none; font-size: var(--text-footnote); line-height: 1.2; }
+.cup-cell { position: relative; display: grid; align-items: center; min-width: 0; }
+.cup-cell::before, .cup-cell::after { position: absolute; right: 100%; width: calc(var(--gap) / 2); content: ''; pointer-events: none; }
+.cup-cell::before { inset-block: 25%; right: calc(100% + var(--gap) / 2 - 2px); border: 2px solid var(--color-divider); border-left: 0; border-radius: 0 6px 6px 0; }
+.cup-cell::after { top: calc(50% - 1px); height: 2px; background: var(--color-divider); }
+.cup-cell[data-round='0']::before, .cup-cell[data-round='0']::after { display: none; }
+.cup-cell[data-on]::before { border-color: var(--color-stroke); }
+.cup-cell[data-on]::after { background: var(--color-stroke); }
+.cup-seat { display: flex; align-items: center; gap: 0.25rem; min-width: 0; height: 100%; max-height: 2.125rem; padding: 0 0.375rem; border: 2px solid var(--color-divider); border-radius: 10px; background: var(--color-surface); }
+.cup-seat[data-empty] { border-style: dashed; background: none; }
+.cup-seat[data-out] { color: var(--color-ink-tertiary); }
+.cup-seat[data-out] b { font-weight: 600; }
+.cup-seat[data-live] { border-color: var(--color-stroke); box-shadow: 0 2px 0 var(--color-shadow); }
+.cup-seat[data-me] { border-color: var(--color-stroke); background: var(--color-lime); color: var(--color-on-accent); }
+.cup-seat[data-me][data-out] { background: var(--color-surface-muted); color: var(--color-ink-secondary); }
+.cup-top { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 2px solid var(--color-stroke); border-radius: 999px; color: var(--color-on-accent); }
+.game-cup { grid-template-rows: auto minmax(0, 1fr) auto; }
+@media (width >= 64rem) { .game-panel.game-cup { width: 28rem; align-self: center; } .cup-tree { min-height: 20rem; } }
+/* 手机横着：左边对阵图，右边挑哪一站和开始 */
+@media (width < 64rem) and (height < 30rem) {
+  .game-shell > .game-cup { grid-template: auto auto / 1.6fr 1fr; column-gap: 1rem; }
+  .game-cup > .cup-tree, .game-cup > .game-cup-info { grid-area: 1 / 1 / span 2; row-gap: 0.125rem; }
+  .game-cup-pick { grid-area: 1 / 2; }
+  .game-cup-go { grid-area: 2 / 2; align-content: end; }
 }
 .game-motion [data-part] { transform-box: fill-box; transform-origin: center; }
 .game-motion [data-part='hand'] { animation: game-slide 1.5s cubic-bezier(0.3, 0, 0.2, 1) infinite; }

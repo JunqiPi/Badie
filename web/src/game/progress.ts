@@ -1,6 +1,7 @@
 // 打到第几级、最好成绩、开关设置：只存在这个浏览器里
 
 import type { Steer } from './course.ts';
+import { type CupId, CUPS, type Run, type Shelf, sound } from './cup.ts';
 import type { DrillId } from './drills.ts';
 import { OUTFIT, type Outfit } from './kit.ts';
 import type { Rival } from './rivals.ts';
@@ -33,6 +34,10 @@ export interface Progress {
   steer: Steer;
   /** 训练：每一项三档的最好成绩 */
   drills: Partial<Record<DrillId, number[]>>;
+  /** 每一站正在打的（或者刚打完的）那次，打到一半关掉网页也在 */
+  runs: Partial<Record<CupId, Run>>;
+  /** 每一站拿过几次冠军、最好第几 */
+  cups: Shelf;
   /** 学的是哪一版操作：操作改了就重新教一遍 */
   guide: number;
   view: 'behind' | 'first';
@@ -51,7 +56,7 @@ export const LAST = 15;
 
 const GUIDE = 3;
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', drills: {}, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', drills: {}, runs: {}, cups: {}, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
 export function loadProgress(): Progress {
   try {
@@ -62,6 +67,8 @@ export function loadProgress(): Progress {
       open: Math.max(1, Math.min(LAST, Number(saved.open) || 1)),
       beaten: Array.isArray(saved.beaten) ? saved.beaten : [],
       drills: saved.drills && typeof saved.drills === 'object' ? saved.drills : {},
+      runs: Object.fromEntries(CUPS.map((c) => [c.id, sound(saved.runs?.[c.id])]).filter(([, r]) => r)),
+      cups: saved.cups && typeof saved.cups === 'object' ? saved.cups : {},
       target: TARGETS.includes(saved.target as 11) ? saved.target! : 11,
       outfit: { ...OUTFIT, ...(saved.outfit ?? {}) },
       points: Math.max(0, Number(saved.points) || 0),

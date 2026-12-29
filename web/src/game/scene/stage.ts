@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
+import type { CupId } from '../cup.ts';
 import { type GameEvent, type Match, windowOf } from '../match.ts';
 import { pace } from '../pace.ts';
 import { type Flight, type Vec, at as flightAt } from '../physics.ts';
@@ -19,6 +20,7 @@ import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, B, loadAthlete } from './athlete.ts';
 import { type CheerLibrary, type Dance, type MoveLibrary, Mover, loadCheers, loadMoves } from './mover.ts';
 import { Practice } from './practice.ts';
+import { Prize } from './prize.ts';
 import { Reel } from './replay.ts';
 import { SUN, screen as paper } from './toon.ts';
 
@@ -65,6 +67,7 @@ export class Stage {
   private stand = new Marker(0.8, false);
   /** 训练用的东西，第一次练才做出来 */
   private kit: Practice | null = null;
+  private prize: Prize | null = null;
   /** 训练里亮着的那一块 */
   set zone(z: Zone | null) {
     if (this.kit) this.kit.zone = z;
@@ -213,6 +216,7 @@ export class Stage {
     this.aside = 0;
     this.cover = { x: 0, y: 0 };
     this.paper.clear();
+    this.prize?.hide();
     this.arena.stands.groove(null);
     if (this.house < 1) this.house = 0.99;
     this.beam.group.visible = this.lonely.group.visible = false;
@@ -359,10 +363,14 @@ export class Stage {
     else this.o.sound?.hush();
   }
 
-  /** win：谁赢了；id：赢的人选的动作。返回跳完一遍要几秒；文件还没到就不演，返回 0 */
-  celebrate(win: 1 | -1, id: string) {
+  /** win：谁赢了；id：赢的人选的动作；cup：拿了哪一站的冠军，奖杯从旁边冒出来。返回跳完一遍要几秒；文件还没到就不演，返回 0 */
+  celebrate(win: 1 | -1, id: string, cup?: CupId | null) {
     const { cheers, match } = this;
     if (!cheers || !match) return 0;
+    if (cup) {
+      if (!this.prize) this.scene.add((this.prize = new Prize()).group);
+      this.prize.show(cup, -win * 0.72, win * 1.95, win);
+    }
     const dance = cheers.dances.find((d) => d.id === id) ?? cheers.dances.find((d) => !d.lose)!;
     this.me.reset();
     this.foe.reset();
@@ -408,7 +416,7 @@ export class Stage {
     if (bar !== p.bar) {
       p.bar = bar;
       const drop = bar % 4 === 3;
-      if (bar === 0 || drop) this.paper.fire({ x: 0, z: way * 3.4 }, bar === 0 ? 70 : 44, bar === 0 ? 1 : 0.86);
+      if (bar === 0 || drop || (this.prize?.group.visible && bar < 6)) this.paper.fire({ x: 0, z: way * 3.4 }, bar === 0 ? 70 : 44, bar === 0 ? 1 : 0.86);
       this.arena.stands.cheer(drop || bar === 0 ? 1 : 0.55);
     }
     who.figure.face.draw(p.dance.id === 'dino' && bar % 4 === 3 ? 'effort' : 'happy', 1, 0);
@@ -425,7 +433,9 @@ export class Stage {
     // 走台步的：先朝镜头走过来，转身往网前走的时候换到输家那边
     const walks = p.dance.beats > 16;
     const turn = bar % 12;
-    const shot = calm ? 'front' : walks ? (turn < 6 ? 'front' : 'loser') : turn < 4 ? 'front' : turn < 6 ? 'loser' : turn < 8 ? 'low' : 'front';
+    // 捧杯的时候镜头不去输家那边
+    const cup = this.prize?.group.visible;
+    const shot = calm ? 'front' : cup ? (turn % 8 < 5 || walks ? 'front' : 'low') : walks ? (turn < 6 ? 'front' : 'loser') : turn < 4 ? 'front' : turn < 6 ? 'loser' : turn < 8 ? 'low' : 'front';
     const big = bar % 4 === 3 && !calm ? 1 - (1 - Math.min(1, inside * 5)) ** 3 : 0;
     if (shot !== p.shot) p.side = Math.sign(other.at.x || 1) * way;
     p.shot = shot;
@@ -456,6 +466,7 @@ export class Stage {
     this.slide(real);
     this.house = 0.4 + 0.12 * flash;
     this.lights();
+    this.prize?.update(real, p.beat, !!calm);
     this.paper.update(real);
     this.burst.update(real);
     this.arena.stands.groove(p.beat);

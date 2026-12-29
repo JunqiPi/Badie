@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Habit } from '../game/clone';
+import type { CupId, Shelf } from '../game/cup';
 import type { DrillId } from '../game/drills';
 import type { Outfit } from '../game/kit';
 import { loadProgress, saveProgress } from '../game/progress';
@@ -22,6 +23,8 @@ export interface GameSave {
   reps?: Trained;
   /** 每个训练三档的最好成绩 */
   drills?: Partial<Record<DrillId, number[]>>;
+  /** 锦标赛：每一站拿过几次冠军、最好第几 */
+  cups?: Shelf;
   outfit: Partial<Outfit>;
   open: number;
   beaten: number[];
@@ -121,9 +124,22 @@ export function useGameSave() {
     setSave(data as GameSave);
   }, []);
 
+  /** 锦标赛打完了：名次和奖金。最后一场要先报过。返回错误文字；成功返回空 */
+  const cup = useCallback(async (id: CupId, at: number, target: number, purse: number) => {
+    if (mine.current && supabase) {
+      const { data, error } = await supabase.rpc('game_cup', { p_cup: id, p_place: at, p_target: target });
+      if (error) return problem(error);
+      setSave(data as GameSave);
+      return;
+    }
+    const local = loadProgress();
+    saveProgress({ ...local, points: local.points + purse });
+    setPoints(local.points + purse);
+  }, []);
+
   const wear = useCallback((outfit: Outfit) => {
     if (mine.current) void supabase?.rpc('game_wear', { p_outfit: outfit }).then(({ data }) => data && setSave(data as GameSave));
   }, []);
 
-  return { user, signedIn: user !== '', save, points: save ? save.points : points, finish, buy, train, drill, wear, refresh };
+  return { user, signedIn: user !== '', save, points: save ? save.points : points, finish, buy, train, drill, cup, wear, refresh };
 }
