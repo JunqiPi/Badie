@@ -9,6 +9,7 @@ import { base, COST, METRE, move, newBody, rest, tire } from '../src/game/body.t
 import { cloneOf, EVEN, type Habit, HabitLog } from '../src/game/clone.ts';
 import { standAt } from '../src/game/input.ts';
 import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
+import { STRINGS } from '../src/game/strings.ts';
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
 import { killChance, learn, Match, reactTo, timing, windowOf, type Wire } from '../src/game/match.ts';
 import { COURT, vec } from '../src/game/physics.ts';
@@ -75,7 +76,7 @@ test('力气：人没到位、反手头顶，高远球打不到底；三级的�
 
 test('杀球多快：新手站好了 230 到 260 公里；Zack 完美跳杀 450 以上，运气好才到 550，谁也超不过', () => {
   const speeds = (id: string, leap: boolean) => {
-    const s = humanSkill(playerOf(id).ratings, id);
+    const s = humanSkill(playerOf(id).ratings, { player: id });
     const random = seeded(5);
     return Array.from({ length: 3000 }, (_, i) => {
       const c = { ...over(4.6, leap ? 2.9 : 2.6), leap };
@@ -143,7 +144,7 @@ test('预判和假动作：猜对方向起动快，猜反了慢；最后一刻�
 test('杀球只往下走：新手没力气、没到位、累了，也是落得近一点，不会变成高远球', () => {
   const random = seeded(11);
   for (const id of ['you', 'nok', 'kai', 'li']) {
-    const s = humanSkill(playerOf(id).ratings, id);
+    const s = humanSkill(playerOf(id).ratings, { player: id });
     for (let i = 0; i < 250; i++) {
       const b = { ...newBody(1, 1, s.agility, s.stamina), legs: 0.1 + 0.9 * random() };
       const c: Contact = { ...over(3 + 3.4 * random(), 2.06 + 0.7 * random()), stretch: random(), spare: 0.2 * random() };
@@ -159,7 +160,7 @@ test('杀球只往下走：新手没力气、没到位、累了，也是落得�
 test('招牌反手杀：只有这一位反手高点也能杀，别人反手只有一半力', () => {
   const back: Contact = { ...over(5.4, 2.7), grip: 'back-over' };
   const speed = (id: string) => {
-    const s = skillFor(id, playerOf(id).ratings);
+    const s = skillFor({ player: id }, playerOf(id).ratings);
     const { v } = hit({ ...newBody(1, 1, s.agility, s.stamina), backhand: s.backhand }, back, { intent: 'attack', aim: 0, quality: 0.95, smash: s.smash, spread: 0, strength: s.strength, defence: s.defence, random: () => 0.5 });
     return Math.hypot(v.x, v.y, v.z) * 3.6;
   };
@@ -185,11 +186,16 @@ test('球员和装备：越贵越强，装备有加就有减；联机拉平以�
   assert.ok(Math.max(...clubs) < Math.min(...nationals) && Math.max(...nationals) < Math.min(...legends));
   assert.ok(legends.length >= 5 && nationals.length >= 3 && clubs.length >= 3);
   assert.equal(new Set(ROSTER.map((p) => p.id)).size, ROSTER.length);
-  for (const x of [...RACKETS, ...SHOES]) {
-    const sum = Object.values(x.add).reduce((a, b) => a + b, 0);
-    assert.ok(Math.abs(sum) <= 5, `${x.id} ${sum}`);
+  const total = (add: object) => Object.values(add).reduce((a: number, b: number) => a + b, 0);
+  for (const x of SHOES) {
+    assert.ok(Math.abs(total(x.add)) <= 5, x.id);
     // 只换样子的一项都不加
-    if (Object.keys(x.add).length && x.price) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
+    if (Object.keys(x.add).length) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
+  }
+  // 好球拍比便宜的强一点，七项加起来最多差 25
+  for (const x of RACKETS) {
+    assert.ok(total(x.add) >= 0 && total(x.add) <= 25 && Math.max(0, ...Object.values(x.add)) <= 13, `${x.id} ${total(x.add)}`);
+    if (Object.keys(x.add).length && x.price < 1000) assert.ok(Object.values(x.add).some((n) => n < 0) && total(x.add) <= 8, x.id);
   }
   for (const p of ROSTER) assert.ok(Math.abs(overall(level(p.ratings, 82)) - 82) <= 1, p.id);
   // 平抑以后长处还在
@@ -215,11 +221,12 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
   const read = (name: string) => readFileSync(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), 'utf8');
   const first = read('20270102000000_game_saves');
   // 数据库只收认得的种类：加一种装备，这条规则也要跟着加
-  const kinds = new RegExp(first.match(/check \(id ~ '([^']+)'\)/)![1]);
+  const strings = read('20270111000000_game_strings');
+  const kinds = new RegExp(strings.match(/check \(id ~ '([^']+)'\)/)![1]);
   // 后面的迁移改过价的，以后面的为准
-  const there = Object.fromEntries([first, read('20270105000000_game_points')].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
+  const there = Object.fromEntries([first, read('20270105000000_game_points'), strings].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|string|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
   for (const id of Object.keys(there)) assert.match(id, kinds);
-  const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
+  const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['string', STRINGS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);
 });
 
@@ -238,7 +245,7 @@ test('买点数：网页和服务器算的价钱一样；差多少买多少，�
   assert.deepEqual(offers(9000, shop).map((x) => x.points), [9000]);
   assert.deepEqual(offers(MAX + 700, shop).map((x) => [x.points, x.left]), [[MAX, -700]]);
   // 任何一件都能一次买够
-  for (const x of [...ROSTER, ...RACKETS, ...SHOES, ...SHIRTS, ...CHEERS]) assert.ok(x.price <= MAX, x.id);
+  for (const x of [...ROSTER, ...RACKETS, ...STRINGS, ...SHOES, ...SHIRTS, ...CHEERS]) assert.ok(x.price <= MAX, x.id);
 });
 
 test('联机：买来的球员、练满的点数都拉平到一样强，花钱买不到赢', () => {
@@ -392,7 +399,7 @@ test('方向定落点、定站位：按右就打到对方的左手边，往远�
 
 /** 同一个人、同一个球、打正了，往后场死角打很多次：平均偏多少米、出界几成 */
 function corner(id: string, legs: number) {
-  const s = humanSkill(playerOf(id).ratings, id);
+  const s = humanSkill(playerOf(id).ratings, { player: id });
   const want = spotOf('clear', 1, 1);
   const random = seeded(7);
   let off = 0;
@@ -433,7 +440,7 @@ test('体力：进攻最费，跳杀第一、杀球第二；防守挑球、放�
   const [near, far, fast] = [run(0.8, 0.8), run(2.4, 0.8), run(2.4, 1.1)];
   assert.ok(Math.abs(far.run - 2.4) < 0.25 && far.spent > near.spent * 2.2 && fast.spent > far.spent, JSON.stringify([near, far, fast]));
   const [star, plain] = ['kirito', 'you'].map((id) => {
-    const s = humanSkill(playerOf(id).ratings, id);
+    const s = humanSkill(playerOf(id).ratings, { player: id });
     const b = newBody(1, 1, s.agility, s.stamina);
     for (let i = 0; i < 8; i++) tire(b, COST['jump-smash']);
     const spent = 1 - b.legs;
@@ -459,7 +466,7 @@ test('跳不跳自己定：不按起跳就是站着杀；五级以下跳了也�
     const p = playerOf(id);
     const got = { stand: 0, jump: 0, stuck: 0, n: 0 };
     for (let g = 1; g <= 4; g++) {
-      const m = new Match(OPPONENTS[5], { random: seeded(g * 19), target: 11, human: humanSkill(p.ratings, id) });
+      const m = new Match(OPPONENTS[5], { random: seeded(g * 19), target: 11, human: humanSkill(p.ratings, { player: id }) });
       for (let i = 0; i < 60 * 400 && m.phase !== 'over'; i++) {
         m.step(1 / 60);
         m.me.body.legs = 1;
@@ -582,7 +589,7 @@ test('接杀挡网：人再狼狈，点准了也挡得到网前一米；点晚�
   const c: Contact = { t: 0.35, p: { x: 1.4, y: 0.6, z: 3.4 }, incoming: 34, grip: 'fore', spot: { r: 0.7, d: 4 }, stretch: 1, spare: 0 };
   const land = (id: string, quality: number, near: number) => {
     const p = playerOf(id);
-    const k = humanSkill(p.ratings, id);
+    const k = humanSkill(p.ratings, { player: id });
     const random = seeded(9);
     const far = Array.from({ length: 80 }, () => -hit(newBody(1, 1, k.agility, k.stamina), c, { intent: 'soft', aim: 0.5, quality, smash: k.smash, spread: k.spread, strength: k.strength, defence: k.defence, target: { r: -1, d: near }, random }).flight.land.z).sort((a, b) => a - b);
     return far[40];
@@ -597,7 +604,7 @@ test('放网高低看控球：手稳的贴着网过，Kirito 点准了常打出�
   const c: Contact = { t: 0.7, p: { x: 1.2, y: 0.7, z: 1.3 }, incoming: 7, grip: 'fore', spot: { r: 0.8, d: 2 }, stretch: 0.6, spare: 0 };
   const nets = (id: string, quality: number) => {
     const p = playerOf(id);
-    const k = humanSkill(p.ratings, id);
+    const k = humanSkill(p.ratings, { player: id });
     const random = seeded(21);
     const shots = Array.from({ length: 300 }, () => hit(newBody(1, 1, k.agility, k.stamina), c, { intent: 'soft', aim: 0.4, quality, smash: k.smash, spread: k.spread, strength: k.strength, defence: k.defence, random }));
     const over = shots.map((x) => x.flight.clearance ?? -1).sort((a, b) => a - b);
@@ -615,7 +622,7 @@ test('滚网：球蹭着白带翻过去，对方接得到', () => {
   for (let g = 0; g < 4; g++) {
     const p = playerOf('kirito');
     const rnd = seeded(g + 3);
-    const m = new Match(OPPONENTS[9], { random: seeded(g * 13 + 5), target: 11, human: humanSkill(p.ratings, p.id), hand: p.hand });
+    const m = new Match(OPPONENTS[9], { random: seeded(g * 13 + 5), target: 11, human: humanSkill(p.ratings, { player: p.id }), hand: p.hand });
     let seen = -1;
     let open = false;
     for (let i = 0; i < 90 * 400 && m.phase !== 'over'; i++) {

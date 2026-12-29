@@ -277,6 +277,13 @@ export class Sound {
     s.start(t, hit - long, long);
   }
 
+  /** 两边的线多紧、多细：越紧击球声越脆一点，越松越闷一点。差得不大，还是片子里那几组声音 */
+  private rate = { 1: 1, [-1]: 1 } as Record<1 | -1, number>;
+  tune(mine: number, theirs: number) {
+    const near = (pitch: number) => 1 + Math.max(-0.07, Math.min(0.07, (pitch - 1) * 0.5));
+    this.rate = { 1: near(mine), [-1]: near(theirs) } as Record<1 | -1, number>;
+  }
+
   hit(e: Hit) {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
@@ -299,6 +306,7 @@ export class Sound {
     const [, hit, end] = CLIPS[kind][i];
     const s = ctx.createBufferSource();
     s.buffer = this.hits;
+    s.playbackRate.value = this.rate[e.side];
     if (e.quality < 0.5) {
       // 没打在甜区：高的那一层少了，声音发闷
       const dull = this.filter('lowpass', 2400 + 4000 * e.quality, 0.5);
@@ -510,6 +518,38 @@ export class Sound {
     const f = 659 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][Math.min(9, Math.max(0, n - 1))] / 12);
     this.tone(out, ctx.currentTime, f, f, 0.6, 0.16, 'triangle');
     this.tone(out, ctx.currentTime + 0.07, f * 1.5, f * 1.5, 0.4, 0.2, 'triangle');
+  }
+
+  /** 弹一下拍线：先一声拨，再是绷紧的线自己响。long 越短音越高，pitch 看磅数和粗细 */
+  pluck(pitch: number, long: number, strength = 1) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    // 噪声灌进一条很短的回环，绕一圈磨掉一点高音：真的弦就是这么衰减的
+    const f = (980 * pitch) / Math.max(0.42, long) ** 0.55;
+    const { sampleRate } = ctx;
+    const size = Math.max(8, Math.round(sampleRate / f));
+    const n = Math.round(sampleRate * 0.5);
+    const buffer = ctx.createBuffer(1, n, sampleRate);
+    const d = buffer.getChannelData(0);
+    for (let i = 0; i < size; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / size);
+    for (let i = size; i < n; i++) d[i] = 0.5 * (d[i - size] + d[i - size + 1]) * 0.988;
+    const s = ctx.createBufferSource();
+    s.buffer = buffer;
+    const g = ctx.createGain();
+    g.gain.value = 0.5 * strength;
+    s.connect(g).connect(this.dry);
+    s.start();
+  }
+
+  /** 拉一根线：电机一小段往上走的声音，夹子“嗒”一下 */
+  zip(pitch: number, long: number) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const out = ctx.createGain();
+    out.gain.value = 0.2;
+    out.connect(this.dry);
+    this.burst(out, ctx.currentTime, 'bandpass', 3200, 2600, 3, 0.9, 0.001, 0.006);
+    this.pluck(pitch, long, 0.62);
   }
 
   /** 界面的小声音：写分、按钮 */

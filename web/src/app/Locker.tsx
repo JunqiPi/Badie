@@ -6,6 +6,7 @@ import { CHEERS, type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
 import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from '../game/ratings';
 import type { Rival } from '../game/rivals';
+import { cordOf, STRINGS } from '../game/strings';
 import { OPPONENTS, playerOf, ratingsOf, ROSTER, type Tier, type Trained, trainedRatings } from '../game/roster';
 import { jumpTips, ratingName } from '../game/words';
 import { priceOf } from '../game/price';
@@ -18,17 +19,18 @@ import { Arrival, BuyPoints, Points, Purchases } from './PointShop';
 import { count, money, type PointShop } from './buying';
 import type { Standing } from './standings';
 import { signInFirst } from './Shell';
+import { Reel } from './Stringer';
 import { Button, toast } from './ui';
 
 const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt'], ['win', 'Dance']];
-const LISTS = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
+const LISTS = { player: ROSTER, racket: RACKETS, string: STRINGS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
 const tierName: Record<Tier, string> = { club: 'Club', national: 'National', legend: 'Legend' };
 const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', legend: 'bg-butter' };
 
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, onFace, onFriend, onRanked, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, first, onStrings, onFace, onFriend, onRanked, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -49,6 +51,10 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   /** 想靠打球攒点数，和谁打最快，赢一局挣多少 */
   richest: { rival: Rival; gain: number };
   onPlay: (rival: Rival) => void;
+  /** 一打开停在哪一栏 */
+  first?: Kind;
+  /** 去换线 */
+  onStrings: () => void;
   onFace: () => void;
   onFriend: () => void;
   onRanked: () => void;
@@ -65,7 +71,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   const [side, setSide] = useState<'me' | 'foe'>('me');
   /** 付完款、登录完回来：接着看刚才那一件 */
   const [from] = useState(shop.wanted.current);
-  const [tab, setTab] = useState<Kind>(from?.kind ?? 'player');
+  const [tab, setTab] = useState<Kind>(from?.kind ?? first ?? 'player');
   /** 左边这块换成买点数、购买记录 */
   const [page, setPage] = useState<'gear' | 'points' | 'orders'>('gear');
   const [busy, setBusy] = useState(false);
@@ -205,6 +211,16 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
           </div>
           {tab !== 'win' && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
                 can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && (Boolean(selling) || cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points)} />}
+          {tab === 'racket' && (
+            <button type="button" onClick={onStrings} className="press flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-2.5 py-1 text-left shadow-low">
+              <Reel color={cordOf(outfit.string).color} gauge={cordOf(outfit.string).gauge} className="size-9 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-subhead">{t(cordOf(outfit.string).name)} · {t('{n} lb', { n: outfit.tension })}</b>
+                <span className="block truncate text-footnote text-ink-secondary">{t('Change strings and tension')}</span>
+              </span>
+              <Icon name="chevronRight" className="size-5 shrink-0" />
+            </button>
+          )}
           {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Get Jump to {n} to unlock the jump smash.', { n: JUMP_FROM })}</p>}
           {shop.orders.length > 0 && <button type="button" data-page="orders" onClick={turn('orders')} className="link min-h-11 justify-self-start text-footnote">{t('Purchases')}</button>}
         </div>

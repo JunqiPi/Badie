@@ -6,6 +6,7 @@ import { type Ack, Line, type Sent } from '../game/line';
 import type { Wire } from '../game/match';
 import { playerOf } from '../game/roster';
 import { OUTFIT, racketOf, shirtOf, cheerOf, shoesOf, type Outfit } from '../game/kit';
+import { cordOf, pounds } from '../game/strings';
 import { supabase } from './supabase';
 
 export interface Friend {
@@ -64,6 +65,8 @@ export const roomLink = (code: string) => `${location.origin}/arena/?room=${code
 const safe = (o: Partial<Outfit> | undefined): Outfit => ({
   player: playerOf(String(o?.player ?? OUTFIT.player)).id,
   racket: racketOf(String(o?.racket ?? '')).id,
+  string: cordOf(String(o?.string ?? '')).id,
+  tension: pounds(o?.tension),
   shoes: shoesOf(String(o?.shoes ?? '')).id,
   shirt: shirtOf(String(o?.shirt ?? '')).id,
   win: cheerOf(String(o?.win ?? '')).id,

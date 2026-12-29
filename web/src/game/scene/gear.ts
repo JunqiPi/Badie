@@ -8,9 +8,12 @@ const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 /** 握拍点（离拍柄底 6.5 厘米）到拍面甜点的距离 */
 export const SWEET = 0.475;
 const BUTT = -0.065;
-const HEAD_Y = 0.675 - 0.1295 + BUTT;
-const RX = 0.0925;
-const RY = 0.1215;
+/** 拍头的中心和半径：穿线机照着它拉线 */
+export const HEAD_Y = 0.675 - 0.1295 + BUTT;
+export const RX = 0.0925;
+export const RY = 0.1215;
+/** 拍框的形状，上圆下略方 */
+export const FRAME_P = 2.22;
 
 /** 沿一圈闭合曲线扫出管子（截面是压扁的椭圆，拍框侧面比正面厚） */
 function hoop(points: THREE.Vector3[], width: number, depth: number, sides = 8) {
@@ -92,6 +95,8 @@ export interface RacketColors {
 export interface Racket {
   group: THREE.Group;
   paint: (c: RacketColors) => void;
+  /** 拍线那一层 */
+  bed: THREE.Object3D;
 }
 
 /** 拍框上换颜色的几段，按角度（正右是 0，逆时针）：拍头顶上一段，下面两边各一段 */
@@ -122,7 +127,7 @@ export function makeRacket(colors: RacketColors): Racket {
   const ring: THREE.Vector3[] = [];
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
-    const p = 2.22;
+    const p = FRAME_P;
     const c = Math.cos(a);
     const s = Math.sin(a);
     ring.push(V(Math.sign(c) * Math.abs(c) ** (2 / p) * RX, HEAD_Y + Math.sign(s) * Math.abs(s) ** (2 / p) * RY));
@@ -183,6 +188,7 @@ export function makeRacket(colors: RacketColors): Racket {
   group.add(bed);
   return {
     group,
+    bed,
     paint(c) {
       const lift = (x: string) => (x === '#17140f' ? '#2b2733' : x);
       frame.uniforms.color.value.set(lift(c.frame));

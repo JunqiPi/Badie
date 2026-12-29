@@ -6,6 +6,7 @@ import { priceOf, type Shop } from '../game/price';
 import { CHEERS, RACKETS, SHIRTS, SHOES } from '../game/kit';
 import { RATINGS, TRAIN_MAX } from '../game/ratings';
 import { ROSTER, type Trained } from '../game/roster';
+import { STRINGS } from '../game/strings';
 import type { Kind, useGameSave } from './gameSave';
 import { currentLocale, t } from './i18n';
 import { problem, supabase } from './supabase';
@@ -39,7 +40,7 @@ export interface Arrival {
 
 const KEY = 'badie-want';
 const DAY = 86_400_000;
-const ITEMS: Record<Kind, { id: string }[]> = { player: ROSTER, racket: RACKETS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
+const ITEMS: Record<Kind, { id: string }[]> = { player: ROSTER, racket: RACKETS, string: STRINGS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
 function recall(): Want | null {
   try {
     const w = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Want | null;

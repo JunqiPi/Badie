@@ -6,6 +6,7 @@ import { COST, type Body, type Side, type Spot, base, move, newBody, pace, rest,
 import { canLeap } from './ratings.ts';
 import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from './physics.ts';
 import type { Rival, Skill } from './rivals.ts';
+import type { Bed } from './strings.ts';
 import { ROSTER, humanSkill } from './roster.ts';
 import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, springOf, strokeFor, toss, trouble } from './strokes.ts';
 
@@ -15,9 +16,11 @@ export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
  * hard（0–1）= 这一拍有多难接：越难，能差的越少。
  * heavy（0–1）= 接杀有多重：杀过来的球不能提前乱划，早了晚了都碰不到。对方杀得越好越窄，自己反应越快、押对了边越宽
  */
-export const windowOf = (hard: number, heavy = 0) => {
+export const windowOf = (hard: number, heavy = 0, bed?: Bed) => {
   const mix = (a: number, b: number) => a * (b / a) ** heavy;
-  return { clean: mix(0.065 - 0.021 * hard, 0.018), good: mix(0.142 - 0.053 * hard, 0.03), early: mix(0.5 - 0.236 * hard, 0.045), late: mix(0.295 - 0.195 * hard, 0.04) };
+  // 高磅的甜区小：点得差一点就不算打准；够不够得着和线没关系。重杀本来就只有一瞬间，再缩就没法接了
+  const wide = bed ? 1 + (bed.wide - 1) * (1 - 0.8 * heavy) : 1;
+  return { clean: mix(0.065 - 0.021 * hard, 0.018) * wide, good: mix(0.142 - 0.053 * hard, 0.03) * wide, early: mix(0.5 - 0.236 * hard, 0.045), late: mix(0.295 - 0.195 * hard, 0.04) };
 };
 /** 从对方出手到自己起动，秒。会接杀的人看对方架拍就准备好了；杀过来的球只有零点三四秒，谁都得提前半拍 */
 export const reactTo = (s: Pick<Skill, 'reaction' | 'defence'>, smash: boolean) => s.reaction * (smash ? 0.84 - 0.3 * s.defence : 1);
@@ -489,7 +492,7 @@ export class Match {
       else if (f.heavy > 0.2 && off > -0.5) this.wasted = this.clock;
       return false;
     }
-    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
+    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy, f.skill.bed) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
     this.faked = null;
     this.events.push({ type: 'swing', side: 1, miss: false });
     if (this.online) this.wires.push({ k: 'swing', t: f.swing.t - this.since, at: f.swing.t });
@@ -937,7 +940,7 @@ export class Match {
     const s = at(this.flight!, this.since);
     const contact: Contact = { ...c, p: s.p, incoming: speed(s.v) };
     if (f.air > 0.05) contact.p = { ...s.p };
-    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, tumbling: this.tumbling, random: this.random });
+    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, tumbling: this.tumbling, bed: f.skill.bed, random: this.random });
     f.body.agility = f.skill.agility;
     f.burst = 1;
     tire(f.body, COST[shot.stroke as keyof typeof COST] ?? 0);
@@ -1240,7 +1243,7 @@ export class Match {
   }
 
   private imagine(f: Fighter, c: Contact, intent: Intent, aim: number): number {
-    const shot = hit(f.body, c, { intent, aim, quality: 0.95, smash: f.skill.smash, spread: 0, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), random: () => 1 });
+    const shot = hit(f.body, c, { intent, aim, quality: 0.95, smash: f.skill.smash, spread: 0, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), bed: f.skill.bed, random: () => 1 });
     const rival = this.who(-f.side as Side);
     // 对方到时候会站在哪：正在往回位点跑
     const ghost: Body = { ...rival.body };
@@ -1435,8 +1438,8 @@ const gaussian = (random: () => number) => Math.sqrt(-2 * Math.log(Math.max(1e-6
 export const poseYaw = (c: Contact) => POSE[c.grip].yaw;
 
 /** 时机 → 击球质量 */
-export function timing(off: number, hard = 0, heavy = 0) {
-  const w = windowOf(hard, heavy);
+export function timing(off: number, hard = 0, heavy = 0, bed?: Bed) {
+  const w = windowOf(hard, heavy, bed);
   const early = off < 0;
   const a = Math.abs(off);
   if (a <= w.clean) return 1;

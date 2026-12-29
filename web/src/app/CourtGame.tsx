@@ -28,6 +28,8 @@ import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
 import { type Duel, type Stand, type Standing, useLadder } from './standings';
 import { FaceEditor } from './FaceEditor';
+import { pitchOf } from '../game/strings';
+import { Stringer } from './Stringer';
 import { Locker } from './Locker';
 import { bestOf, DrillBar, DrillCard, DrillHint, Training } from './Training';
 import { Arrival, Points } from './PointShop';
@@ -90,7 +92,7 @@ const evened = (o: Outfit, trained?: Trained) => level(ratingsOf(o, trained), EV
 /** 朋友也当成一个对手来画 */
 const rivalOf = (f: Friend, level = 6): Rival => {
   const p = playerOf(f.outfit.player);
-  return { level, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit.player, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style, racket: f.outfit.racket, win: f.outfit.win };
+  return { level, name: f.name || t('Your friend'), city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(f.outfit, evened(f.outfit)), taste: {}, look: lookOf(f.outfit), style: p.style, racket: f.outfit.racket, string: f.outfit.string, tension: f.outfit.tension, win: f.outfit.win };
 };
 /** 这个对手赢了跳什么 */
 const winOf = (r: Rival) => r.win ?? CHEERS[r.level % CHEERS.length].id;
@@ -123,7 +125,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const [curtain, setCurtain] = useState<1 | -1 | null>(null);
   const lift = useRef(0);
   const card = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'room' | 'rank' | 'gym' | 'cup' | 'play' | 'over'>('idle');
+  const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'string' | 'room' | 'rank' | 'gym' | 'cup' | 'play' | 'over'>('idle');
   const room = useRef<Room | null>(null);
   const [online, setOnline] = useState<RoomState | null>(null);
   const round = useRef({ n: 0, me: false, them: false });
@@ -332,14 +334,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setOnline(null);
     }
     const m = drill
-      ? new k.Match(next, { target: 99, human: trainee(humanSkill(ratingsOf(saved.outfit, trained.current)), drill.id), hand })
+      ? new k.Match(next, { target: 99, human: trainee(humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit), drill.id), hand })
       : lesson
-      ? new k.Match(teacher(next), { target: saved.target, human: pupil(humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player)), hand })
+      ? new k.Match(teacher(next), { target: saved.target, human: pupil(humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit)), hand })
       : friend
-      ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
+      ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit), hand, online: { first: friend.first } })
       : even
-      ? new k.Match(next, { target: 11, human: humanSkill(evened(saved.outfit, trained.current), saved.outfit.player), hand })
-      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player), hand });
+      ? new k.Match(next, { target: 11, human: humanSkill(evened(saved.outfit, trained.current), saved.outfit), hand })
+      : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit), hand });
     match.current = m;
     course.current = lesson ? new Course(m, control.current.device === 'touch') : null;
     m.coach = course.current;
@@ -380,6 +382,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     s.shift = { x: 0, y: 0 };
     s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
     s.ring.strength = 1;
+    sound.current?.tune(pitchOf(saved.outfit), pitchOf(next));
     s.play(m, { ...next, look: apart(next.look, lookOf(saved.outfit)) }, saved.view as View, t('You'), saved.outfit);
     resting.current = false;
     s.start();
@@ -500,15 +503,30 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     // 付完款、登录完回来：还穿着刚才想要的那一件
     const look = wish.current ? { ...saved.outfit, [wish.current.kind]: wish.current.id } : saved.outfit;
     setTrying(look);
+    setStrung(false);
     setMode('locker');
     s.speed = 1;
     s.shift = aside();
     s.resize(canvas.current!.clientWidth, canvas.current!.clientHeight);
     s.play(m, m.rival, 'locker', t('You'), look);
-    if (wish.current) s.detail = wish.current.kind;
+    if (wish.current && wish.current.kind !== 'string') s.detail = wish.current.kind;
     resting.current = false;
     s.start();
   }, [forfeit, wish]);
+  /** 刚从穿线机回来：更衣室停在球拍那一栏 */
+  const [strung, setStrung] = useState(false);
+  const theStage = useCallback(() => stage.current, []);
+  const theSound = useCallback(() => sound.current, []);
+  /** 穿线机摆在哪：挑线的时候让开选单，穿的时候让开下面那张卡 */
+  const benchAt = useCallback((step: 'pick' | 'pull' | 'done' | null) => {
+    const { current: s } = stage;
+    const { current: c } = canvas;
+    if (!s || !c) return;
+    const flat = !wide() && innerWidth > innerHeight;
+    s.shift = step === null || (step === 'pick' && !flat) ? aside() : flat ? { x: step === 'pick' ? -0.26 : -0.17, y: 0 } : { x: 0, y: wide() ? 0.15 : 0.1 };
+    // 选单刚换的那一瞬间，画布的高度还没排好
+    requestAnimationFrame(() => s.resize(c.clientWidth, c.clientHeight));
+  }, []);
   /** 捏脸：镜头凑到脸前面 */
   const sculpt = (first: boolean) => {
     lock();
@@ -758,7 +776,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   handler.current = (e) => {
     const m = match.current;
-    if (!m || m.demo || mode === 'locker' || mode === 'face' || mode === 'room' || mode === 'rank' || mode === 'gym' || mode === 'cup') {
+    if (!m || m.demo || mode === 'locker' || mode === 'string' || mode === 'face' || mode === 'room' || mode === 'rank' || mode === 'gym' || mode === 'cup') {
       if (m?.demo && e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
       return;
     }
@@ -1139,7 +1157,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const key = [step, move, got, stroke, m.me.held, card].join();
       if (key !== drilled.current) {
         drilled.current = key;
-        setDrill({ step, move, at, total: lesson.steps.length, got, need, stroke, held: m.me.held, leaps: canLeap(humanSkill(ratingsOf(progress.outfit, trained.current), progress.outfit.player)), card });
+        setDrill({ step, move, at, total: lesson.steps.length, got, need, stroke, held: m.me.held, leaps: canLeap(humanSkill(ratingsOf(progress.outfit, trained.current), progress.outfit)), card });
       }
       return;
     }
@@ -1389,7 +1407,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 richest={richest}
           rival={rival} beaten={progress.beaten} onRival={setRival}
           onLook={(kind) => {
-            if (stage.current) stage.current.detail = kind;
+            if (stage.current && kind !== 'string') stage.current.detail = kind;
             sound.current?.unlock();
             if (kind !== 'win') void stage.current?.audition(null);
           }}
@@ -1398,7 +1416,14 @@ richest={richest}
             stage.current?.wear(o);
             if (stage.current?.detail === 'win') void stage.current.audition(o.win);
           }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} onTraining={gym} onCup={cups} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
+          onBuy={buy} onTrain={account.train} shop={shop} first={strung ? 'racket' : undefined} onStrings={() => { setTrying(progress.outfit); setMode('string'); }} onFace={() => sculpt(false)} onRanked={() => openRank()} onTraining={gym} onCup={cups} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
+        />
+      )}
+      {mode === 'string' && (
+        <Stringer
+          outfit={progress.outfit} save={account.save} points={account.points} signedIn={account.signedIn} stage={theStage} sound={theSound} fit={benchAt}
+          onBuy={(id) => buy('string', id)} onWear={(o) => { wear(o); setTrying(o); }}
+          onClose={() => { setStrung(true); setMode('locker'); }}
         />
       )}
       {mode === 'rank' && (

@@ -4,6 +4,7 @@
 import type { Stroke } from './strokes.ts';
 import type { Drawn, Shape } from './features.ts';
 import type { Print } from './kit.ts';
+import type { Bed } from './strings.ts';
 
 export interface Skill {
   /** 脚下 */
@@ -34,6 +35,8 @@ export interface Skill {
   hold: number;
   /** 反手高点能打出正手几成力。多数人五六成，招牌反手杀的人八成多 */
   backhand?: number;
+  /** 球拍上穿的线；空着就是 24 磅的普通线，电脑对手都是 */
+  bed?: Bed;
 }
 
 /** 各种球的偏好：1 = 不偏不倚 */
@@ -90,6 +93,9 @@ export interface Rival {
   style?: 0 | 1 | 2 | 3;
   /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
   racket?: string;
+  /** 朋友穿的线和磅数 */
+  string?: string;
+  tension?: number;
   /** 别的玩家的克隆体：人是他的，电脑在打 */
   clone?: boolean;
   /** 赢了以后跳什么；没写就按等级轮着来 */

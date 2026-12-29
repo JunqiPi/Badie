@@ -402,6 +402,10 @@
   - 难度是用机器人量的（按得很准的新手，每档 40 遍，平均进几个）：第一档 7.5–10，第二档 5.7–9.8，第三档 4.9–9.1，最难的是接杀。真人按得没这么准，上线后要看真实成绩再调。
   - iPhone 游戏里也有了（2026-12-28）：首页“更衣室”旁边“训练”。规则在 `Rules/Practice.cs`，和网页逐帧一致（`Tools/RulesCheck` 里 `kind: 'drills'`）；画面在 `Scene/Training.cs`，菜单、成绩卡在 `App/Gym.cs`。没有登录，能力按同一条式子直接涨在手机上（`Save.Practised`）。截图用 `Shell.Drive` 的 `drill leap 2; marks 3; shot 名字`。
   - 测试：`tests/drills.test.ts`、`tests/training.e2e.mjs`、`supabase/tests/game_drills.test.sql`。对手 Badminton 27 有什么、我们先补什么：`docs/badminton27.md`。
+- **球线和穿线机**（2026-12-28，还没上线）：更衣室“球拍”那一栏下面进去。选线（五种，四种 200 点）和磅数（18–32，不花点数），再上穿线机按住拉完。为什么这么定、数据从哪来：`docs/strings.md`。
+  - 规则 `src/game/strings.ts`，在 `strokes.ts` 的 `hit()` 和 `match.ts` 的 `windowOf()` 里用；24 磅的 House 等于什么都没改。
+  - 机器 `scene/stringer.ts`，页面 `Stringer.tsx`；存在 `outfit.string`、`outfit.tension`，迁移 `20270111000000_game_strings.sql`。
+  - 球拍分三档：起步、500 点（七项加起来多 7）、2500 点（多 22）。联机和排位会拉平。
 - **锦标赛**（2026-12-28，还没上线）：更衣室底栏奖杯按钮，也能用 `/arena/?tournament` 直接打开。八个人淘汰，打三场，输一场就出局；三站（城市杯、全国杯、大师杯），上一站进过决赛才开下一站。
   - 抽签、别的场谁赢、名次、奖金：`src/game/cup.ts`。同一个 `seed` 每次算出来一样；最强的在另外半区，二号种子四强碰。对阵图存在浏览器里（`Progress.runs`，每站一张），关掉再回来还在；打到一半离开，那一场重打，不算输。
   - 每一场照旧报 `game_finish`；打完一站再报 `game_cup` 记名次、发奖金（迁移 `20270110000000_game_cups.sql`，和 `CUPS` 的数字由 `cup.test.ts` 比对），共用一天 4000 的上限。

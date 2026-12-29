@@ -10,7 +10,7 @@ import { loadProgress, saveProgress } from '../game/progress';
 import type { Trained } from '../game/roster';
 import { problem, supabase } from './supabase';
 
-export type Kind = 'player' | 'racket' | 'shoes' | 'shirt' | 'win';
+export type Kind = 'player' | 'racket' | 'string' | 'shoes' | 'shirt' | 'win';
 export interface GameSave {
   points: number;
   /** 退了款、点数却已经花掉的：以后进来的点数先还这个 */

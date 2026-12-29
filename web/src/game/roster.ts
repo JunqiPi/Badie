@@ -4,6 +4,7 @@
 import { unpack, withFace } from './features.ts';
 import { type Outfit, racketOf, shirtOf, shoesOf } from './kit.ts';
 import { RATINGS, type Ratings, TRAIN_MAX, plus, skillOf } from './ratings.ts';
+import { bedOf } from './strings.ts';
 import { type Look, RIVALS, type Rival, type Skill, type Taste } from './rivals.ts';
 
 export type Tier = 'club' | 'national' | 'legend';
@@ -106,11 +107,12 @@ export function ratingsOf(o: Outfit, trained: Trained = {}): Ratings {
   return o.player === 'you' ? (Object.fromEntries(RATINGS.map((k) => [k, Math.min(TRAIN_MAX, all[k])])) as unknown as Ratings) : all;
 }
 
-/** 能力值加上这位球员的招牌球 */
-export const skillFor = (player: string, r: Ratings): Skill => ({ ...skillOf(r), backhand: playerOf(player).backhand });
+/** 能力值加上这位球员的招牌球，和手里球拍穿的线 */
+export const skillFor = (o: Strung, r: Ratings): Skill => ({ ...skillOf(r), backhand: playerOf(o.player).backhand, bed: bedOf(o) });
+type Strung = Pick<Outfit, 'player'> & Partial<Pick<Outfit, 'string' | 'tension'>>;
 
 /** 玩家操作的人：选球归玩家，跑动和力气归球员；等球掉到舒服的高度再打，留出看球的时间 */
-export const humanSkill = (r: Ratings, player = 'you'): Skill => ({ ...skillFor(player, r), eager: 0.45, sense: 0, hold: 0 });
+export const humanSkill = (r: Ratings, o: Strung = { player: 'you' }): Skill => ({ ...skillFor(o, r), eager: 0.45, sense: 0, hold: 0 });
 
 export function lookOf(o: Outfit): Look {
   const { look } = playerOf(o.player);
@@ -128,7 +130,7 @@ export const apart = (theirs: Look, mine: Look): Look =>
 /** 九级都打过了，还有六位顶尖球员等着 */
 const tour = (id: string, level: number, taste: Taste): Rival => {
   const p = playerOf(id);
-  return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor(id, p.ratings), taste, look: p.look, style: p.style };
+  return { level, name: p.name, city: 'World Tour', at: [0, 0], country: '', path: '', hand: p.hand, line: p.line, skill: skillFor({ player: id }, p.ratings), taste, look: p.look, style: p.style };
 };
 export const TOUR: Rival[] = [
   tour('anders', 10, { smash: 1.9, 'jump-smash': 1.9, clear: 1.2 }),

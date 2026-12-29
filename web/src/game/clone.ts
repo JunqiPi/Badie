@@ -102,7 +102,7 @@ export interface Twin {
 /** 他的分数决定有多强，他的人物和加点决定强在哪、弱在哪，他的打法决定打什么球 */
 export function cloneOf(t: Twin): Rival {
   const p = playerOf(t.outfit.player);
-  const own = skillFor(p.id, level(ratingsOf(t.outfit, t.trained), EVEN));
+  const own = skillFor(t.outfit, level(ratingsOf(t.outfit, t.trained), EVEN));
   const flat = skillOf({ power: EVEN, speed: EVEN, stamina: EVEN, touch: EVEN, defence: EVEN, craft: EVEN, jump: EVEN });
   const base = strengthOf(t.rating);
   const skill = Object.fromEntries(KEYS.map((k) => {
@@ -113,6 +113,6 @@ export function cloneOf(t: Twin): Rival {
   if (t.habit.good !== undefined) skill.touch = clamp(skill.touch + (t.habit.good - 0.8) * 0.1, 0.6, 0.95);
   return {
     level: t.level, name: t.name, city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: 'A clone of another player. The computer is playing.',
-    skill: { ...skill, backhand: p.backhand }, taste: tasteOf(t.habit), look: lookOf(t.outfit), style: p.style, racket: t.outfit.racket, win: t.outfit.win, clone: true,
+    skill: { ...skill, backhand: p.backhand, bed: own.bed }, taste: tasteOf(t.habit), look: lookOf(t.outfit), style: p.style, racket: t.outfit.racket, string: t.outfit.string, tension: t.outfit.tension, win: t.outfit.win, clone: true,
   };
 }

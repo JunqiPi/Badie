@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { archetypeInfo, axisNames, questions } from '../src/app/assessment.ts';
 import { faq } from '../src/app/faq.ts';
 import { RACKETS, SHIRTS, SHOES } from '../src/game/kit.ts';
+import { STRINGS } from '../src/game/strings.ts';
 import { BACK_NAMES, BODY_GROUPS, BUILDS, FRONT_NAMES } from '../src/game/features.ts';
 import { OPPONENTS, ROSTER } from '../src/game/roster.ts';
 import { because, controls, lessons, ratingName, strokeName, tips } from '../src/game/words.ts';
@@ -35,7 +36,7 @@ const keys = new Set([
     .map((file) => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), 'utf8'))
     .flatMap((code) => [...code.matchAll(/\bt\(\s*'((?:[^'\\\n]|\\.)*)'/g)].map((m) => unescape(m[1]))),
   // 小游戏：对手的城市和打法、能选的球员、每一分的点评、球路名字、教学、操作说明；名字里只有“李”“程”要翻
-  ...OPPONENTS.flatMap((r) => [r.city, r.line]), ...ROSTER.map((p) => p.line), 'Li', 'Cheng', ...[...RACKETS, ...SHOES].flatMap((x) => [x.name, x.line]), ...SHIRTS.map((x) => x.name),
+  ...OPPONENTS.flatMap((r) => [r.city, r.line]), ...ROSTER.map((p) => p.line), 'Li', 'Cheng', ...[...RACKETS, ...STRINGS, ...SHOES].flatMap((x) => [x.name, x.line]), ...SHIRTS.map((x) => x.name),
   'Skin', 'Hair colour', 'Hair', 'Eyes', 'Eyebrows', 'Mouth', 'Extras', 'Face', 'Body', ...Object.values(FRONT_NAMES), ...Object.values(BACK_NAMES), ...BUILDS.map(([name]) => name), ...BODY_GROUPS.flatMap(([name, , sliders]) => [name, ...sliders.map(([, label]) => label)]), ...Object.values(because).flat(), ...Object.values(strokeName), ...Object.values(ratingName),
   ...Object.values(lessons), ...tips.flat(), ...controls.map(([, text]) => text),
   // 每一档页面上 −、基础、+ 的意思

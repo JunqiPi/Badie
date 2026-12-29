@@ -1,4 +1,4 @@
-// 装备：球拍和球鞋只做取舍，加一项就要减一项，贵的不比便宜的强；球衣只换样子。都用点数换：打球挣的，或者买的。
+// 装备：便宜的只做取舍，好球拍样样不弱，但差得不多；球鞋都是取舍；球衣只换样子。都用点数换：打球挣的，或者买的。
 // 价钱在数据库里也有一份（迁移里的 game_items），arena.test.ts 会比对
 
 import type { Ratings } from './ratings.ts';
@@ -11,20 +11,26 @@ export interface Racket {
   frame: string;
   /** 拍框上下两截和锥帽的颜色 */
   accent: string;
-  strings: string;
   grip: string;
   price: number;
 }
 
-/** 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力 */
+/**
+ * 三档：起步的一项不加；500 的有一头强、一头弱，加起来多 7；2500 的样样不弱，加起来多 22（七项一共，不是每一项）。
+ * 再好的球拍也就差这么多，手感差得多的是线和磅数（strings.ts）。
+ * 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力
+ */
 export const RACKETS: Racket[] = [
-  { id: 'even', name: 'Even', line: 'Balanced. No strong side, no weak side.', add: {}, frame: '#d4f33f', accent: '#17140f', strings: '#fbfaf4', grip: '#ffffff', price: 0 },
-  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. Bigger smash, slower defence.', add: { power: 6, defence: -5 }, frame: '#e5383b', accent: '#ffe36e', strings: '#fbfaf4', grip: '#17140f', price: 500 },
-  { id: 'feather', name: 'Feather', line: 'Head-light. Quick in defence, less behind the smash.', add: { defence: 6, power: -5 }, frame: '#8fcdf7', accent: '#ffffff', strings: '#fbfaf4', grip: '#ffffff', price: 500 },
-  { id: 'needle', name: 'Needle', line: 'Stiff shaft. Precise, but you do all the work.', add: { touch: 5, stamina: -5 }, frame: '#7b5cff', accent: '#ff9ac4', strings: '#ffe36e', grip: '#17140f', price: 500 },
-  { id: 'whip', name: 'Whip', line: 'Soft shaft. Easy length, less control.', add: { power: 4, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', strings: '#fbfaf4', grip: '#ffc98f', price: 500 },
-  { id: 'gold', name: 'Goldie', line: 'Plays like the Even. Looks like a trophy.', add: {}, frame: '#ffc93c', accent: '#ffffff', strings: '#ffe36e', grip: '#17140f', price: 800 },
-  { id: 'candy', name: 'Candy', line: 'Plays like the Even. Pink all the way down.', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', strings: '#ffb3cf', grip: '#ff5f8f', price: 800 },
+  { id: 'even', name: 'Even', line: 'Balanced. No strong side, no weak side.', add: {}, frame: '#d4f33f', accent: '#17140f', grip: '#ffffff', price: 0 },
+  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. Bigger smash, slower defence.', add: { power: 10, defence: -3 }, frame: '#e5383b', accent: '#ffe36e', grip: '#17140f', price: 500 },
+  { id: 'feather', name: 'Feather', line: 'Head-light. Quick in defence, less behind the smash.', add: { defence: 10, power: -3 }, frame: '#8fcdf7', accent: '#ffffff', grip: '#ffffff', price: 500 },
+  { id: 'needle', name: 'Needle', line: 'Stiff shaft. Precise, but you do all the work.', add: { touch: 10, stamina: -3 }, frame: '#7b5cff', accent: '#ff9ac4', grip: '#17140f', price: 500 },
+  { id: 'whip', name: 'Whip', line: 'Soft shaft. Easy length, less control.', add: { power: 5, stamina: 6, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', grip: '#ffc98f', price: 500 },
+  { id: 'anvil', name: 'Anvil', line: 'Head-heavy without the slow defence. A smash you can hear outside.', add: { power: 13, jump: 5, touch: 3, defence: 1 }, frame: '#2b2733', accent: '#ff7d6b', grip: '#ff7d6b', price: 2500 },
+  { id: 'dart', name: 'Dart', line: 'So light you forget it’s there. First to every shuttle.', add: { defence: 10, speed: 6, touch: 3, craft: 3 }, frame: '#ffffff', accent: '#7b5cff', grip: '#8fcdf7', price: 2500 },
+  { id: 'quill', name: 'Quill', line: 'Writes the shuttle onto the line.', add: { touch: 12, craft: 7, stamina: 3 }, frame: '#1f8f88', accent: '#ffe36e', grip: '#ffffff', price: 2500 },
+  { id: 'gold', name: 'Goldie', line: 'Plays like the Even. Looks like a trophy.', add: {}, frame: '#ffc93c', accent: '#ffffff', grip: '#17140f', price: 800 },
+  { id: 'candy', name: 'Candy', line: 'Plays like the Even. Pink all the way down.', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', grip: '#ff5f8f', price: 800 },
 ];
 
 export interface Shoes {
@@ -99,6 +105,9 @@ export const CHEERS: Cheer[] = [
 export interface Outfit {
   player: string;
   racket: string;
+  /** 球拍上穿的线和磅数 */
+  string: string;
+  tension: number;
   shoes: string;
   shirt: string;
   win: string;
@@ -106,7 +115,7 @@ export interface Outfit {
   face: string;
 }
 
-export const OUTFIT: Outfit = { player: 'you', racket: 'even', shoes: 'court', shirt: 'own', win: 'monkey', face: '' };
+export const OUTFIT: Outfit = { player: 'you', racket: 'even', string: 'house', tension: 24, shoes: 'court', shirt: 'own', win: 'monkey', face: '' };
 const find = <T extends { id: string }>(list: T[], id: string) => list.find((x) => x.id === id) ?? list[0];
 export const racketOf = (id: string) => find(RACKETS, id);
 export const shoesOf = (id: string) => find(SHOES, id);

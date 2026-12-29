@@ -7,7 +7,8 @@ import { type GameEvent, type Match, windowOf } from '../match.ts';
 import { pace } from '../pace.ts';
 import { type Flight, type Vec, at as flightAt } from '../physics.ts';
 import { toWorld } from '../body.ts';
-import { type Outfit, OUTFIT, racketOf, RACKETS } from '../kit.ts';
+import { type Outfit, OUTFIT, racketOf } from '../kit.ts';
+import { cordOf } from '../strings.ts';
 import type { Zone } from '../drills.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
@@ -21,6 +22,7 @@ import { Athlete, type AthleteAsset, B, loadAthlete } from './athlete.ts';
 import { type CheerLibrary, type Dance, type MoveLibrary, Mover, loadCheers, loadMoves } from './mover.ts';
 import { Practice } from './practice.ts';
 import { Prize } from './prize.ts';
+import { Stringer } from './stringer.ts';
 import { Reel } from './replay.ts';
 import { SUN, screen as paper } from './toon.ts';
 
@@ -30,6 +32,8 @@ export type View = 'first' | 'behind' | 'watch' | 'locker';
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const HAZE = new THREE.Color('#231c42');
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** 这支拍穿上这种线是什么颜色 */
+const colorsOf = (racket: string, string?: string) => ({ ...racketOf(racket), strings: cordOf(string).color });
 
 export interface StageOptions {
   sound?: Sound;
@@ -68,6 +72,8 @@ export class Stage {
   /** 训练用的东西，第一次练才做出来 */
   private kit: Practice | null = null;
   private prize: Prize | null = null;
+  /** 穿线机：第一次打开才做 */
+  bench: Stringer | null = null;
   /** 训练里亮着的那一块 */
   set zone(z: Zone | null) {
     if (this.kit) this.kit.zone = z;
@@ -180,7 +186,7 @@ export class Stage {
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
       const figure = new Athlete(body, lookOf(OUTFIT));
-      const racket = makeRacket(RACKETS[0]);
+      const racket = makeRacket(colorsOf(OUTFIT.racket));
       figure.racket.add(racket.group);
       scene.add(figure.root);
       this.rackets[side === 1 ? 0 : 1] = racket;
@@ -200,7 +206,7 @@ export class Stage {
     this.foe.style = rival.style ?? null;
     // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
     const { shirt, trim, dye } = rival.look;
-    this.rackets[1].paint(rival.racket ? racketOf(rival.racket) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
+    this.rackets[1].paint(rival.racket ? colorsOf(rival.racket, rival.string) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
     if (match.demo) {
       this.me.figure.dress(match.demo.look);
       this.me.style = match.demo.style ?? null;
@@ -504,7 +510,26 @@ export class Stage {
   wear(outfit: Outfit) {
     this.me.figure.dress(lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
-    this.rackets[0].paint(racketOf(outfit.racket));
+    this.rackets[0].paint(colorsOf(outfit.racket, outfit.string));
+  }
+
+  /** 把穿线机推到人前面，球拍夹上去；传空就收走 */
+  stringing(outfit: Outfit | null) {
+    if (outfit && !this.bench) this.scene.add((this.bench = new Stringer()).group);
+    const { bench } = this;
+    if (!bench) return;
+    bench.group.visible = !!outfit;
+    this.rackets[0].group.visible = !outfit;
+    this.me.figure.root.visible = !outfit;
+    this.detail = outfit ? 'string' : 'racket';
+    if (!outfit) return this.shine(V(this.me.at.x - 2.2, 3.1, this.me.at.z - 6), V(this.me.at.x, 0.9, this.me.at.z));
+    bench.set(colorsOf(outfit.racket, outfit.string), outfit.tension);
+    const b = this.me.at;
+    // 机器的正面朝镜头，拍柄朝人
+    bench.group.position.set(b.x, 0, b.z - 0.92);
+    bench.group.rotation.y = Math.PI;
+    // 台面是平的，灯要高一点，不然影子擦着台面全是细纹
+    this.shine(V(b.x - 2, 5.2, b.z - 2.4), V(b.x, 0.9, b.z - 0.92));
   }
 
   /** 场上一点 → 画布上的像素。给界面贴标签用 */
@@ -530,6 +555,7 @@ export class Stage {
 
   setView(view: View) {
     this.view = view;
+    if (this.bench?.group.visible) this.stringing(null);
     this.me.figure.headless(view === 'first');
     this.me.near = view === 'first';
     const alone = view === 'locker';
@@ -550,7 +576,7 @@ export class Stage {
   }
 
   /** 更衣室里在挑什么，镜头就凑近看什么 */
-  detail: 'player' | 'racket' | 'shoes' | 'shirt' | 'legs' | 'face' | 'hair' | 'back' | 'win' = 'player';
+  detail: 'player' | 'racket' | 'string' | 'shoes' | 'shirt' | 'legs' | 'face' | 'hair' | 'back' | 'win' = 'player';
   /** 镜头绕着人转到哪了（弧度，0 是正面）：看后面的头发时从旁边绕过去，不从头里穿 */
   private orbit = 0;
   private get round() {
@@ -697,6 +723,7 @@ export class Stage {
       }
     }
     this.clock += dt;
+    this.bench?.update(real);
     this.me.update(dt, match, match.me);
     this.foe.update(dt, match, match.foe);
     this.foe.figure.sway(dt);
@@ -741,7 +768,7 @@ export class Stage {
     // 圈画在要打到球的那个地方：球飞进圈里、圈也收到头，就是出手的时候
     // 杀过来的球，这个人看清了圈才出来：反应快的人，圈出来得早
     const seen = match.me.heavy < 0.15 || match.since > match.me.react * 0.5;
-    this.ring.update(match.me.contact?.p ?? match.shuttle.p, own && seen ? match.due : null, Math.max(match.me.hard, match.me.heavy), windowOf(match.me.hard, match.me.heavy).clean, this.camera);
+    this.ring.update(match.me.contact?.p ?? match.shuttle.p, own && seen ? match.due : null, Math.max(match.me.hard, match.me.heavy), windowOf(match.me.hard, match.me.heavy, match.me.skill.bed).clean, this.camera);
     const r = match.rival;
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
@@ -989,13 +1016,20 @@ export class Stage {
     const m = this.match!;
     const { aspect } = this.camera;
     const tall = aspect < 0.9;
+    if (this.view === 'locker' && this.detail === 'string') {
+      // 站在机器前面往下看；开始穿了再凑近，拍面占满空着的那一块
+      const b = this.me.at;
+      const t = Math.sin(this.clock * 0.3) * 0.05;
+      const near = (this.bench?.busy ? (tall ? 0.8 : 0.84) : 1) * (this.low ? 1.06 : 1);
+      return { eye: V(b.x + t, 0.98 + (tall ? 1.2 : 0.98) * near, b.z - 0.96 - (tall ? 0.92 : 0.78) * near), fov: tall ? 40 : 36 };
+    }
     if (this.view === 'locker') {
       // 人占画面的一边，另一边留给选单
       const b = this.me.at;
       const h = this.me.figure.look.height;
       const t = Math.sin(this.clock * 0.25) * 0.22 + this.orbit;
       // 多近、多高
-      const [near, high] = { player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
+      const [near, high] = { string: [0.72, 0.6], player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
       const far = (tall ? (this.detail === 'player' || this.detail === 'win' ? 6 : 5) : 3.7) * near;
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
     }
@@ -1033,9 +1067,15 @@ export class Stage {
     const m = this.match!;
     const eye = this.camera.position;
     const ball = m.shuttle.p;
+    if (this.view === 'locker' && this.detail === 'string') {
+      const b = this.me.at;
+      this.look.lerp(V(b.x, 0.98, b.z - 0.92 - (this.camera.aspect < 0.9 ? 0.06 : 0.1)), snap ? 1 : 1 - Math.exp(-k * 5));
+      this.camera.lookAt(this.look);
+      return;
+    }
     if (this.view === 'locker') {
       const b = this.me.at;
-      const y = { player: 0.52, win: 0.5, shirt: 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
+      const y = { string: 0.5, player: 0.52, win: 0.5, shirt: 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
       const want = V(b.x, this.me.figure.look.height * y, b.z);
       if (this.detail === 'hair' || this.detail === 'back') {
         // 人站着会晃、会弯腰：对着头本身，长发多留一点下面

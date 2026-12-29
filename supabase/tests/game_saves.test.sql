@@ -1,7 +1,7 @@
 -- 小游戏的存档：点数上限、两场间隔、一天上限、买东西、换装、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(33);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000003101', 'g1@test.local'), ('00000000-0000-0000-0000-000000003102', 'g2@test.local');
@@ -36,6 +36,9 @@ select is((public.game_wear('{"player": "you", "shirt": "tiger", "face": "2.1.0.
 select is((public.game_wear('{"face": "2.1.0.6"}'))->'outfit', '{}'::jsonb, '乱写的脸不收');
 select is((public.game_wear(jsonb_build_object('face', '2.1.0.6.4.3.7.1.2.0' || repeat('.10', 18))))->'outfit'->>'face', '2.1.0.6.4.3.7.1.2.0' || repeat('.10', 18), '带体型的长串也收');
 select is((public.game_wear('{"player": "li", "racket": "hammer", "shoes": "court", "shirt": "<b>"}'))->'outfit', '{"racket": "hammer", "shoes": "court"}'::jsonb, '没买的穿不上');
+select is((public.game_wear('{"string": "house", "tension": 27}'))->'outfit', '{"string": "house", "tension": 27}'::jsonb, '送的线能穿，磅数存得下');
+select is((public.game_wear('{"string": "boom", "tension": 45}'))->'outfit', '{}'::jsonb, '没买的线、穿不了的磅数不收');
+select is((public.game_wear('{"racket": "anvil", "tension": "26"}'))->'outfit', '{"tension": 26}'::jsonb, '没买的好球拍拿不了，磅数存成数字');
 select is((public.game_wear('{"win": "trophy"}'))->'outfit', '{"win": "trophy"}'::jsonb, '送的胜利动作能用');
 select is((public.game_wear('{"win": "dino"}'))->'outfit', '{}'::jsonb, '没买的胜利动作用不了');
 
