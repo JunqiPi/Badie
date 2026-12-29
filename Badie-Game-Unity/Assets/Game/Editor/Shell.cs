@@ -209,7 +209,7 @@ namespace Badie.Editor
                         break;
                     case "leave": App.App.One.Leave(); left = 0.05f; break;
                     // 商店图用：比分牌、暂停和小地图不入镜
-                    case "bare": App.App.One.Hud.Pad.parent.visible = false; left = 0.05f; break;
+                    case "bare": App.App.One.Hud.parent.style.opacity = 0; left = 0.05f; break;
                     case "back":
                         App.App.One.Back();
                         Debug.Log("BADIE 返回 → " + (App.App.One.Where ?? "比赛") + (App.App.One.Bout is { Paused: true } ? "（停着）" : ""));
