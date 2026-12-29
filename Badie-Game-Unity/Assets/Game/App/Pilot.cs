@@ -114,7 +114,7 @@ namespace Badie.App
                     (left, auto, watching) = (Seconds(), false, true);
                     until = () => Done("watch");
                     break;
-                // 自己打，打到出现这个为止：taught 走完新手关 | rally 来回了几拍 | cut 杀球特写 | over 出了成绩单
+                // 自己打，打到出现这个为止：taught 走完新手关 | rally 来回了几拍 | cut 杀球特写 | over 出了成绩单 | trained 练完一项
                 case "until":
                     (left, auto) = (420, true);
                     var from = Time.unscaledTime;
@@ -124,6 +124,7 @@ namespace Badie.App
                         "rally" => () => App.One.Bout is { Match: { Phase: Badie.Rules.Phase.Rally, Hitter: 1 } } && Time.unscaledTime - from > 3,
                         "cut" => () => App.One.Hud.Cutting,
                         "over" => () => App.One.Where == "Over",
+                        "trained" => () => App.One.Where == "Report",
                         _ => throw new ArgumentException(rest),
                     };
                     break;

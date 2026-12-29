@@ -259,6 +259,16 @@ namespace Badie.App
             return l;
         }
 
+        /// <summary>大概多宽，几个字高：汉字算一个，字母算半个多</summary>
+        public static float Width(string s)
+        {
+            var n = 0f;
+            foreach (var c in s) n += c > 0x2e80 ? 1 : 0.58f;
+            return n;
+        }
+        /// <summary>room 点宽放得下的字号，不超过 size</summary>
+        public static float Fit(string s, float size, float room) => Mathf.Min(size, room / Mathf.Max(1, Width(s)));
+
         public static E Pad<E>(this E e, float x, float y) where E : VisualElement
         {
             e.style.paddingLeft = e.style.paddingRight = x;

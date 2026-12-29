@@ -24,6 +24,11 @@ namespace Badie.App
         /// <summary>新手关：进度条占比分的位置，“跳过”在菜单旁边</summary>
         readonly DrillBar course = new();
         public readonly Slab Leave;
+        /// <summary>训练：进度条占比分的位置</summary>
+        readonly WorkoutBar workout = new();
+        /// <summary>小球场上亮着的那一块</summary>
+        readonly VisualElement lane = new() { pickingMode = PickingMode.Ignore };
+        Zone? lit;
         DrillCard card;
         public readonly VisualElement Pad = new();
         public readonly VisualElement Leap = new();
@@ -66,6 +71,8 @@ namespace Badie.App
             })).Press(menu);
             inside.Add(Menu.Pin(right: 4, top: 0));
             inside.Add(course.Pin(0, 0));
+            inside.Add(workout.Pin(0, 0));
+            workout.Show(false);
             Leave = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(18, 0).With(Ui.Word("", 16)).Press(leave);
             inside.Add(Leave.Pin(right: 58, top: 0));
             course.Show(false);
@@ -77,7 +84,12 @@ namespace Badie.App
             aim.Size(32, 32);
             foe.generateVisualContent += c => Dot(c.painter2D, 7.5f, Tone.White);
             aim.generateVisualContent += c => Dot(c.painter2D, 16, Tone.Lime);
-            Pad.With(foe.Pin(0, 0), aim.Pin(0, 0));
+            lane.style.backgroundColor = Tone.Lime;
+            lane.style.borderTopWidth = lane.style.borderBottomWidth = lane.style.borderLeftWidth = lane.style.borderRightWidth = 2;
+            lane.style.borderTopColor = lane.style.borderBottomColor = lane.style.borderLeftColor = lane.style.borderRightColor = Tone.Ink;
+            Round(lane, 5);
+            lane.Show(false);
+            Pad.With(lane, foe.Pin(0, 0), aim.Pin(0, 0));
             teachPad = new Slab(Tone.Lime).Pad(14, 6).With(Ui.Word("", 15));
             Pad.Add(teachPad.Pin(0));
             inside.Add(Pad);
@@ -137,6 +149,31 @@ namespace Badie.App
             else note.Pin(step == Step.Spot ? 120 : 0, right: step == Step.Jump ? 110 : 0, bottom: 4);
             note.style.alignItems = !lying || step is null or Step.Pick or Step.End ? Align.Center : step == Step.Spot ? Align.FlexEnd : Align.FlexStart;
         }
+
+        // ———— 训练
+
+        public void Training(Practice p)
+        {
+            board.Show(false);
+            workout.Begin(p);
+            workout.Show(true);
+            Seat();
+        }
+        public void Marks(Practice p) => workout.Set(p);
+        /// <summary>成绩卡出来了：只留进度条</summary>
+        public void Trained()
+        {
+            Nothing();
+            Menu.Show(false);
+        }
+        /// <summary>这一项怎么打</summary>
+        public void Workout(DrillId id) => Note("workout " + id, () =>
+        {
+            Move? move = id switch { DrillId.Smash => Move.Down, DrillId.Net or DrillId.Block => Move.Tap, DrillId.Rally => Move.Up, DrillId.Hold => Move.Hold, DrillId.Leap => Move.Jump, _ => null };
+            var line = Ui.Text(Say(WordsRules.DrillLine[(int)id]), 18, null, true);
+            line.style.maxWidth = lying ? 300 : Mathf.Min(262, size.x - 150);
+            return new Slab(Tone.Cream, 2, 5).Pad(20, 10).With(move is { } m ? new Motion(m, 56).Gap(right: 13) : new Plan(id, 62).Gap(right: 14), line);
+        });
 
         // ———— 新手关
 
@@ -297,10 +334,10 @@ namespace Badie.App
             cutText.Pad(9, 0);
             cutText.style.rotate = new Rotate(mine ? -8 : 8);
             // 字只占色带的前一半，后一半是脸：太长就一个词一行，再长就缩小
-            var half = size.x * wide * 0.5f;
-            var lines = Width(title) * font > half ? title.Split(' ') : new[] { title };
+            var half = size.x * wide * 0.45f;
+            var lines = Ui.Width(title) * font > half ? title.Split(' ') : new[] { title };
             var longest = 0f;
-            foreach (var x in lines) longest = Mathf.Max(longest, Width(x));
+            foreach (var x in lines) longest = Mathf.Max(longest, Ui.Width(x));
             var face = Mathf.Min(lines.Length > 1 ? font * 0.86f : font, half / Mathf.Max(1, longest));
             var big = Ui.Column();
             big.style.alignItems = mine ? Align.FlexStart : Align.FlexEnd;
@@ -403,10 +440,25 @@ namespace Badie.App
         // ———— 小球场和起跳
 
         bool chosen;
-        public void Court(bool shown, bool teach, Dir dir, Vector2 foe)
+        public void Court(bool shown, bool teach, Dir dir, Vector2 foe, Zone? zone = null)
         {
             Pad.Show(shown);
             if (!shown) return;
+            if (!Nullable.Equals(lit, zone))
+            {
+                lit = zone;
+                lane.Show(zone != null);
+                if (zone is { } z)
+                {
+                    // 和白点一个算法：对面的左右是反的，底边是网
+                    static Length X(double r) => Length.Percent((float)(50 - r / Badie.Rules.Court.HalfSingles * 42));
+                    static Length Y(double d) => Length.Percent((float)(94 - d / Badie.Rules.Court.HalfLength * 87));
+                    lane.style.position = Position.Absolute;
+                    (lane.style.left, lane.style.right) = (X(z.R1), Length.Percent(100 - X(z.R0).value));
+                    (lane.style.top, lane.style.bottom) = (Y(z.D1), Length.Percent(100 - Y(z.D0).value));
+                    lane.Pop(0.8f, 0.2f);
+                }
+            }
             teachPad.Show(teach);
             var (w, h) = (Pad.layout.width, Pad.layout.height);
             if (float.IsNaN(w)) return;
@@ -542,7 +594,7 @@ namespace Badie.App
             if (!on) return;
             plate.Pin(lying ? 40 : 20, null, 12, size.y * (small ? 0.12f : 0.14f));
             plate.style.alignItems = Align.FlexStart;
-            var font = Mathf.Min(size.x * (lying ? 0.13f : 0.2f), size.x * 1.35f / Mathf.Max(3.4f, Width(name))) * (small ? 0.72f : 1);
+            var font = Mathf.Min(size.x * (lying ? 0.13f : 0.2f), size.x * 1.35f / Mathf.Max(3.4f, Ui.Width(name))) * (small ? 0.72f : 1);
             var big = new Big(font, me ? Tone.Lime : Color.white) { Text = name };
             var under = Ui.Row(level == "" ? null : new Slab(Tone.Butter, 2, 3).Pad(16, 5).Gap(right: 4).With(Ui.Word(level, 20)),
                 new Slab(shirt, 2, 3).Pad(20, 5).With(Ui.Word(line, 20, shirt.grayscale < 0.35f ? Color.white : Tone.Ink))).Gap(top: 4);
@@ -550,14 +602,6 @@ namespace Badie.App
             big.Slide(-60, 0, 0.42f);
             under.Slide(-60, 0, 0.42f, 0.12f);
         }
-        /// <summary>大概多宽，几个字高：汉字算一个，字母算半个多</summary>
-        static float Width(string s)
-        {
-            var n = 0f;
-            foreach (var c in s) n += c > 0x2e80 ? 1 : 0.58f;
-            return n;
-        }
-
         public void Rerun(bool on) => rerun.Show(on);
         /// <summary>出场、看回放、庆祝时把比分收起来</summary>
         public void Playing(bool on)
@@ -565,6 +609,7 @@ namespace Badie.App
             board.Show(on);
             Menu.Show(on);
             course.Show(false);
+            workout.Show(false);
             Leave.Show(false);
             if (on) return;
             Pad.Show(false);

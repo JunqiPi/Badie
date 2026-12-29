@@ -19,6 +19,11 @@ namespace Badie.App
         public readonly Match Match;
         /// <summary>新手关：正在学就有，平常是 null</summary>
         public readonly Course Course;
+        /// <summary>训练：正在练就有</summary>
+        public readonly Practice Practice;
+        readonly Action<Bout> trained;
+        float ended;
+        int marks;
         public readonly Rival Rival;
         readonly Stage stage;
         readonly Hud hud;
@@ -75,6 +80,22 @@ namespace Badie.App
             hud.Names(MyName(o), NameOf(rival.Name));
             hud.Score(0, 0, Match.Server);
         }
+        /// <summary>训练：对面是教练，不算分</summary>
+        public Bout(Rival coach, Stage stage, Hud hud, Save save, Outfit o, DrillId id, int level, Action<Bout> trained, uint? seed = null)
+        {
+            (Rival, Shown, this.stage, this.hud, this.save, this.trained) = (coach, coach, stage, hud, save, trained);
+            var skill = DrillRules.Trainee(RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), "you"), id);
+            leaps = RatingsRules.CanLeap(skill);
+            Func<double> luck = seed is { } s ? new Seeded(s).Next : null;
+            Match = new Match(coach, new Badie.Rules.Options { Target = 99, Hand = RosterRules.PlayerOf("you").Hand, Human = skill, Random = luck });
+            Match.Train(Practice = new Practice(Match, id, level, luck));
+            learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
+            stage.Speed = 1;
+            stage.Shift = default;
+            stage.OnEvent = On;
+            stage.OnCut = OnCut;
+            hud.Fresh();
+        }
         /// <summary>画在场上的对手：和自己撞色时换了件衣服</summary>
         public readonly Rival Shown;
 
@@ -102,6 +123,28 @@ namespace Badie.App
                     // 没有比分，照样要切一下镜头再发球
                     wiped = -1;
                 }
+                if (e.Kind is not (EventKind.Hit or EventKind.Swing or EventKind.Tape)) return;
+            }
+            if (Practice != null)
+            {
+                if (Practice.Take(e) is { } r)
+                {
+                    marks = Practice.Marks.Count;
+                    if (r.Good)
+                    {
+                        stage.Scored(r.At);
+                        stage.Sound?.Chime(Practice.Streak);
+                        Buzz.Point(true);
+                        if (Practice.Streak > 2 && r.At != null) hud.Call("×" + Practice.Streak, "", Tone.Lime, Practice.Streak % 5 == 0);
+                    }
+                    else
+                    {
+                        stage.Sound?.Tick();
+                        hud.Call(Say(WordsRules.FaultLine(r.Fault)), "", Tone.Peach, false);
+                        return;
+                    }
+                }
+                if (e.Kind == EventKind.Point) wiped = -1;
                 if (e.Kind is not (EventKind.Hit or EventKind.Swing or EventKind.Tape)) return;
             }
             switch (e.Kind)
@@ -234,7 +277,7 @@ namespace Badie.App
         public void Swing(Intent intent, double slant = 0, double ago = 0)
         {
             var m = Match;
-            if (Paused) return;
+            if (Paused || Practice is { Done: true }) return;
             if (stage.Replaying)
             {
                 stage.SkipReplay();
@@ -379,6 +422,16 @@ namespace Badie.App
             }
             else if (live) hud.Nothing();
         }
+        /// <summary>训练：刚开始那几个说一遍怎么打；十个都有结果了，停一下再出成绩卡</summary>
+        void Practising(float real)
+        {
+            hud.Marks(Practice);
+            if (marks < 2) hud.Workout(Practice.Id);
+            else hud.Nothing();
+            if (!Practice.Done || Paused || ended < 0 || (ended += real) < 0.9f) return;
+            ended = -1;
+            trained(this);
+        }
         void Choose(Steer way)
         {
             save.Steer = way;
@@ -391,7 +444,7 @@ namespace Badie.App
         {
             var m = Match;
             hud.Legs(m.Me.Body.Legs, m.Foe.Body.Legs, real);
-            var live = !Paused && !stage.Replaying && !entering;
+            var live = !Paused && !stage.Replaying && !entering && Practice is not { Done: true };
             var serve = m.Phase == Phase.Ready && m.Server == 1;
             var chosen = dir.X != 0 || dir.Y != 0;
             var aiming = live && chosen && (serve || m.Phase == Phase.Rally);
@@ -412,8 +465,10 @@ namespace Badie.App
             if (wish is { } w) hud.Stand(w.D < 2.75 ? Say("Take the net") : w.D > 4.4 ? Say("Drop back") : w.R > 0.3 ? Say("Guess right") : w.R < -0.3 ? Say("Guess left") : Say("Middle"), toPanel(World.Of(BodyRules.ToWorld(1, w))) + new Vector2(0, 26));
             else hud.Stand("", default);
             var skilled = learned.Count > 2;
+            var lane = Practice?.Lit();
+            if (Practice != null) stage.Lane = lane;
             hud.CanLeap(live && skilled && (Course == null || Course.Step == Step.Jump) && m.CanJump);
-            hud.Court(live && skilled && m.Phase != Phase.Over && Steering != Rules.Steer.Slide && (Course == null || Course.Step == Step.Spot), save.Aimed < 3 && Course == null, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)));
+            hud.Court(live && skilled && m.Phase != Phase.Over && Steering != Rules.Steer.Slide && (Course == null || Course.Step == Step.Spot), save.Aimed < 3 && Course == null, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)), lane);
 
             if (stage.Replaying != rerun)
             {
@@ -427,8 +482,9 @@ namespace Badie.App
                 if (m.Phase == Phase.Rally) hud.Call(fooledLine, "", Tone.Lime, false);
                 fooledLine = null;
             }
-            if (rerun || entering) hud.Nothing();
+            if (rerun || entering || Paused) hud.Nothing();
             else if (Course != null) Drill(live);
+            else if (Practice != null) Practising(real);
             else if (lesson != Intent.None) hud.Teach(lesson, lessonStroke);
             else if (recap) hud.Recap(recapMine, Say(recapText));
             else if (tip != "") hud.Hint(Say(tip));

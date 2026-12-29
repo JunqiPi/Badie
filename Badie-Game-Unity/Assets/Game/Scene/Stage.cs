@@ -67,6 +67,17 @@ namespace Badie.Scene
         /// <summary>对面场上：按着方向要打的那一块</summary>
         public readonly Fx.Marker Target = new(1.5f, true);
         readonly Fx.Marker stand = new(0.8f, false);
+        /// <summary>训练用的东西，第一次练才做出来</summary>
+        Training kit;
+        bool Drilling => Match?.Coach is Practice;
+        /// <summary>训练里亮着的那一块</summary>
+        public Zone? Lane { set => kit?.Light(value); }
+        /// <summary>打进去了：地上炸一圈，那一块闪一下</summary>
+        public void Scored(Vec? at)
+        {
+            kit?.Hit();
+            if (at is { } p) fx.Shock(World.Of(p));
+        }
         readonly Fx.Trail trail = new();
 
         // 特写：看过的那一次挥拍；这一分切过没有；上一次是什么时候；切过的那一拍什么时候碰球
@@ -170,7 +181,10 @@ namespace Badie.Scene
             blast = false;
             me.Mover.Reset();
             foe.Mover.Reset();
-            Hall.Fill(match.Demo != null ? 0.8f : 0.22f + rival.Level * 0.085f);
+            // 训练馆里没有观众
+            Hall.Fill(Drilling ? 0 : match.Demo != null ? 0.8f : 0.22f + rival.Level * 0.085f);
+            if (Drilling) kit ??= new Training(gear, feather, fx);
+            kit?.Show(Drilling);
             Hall.Rival(Array.FindIndex(RivalsRules.Rivals, r => r.Name == rival.Name));
             this.you = you;
             replayed = false;
@@ -614,6 +628,7 @@ namespace Badie.Scene
             fx.Look(Camera);
             Sweep(step);
             Fly(step);
+            if (Drilling) kit.Step(step, match, Camera);
             Hall.Step(step);
             var place = match.Me.Wish;
             stand.Set(place != null && match.Demo == null && match.Phase == Phase.Rally && match.Hitter == 1 ? World.Of(BodyRules.ToWorld(1, place.Value)) : null);
@@ -719,7 +734,8 @@ namespace Badie.Scene
                     var perfect = hard && e.Quality > 0.9 && !demo;
                     blast = perfect;
                     var plays = View != View.Watch;
-                    if (perfect && !mine && !Calm && plays) CutTo(CutKind.Smash, -1, e.Shot.Stroke, e.Kmh);
+                    // 训练里教练一个接一个地杀，不用回回都亮相
+                    if (perfect && !mine && !Calm && plays && !Drilling) CutTo(CutKind.Smash, -1, e.Shot.Stroke, e.Kmh);
                     if (perfect) fx.Smash(at, World.Of(e.Shot.V), mine ? 1.25f : 1.5f);
                     else if (plays)
                     {
@@ -771,7 +787,7 @@ namespace Badie.Scene
                     break;
                 case EventKind.Bounce:
                     fx.Burst(new Vector3(at.x, 0.05f, at.z), Pop.Floor, blast ? 0.95f : 0.5f);
-                    if (blast)
+                    if (blast && !match.Multi)
                     {
                         fx.Shock(at);
                         if (!Calm && View != View.Watch) trauma = Mathf.Min(1, trauma + 0.35f);
@@ -1118,7 +1134,7 @@ namespace Badie.Scene
             var close = party != null || entry != null || reel.Playing || View == View.Locker;
             foe.Person.Lite = !close;
             me.Person.Lite = !close && !strong;
-            signs.Shown = Camera.aspect < 0.9f || View == View.Watch;
+            signs.Shown = !Drilling && (Camera.aspect < 0.9f || View == View.Watch);
             Camera.ResetProjectionMatrix();
             if (Shift != default)
             {
@@ -1138,6 +1154,7 @@ namespace Badie.Scene
             foe.Person.Dispose();
             skin.Dispose();
             cut.Dispose();
+            kit?.Dispose();
             fx.Dispose();
             signs.Dispose();
             gear.Dispose();

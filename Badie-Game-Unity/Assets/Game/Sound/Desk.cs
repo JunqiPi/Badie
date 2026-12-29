@@ -391,6 +391,16 @@ namespace Badie.Sound
             for (var i = 0; i < 3; i++) Tone(new Cue { Left = 0.14f, Right = 0.14f }, i * 0.075, Rise[i].Hz, Rise[i].Hz, 0.55f, Rise[i].Decay, Source.Triangle);
         }
 
+        /// <summary>五声音阶往上走，连进十个以后不再升</summary>
+        static readonly int[] Scale = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21 };
+        public void Chime(int streak)
+        {
+            if (muted) return;
+            var hz = 659 * (float)Math.Pow(2, Scale[Math.Min(9, Math.Max(0, streak - 1))] / 12.0);
+            Tone(new Cue { Left = 0.13f, Right = 0.13f }, 0, hz, hz, 0.6f, 0.16f, Source.Triangle);
+            Tone(new Cue { Left = 0.13f, Right = 0.13f }, 0.07, hz * 1.5f, hz * 1.5f, 0.4f, 0.2f, Source.Triangle);
+        }
+
         /// <summary>界面的小声音：写分、按钮</summary>
         public void Tick(bool high)
         {

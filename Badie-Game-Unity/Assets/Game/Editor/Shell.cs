@@ -95,13 +95,14 @@ namespace Badie.Editor
         }
 
         /// <summary>照着步骤点。一步一行：
-        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| say（把界面上的字都打出来）</summary>
+        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
         {
             readonly Queue<string> steps = new();
             float left;
             bool auto, untilOver, untilPage;
             Step? lesson;
+            int marks;
             int frame;
             readonly Robot robot = new();
             Camera eye;
@@ -131,11 +132,12 @@ namespace Badie.Editor
                         (lesson, auto, left) = (null, false, 0.45f);
                     }
                 }
+                if (marks > 0 && App.App.One.Bout?.Practice is { } p && p.Marks.Count >= marks) (marks, auto, left) = (0, false, 0.12f);
                 if (auto) robot.Play(App.App.Step);
                 if (left > 0)
                 {
                     left -= App.App.Step;
-                    if (untilOver && (untilPage ? App.App.One.Where == "Over" : Over()))
+                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" : Over()))
                     {
                         left = 0;
                         eye.enabled = true;
@@ -166,6 +168,14 @@ namespace Badie.Editor
                     case "learn":
                         lesson = (Step)Enum.Parse(typeof(Step), rest, true);
                         (left, auto) = (120, true);
+                        break;
+                    // 训练：drill leap 2 直接开练；marks 5 = 打到第五个有结果
+                    case "drill":
+                        App.App.One.Practise((DrillId)Enum.Parse(typeof(DrillId), rest.Split(' ')[0], true), int.Parse(rest.Split(' ')[1]));
+                        left = 0.05f;
+                        break;
+                    case "marks":
+                        (marks, left, auto) = (int.Parse(rest), 60, true);
                         break;
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
                     case "tap":

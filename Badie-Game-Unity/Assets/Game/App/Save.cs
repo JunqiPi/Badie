@@ -15,13 +15,17 @@ namespace Badie.App
             public int[] beaten = { };
             public string last = "", player = "you", racket = "even", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
             public string[] owned = { };
-            public int[] trained = new int[Ratings.Count];
+            public int[] trained = new int[Ratings.Count], reps = new int[Ratings.Count], drills = new int[24];
             public bool taught, muted, still, drilled;
         }
 
         public Progress Progress = new();
         public Outfit Outfit = new();
         public Ratings Trained;
+        /// <summary>练出来、还不够涨一点的那些，每项能力一个</summary>
+        public readonly int[] Reps = new int[Ratings.Count];
+        /// <summary>训练每项三档的最好成绩</summary>
+        readonly int[] drills = new int[24];
         public readonly HashSet<string> Owned = new();
         public int Points, Target = 11, Tips, Aimed;
         /// <summary>三种打法都教过了</summary>
@@ -46,6 +50,8 @@ namespace Badie.App
             Progress = new Progress { Open = p.open, Smash = p.smash, Rally = p.rally, Wins = p.wins, Losses = p.losses, Days = p.days, Last = p.last, Beaten = new List<int>(p.beaten) };
             Outfit = new Outfit { Player = p.player, Racket = p.racket, Shoes = p.shoes, Shirt = p.shirt, Win = p.win, Face = p.face };
             for (var i = 0; i < Ratings.Count && i < p.trained.Length; i++) Trained[i] = p.trained[i];
+            for (var i = 0; i < Reps.Length && i < p.reps.Length; i++) Reps[i] = p.reps[i];
+            for (var i = 0; i < drills.Length && i < p.drills.Length; i++) drills[i] = p.drills[i];
             foreach (var x in p.owned) Owned.Add(x);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first");
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
@@ -63,9 +69,29 @@ namespace Badie.App
                 open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
-                owned = owned, trained = trained,
+                owned = owned, trained = trained, reps = Reps, drills = drills,
             }));
             PlayerPrefs.Save();
+        }
+
+        /// <summary>这一项三档各进过几个</summary>
+        public int[] Best(DrillId id) => new[] { drills[(int)id * 3], drills[(int)id * 3 + 1], drills[(int)id * 3 + 2] };
+        /// <summary>自己这个人的能力，加上练的</summary>
+        public Ratings Own => RosterRules.TrainedRatings("you", Trained);
+        /// <summary>练完一次：记最好成绩，攒够了就涨。和数据库里的 game_drill 一样算</summary>
+        public void Practised(DrillId id, int level, int hits)
+        {
+            var at = (int)id * 3 + level - 1;
+            drills[at] = Math.Max(drills[at], hits);
+            var k = DrillRules.TrainsOf(id);
+            var left = Reps[k] + DrillRules.GainOf(level, hits);
+            for (var now = (int)Own[k]; now < RatingsRules.TrainMax && left >= RatingsRules.TrainCost(now, 1); now++)
+            {
+                left -= RatingsRules.TrainCost(now, 1);
+                Trained[k]++;
+            }
+            Reps[k] = Own[k] >= RatingsRules.TrainMax ? 0 : left;
+            Keep();
         }
 
         public bool Has(Shelf shelf, string id) => shelf.Price(id) == 0 || Owned.Contains(shelf.Key + ":" + id);

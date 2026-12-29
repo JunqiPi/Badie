@@ -37,6 +37,32 @@ namespace Badie.Rules
             }
         }
 
+        /// <summary>训练的八项，照 DrillId 的先后</summary>
+        public static readonly string[] DrillName = { "Smash", "Net shot", "Drop and clear", "Smash return", "Six corners", "Long rally", "Hold and switch", "Jump smash" };
+        public static readonly string[] DrillLine =
+        {
+            "Smash into the lit lane.", "Drop it into the box, tight to the net.", "Drop it short or clear it deep. The box shows which.", "Meet the smash and drop it into the box.",
+            "Get to every corner and send it back in.", "Keep one shuttle going for twenty shots.", "Hold the shuttle first, then hit it into the box.", "Jump first, then smash into the lit lane.",
+        };
+        /// <summary>没进：差在哪</summary>
+        public static string FaultLine(Fault f)
+        {
+            switch (f)
+            {
+                case Fault.Miss: return "Missed it";
+                case Fault.Net: return "Into the net";
+                case Fault.Out: return "Out";
+                case Fault.Side: return "Other side";
+                case Fault.Line: return "Closer to the line";
+                case Fault.Short: return "Shorter";
+                case Fault.Deep: return "Deeper";
+                case Fault.Jump: return "Jump first";
+                case Fault.Hold: return "Hold it first";
+                case Fault.Smash: return "Slide down to smash";
+                default: return "";
+            }
+        }
+
         /// <summary>和 Ratings 里七项的先后一样</summary>
         public static readonly string[] RatingName = { "Smash", "Speed", "Stamina", "Control", "Reaction", "Deception", "Jump" };
 

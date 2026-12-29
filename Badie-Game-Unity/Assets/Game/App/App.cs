@@ -49,6 +49,10 @@ namespace Badie.App
         /// <summary>测试用：用哪种语言；现在在哪一页</summary>
         public static string Tongue;
         public string Where => page?.GetType().Name;
+        /// <summary>上一次练的哪项、第几档</summary>
+        public (DrillId Id, int Level) Last = (DrillId.Smash, 0);
+        /// <summary>成绩卡上的数，转了方向要重排</summary>
+        (int Hits, (int, int) Was, bool Record) scored;
 
         enum Mode { Menu, Play, Over }
         Mode mode;
@@ -147,6 +151,8 @@ namespace Badie.App
             else if (page is Ladder) Go(new Ladder(this), false);
             else if (page is Over) Go(new Over(this, Bout, false), false);
             else if (page is Options) Go(new Options(this, mode == Mode.Play), false);
+            else if (page is Gym) Go(new Gym(this, Last.Id, Last.Level), false);
+            else if (page is Report) Go(new Report(this, Last.Id, Last.Level, scored.Hits, scored.Was, scored.Record, false), false);
         }
 
         /// <summary>设置改了</summary>
@@ -179,7 +185,19 @@ namespace Badie.App
                 Stage.Shift = new Vector2(-next.Cover.x / 2, next.Cover.y / 2);
                 if (next is Home) Undress();
             }
-            else if (next is Home or Locker) Backstage();
+            else if (next is Home or Locker or Gym) Backstage();
+            // 训练练的是自己那个人
+            if (next is Gym) Stage.Wear(Mine);
+        }
+        /// <summary>自己的人，穿着现在的衣服</summary>
+        Outfit Mine
+        {
+            get
+            {
+                var o = Shelf.Copy(Save.Outfit);
+                o.Player = "you";
+                return o;
+            }
         }
         /// <summary>同一页里换个样子：不再滑一遍</summary>
         static void Settle(VisualElement e)
@@ -263,6 +281,40 @@ namespace Badie.App
             Play(false);
         }
 
+        /// <summary>训练：挑一项</summary>
+        public void Train()
+        {
+            if (mode == Mode.Play) (mode, met) = (Mode.Over, "");
+            Go(new Gym(this, Last.Id, Last.Level));
+        }
+        /// <summary>练一项</summary>
+        public void Practise(DrillId id, int level)
+        {
+            Close();
+            mode = Mode.Play;
+            met = "";
+            Last = (id, level);
+            var o = Mine;
+            Bout = new Bout(DrillRules.Coach(), Stage, Hud, Save, o, id, level, Practised, Seed);
+            Touches.Reset();
+            Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), o);
+            Hud.Show(true);
+            curtain = entering = false;
+            Hud.Playing(true);
+            Hud.Training(Bout.Practice);
+        }
+        /// <summary>十个打完了：能力直接涨在这台手机上</summary>
+        void Practised(Bout b)
+        {
+            var (id, level, hits) = (b.Practice.Id, b.Practice.Level, b.Practice.Hits);
+            var k = DrillRules.TrainsOf(id);
+            var old = Save.Best(id)[level - 1];
+            scored = (hits, ((int)Save.Own[k], Save.Reps[k]), old > 0 && hits > old);
+            Save.Practised(id, level, hits);
+            Hud.Trained();
+            Go(new Report(this, id, level, hits, scored.Was, scored.Record));
+        }
+
         void Play(bool lesson)
         {
             Close();
@@ -322,7 +374,8 @@ namespace Badie.App
 
         public void Pause(bool on)
         {
-            if (mode != Mode.Play || Bout == null || entering) return;
+            // 练完了，成绩卡已经在上面
+            if (mode != Mode.Play || Bout == null || entering || page is Report) return;
             Bout.Pause(on);
             if (on) Go(new Options(this, true));
             else Close();

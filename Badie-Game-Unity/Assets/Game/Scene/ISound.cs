@@ -28,6 +28,8 @@ namespace Badie.Scene
 
         /// <summary>点数到了、换到东西了</summary>
         void Coins();
+        /// <summary>训练打进去了：连着进的第几个，越来越高</summary>
+        void Chime(int streak);
         /// <summary>界面的小声音：写分、按钮</summary>
         void Tick(bool high = false);
         void Mute(bool on);

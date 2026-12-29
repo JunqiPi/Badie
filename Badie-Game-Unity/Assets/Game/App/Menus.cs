@@ -47,11 +47,17 @@ namespace Badie.App
             gear.Slide(-40, 0);
             purse.Slide(40, 0);
 
-            // 自己：名字和总评
+            // 自己：名字和总评，去更衣室、去训练
+            static Slab Door(string text, Action on) => new Slab(Tone.White, 2, 3).Pad(15, 3).Gap(4).With(Ui.Word(text, 17), new Icon("chevronRight", 14).Gap(5)).Press(on);
             var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
             var name = new Big(Lying ? 40 : 46, Color.white) { Text = Bout.MyName(Save.Outfit) };
-            var me = Ui.Column(name, Ui.Row(new Slab(Tone.Lime, 2, 3).Pad(14, 3).With(Ui.Word(Say("Overall {n}", ("n", overall)), 17)),
-                new Slab(Tone.White, 2, 3).Pad(16, 3).Gap(4).With(Ui.Word(Say("Locker"), 17), new Icon("chevronRight", 14).Gap(5)).Press(() => app.Go(new Locker(app, 0)))).Gap(top: 4));
+            var rate = new Slab(Tone.Lime, 2, 3).Pad(14, 3).With(Ui.Word(Say("Overall {n}", ("n", overall)), 17));
+            var doors = Ui.Row(Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train));
+            // 横着拿：分两行，别压着人的脚；字长的语言一行放不下，也分两行
+            var me = Ui.Column(name, Ui.Row(rate, doors).Gap(top: 4));
+            me[1].style.flexWrap = Wrap.Wrap;
+            if (Lying) me[1].style.maxWidth = app.Size.x * 0.3f;
+            foreach (var e in me[1].Children()) e.style.marginBottom = 3;
             me.style.alignItems = Align.FlexStart;
             me.Slide(-60, 0, 0.36f, 0.05f);
 
@@ -389,8 +395,24 @@ namespace Badie.App
                 Switch(Say("See through your own eyes"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
             // 怎么选落点：三选一
             var steer = new Slab(Tone.White, 2, 0).Size(null, 50).Pad(20, 0).Gap(top: 4).With(Ui.Word(Say("Aim with"), 17).Grow());
+            var ways = Ui.Row();
+            var room = Ui.Width(Say("Aim with")) * 17;
+            foreach (var (_, name) in Steers.All) room += Ui.Width(Say(name)) * 14 + 24;
+            if (room > (Lying ? 270 : Mathf.Min(360, app.Size.x - 40) - 50))
+            {
+                // 字长的语言：分两行
+                steer.Tilt = 0.09f;
+                steer.Size(null, 82).style.flexDirection = FlexDirection.Column;
+                steer.style.alignItems = Align.Stretch;
+                var label = steer[0];
+                label.style.flexGrow = 0;
+                label.style.flexBasis = StyleKeyword.Auto;
+                label.Gap(6, 0, 0, 5);
+                ways.style.justifyContent = Justify.FlexEnd;
+            }
+            steer.Add(ways);
             foreach (var (way, name) in Steers.All)
-                steer.Add(new Slab(Save.Steer == way ? Tone.Lime : Tone.Pale, 2).Size(null, 30).Pad(12, 0).Gap(way == Steer.Slide ? 0 : -1).With(Ui.Word(Say(name), 14)).Press(() =>
+                ways.Add(new Slab(Save.Steer == way ? Tone.Lime : Tone.Pale, 2).Size(null, 30).Pad(12, 0).Gap(way == Steer.Slide ? 0 : -1).With(Ui.Word(Say(name), 14)).Press(() =>
                 {
                     Save.Steer = way;
                     Save.Keep();
@@ -409,7 +431,9 @@ namespace Badie.App
                 if (playing) app.Leave();
                 else app.Go(new Home(app));
             }).Grow();
-            var foot = Ui.Row(off, Plain(Say("How to play"), app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
+            // 练着的时候：换一项练
+            var gym = playing && app.Bout?.Practice != null;
+            var foot = Ui.Row(off, Plain(gym ? Say("Train something else") : Say("How to play"), gym ? app.Train : app.Learn, gym ? 15 : 17).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {

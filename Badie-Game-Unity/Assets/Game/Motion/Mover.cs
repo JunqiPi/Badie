@@ -915,7 +915,8 @@ namespace Badie.Motion
             if (!swinging) to = Min(to, Max(p.Tau, tc - set));
             p.Tau = Min(tc, to);
             // 玩家打早打晚，球不在原来说好的地方：身子和手跟过去
-            if (swinging || left < 0.12) p.Target = V3.Lerp(p.Target, Local(PhysicsRules.At(match.Flight, Min(match.Flight.End - 0.02, at)).P), 1 - Exp(-dt * 30));
+            // 多球的教练打的是手里的下一个，不是场上飞着的那个
+            if (swinging || left < 0.12) p.Target = V3.Lerp(p.Target, Local(match.Multi && f.Side == -1 ? c.P : PhysicsRules.At(match.Flight, Min(match.Flight.End - 0.02, at)).P), 1 - Exp(-dt * 30));
         }
 
         /// <summary>碰到球了。p = 球在哪（场地坐标）</summary>

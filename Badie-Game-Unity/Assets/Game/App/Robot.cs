@@ -121,6 +121,38 @@ namespace Badie.App
             }
         }
 
+        double held = -1;
+        /// <summary>训练：看亮着的是哪一块，小球场上选好再打</summary>
+        void Train(Bout b, Vector2 mid)
+        {
+            var (app, m, p) = (App.One, b.Match, b.Practice);
+            if (down is { } id && m.Me.Held)
+            {
+                // 停够了：松开这根手指，换一根来打
+                app.Touches.Fake.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = mid });
+                down = null;
+            }
+            if (p.Done || m.Phase != Phase.Rally || m.Hitter != -1 || m.Me.Swing != null || m.Due is not { } due) return;
+            if (p.Id == DrillId.Leap && m.CanJump && held != m.HitAt)
+            {
+                held = m.HitAt;
+                var leap = app.Hud.Leap.worldBound.center;
+                Swipe(leap, leap);
+            }
+            if (p.Id == DrillId.Hold && due < 0.6 && m.CanPause && held != m.HitAt && down == null)
+            {
+                held = m.HitAt;
+                down = finger++;
+                app.Touches.Fake.Enqueue(new Touches.Finger { Id = down.Value, Phase = TouchPhase.Began, At = mid });
+            }
+            if (due > 0.03 || since < 0.1f) return;
+            since = 0;
+            var pad = app.Hud.Pad.worldBound;
+            if (p.Lit() is { } z && Math.Abs(z.R0 + z.R1) > 0.4 && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(z.R0 + z.R1 > 0 ? 0.08f : 0.92f, 0.46f), pad.position + pad.size * new Vector2(z.R0 + z.R1 > 0 ? 0.08f : 0.92f, 0.46f));
+            var soft = p.Id is DrillId.Net or DrillId.Block || (p.Lit() is { D0: < 1 } && p.Id is DrillId.Drop or DrillId.Hold && p.Lit()?.D0 < 1);
+            Swipe(mid, p.Id is DrillId.Smash or DrillId.Leap ? mid + new Vector2(0, 70) : soft ? mid : mid - new Vector2(0, 70));
+        }
+
         /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳。每帧叫一次</summary>
         public void Play(float dt)
         {
@@ -132,6 +164,11 @@ namespace Badie.App
             if (b.Course != null)
             {
                 Learn(b, mid);
+                return;
+            }
+            if (b.Practice != null)
+            {
+                Train(b, mid);
                 return;
             }
             if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null && since > 1.2f)
