@@ -41,7 +41,7 @@ async function visit(who) {
 const saved = () => JSON.parse(sql(`select jsonb_build_object('points', points, 'owned', to_jsonb(owned), 'string', outfit->'string', 'tension', outfit->'tension') from public.game_saves where user_id = '${id}'`));
 async function bench(page) {
   await page.getByRole('tab', { name: 'Racket' }).click();
-  await page.getByRole('button', { name: /Change strings and tension/ }).click();
+  await page.getByRole('button', { name: /Restring/ }).click();
   await page.getByRole('heading', { name: 'Strings' }).waitFor();
 }
 

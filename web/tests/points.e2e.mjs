@@ -163,7 +163,7 @@ try {
     const { page, context } = await visit(ann);
     await locker(page);
     await near(page).getByRole('button', { name: new RegExp(PLAYER) }).click();
-    assert.ok(await near(page).getByRole('button', { name: `${n(COST - 400)} more points to go` }).isDisabled());
+    assert.ok(await near(page).getByRole('button', { name: `${n(COST - 400)} more points needed` }).isDisabled());
     assert.equal(await page.getByText(/US?\$|Purchases|Purchase terms|buy points/i).count(), 0);
     // 电脑上：退出没被两边的面板盖住，一步回到发现页
     await page.getByText('Points: 400', { exact: true }).waitFor();
@@ -179,7 +179,7 @@ try {
     const { page, context } = await visit(ann);
     await locker(page);
     await near(page).getByRole('button', { name: new RegExp(PLAYER) }).click();
-    await near(page).getByRole('button', { name: /more points to go/ }).waitFor();
+    await near(page).getByRole('button', { name: /more points needed/ }).waitFor();
     assert.equal(await page.getByText(/US?\$/).count(), 0);
     await context.close();
   }
@@ -201,8 +201,8 @@ try {
   const options = page.getByRole('radio', { name: /points/ });
   assert.ok((await options.count()) <= 3 && (await options.count()) >= 1);
   assert.ok(await options.first().isChecked(), 'the smallest amount is the default');
-  assert.match(await page.locator('fieldset label').first().innerText(), new RegExp(`\\+${n(need)} points\\s+Exactly enough`));
-  await page.getByText(/About \d+ more wins? against/).waitFor();
+  assert.match(await page.locator('fieldset label').first().innerText(), new RegExp(`\\+${n(need)} points\\s+Balance: 0`));
+  await page.getByText(/About \d+ more wins? to level up/).waitFor();
   const pay = page.getByRole('button', { name: /^Continue · \$\d/ });
 
   // 断网：说清没扣钱，还能再按
@@ -319,7 +319,7 @@ try {
     await page.getByText('Your bank is still confirming the payment. The points will show up here.').waitFor({ timeout: SLOW });
     assert.equal(have(bob), 100);
     // 这一笔没到之前，不让再买一份
-    assert.ok(await near(page).getByRole('button', { name: '500 more points to go' }).isDisabled());
+    assert.ok(await near(page).getByRole('button', { name: '500 more points needed' }).isDisabled());
     assert.equal(await near(page).locator('[data-page=points]').count(), 0);
     slow = false;
     await settle([...sessions.values()].at(-1));
@@ -338,7 +338,7 @@ try {
     await near(page).getByRole('button', { name: /Tiger/ }).click();
     await near(page).getByRole('button', { name: 'Get 300 more points' }).click();
     // 最少买 500：写明还剩 200
-    await page.getByText('200 left over').waitFor();
+    await page.getByText('Balance: 200').waitFor();
     await page.waitForTimeout(450);
     await page.getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('button', { name: 'Pay' }).waitFor();
@@ -379,7 +379,7 @@ try {
     const again = await visit(dan);
     await locker(again.page);
     await near(again.page).getByRole('button', { name: new RegExp(PLAYER) }).click();
-    await near(again.page).getByRole('button', { name: /more points to go/ }).waitFor();
+    await near(again.page).getByRole('button', { name: /more points needed/ }).waitFor();
     assert.equal(await again.page.getByText(/about \$/).count(), 0);
     await near(again.page).getByRole('button', { name: 'Purchases' }).click();
     await again.page.getByRole('button', { name: 'Refund', exact: true }).click();
@@ -407,8 +407,8 @@ try {
     await page.getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('button', { name: 'Pay' }).click();
     await page.getByText('500 points added.').waitFor({ timeout: SLOW });
-    await near(page).getByRole('button', { name: /^Train for \d+ points$/ }).click();
-    await page.waitForFunction(() => !document.querySelector('.game-me')?.textContent.includes('Train for'));
+    await near(page).getByRole('button', { name: /^Upgrade for \d+ points$/ }).click();
+    await page.waitForFunction(() => !document.querySelector('.game-me')?.textContent.includes('Upgrade for'));
     assert.equal(sql(`select trained->>'speed' from public.game_saves where user_id = '${eve.id}'`), '3');
     assert.ok(have(eve) < 500);
     await context.close();

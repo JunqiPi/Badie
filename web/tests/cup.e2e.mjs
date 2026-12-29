@@ -48,7 +48,7 @@ try {
     const cups = page.locator('.game-cup-pick').getByRole('radio');
     assert.equal(await cups.count(), 3);
     await cups.filter({ hasText: 'Masters Cup' }).click();
-    await page.getByText('Reach the final of the National Cup to open this one.').waitFor();
+    await page.getByText('Reach the National Cup final to unlock').waitFor();
     assert.ok(await page.getByRole('button', { name: 'Enter', exact: true }).isDisabled(), 'the last cup is locked');
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('heading', { name: 'Your player' }).waitFor();

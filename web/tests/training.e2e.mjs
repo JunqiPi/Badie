@@ -46,7 +46,7 @@ try {
     const { page, context } = await visit(null);
     assert.equal(await page.getByRole('radio', { name: /Stage/ }).count(), 3);
     assert.equal(await page.getByRole('list').getByRole('radio').count() || (await page.locator('.game-gym ul [role=radio]').count()), 8);
-    await page.getByRole('link', { name: /Sign in and your player gets better/ }).waitFor();
+    await page.getByRole('link', { name: 'Sign in to upgrade your player' }).waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('heading', { name: 'Your player' }).waitFor();
     await page.getByRole('button', { name: 'Training' }).click();

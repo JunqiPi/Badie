@@ -26,7 +26,7 @@ const game = page.locator('[data-game]');
 await page.getByRole('heading', { level: 1, name: /Play here/ }).waitFor();
 await page.getByRole('button', { name: 'Play the game' }).click();
 // 先选人、选对手，再开始
-await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: 45_000 });
+await page.getByRole('button', { name: 'Start match' }).click({ timeout: 45_000 });
 await page.locator('[data-game=play]').waitFor({ timeout: 45_000 });
 await page.waitForFunction(() => window.drawn > 100);
 

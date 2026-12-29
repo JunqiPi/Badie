@@ -85,7 +85,7 @@ try {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   // 打到一半从菜单退出：一步回到发现页
   await page.goto(`${base}/arena/?locker`);
-  await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: SLOW });
+  await page.getByRole('button', { name: 'Start match' }).click({ timeout: SLOW });
   await page.getByRole('button', { name: 'Menu' }).click({ timeout: SLOW });
   await page.getByRole('button', { name: 'Quit' }).click();
   await page.getByRole('heading', { name: 'Discover' }).waitFor();
