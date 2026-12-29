@@ -2,14 +2,16 @@
 // 以后从更衣室进来改。改的是三维里那个人，马上看得到
 
 import { useEffect, useRef, useState } from 'react';
-import { BACK_NAMES, BACKS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
+import { BACK_NAMES, BACKS, BOTTOM_NAMES, BOTTOMS, SHOWN, shuffleWear, TOP_NAMES, TOPS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
+import { POP } from '../game/style';
 import { HudButton } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 
 const SHAPES = [['eyes', 'Eyes'], ['brows', 'Eyebrows'], ['mouth', 'Mouth'], ['extra', 'Extras']] as const;
 
-const PAGES = [['face', 'Face', 'face'], ['hair', 'Hair', 'hair'], ['body', 'Body', 'player']] as const;
+const ALL_PAGES = [['face', 'Face', 'face'], ['hair', 'Hair', 'hair'], ['wear', 'Clothes', 'player'], ['body', 'Body', 'player']] as const;
+const PAGES = ALL_PAGES.filter(([id]) => POP || id !== 'wear');
 
 type View = (typeof BODY_GROUPS)[number][1] | 'hair' | 'back';
 export function FaceEditor({ face, onChange, onView, onDone, done, onClose }: {
@@ -22,11 +24,12 @@ export function FaceEditor({ face, onChange, onView, onDone, done, onClose }: {
   done: string;
   onClose: () => void;
 }) {
-  const [page, setPage] = useState<(typeof PAGES)[number][0]>('face');
+  const [page, setPage] = useState<(typeof ALL_PAGES)[number][0]>('face');
   // 在哪一页就只换哪一页的，别的页挑好的不动
   const random = {
     face: () => { const f = shuffle(); return { ...face, skin: f.skin, eyes: f.eyes, brows: f.brows, mouth: f.mouth, extra: f.extra }; },
     hair: () => shuffleHair(face),
+    wear: () => shuffleWear(face),
     body: () => shuffleBody(face),
   };
   const turn = (k: Pick, by: number) => onChange({ ...face, [k]: (face[k] + by + CHOICES[k]) % CHOICES[k] });
@@ -40,13 +43,13 @@ export function FaceEditor({ face, onChange, onView, onDone, done, onClose }: {
           <h2 id="face" className="min-w-0 flex-1 text-title3">{t('Make your player')}</h2>
           <button type="button" onClick={() => onChange(random[page]())} className="button button-quiet min-h-10! px-3.5!"><Icon name="dice" className="size-5" />{t('Random')}</button>
         </div>
-        <div role="tablist" aria-label={t('Make your player')} className="grid grid-cols-3 gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1">
+        <div role="tablist" aria-label={t('Make your player')} className={`grid gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1 ${POP ? 'grid-cols-4' : 'grid-cols-3'}`}>
           {PAGES.map(([id, name, view]) => (
             <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => { setPage(id); onView(view); }}
                     className={`press min-h-9 truncate rounded-full px-1.5 text-footnote font-bold ${page === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
           ))}
         </div>
-        {page === 'body' ? <BodyPage face={face} onChange={onChange} onView={onView} /> : page === 'hair' ? <HairPage face={face} onChange={onChange} onView={onView} /> : (
+        {page === 'body' ? <BodyPage face={face} onChange={onChange} onView={onView} /> : page === 'hair' ? <HairPage face={face} onChange={onChange} onView={onView} /> : page === 'wear' ? <WearPage face={face} onChange={onChange} onView={onView} /> : (
         <div className="-mx-1 grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1 lg:gap-4">
           <Swatches name={t('Skin')} list={SKINS} value={face.skin} onChange={(skin) => onChange({ ...face, skin })} />
           <ul className="grid gap-2">
@@ -61,6 +64,7 @@ export function FaceEditor({ face, onChange, onView, onDone, done, onClose }: {
               </li>
             ))}
           </ul>
+          {POP && <Switch name={t('Long lashes')} on={face.lash === 1} onChange={(on) => onChange({ ...face, lash: on ? 1 : 0 })} />}
         </div>
         )}
       </section>
@@ -98,9 +102,9 @@ function HairPage({ face, onChange, onView }: { face: Features; onChange: (f: Fe
   const paint = (i: number, ends = tips) => onChange({ ...face, streak: i < 0 ? 0 : 1 + i + (ends ? count : 0) });
   return (
     <div className="-mx-1 grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1 lg:gap-4">
-      <Styles name={t('Fringe')} sheet="fronts" names={FRONTS.map((k) => t(FRONT_NAMES[k]))} value={front} onChange={(i) => { onChange(withHair(face, 'front', i)); onView('hair'); }} />
-      <Styles name={t('Back and sides')} sheet="backs" names={BACKS.map((k) => t(BACK_NAMES[k]))} value={back} onChange={(i) => { onChange(withHair(face, 'back', i)); onView('back'); }} />
-      <Swatches name={t('Hair colour')} list={HAIRS} value={face.hair} onChange={(hair) => onChange({ ...face, hair })} />
+      <Styles name={t('Fringe')} sheet="fronts" names={FRONTS.slice(0, SHOWN.front).map((k) => t(FRONT_NAMES[k]))} value={front} onChange={(i) => { onChange(withHair(face, 'front', i)); onView('hair'); }} />
+      <Styles name={t('Back and sides')} sheet="backs" names={BACKS.slice(0, SHOWN.back).map((k) => t(BACK_NAMES[k]))} value={back} onChange={(i) => { onChange(withHair(face, 'back', i)); onView('back'); }} />
+      <Swatches name={t('Hair colour')} list={HAIRS.slice(0, SHOWN.hair)} value={face.hair} onChange={(hair) => onChange({ ...face, hair })} />
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <span id="dye" className="text-footnote font-bold text-ink-secondary">{t('Dye')}</span>
@@ -122,20 +126,37 @@ function HairPage({ face, onChange, onView }: { face: Features; onChange: (f: Fe
           ))}
         </div>
       </div>
-      <label className="flex min-h-11 items-center justify-between gap-3 text-subhead font-bold">
-        {t('Headband')}
-        <input type="checkbox" role="switch" checked={banded(face)} onChange={(e) => { onChange(withBand(face, e.target.checked)); onView('hair'); }}
-               className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-stroke bg-surface-muted transition-colors duration-[var(--dur-1)] before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:border-2 before:border-stroke before:bg-white before:transition-transform before:duration-[var(--dur-2)] checked:bg-lime checked:before:translate-x-5" />
-      </label>
+      {!POP && <Switch name={t('Headband')} on={banded(face)} onChange={(on) => { onChange(withBand(face, on)); onView('hair'); }} />}
+    </div>
+  );
+}
+
+/** 开关：一行字，右边一个拨钮 */
+function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-3 text-subhead font-bold">
+      {name}
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)}
+             className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-stroke bg-surface-muted transition-colors duration-[var(--dur-1)] before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:border-2 before:border-stroke before:bg-white before:transition-transform before:duration-[var(--dur-2)] checked:bg-lime checked:before:translate-x-5" />
+    </label>
+  );
+}
+
+/** 衣服这一页：上衣一件、下装一件，随便搭 */
+function WearPage({ face, onChange, onView }: { face: Features; onChange: (f: Features) => void; onView: (part: View) => void }) {
+  return (
+    <div className="-mx-1 grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1 lg:gap-4">
+      <Styles name={t('Tops')} sheet="tops" names={TOPS.map((k) => t(TOP_NAMES[k]))} value={face.top} onChange={(top) => { onChange({ ...face, top }); onView('shirt'); }} />
+      <Styles name={t('Bottoms')} sheet="bottoms" names={BOTTOMS.map((k) => t(BOTTOM_NAMES[k]))} value={face.bottom} onChange={(bottom) => { onChange({ ...face, bottom }); onView('legs'); }} />
     </div>
   );
 }
 
 /** 一格一款的小图（scripts/game/styles.mjs 拍的，一条横着排）。手机上横着滑，电脑上铺开 */
-function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs'; names: string[]; value: number; onChange: (i: number) => void }) {
+function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs' | 'tops' | 'bottoms'; names: string[]; value: number; onChange: (i: number) => void }) {
   const picked = useRef<HTMLButtonElement>(null);
   // 打开这一页时，选中的那格要看得见
-  useEffect(() => picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), []);
+  useEffect(() => { picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []);
   return (
     <div role="radiogroup" aria-label={name} className="grid min-w-0 gap-1.5">
       <span aria-hidden="true" className="text-footnote font-bold text-ink-secondary">{name}</span>
@@ -143,7 +164,7 @@ function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 
         {names.map((label, i) => (
           <button key={label} ref={i === value ? picked : undefined} type="button" role="radio" aria-checked={i === value} aria-label={label} title={label} onClick={() => onChange(i)}
                   className={`press aspect-square w-17 shrink-0 snap-start overflow-hidden rounded-xl border-2 lg:w-auto ${i === value ? 'border-stroke bg-lime shadow-low' : 'border-divider bg-surface-muted'}`}>
-            <i className="block size-full bg-no-repeat" style={{ backgroundImage: `url(/game/hair/${sheet}.webp)`, backgroundSize: `${names.length * 100}% 100%`, backgroundPositionX: `${(i / (names.length - 1)) * 100}%` }} />
+            <i className="block size-full bg-no-repeat" style={{ backgroundImage: `url(/game/${POP ? 'pop/icons' : 'hair'}/${sheet}.webp)`, backgroundSize: `${names.length * 100}% 100%`, backgroundPositionX: `${(i / (names.length - 1)) * 100}%` }} />
           </button>
         ))}
       </div>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { BACKS, banded, BODY, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, shuffleHair, STREAKS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
+import { BACKS, banded, BODY, BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
 import { RIVALS } from '../src/game/rivals.ts';
 import { ROSTER } from '../src/game/roster.ts';
 import { decode } from '../src/game/scene/athlete.ts';
@@ -17,7 +17,7 @@ function header(name: string): { bones: { name: string; at: Vec }[]; links?: Lin
   const raw = gunzipSync(readFileSync(new URL(`${name}.bin`, folder)));
   return JSON.parse(raw.subarray(8, 8 + raw.readUInt32LE(4)).toString());
 }
-const FILES = [...FRONTS.slice(1).map((n) => `front-${n}`), ...BACKS.slice(1).map((n) => `back-${n}`)];
+const FILES = [...FRONTS.slice(1, SHOWN.front).map((n) => `front-${n}`), ...BACKS.slice(1, SHOWN.back).map((n) => `back-${n}`)];
 
 test('每一款都有自己的文件，不超过 60 KB，带省面数那一档，读得出来', () => {
   assert.deepEqual(readdirSync(folder).filter((n) => n.endsWith('.bin')).sort(), FILES.map((n) => `${n}.bin`).sort());
@@ -36,7 +36,7 @@ test('每一款都有自己的文件，不超过 60 KB，带省面数那一档�
 });
 
 test('捏人界面的小图：一款一格，都在', () => {
-  for (const [sheet, list] of [['fronts', FRONTS], ['backs', BACKS]] as const) {
+  for (const [sheet, list] of [['fronts', FRONTS.slice(0, SHOWN.front)], ['backs', BACKS.slice(0, SHOWN.back)]] as const) {
     const file = new URL(`${sheet}.webp`, folder);
     assert.ok(existsSync(file) && statSync(file).size < 80 * 1024);
     const b = readFileSync(file);
@@ -244,4 +244,33 @@ test('换了地方从静止的样子重新来，卡了一下不会乱飞', () =>
   swing(s, frame(5.5), none, 0, 3);
   whereabouts(s, s.n - 1, out);
   assert.ok(Math.abs(out.x - 5.5) < 0.5 && Number.isFinite(out.y));
+});
+
+test('潮玩画风：每款发型、上衣、下装都有文件，小图一款一格', () => {
+  const pop = new URL('../public/game/pop/', import.meta.url);
+  const files = [...FRONTS.slice(1).map((n) => `hair/front-${n}`), ...BACKS.slice(1).map((n) => `hair/back-${n}`), ...TOPS.map((n) => `wear/top-${n}`), ...BOTTOMS.map((n) => `wear/bottom-${n}`)];
+  const shoes = decode(new Uint8Array(gunzipSync(readFileSync(new URL('athlete.bin', pop)))).buffer);
+  for (const name of files) {
+    const file = new URL(`${name}.bin`, pop);
+    assert.ok(statSync(file).size <= 260 * 1024, name);
+    const asset = decode(new Uint8Array(gunzipSync(readFileSync(file))).buffer);
+    if (name.startsWith('hair')) continue;
+    // 衣服要能和鞋子拼成一块：骨头和调色板一样，拼完点数不超过 65535
+    assert.deepEqual(asset.head.colours, shoes.head.colours, name);
+    assert.deepEqual(asset.head.bones.map((b) => b.name), shoes.head.bones.map((b) => b.name), name);
+    assert.ok(asset.parts.get('wear')!.attributes.position.count < 25_000, name);
+  }
+  for (const [sheet, n] of [['fronts', FRONTS.length], ['backs', BACKS.length], ['tops', TOPS.length], ['bottoms', BOTTOMS.length]] as const) {
+    const b = readFileSync(new URL(`icons/${sheet}.webp`, pop));
+    assert.equal(b.readUIntLE(24, 3) + 1, (b.readUIntLE(27, 3) + 1) * n, `${sheet} 少拍了：跑 scripts/game/styles.mjs pop`);
+  }
+});
+
+test('上衣、下装、睫毛存得下，老版本存的读得回来', () => {
+  const f = { ...shuffleWear(FACE), lash: 1 };
+  assert.deepEqual(unpack(pack(f)), f);
+  assert.match(pack(f), /^[0-9]{1,2}([.][0-9]{1,2}){6,47}$/);
+  const old = [...pack({ ...FACE, front: 2, back: 3 }).split('.')].slice(0, 28).join('.');
+  assert.deepEqual(unpack(old), { ...FACE, front: 2, back: 3 });
+  assert.deepEqual(unpack(`${old}.90.91.7`), { ...FACE, front: 2, back: 3 });
 });

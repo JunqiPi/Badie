@@ -186,7 +186,7 @@ def bare(parts):
     """从头里往外看，发际线里面有几个方向碰不到头发（漏头皮）"""
     X = np.concatenate([v[0][v[2]] for v in parts.values()]).astype(np.float32) - HC.astype(np.float32); az, el = np.meshgrid(np.arange(-180, 180, 2.), np.arange(-60, 90, 2.)); az, el = az.ravel(), el.ravel(); k = np.random.default_rng(1).random(len(az)) < np.cos(np.radians(el)); az, el = az[k], el[k]; k = Scalp(HAIRLINE).inside(az, el) > 3.5; az, el = np.radians(az[k]), np.radians(el[k])
     D = np.stack([np.sin(az) * np.cos(el), np.sin(el), np.cos(az) * np.cos(el)], 1).astype(np.float32); a, b, c = X[:, 0], X[:, 1], X[:, 2]; n1, n2, n3 = np.cross(a, b), np.cross(b, c), np.cross(c, a); hit = np.zeros(len(D), bool)
-    for i in range(0, len(D), 500): d = D[i:i + 500]; u, v, w = d @ n1.T, d @ n2.T, d @ n3.T; hit[i:i + 500] = (((u > -1e-9) & (v > -1e-9) & (w > -1e-9)) | ((u < 1e-9) & (v < 1e-9) & (w < 1e-9)) & (d @ (a + b + c).T > 0)).any(1)
+    for i in range(0, len(D), 500): d = D[i:i + 500]; u, v, w = d @ n1.T, d @ n2.T, d @ n3.T; hit[i:i + 500] = ((((u > -1e-9) & (v > -1e-9) & (w > -1e-9)) | ((u < 1e-9) & (v < 1e-9) & (w < 1e-9))) & (d @ (a + b + c).T > 0)).any(1)
     return int((~hit).sum())
 MOST = dict(fron=4500, back=9000)   # 全档最多几个三角形
 def make(name, over=1.):
@@ -207,7 +207,7 @@ def make(name, over=1.):
         if isinstance(it, (Scalp, Solid)): z = np.load(f'{WORK}/scalp/{it.key}.npz'); X, N, T = z['X'], z['N'], z['T']; t = ang = np.zeros(len(X)); line = .8
         else: X, N, T, t, ang = it.mesh(); line = it.line
         # 埋在别的头发里、整片都看不见的三角形不要
-        hid = near(X, it) < (-.006 if isinstance(it, (Scalp, Solid)) else -.0035); k_ = np.flatnonzero(hid[T].all(1)); Y = X[T[k_]]; k_ = k_[(near(np.concatenate([Y.mean(1), (Y[:, 0] + Y[:, 1]) / 2, (Y[:, 1] + Y[:, 2]) / 2, (Y[:, 2] + Y[:, 0]) / 2]), it).reshape(4, -1) < -.002).all(0)] if len(k_) else k_; T = np.delete(T, k_, 0)
+        hid = near(X, it) < (-.012 if isinstance(it, (Scalp, Solid)) else -.0035); k_ = np.flatnonzero(hid[T].all(1)); Y = X[T[k_]]; k_ = k_[(near(np.concatenate([Y.mean(1), (Y[:, 0] + Y[:, 1]) / 2, (Y[:, 1] + Y[:, 2]) / 2, (Y[:, 2] + Y[:, 0]) / 2]), it).reshape(4, -1) < -.002).all(0)] if len(k_) else k_; T = np.delete(T, k_, 0)
         if not len(T): continue
         W = np.zeros((len(X), B_))
         if it.chain is None: W[:, 0] = 1

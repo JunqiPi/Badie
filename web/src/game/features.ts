@@ -1,25 +1,29 @@
 // 捏人：脸上每一项都是从几个里挑一个，体型每一项是一根滑杆。存成一串数字，联机时也发这一串：
-//   肤色.发色.发型.眼睛.眉毛.嘴.配饰[.刘海.后发.挑染.体型那十八项]
+//   肤色.发色.发型.眼睛.眉毛.嘴.配饰[.刘海.后发.挑染.体型那十八项[.上衣.下装.睫毛]]
 // 后面方括号里的可以没有（以前存的只有前七个），没有就照发型给刘海和后发、体型是标准的。
 // 顺序不能动、只能往后加：别人已经存下来的人会变样
 
 import type { Look } from './rivals.ts';
+import { POP } from './style.ts';
 
 export const SKINS = ['#f6d3b8', '#eec3a0', '#e6b48c', '#d8a273', '#c98f63', '#a86a43', '#7d4a2e', '#5a3423'] as const;
-export const HAIRS = ['#1c1512', '#4a3021', '#8a5a34', '#d9a441', '#c4482f', '#b9b4aa', '#ff9ac4', '#7d9bff', '#5fcf8a'] as const;
+export const HAIRS = ['#1c1512', '#4a3021', '#8a5a34', '#d9a441', '#c4482f', '#b9b4aa', '#ff9ac4', '#7d9bff', '#5fcf8a', '#d6e6dc', '#fd5f91'] as const;
 export const CUTS = ['short', 'crop', 'tail', 'bun', 'curly', 'band'] as const satisfies readonly Look['cut'][];
 /** 刘海和后发随便搭。每一样是一个模型文件，用到才下载（scripts/game/hair.py 做的）；'none' = 没有这一块 */
-export const FRONTS = ['none', 'crumb', 'airy', 'blunt', 'mshape', 'wings', 'curtain', 'comma', 'side', 'sweep', 'tendrils', 'curls', 'crop', 'spiky', 'pomp', 'slick'] as const;
-export const BACKS = ['none', 'buzz', 'fade', 'block', 'flat', 'short', 'wolf', 'mohawk', 'curls', 'afro', 'dreads', 'bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'sidepony', 'twin', 'braid', 'braids', 'bun', 'lowbun', 'buns'] as const;
+export const FRONTS = ['none', 'crumb', 'airy', 'blunt', 'mshape', 'wings', 'curtain', 'comma', 'side', 'sweep', 'tendrils', 'curls', 'crop', 'spiky', 'pomp', 'slick', 'doll'] as const;
+export const BACKS = ['none', 'buzz', 'fade', 'block', 'flat', 'short', 'wolf', 'mohawk', 'curls', 'afro', 'dreads', 'bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'sidepony', 'twin', 'braid', 'braids', 'bun', 'lowbun', 'buns', 'horns'] as const;
+/** 最后那一款只有潮玩画风才有，以前的画风里换成最像的一款，也不给挑 */
+export const SHOWN = { front: FRONTS.length - (POP ? 0 : 1), back: BACKS.length - (POP ? 0 : 1), hair: HAIRS.length - (POP ? 0 : 2) };
+const CLASSIC: Record<string, string> = POP ? {} : { doll: 'blunt', horns: 'twin' };
 /** 小图没画出来、读屏的时候念的名字（英文原文 = 翻译的 key） */
 export const FRONT_NAMES: Record<(typeof FRONTS)[number], string> = {
   none: 'No fringe', crumb: 'Choppy fringe', airy: 'Wispy fringe', blunt: 'Straight fringe', mshape: 'Split fringe', wings: 'Curtain bangs', curtain: 'Centre part', comma: 'Comma hair',
-  side: 'Side part', sweep: 'Long side fringe', tendrils: 'Face-framing strands', curls: 'Curly fringe', crop: 'Short crop', spiky: 'Spikes', pomp: 'Quiff', slick: 'Slicked back',
+  side: 'Side part', sweep: 'Long side fringe', tendrils: 'Face-framing strands', curls: 'Curly fringe', crop: 'Short crop', spiky: 'Spikes', pomp: 'Quiff', slick: 'Slicked back', doll: 'Rounded fringe',
 };
 export const BACK_NAMES: Record<(typeof BACKS)[number], string> = {
   none: 'Bald', buzz: 'Buzz cut', fade: 'Fade', block: 'Undercut', flat: 'Flat top', short: 'Short hair', wolf: 'Wolf cut', mohawk: 'Mohawk', curls: 'Short curls', afro: 'Afro', dreads: 'Locs',
   bob: 'Bob', lob: 'Shoulder length', long: 'Long and straight', wave: 'Long waves', half: 'Half-up bun', low: 'Low ponytail', pony: 'High ponytail', sidepony: 'Side ponytail', twin: 'Pigtails',
-  braid: 'Braid', braids: 'Two braids', bun: 'Top bun', lowbun: 'Low bun', buns: 'Space buns',
+  braid: 'Braid', braids: 'Two braids', bun: 'Top bun', lowbun: 'Low bun', buns: 'Space buns', horns: 'Curled pigtails',
 };
 /** 以前的整头发型拆开以后是哪两块。没单独挑过刘海、后发的人照这个来 */
 const OLD: Record<Look['cut'], [(typeof FRONTS)[number], (typeof BACKS)[number]]> = {
@@ -28,7 +32,7 @@ const OLD: Record<Look['cut'], [(typeof FRONTS)[number], (typeof BACKS)[number]]
 /** 这个人头上是哪两块；空的 = 没有 */
 export function hairOf(look: { cut: Look['cut']; front?: string; back?: string }) {
   const [front, back] = OLD[look.cut];
-  const name = (x: string) => (x === 'none' ? '' : x);
+  const name = (x: string) => (x === 'none' ? '' : CLASSIC[x] ?? x);
   return { front: name(look.front ?? front), back: name(look.back ?? back) };
 }
 /** 染的颜色 */
@@ -48,6 +52,12 @@ export const tall = (step: number) => 1.55 + step * 0.0225;
 export const EYES = ['plain', 'googly', 'dots', 'sleepy', 'shiny', 'wonky', 'wide'] as const;
 export const BROWS = ['plain', 'thick', 'worried', 'mono', 'none'] as const;
 export const MOUTHS = ['plain', 'grin', 'teeth', 'tongue', 'pout', 'cat', 'wobble'] as const;
+/** 潮玩画风的上衣和下装，每一款是一个模型文件（scripts/game/popwear.py 做的） */
+export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey'] as const;
+export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt'] as const;
+export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey' };
+export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt' };
+
 export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freckles', 'plaster', 'blush'] as const;
 
 /** 画脸要用的几样 */
@@ -71,6 +81,10 @@ export interface Features {
   back: number;
   streak: number;
   body: number[];
+  /** 上衣、下装（TOPS、BOTTOMS 的第几款）和长不长睫毛 */
+  top: number;
+  bottom: number;
+  lash: number;
 }
 
 export const FEATURES = ['skin', 'hair', 'cut', 'eyes', 'brows', 'mouth', 'extra'] as const satisfies readonly (keyof Features)[];
@@ -79,13 +93,15 @@ export const CHOICES: Record<Pick, number> = { skin: SKINS.length, hair: HAIRS.l
 
 /** 默认高 1.775，和模型一样 */
 const PLAIN_BODY = BODY.map(() => 10);
-export const FACE: Features = { skin: 2, hair: 0, cut: 0, eyes: 1, brows: 0, mouth: 0, extra: 0, front: -1, back: -1, streak: 0, body: PLAIN_BODY };
+export const FACE: Features = { skin: 2, hair: 0, cut: 0, eyes: 1, brows: 0, mouth: 0, extra: 0, front: -1, back: -1, streak: 0, body: PLAIN_BODY, top: 1, bottom: 1, lash: 0 };
 
 /** 后面那些都没动过，就还存成以前的七个数。没挑过的刘海、后发写 99 */
 export function pack(f: Features) {
   const head = FEATURES.map((k) => f[k]);
   const tail = [f.front < 0 ? 99 : f.front, f.back < 0 ? 99 : f.back, f.streak, ...f.body];
-  return (f.front < 0 && f.back < 0 && !f.streak && f.body.every((x) => x === 10) ? head : [...head, ...tail]).join('.');
+  const wear = [f.top, f.bottom, f.lash];
+  const plain = wear.every((x, i) => x === [FACE.top, FACE.bottom, FACE.lash][i]);
+  return (plain ? f.front < 0 && f.back < 0 && !f.streak && f.body.every((x) => x === 10) ? head : [...head, ...tail] : [...head, ...tail, ...wear]).join('.');
 }
 /** 认不出来的、超出范围的，一律用默认的脸 */
 export function unpack(code: string | undefined | null): Features {
@@ -94,11 +110,14 @@ export function unpack(code: string | undefined | null): Features {
   if (face.length !== FEATURES.length || face.some((x, i) => !Number.isInteger(x) || x < 0 || x >= CHOICES[FEATURES[i]])) return FACE;
   const own = { ...FACE, ...Object.fromEntries(FEATURES.map((k, i) => [k, face[i]])) } as Features;
   const tail = n.slice(FEATURES.length);
-  if (tail.length !== 3 + BODY.length) return own;
-  const [front, back, streak, ...body] = tail;
+  if (tail.length < 3 + BODY.length) return own;
+  const [front, back, streak, ...rest] = tail;
+  const body = rest.slice(0, BODY.length);
+  const [top, bottom, lash] = rest.slice(BODY.length);
   // 新版本里才有的发型，旧版本不认得：照发型来，别的照收
   const known = (x: number, list: number) => (Number.isInteger(x) && x >= 0 && x < list ? x : -1);
-  return { ...own, front: known(front, FRONTS.length), back: known(back, BACKS.length), streak: Math.max(0, known(streak, STREAKS.length)), body: body.map((x) => (Number.isInteger(x) && x >= 0 && x <= BODY_MAX ? x : 10)) };
+  return { ...own, front: known(front, FRONTS.length), back: known(back, BACKS.length), streak: Math.max(0, known(streak, STREAKS.length)), body: body.map((x) => (Number.isInteger(x) && x >= 0 && x <= BODY_MAX ? x : 10)),
+    top: known(top, TOPS.length) < 0 ? FACE.top : top, bottom: known(bottom, BOTTOMS.length) < 0 ? FACE.bottom : bottom, lash: lash === 1 ? 1 : 0 };
 }
 
 /** 换上这张脸 */
@@ -106,6 +125,7 @@ export const withFace = (look: Look, f: Features): Look => ({
   ...look, skin: SKINS[f.skin], hair: HAIRS[f.hair], cut: CUTS[f.cut], height: tall(f.body[0]),
   front: f.front < 0 ? undefined : FRONTS[f.front], back: f.back < 0 ? undefined : BACKS[f.back], streak: STREAKS[f.streak] || undefined,
   shape: Object.fromEntries(BODY.slice(1).map((k, i) => [k, f.body[i + 1] / 10 - 1])),
+  top: TOPS[f.top], bottom: BOTTOMS[f.bottom], lash: f.lash === 1,
   face: { eyes: EYES[f.eyes], brows: BROWS[f.brows], mouth: MOUTHS[f.mouth], extra: EXTRAS[f.extra] },
 });
 
@@ -150,11 +170,13 @@ export const withBand = (f: Features, on: boolean): Features => ({ ...withHair(f
 /** 随便来一头头发。光头不给，发带少给 */
 export function shuffleHair(f: Features, random: () => number = Math.random): Features {
   const of = (n: number) => Math.floor(random() * n);
-  return { ...f, hair: random() < 0.6 ? of(6) : of(HAIRS.length), cut: random() < 0.12 ? CUTS.indexOf('band') : 0, front: of(FRONTS.length), back: 1 + of(BACKS.length - 1), streak: random() < 0.65 ? 0 : 1 + of(STREAKS.length - 1) };
+  return { ...f, hair: random() < 0.6 ? of(6) : of(SHOWN.hair), cut: random() < 0.12 ? CUTS.indexOf('band') : 0, front: of(SHOWN.front), back: 1 + of(SHOWN.back - 1), streak: random() < 0.65 ? 0 : 1 + of(STREAKS.length - 1) };
 }
+/** 随便来一身 */
+export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: Math.floor(random() * BOTTOMS.length) });
 /** 随便来一张。怪一点才好玩：普通的眼睛嘴巴少给一些 */
 export function shuffle(random: () => number = Math.random): Features {
   const of = (n: number) => Math.floor(random() * n);
   const odd = (n: number) => (random() < 0.25 ? 0 : 1 + of(n - 1));
-  return { ...shuffleHair(FACE, random), skin: of(SKINS.length), eyes: odd(EYES.length), brows: of(BROWS.length), mouth: odd(MOUTHS.length), extra: random() < 0.45 ? 0 : of(EXTRAS.length) };
+  return { ...(POP ? shuffleWear(shuffleHair(FACE, random), random) : shuffleHair(FACE, random)), lash: POP ? of(2) : 0, skin: of(SKINS.length), eyes: odd(EYES.length), brows: of(BROWS.length), mouth: odd(MOUTHS.length), extra: random() < 0.45 ? 0 : of(EXTRAS.length) };
 }

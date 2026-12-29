@@ -16,7 +16,7 @@ renderer.setSize(SIZE, SIZE);
 screen.value.set(SIZE, SIZE);
 const scene = new THREE.Scene();
 const asset = await loadAthlete('/game/pop/athlete.bin');
-const base: Look = { skin: '#f3b48c', hair: '#cfe3da', cut: 'short', front: 'doll', back: 'horns', eye: '#2fa89a', shirt: '#8fe3b4', trim: '#5c225c', shorts: '#5c225c', shoes: '#8fe3b4', accent: '#8fe3b4', height: 1.775 };
+const base: Look = { skin: '#f3b48c', hair: '#cfe3da', cut: 'short', front: 'doll', back: 'horns', eye: '#2fa89a', top: 'tee', bottom: 'bubble', shirt: '#8fe3b4', trim: '#5c225c', shorts: '#5c225c', shoes: '#8fe3b4', accent: '#8fe3b4', height: 1.775 };
 SUN.set(-2.2, 6.5, 7).normalize();
 const man = new Athlete(asset, base);
 scene.add(man.root);
@@ -37,6 +37,7 @@ for (let i = 0; i < list.length; i++) {
   const tint = HAIR[i % HAIR.length];
   man.dress({ ...base, hair: tint, streak: q.has('tip') ? `tip:${q.get('tip')}` : undefined, front, back: back ?? 'none' });
   await man.hair.ready;
+  man.hair.lite = q.has('lite'); // lite：省面数的那一档
   views.forEach(([turn, up, y, tall], k) => {
     const far = 4;
     const camera = new THREE.PerspectiveCamera((Math.atan(tall / 2 / far) * 360) / Math.PI, 1, 0.05, 50);

@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, ar
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => { console.log(e.message); process.exit(1); });
-  await page.goto(`${server.resolvedUrls.local[0]}scripts/game/pophair.html?${query}`);
+  await page.goto(`${server.resolvedUrls.local[0]}scripts/game/pophair.html?look=pop&${query}`);
   await page.waitForFunction(() => document.title === 'ready', null, { timeout: 60_000 });
   writeFileSync(out, Buffer.from((await page.evaluate(() => window.sheet)).split(',')[1], 'base64'));
 } finally {

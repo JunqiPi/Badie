@@ -8,9 +8,6 @@ import type { Header } from './athlete.ts';
 import type { HairPiece, HairStore } from './hair.ts';
 import { type Body, STANDARD } from './shape.ts';
 
-export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey'] as const;
-export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt'] as const;
-
 export interface Outfitted { wear: THREE.BufferGeometry; wearLite: THREE.BufferGeometry; legs: THREE.BufferGeometry | null; legsLite: THREE.BufferGeometry | null }
 
 const NAMES = ['position', 'normal', 'line', 'paint', 'skinIndex', 'skinWeight'];
