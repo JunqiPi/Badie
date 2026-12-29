@@ -210,6 +210,9 @@ namespace Badie.Editor
                     case "leave": App.App.One.Leave(); left = 0.05f; break;
                     // 商店图用：比分牌、暂停和小地图不入镜
                     case "bare": App.App.One.Hud.parent.style.opacity = 0; left = 0.05f; break;
+                    // lift 名字 [foe]：同一个镜头只拍这个人，透明底
+                    case "hide": App.App.One.Stage.Me.Visible = rest == "off"; left = 0.05f; break;
+                    case "lift": Lift(rest.Split(' ')[0], rest.EndsWith(" foe") ? App.App.One.Stage.Foe : App.App.One.Stage.Me); left = 0.05f; break;
                     case "back":
                         App.App.One.Back();
                         Debug.Log("BADIE 返回 → " + (App.App.One.Where ?? "比赛") + (App.App.One.Bout is { Paused: true } ? "（停着）" : ""));
@@ -242,6 +245,23 @@ namespace Badie.Editor
             }
 
             static bool Over() => App.App.One.Bout is { Match: { Done: true } };
+
+            void Lift(string name, Badie.Scene.Person who)
+            {
+                var lens = new GameObject("lift").AddComponent<Camera>();
+                lens.CopyFrom(eye);
+                var to = new RenderTexture(eye.pixelWidth, eye.pixelHeight, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { antiAliasing = 4 };
+                (lens.targetTexture, lens.clearFlags, lens.backgroundColor, lens.cullingMask, lens.enabled) = (to, CameraClearFlags.SolidColor, default, 1 << 30, false);
+                var (glass, plain) = (Badie.Scene.Light.Glass, Badie.Scene.Light.Plain);
+                (Badie.Scene.Light.Glass, Badie.Scene.Light.Plain) = (0, true);
+                who.Layer(30);
+                lens.Render();
+                who.Layer(Badie.Scene.CourtPipeline.Shiny);
+                (Badie.Scene.Light.Glass, Badie.Scene.Light.Plain) = (glass, plain);
+                Poster.Save(to, $"{Arg("-out", "drive")}-{name}.png");
+                Destroy(lens.gameObject);
+                to.Release();
+            }
 
             System.Collections.IEnumerator Shoot(string name)
             {

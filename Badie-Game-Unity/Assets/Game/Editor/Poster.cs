@@ -66,7 +66,7 @@ namespace Badie.Editor
             Debug.Log($"BADIE 素材拍好了 {rows.Length} 个人");
         }
 
-        static void Save(RenderTexture from, string file)
+        public static void Save(RenderTexture from, string file)
         {
             var t = new Texture2D(from.width, from.height, TextureFormat.RGBAFloat, false, true);
             var flat = RenderTexture.GetTemporary(from.width, from.height, 0, from.format, RenderTextureReadWrite.Linear);
