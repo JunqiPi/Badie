@@ -36,6 +36,8 @@ namespace Badie.Editor
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.iOS.appleEnableAutomaticSigning = false;
+            // 不用体感，别让它一直读传感器
+            PlayerSettings.accelerometerFrequency = 0;
             // 竖着、横着都能玩
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = true;

@@ -312,15 +312,19 @@ namespace Badie.App
         {
             var (won, foe, p) = (bout.Won, bout.Rival, Save.Progress);
             var (mine, theirs) = (bout.Match.Score(1), bout.Match.Score(-1));
-            var title = new Big(Lying ? 34 : 42, won ? Tone.Lime : Color.white) { Text = won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(foe.Name))) };
-            var score = Ui.Row(new Slab(Tone.Lime, 3, 5).Size(92, 74).With(Ui.Word(mine.ToString(), 46)), new Slab(Tone.Coral, 3, 5).Size(92, 74).Gap(-6).With(Ui.Word(theirs.ToString(), 46)));
-            VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2, 0).Size(null, 58).Pad(16, 0).Grow().Gap(right: 2).With(
+            // 横着拿时一共只有 340 到 370 点高：谁赢了写在比分旁边，每样都矮一点
+            var wide = Lying ? Mathf.Min(400, app.Size.x * 0.48f) : 0;
+            var (box, gap) = Lying ? (new Vector2(78, 60), 8) : (new Vector2(92, 74), 12);
+            var says = won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(foe.Name)));
+            var title = new Big(Lying ? Ui.Fit(says, 34, wide - box.x * 2 - 10) : 42, won ? Tone.Lime : Color.white) { Text = says };
+            var score = Ui.Row(new Slab(Tone.Lime, 3, 5).Size(box.x, box.y).With(Ui.Word(mine.ToString(), Lying ? 38 : 46)), new Slab(Tone.Coral, 3, 5).Size(box.x, box.y).Gap(-6).With(Ui.Word(theirs.ToString(), Lying ? 38 : 46)));
+            VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2, 0).Size(null, Lying ? 54 : 58).Pad(16, 0).Grow().Gap(right: 2).With(
                 Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New best"), 11)) : null), Ui.Word(value, 19)).Grow());
-            var stats = Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally)).Gap(top: 12);
+            var stats = Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally)).Gap(top: gap);
             // 挣的点数：一下一下加上去
             var coins = Ui.Word("+0", 24);
             var total = Ui.Word("", 15, Tone.Soft);
-            var purse = new Slab(Tone.Butter, 2, 4).Size(null, 58).Pad(18, 0).Gap(top: 8, right: 4).With(new Icon("coins", 24).Gap(right: 8), coins.Grow(), total, new Icon("chevronRight", 16).Gap(8)).Press(() => app.Go(new Locker(app, 0)));
+            var purse = new Slab(Tone.Butter, 2, 4).Size(null, Lying ? 50 : 58).Pad(18, 0).Gap(top: 8, right: 4).With(new Icon("coins", 24).Gap(right: 8), coins.Grow(), total, new Icon("chevronRight", 16).Gap(8)).Press(() => app.Go(new Locker(app, 0)));
             var rung = false;
             coins.Play(0.9f, u =>
             {
@@ -344,15 +348,15 @@ namespace Badie.App
             {
                 app.Rival = next;
                 app.Play();
-            }, 24).Gap(top: 12, right: 5);
+            }, 24).Size(null, Lying ? 60 : 70).Gap(top: gap, right: 5);
             var home = Plain(Say("Back"), () =>
             {
                 app.Rival = next;
                 app.Go(new Home(app));
-            }).Grow().Gap(top: 12, right: 6);
+            }).Grow().Gap(top: gap, right: 6);
             home.Size(null, 48);
-            var sheet = Ui.Column(title, score.Gap(top: 2), stats, purse, streak, go, won && !last ? Ui.Row(home, Half(Say("Play again"), app.Play).Grow().Gap(top: 12, right: 5)) : Ui.Row(home));
-            title.style.alignSelf = score.style.alignSelf = Align.FlexStart;
+            var sheet = Ui.Column(Lying ? Ui.Row(title.Grow(), score) : title, Lying ? null : score.Gap(top: 2), stats, purse, streak, go, won && !last ? Ui.Row(home, Half(Say("Play again"), app.Play).Grow().Gap(top: gap, right: 5)) : Ui.Row(home));
+            if (!Lying) title.style.alignSelf = score.style.alignSelf = Align.FlexStart;
             var i = 0;
             foreach (var e in new VisualElement[] { title, score, stats, purse, streak, go })
             {
@@ -361,7 +365,7 @@ namespace Badie.App
             }
             if (Lying)
             {
-                Add(sheet.Size(Mathf.Min(400, app.Size.x * 0.48f)).Pin(right: 4, bottom: 4));
+                Add(sheet.Size(wide).Pin(right: 4, bottom: 4));
                 Cover = new Vector2(0.5f, 0);
             }
             else
