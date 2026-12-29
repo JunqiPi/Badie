@@ -392,6 +392,8 @@
   - **编辑器里好的，打包后不一定好**：继承 `ScriptableObject` 的类要单独一个同名文件，不然打包后三维全黑；直接画到屏幕上时上下是反的（`_Flip`）。所以每次大改都要用 `Shell.Build` 打一个 Windows 版真的点一遍（`-measure` 每两秒记一次帧数，`-quiet` 不出声）。
   - 还没做：登录和云存档、买点数、排行榜、联机、图标、真机。
   - **以后上 Google Play**（用户 2026-12-28 说的）：和 iPhone 同一套 Unity 工程出安卓包。要满足的（同日查的）：新 App 目标 API 36；2027-02-01 起更新包要支持 16 KB 内存页，第一版就按这个做。个人开发者账号要先封闭测试：12 个人连续 14 天不退出。打算和 Badie App 用同一个 Google 群组、同一批人（找 15–20 个）、同时测；步骤见 `Badie-Android/docs/PLAY_STORE.md` 第 9 节。
+  - **在苹果的环境里跑**：本机用 `Ios.Build`（`-buildTarget iOS -sdk simulator -pilot` 或 `-sdk device`）导出 Xcode 工程，压缩后传成草稿 release `ios-game-build`，再跑 `ios-game.yml`：在 iPhone 和 iPad 模拟器里自己点、自己打、用真手指点一遍，截图和日志在 artifact 里；真机的包只编译、不签名。跑完删掉草稿，把平台切回 Windows，`ProjectSettings.asset` 别提交导出时改的。CI 上没有工程就自动跳过。
+  - **文字用自己带的字体**：iOS 18 起 Unity 找不到苹方，简体中文会缺字。`node Tools/fonts.mjs` 从网页的 Noto Sans 里挑字，译文加了新字就重跑一次。
   - 查打包后有没有坏：`Shell.Build -pilot` 打出来的版本会照环境变量 `BADIE_DO` 自己点、把图存到 `BADIE_OUT`（步骤写法见 `App/Pilot.cs`）。
 - **训练**（2026-12-28 上线）：更衣室底栏“训练”，也能用 `/arena/?training` 直接打开。八项：杀球（练杀球）、放网和吊球高远（控球）、接杀（反应）、六点步伐（速度）、多拍（体能）、停顿变线（假动作）、跳杀（弹跳）。
   - 每项三档，一次十个，进七个开下一档；5 / 7 / 9 个是一、二、三颗星。教练一个接一个喂球，打进亮着的那一块才算；没进会说差在哪。练的永远是自己那个人；跳杀那项给还不会跳的人先借弹跳。

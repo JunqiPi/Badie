@@ -63,7 +63,8 @@ jobs:
           find . -name "*.sh" -exec chmod +x {} +
           [ -d Il2CppOutputProject/IL2CPP/build ] && chmod -R +x Il2CppOutputProject/IL2CPP/build
           xcodebuild -version
-          TO="id=$PHONE"; [ ${{ matrix.on }} = simulator ] || TO="generic/platform=iOS"
+          # 不指定哪一台：刚开机的模拟器 Xcode 有时还不认识
+          TO="generic/platform=iOS"; [ ${{ matrix.on }} = device ] || TO="$TO Simulator"
           set +e
           xcodebuild build -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
             -destination "$TO" -derivedDataPath ../build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > ../build.log 2>&1
@@ -119,6 +120,7 @@ jobs:
       - name: System log
         if: always() && steps.get.outputs.have && matrix.on == 'simulator'
         run: |
+          mkdir -p out
           xcrun simctl spawn "$PHONE" log show --last 25m --style compact --predicate 'senderImagePath CONTAINS "UnityFramework" OR (processImagePath CONTAINS "Containers/Bundle" AND (messageType == error OR messageType == fault))' > out/system.log 2>&1 || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
           grep -vE "^Timestamp" out/system.log | sed -E 's/^.{24}//' | cut -c1-200 | sort | uniq -c | sort -rn | head -30
