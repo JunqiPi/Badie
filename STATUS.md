@@ -402,6 +402,13 @@
   - 难度是用机器人量的（按得很准的新手，每档 40 遍，平均进几个）：第一档 7.5–10，第二档 5.7–9.8，第三档 4.9–9.1，最难的是接杀。真人按得没这么准，上线后要看真实成绩再调。
   - iPhone 游戏里也有了（2026-12-28）：首页“更衣室”旁边“训练”。规则在 `Rules/Practice.cs`，和网页逐帧一致（`Tools/RulesCheck` 里 `kind: 'drills'`）；画面在 `Scene/Training.cs`，菜单、成绩卡在 `App/Gym.cs`。没有登录，能力按同一条式子直接涨在手机上（`Save.Practised`）。截图用 `Shell.Drive` 的 `drill leap 2; marks 3; shot 名字`。
   - 测试：`tests/drills.test.ts`、`tests/training.e2e.mjs`、`supabase/tests/game_drills.test.sql`。对手 Badminton 27 有什么、我们先补什么：`docs/badminton27.md`。
+- **线上对战和排行榜第二版**（2026-12-28，还没上线，迁移 `20270112000000_game_boards.sql`，测试 `game_boards.test.sql`、`tests/online.test.ts`、`tests/ranked.e2e.mjs`）：为什么这么定见 `docs/online.md`。
+  - 挥拍那一刻就把结果发给对方（`hit.ahead`），球越飞越慢地等，不急刹；延迟按最近十二次的中间值估。
+  - 断线等 30 秒（一场最多 75 秒），刷新网页回来接着打（`badie-seat`、`restore()`）；和还没刷新的旧版网页也能打。
+  - 本周、总榜、球友三张榜，名片、战绩、每周前三的奖金和奖牌；和名片上的人的克隆体打着玩；排位打完可以再来一场。
+  - 六句现成的话（`Chatter.tsx`），能静音。**`line.ts` 的消息里 `n`、`a` 是编号，别的内容不能叫这两个名字**（类型会拦）。
+  - 端到端测试里没有 Realtime，用 `tests/helpers.mjs` 的 `relay()` 顶替。
+  - iPhone 版还没搬。
 - **球线和穿线机**（2026-12-28，还没上线）：更衣室“球拍”那一栏下面进去。选线（五种，四种 200 点）和磅数（18–32，不花点数），再上穿线机按住拉完。为什么这么定、数据从哪来：`docs/strings.md`。
   - 规则 `src/game/strings.ts`，在 `strokes.ts` 的 `hit()` 和 `match.ts` 的 `windowOf()` 里用；24 磅的 House 等于什么都没改。
   - 机器 `scene/stringer.ts`，页面 `Stringer.tsx`；存在 `outfit.string`、`outfit.tension`，迁移 `20270111000000_game_strings.sql`。

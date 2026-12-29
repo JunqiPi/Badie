@@ -1,9 +1,10 @@
-// 排位没有真人时端到端：真的网页、真的数据库。登录后找得到小游戏 → 等 8 秒 → 和分数相近的玩家的克隆体开打（写明是克隆体）→
-// 中途走了算输 → 刚按取消就配上的不算 → 附近没有玩家就和电脑对手打 → 拦不到人也不会一直等
+// 排位端到端：真的网页、真的数据库。登录后找得到小游戏 → 等 8 秒 → 和分数相近的玩家的克隆体开打（写明是克隆体）→
+// 中途走了算输 → 刚按取消就配上的不算 → 附近没有玩家就和电脑对手打 → 拦不到人也不会一直等。
+// 两个真人：配上 → 说一句 → 一个人刷新网页接着打 → 一个人走了，另一个赢 → 上了周榜、看得到名片和战绩 → 和名片上的人的克隆体打着玩，不算排位
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
-import { base, password } from './helpers.mjs';
+import { base, password, relay } from './helpers.mjs';
 
 const db = process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const api = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
@@ -32,7 +33,7 @@ async function person(name, rating, save) {
 const FACE = { player: 'you', racket: 'even', shoes: 'court', shirt: 'own', win: 'monkey', face: '3.2.2.3.2.3.0' };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader'] });
 const errors = [];
-async function visit(who) {
+async function visit(who, wire) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'en-US' });
   await context.addInitScript(([session]) => {
     if (session) localStorage.setItem('sb-127-auth-token', JSON.stringify(session));
@@ -41,6 +42,7 @@ async function visit(who) {
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => {};
   }, [who?.session]);
   const page = await context.newPage();
+  await wire?.(page);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && /Content Security Policy/i.test(m.text()) && errors.push(m.text()));
   await page.goto(`${base}/arena/?ranked`);
@@ -139,6 +141,78 @@ try {
     assert.equal(Number(sql(`select count(*) from public.game_duels where a = '${ann.id}'`)), Number(before) + 1);
     assert.deepEqual([duel.a_change, duel.winner, duel.a_how], [0, null, 'i_left']);
     await context.close();
+  }
+
+  // 两个真人
+  {
+    const cat = await person('Rank Cat', BASE + 20_000, { outfit: { ...FACE, racket: 'even', string: 'house', tension: 27 } });
+    const dan = await person('Rank Dan', BASE + 20_010, { outfit: FACE });
+    const wire = relay();
+    const [c, d] = [await visit(cat, wire), await visit(dan, wire)];
+    const board = (page) => page.locator('.game-board');
+    const score = async (page) => (await board(page).locator('.game-score').allInnerTexts()).map(Number);
+    await Promise.all([c, d].map(({ page }) => find(page).click()));
+    await Promise.all([c, d].map(({ page }) => page.getByRole('button', { name: /^(Pause|Menu)$/ }).waitFor({ timeout: SLOW })));
+    await Promise.all([c, d].map(({ page }) => page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => {})));
+    await board(c.page).getByText('Rank Dan').waitFor();
+    await board(d.page).getByText('Rank Cat').waitFor();
+
+    // 说一句，对方头顶上看得到
+    const said = d.page.locator('.game-says').filter({ hasText: 'Nice shot' });
+    const say = async () => {
+      await c.page.getByRole('button', { name: 'Say something' }).click();
+      await c.page.getByRole('menuitem', { name: 'Nice shot' }).click();
+    };
+    await say();
+    await said.waitFor({ state: 'attached', timeout: SLOW });
+
+    // 刷新网页：回到同一场，比分两边对得上
+    await c.page.reload();
+    await board(c.page).getByText('Rank Dan').waitFor({ timeout: SLOW });
+    const [mine, theirs] = [await score(c.page), await score(d.page)];
+    assert.equal(mine.length, 2);
+    assert.deepEqual(mine, theirs.reverse());
+    assert.equal(sql(`select count(*) from public.game_duels where '${cat.id}' in (a, b)`), '1');
+
+    // 对方走了：这边赢
+    sql(`update public.game_duels set created_at = created_at - interval '1 minute' where '${cat.id}' in (a, b)`);
+    await leave(d.page);
+    await c.page.getByRole('button', { name: 'Leaderboard' }).waitFor({ timeout: SLOW });
+    const rating = () => Number(sql(`select rating from public.game_ladder where user_id = '${cat.id}'`));
+    for (let i = 0; i < 40 && rating() === BASE + 20_000; i++) await new Promise((r) => setTimeout(r, 250));
+    const gained = rating() - (BASE + 20_000);
+    assert.ok(gained > 0, `${gained}`);
+
+    // 周榜上有他，名片上有战绩
+    await c.page.goto(`${base}/arena/?ranked`);
+    const row = c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Cat' });
+    await row.waitFor({ timeout: SLOW });
+    assert.match(await row.innerText(), new RegExp(`\\+${gained}$`));
+    await row.click();
+    await c.page.getByText('1 won, 0 lost').waitFor();
+    await c.page.getByRole('heading', { name: 'Recent matches' }).waitFor();
+    await c.page.locator('.game-rank li').filter({ hasText: 'Rank Dan' }).waitFor();
+    await c.page.getByRole('button', { name: 'Back' }).click();
+
+    // 总榜上点开对方，和他的克隆体打着玩：写明是克隆体，不记成排位
+    await c.page.getByRole('tab', { name: 'All time' }).click();
+    await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Dan' }).click();
+    await c.page.getByText('0 won, 1 lost').waitFor();
+    await c.page.getByRole('button', { name: 'Play their clone' }).click();
+    await c.page.getByRole('button', { name: /^(Pause|Menu)$/ }).waitFor({ timeout: SLOW });
+    await c.page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => {});
+    await board(c.page).getByText('Rank Dan').waitFor();
+    await leave(c.page);
+    assert.equal(sql(`select count(*) from public.game_duels where '${cat.id}' in (a, b)`), '1');
+    assert.equal(rating(), BASE + 20_000 + gained);
+
+    // 不想上榜的人，名片也打不开
+    sql(`update public.profiles set show_on_boards = false where id = '${dan.id}'`);
+    await c.page.goto(`${base}/arena/?ranked`);
+    await c.page.getByRole('tab', { name: 'All time' }).click();
+    await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Cat' }).waitFor({ timeout: SLOW });
+    assert.equal(await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Dan' }).count(), 0);
+    await Promise.all([c.context.close(), d.context.close()]);
   }
 
   assert.deepEqual(errors, []);

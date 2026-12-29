@@ -26,14 +26,52 @@ export interface Duel {
 }
 /** 没有真人：别的玩家的克隆体，或者球馆里的电脑对手（house 是几级，1–15） */
 export type Stand = { duel: string; house: number } | { duel: string; name: string; theirs: Standing; clone: { outfit: Partial<Outfit>; trained: Trained; habit: Partial<Habit> } };
+export type BoardKind = 'week' | 'all' | 'friends';
 export interface Row {
   rank: number;
   name: string;
   level: number;
   rating: number;
-  wins: number;
-  face: string | null;
+  /** 这周赢了多少分 */
+  week: number;
+  /** 拿它去要名片 */
+  card: string;
   me: boolean;
+  /** 上周第几名（前三才有） */
+  medal: 1 | 2 | 3 | null;
+}
+export interface Board {
+  rows: Row[];
+  /** 我在 50 名以外：我和前后各一位 */
+  near: Row[];
+  /** 什么时候换周 */
+  ends: string;
+}
+export interface Card extends Standing {
+  name: string;
+  me: boolean;
+  outfit: Partial<Outfit>;
+  trained: Trained;
+  habit: Partial<Habit>;
+  medals: number;
+  /** 最近五场，旧的在前 */
+  form: boolean[];
+}
+/** 打过的一场排位。house：电脑对手几级；clone：和克隆体打的 */
+export interface Past {
+  at: string;
+  name: string | null;
+  house: number | null;
+  clone: boolean;
+  won: boolean;
+  mine: number | null;
+  theirs: number | null;
+  change: number;
+}
+export interface Prize {
+  week: string;
+  place: 1 | 2 | 3;
+  points: number;
 }
 export type Ending = 'done' | 'they_left' | 'i_left';
 
@@ -41,14 +79,33 @@ export type Ending = 'done' | 'they_left' | 'i_left';
 export const STEP = 100;
 export const toNext = (s: Standing) => (s.level >= 9 ? 1 : (s.rating % STEP) / STEP);
 
-/** 前 50 名。没登录也能看；拿不到就是空的 */
-export const topPlayers = async (): Promise<Row[]> => ((await supabase?.rpc('game_top'))?.data as Row[] | null) ?? [];
+/** 没登录也能看这周和总榜；拿不到是空的 */
+export const loadBoard = async (kind: BoardKind) => ((await supabase?.rpc('game_board', { p_kind: kind }))?.data as Board | null) ?? null;
+export const loadCard = async (card: string) => ((await supabase?.rpc('game_card', { p_card: card }))?.data as Card | null) ?? null;
+export const loadHistory = async () => ((await supabase?.rpc('game_history'))?.data as Past[] | null) ?? [];
+
+/** 和刚打完的真人再来一场：每隔一会儿问一次，对方也点了就给新的一场。stop 返回 true 就不问了；没等到是空 */
+export async function duelAgain(duel: string, stop: () => boolean): Promise<Duel | null> {
+  for (let i = 0; i < 24 && !stop(); i++) {
+    const { data, error } = (await supabase?.rpc('game_again', { p_duel: duel })) ?? {};
+    if (data?.duel) return data as Duel;
+    // 比分还没报上去的时候也会说没有这一场，头几次接着问
+    if (error?.code && i > 3) return null;
+    await new Promise((r) => window.setTimeout(r, 1500));
+  }
+  return null;
+}
+const PRIZE = 'badie-prize';
 
 export function useLadder(signedIn: boolean) {
   const [standing, setStanding] = useState<Standing | null>(null);
   /** 这一场加减了多少；null = 还没定 */
   const [change, setChange] = useState<number | null>(null);
   const [seeking, setSeeking] = useState<number | null>(null);
+  /** 这一场升了一级 */
+  const [rose, setRose] = useState(false);
+  /** 上周的奖，说过一次就不再说 */
+  const [prize, setPrize] = useState<Prize | null>(null);
   const ask = useRef(0);
   const last = useRef<Standing | null>(null);
   const put = useCallback((s: Standing) => {
@@ -59,7 +116,17 @@ export function useLadder(signedIn: boolean) {
   const refresh = useCallback(async () => {
     if (!supabase) return;
     const { data } = await supabase.rpc('game_standing');
-    if (data) put(data as Standing);
+    if (!data) return;
+    put(data as Standing);
+    const won = (data as { prize?: Prize | null }).prize;
+    try {
+      if (won && localStorage.getItem(PRIZE) !== won.week) {
+        localStorage.setItem(PRIZE, won.week);
+        setPrize(won);
+      }
+    } catch {
+      // 记不住就不说，点数已经到了
+    }
   }, [put]);
   useEffect(() => {
     if (signedIn) void refresh();
@@ -70,11 +137,14 @@ export function useLadder(signedIn: boolean) {
   const climb = useCallback(async (f: { level: number; mine: number; theirs: number; target: number }) => {
     if (!supabase || !last.current) return;
     const before = last.current.rating;
+    const { level } = last.current;
     setChange(null);
+    setRose(false);
     const { data } = await supabase.rpc('game_climb', { p_level: f.level, p_mine: f.mine, p_theirs: f.theirs, p_target: f.target });
     if (!data) return;
     put(data as Standing);
     setChange((data as Standing).rating - before);
+    setRose((data as Standing).level > level);
   }, [put]);
 
   const stop = useCallback(() => {
@@ -109,6 +179,7 @@ export function useLadder(signedIn: boolean) {
         ask.current = 0;
         setSeeking(null);
         setChange(null);
+        setRose(false);
         return found(data as Duel | Stand);
       }
       setSeeking(Math.floor((Date.now() - from) / 1000));
@@ -122,7 +193,13 @@ export function useLadder(signedIn: boolean) {
   const end = useCallback(async (duel: string, how: Ending, mine: number, theirs: number) => {
     if (!supabase) return;
     const before = last.current?.rating ?? 0;
+    const level = last.current?.level ?? 1;
+    const now = (n: number) => {
+      setChange(n);
+      setRose(n > 0 && (last.current?.level ?? 1) > level);
+    };
     setChange(null);
+    setRose(false);
     // 断网了隔一会儿再报：没报上去的，服务器会当成走了
     let data: unknown = null;
     for (const wait of [2, 6, 20, 60, 0]) {
@@ -133,12 +210,12 @@ export function useLadder(signedIn: boolean) {
     }
     if (data) {
       put(data as Standing);
-      if (typeof (data as { change: number | null }).change === 'number') return setChange((data as { change: number }).change);
+      if (typeof (data as { change: number | null }).change === 'number') return now((data as { change: number }).change);
     }
     for (const wait of [2, 6, 54, 8]) {
       await new Promise((r) => window.setTimeout(r, wait * 1000));
       await refresh();
-      if (last.current && last.current.rating !== before) return setChange(last.current.rating - before);
+      if (last.current && last.current.rating !== before) return now(last.current.rating - before);
     }
     setChange(0);
   }, [put, refresh]);
@@ -146,5 +223,5 @@ export function useLadder(signedIn: boolean) {
   /** 只报一声，不等结果：对方一直没连上，或者自己中途走了 */
   const drop = useCallback((duel: string, how: Ending) => void supabase?.rpc('game_duel_end', { p_duel: duel, p_how: how, p_mine: 0, p_theirs: 0 }).then(refresh), [refresh]);
 
-  return { standing, change, seeking, refresh, climb, seek, stop, end, drop };
+  return { standing, change, rose, prize, seeking, refresh, climb, seek, stop, end, drop };
 }

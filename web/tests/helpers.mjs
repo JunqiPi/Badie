@@ -71,3 +71,31 @@ export async function signUp(page, email, nickname, gender = 'Male', { tour = fa
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByText('Level quiz').waitFor();
 }
+
+/** 代替 Supabase Realtime（测试环境里没有开）：同一个频道里，一个页面发的广播转给别的页面。每条晚 delay() 毫秒到 */
+export function relay(delay = () => 40) {
+  const rooms = new Map();
+  return async (page) => {
+    await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+      const pass = (topic, payload) => {
+        for (const [other, tell] of rooms.get(topic) ?? []) if (other !== ws) setTimeout(() => tell(payload), delay());
+      };
+      const say = (topic, event, payload, ref = null, join = null) => ws.send(JSON.stringify([join, ref, topic, event, payload]));
+      ws.onClose(() => rooms.forEach((room) => room.delete(ws)));
+      ws.onMessage((raw) => {
+        if (typeof raw !== 'string') {
+          // 广播是二进制的：七个字节写各段多长，后面依次是 join_ref、ref、频道、事件、附加信息、内容
+          const [, ...sizes] = raw.subarray(0, 6);
+          let at = 7;
+          const [, , topic, event] = sizes.map((n) => raw.subarray(at, (at += n)).toString());
+          return pass(topic, { type: 'broadcast', event, payload: JSON.parse(raw.subarray(at).toString()) });
+        }
+        const [join, ref, topic, event, payload] = JSON.parse(raw);
+        if (event === 'broadcast') return pass(topic, payload);
+        if (event === 'phx_join') rooms.set(topic, (rooms.get(topic) ?? new Map()).set(ws, (p) => say(topic, 'broadcast', p)));
+        if (event === 'phx_leave') rooms.get(topic)?.delete(ws);
+        say(topic, 'phx_reply', { status: 'ok', response: event === 'phx_join' ? { postgres_changes: [] } : {} }, ref, join);
+      });
+    });
+  };
+}

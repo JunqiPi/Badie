@@ -148,14 +148,21 @@ export function HudButton({ icon, label, onClick }: { icon: IconName; label: str
 }
 
 /** 记分牌：像转播画面一样放在左上角。发球的人前面有个点，名字下面是体力 */
-export function Board({ rows }: { rows: { name: string; score: number; serving: boolean; mine: boolean; legs: Ref<HTMLElement> }[] }) {
+/** 网络好不好：三格、两格、一格 */
+const Bars = ({ n }: { n: number }) => (
+  <span role="img" aria-label={n > 2 ? t('Good connection') : n > 1 ? t('Fair connection') : t('Slow connection')} title={n > 2 ? t('Good connection') : n > 1 ? t('Fair connection') : t('Slow connection')} className="flex h-3 shrink-0 items-end gap-0.5">
+    {[1, 2, 3].map((i) => <i key={i} className={`w-[3px] rounded-[1px] ${i > n ? 'bg-white/25' : n > 2 ? 'bg-lime' : n > 1 ? 'bg-butter' : 'bg-[#ff7d6b]'}`} style={{ height: `${i * 33}%` }} />)}
+  </span>
+);
+
+export function Board({ rows }: { rows: { name: string; score: number; serving: boolean; mine: boolean; legs: Ref<HTMLElement>; bars?: number }[] }) {
   return (
     <div className="game-board">
       {rows.map((r) => (
         <div key={r.mine ? 'me' : 'foe'} data-mine={r.mine || undefined} className="game-row">
           <span className={`size-2 rounded-full ${r.serving ? 'bg-lime' : ''}`} />
           <span className="grid gap-1 py-1.5">
-            <span className="truncate text-subhead font-bold">{r.name}</span>
+            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-subhead font-bold">{r.name}</span>{r.bars !== undefined && <Bars n={r.bars} />}</span>
             <span className="flex items-center gap-1">
               <Icon name="bolt" className="size-3 shrink-0 opacity-80" />
               <span ref={r.legs} role="meter" aria-label={t('Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="game-legs"><i /><i /></span>

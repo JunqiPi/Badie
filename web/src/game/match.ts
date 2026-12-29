@@ -85,9 +85,15 @@ export type Wire =
   | { k: 'plan'; at: number | null; leap?: boolean }
   /** 挥拍了：t 秒以后、球飞到第 at 秒时碰到 */
   | { k: 'swing'; t: number; at: number }
-  | { k: 'hit'; p: Vec; v: Vec; stroke: Stroke; intent: Intent; target: Spot; quality: number; stretch: number; dive: boolean; held: boolean; off: number | null; shown?: Swing['shown']; at: Spot; seed: number; cord?: boolean }
+  | { k: 'hit'; p: Vec; v: Vec; stroke: Stroke; intent: Intent; target: Spot; quality: number; stretch: number; dive: boolean; held: boolean; off: number | null; shown?: Swing['shown']; at: Spot; seed: number; cord?: boolean;
+      /** 刚挥、还没碰到：t 秒以后、球飞到第 at 秒时碰到 */
+      ahead?: { t: number; at: number } }
   | { k: 'point'; mine: boolean; reason: Reason; score: [number, number] }
   | { k: 'wish'; spot: Spot };
+
+/** 联机时球飞过去：开头这一段照原速；多留几秒给对方按晚了 */
+const KEEP = 0.15;
+const LATE = 0;
 
 export type Phase = 'ready' | 'rally' | 'dead' | 'over';
 
@@ -105,6 +111,8 @@ interface Swing {
   flat?: number;
   /** 出手前晃的那一下：先做出来的方向 */
   shown?: { intent: Intent; aim: number };
+  /** 联机：挥的那一刻就算好这一拍，先告诉对方，把网络的时间抢回来 */
+  ready?: { shot: Shot; contact: Contact; seed: number };
 }
 
 export interface Fighter {
@@ -495,7 +503,7 @@ export class Match {
     f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy, f.skill.bed) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
     this.faked = null;
     this.events.push({ type: 'swing', side: 1, miss: false });
-    if (this.online) this.wires.push({ k: 'swing', t: f.swing.t - this.since, at: f.swing.t });
+    if (this.online) this.ahead(f, f.swing);
     return true;
   }
 
@@ -584,7 +592,6 @@ export class Match {
   /** 对方那边发来的 */
   receive(w: Wire) {
     const f = this.foe;
-    const turn = (p: Vec) => vec(-p.x, p.y, -p.z);
     if (w.k === 'wish') f.wish = w.spot;
     else if (w.k === 'swing') {
       if (this.phase !== 'rally' || this.hitter !== 1) return;
@@ -592,7 +599,8 @@ export class Match {
       if (f.contact) f.swing = { intent: 'soft', aim: 0, quality: 1, held: false, off: 0, t: w.at };
     } else if (w.k === 'plan') {
       if (this.phase === 'rally' && this.hitter === 1) {
-        this.expect = w.at;
+        // 够不着了：一直飞到落地
+        this.expect = w.at ?? this.flight!.end;
         const c = w.leap ? this.aloft(f) : null;
         if (c) {
           f.leap = Math.max(0.12, f.skill.jump);
@@ -606,17 +614,29 @@ export class Match {
     } else if (w.k === 'hit') {
       if (this.phase === 'dead' && !this.done) this.next();
       if (this.phase === 'over' || (this.phase === 'rally' && this.hitter === -1)) return;
-      const p = turn(w.p);
-      const v = turn(w.v);
-      Object.assign(f.body, w.at);
-      this.serving = null;
-      this.luck = w.seed;
-      this.fire(f, { stroke: w.stroke, intent: w.intent, target: w.target, v, flight: fly(p, v), cord: w.cord }, p, w.quality, w.stretch, w.dive, w.held, w.off, w.shown);
+      if (!w.ahead || this.phase !== 'rally') return this.struck(w);
+      // 他刚挥，拍子还没碰到球：把球带到那一点，正好在那一刻打出来。网络慢的把赶路的时间扣掉，但不让球突然窜一下
+      this.meet = { at: w.ahead.at, left: Math.max(0.03, w.ahead.t - this.lag / 2, (w.ahead.at - this.since) / 1.3) };
+      this.coming = w;
+      if (f.contact) f.swing = { intent: w.intent, aim: 0, quality: 1, held: false, off: 0, t: w.ahead.at };
     } else {
       this.verdict = w;
       // 球在这边还没落地：看着它落完再算
       if (this.phase !== 'rally') this.settle();
     }
+  }
+
+  private gave = false;
+  private coming: Extract<Wire, { k: 'hit' }> | null = null;
+  /** 对方这一拍打出来了 */
+  private struck(w: Extract<Wire, { k: 'hit' }>) {
+    const f = this.foe;
+    const turn = (p: Vec) => vec(-p.x, p.y, -p.z);
+    const [p, v] = [turn(w.p), turn(w.v)];
+    Object.assign(f.body, w.at);
+    this.serving = null;
+    this.luck = w.seed;
+    this.fire(f, { stroke: w.stroke, intent: w.intent, target: w.target, v, flight: fly(p, v), cord: w.cord }, p, w.quality, w.stretch, w.dive, w.held, w.off, w.shown);
   }
 
   /** 对方说球飞到第几秒时接；已经挥拍的话，还有几秒碰到 */
@@ -633,15 +653,49 @@ export class Match {
     this.score[-1] = w.score[0];
   }
 
-  /** 球往真人对手那边飞：慢一点点，把网络来回的时间补上；到了该打的时候还没消息，就更慢地等 */
-  private get pace() {
+  /**
+   * 球往真人对手那边飞：把网络来回的时间补上，再留一点他按晚了的余地。出手那一下照原来的速度（杀球还是那么快），
+   * 之后越飞越慢，像球自己被空气拖住；到了该打的时候还没消息也不急刹，接着慢下去
+   */
+  private glide(real: number) {
     const f = this.flight;
-    if (!this.online || this.phase !== 'rally' || this.hitter !== 1 || !f || this.settled) return 1;
-    if (this.verdict) return 1.15;
+    if (!this.online || this.phase !== 'rally' || this.hitter !== 1 || !f || this.settled) return (this.pace = 1);
+    if (this.verdict) return (this.pace = Math.min(1.15, this.pace + real * 8));
     // 对方已经挥了：两边的球在同一刻飞到同一点
-    if (this.meet) return this.meet.left > 0.004 ? clampN((this.meet.at - this.since) / this.meet.left, 0.05, 2.5) : 0.05;
-    const t = this.expect ?? this.foe.contact?.t ?? f.end;
-    return this.since < t ? t / (t + this.lag) : 0.3;
+    if (this.meet) return (this.pace = this.meet.left > 0.004 ? clampN((this.meet.at - this.since) / this.meet.left, 0.05, 2.5) : 0.05);
+    const t = Math.max(0.2, this.expect ?? this.foe.contact?.t ?? f.end);
+    const x = clampN((this.since / t - KEEP) / (1 - KEEP), 0, 1);
+    if (x >= 1) return (this.pace = Math.max(0.1, this.pace * Math.exp(-real * 7)));
+    // 还差多少秒没补：已经慢下来的算在里面
+    const owed = Math.max(0, this.lag + LATE - this.spent);
+    const drag = Math.min(6, (2 * owed) / (t * (1 - KEEP) * (1 - x * x)));
+    const want = 1 / (1 + drag * x);
+    return (this.pace += (want - this.pace) * Math.min(1, real * 30));
+  }
+  private pace = 1;
+  /** 这一拍飞过去，已经比原速多花了几秒 */
+  private spent = 0;
+
+  /** 联机断过线：照这个比分、这个人发球，从头开始这一分 */
+  restore(mine: number, theirs: number, server: Side) {
+    this.score = { 1: mine, [-1]: theirs } as Record<Side, number>;
+    this.server = server;
+    this.verdict = this.coming = this.meet = this.expect = null;
+    this.serving = null;
+    this.wires = [];
+    this.pace = 1;
+    this.spent = 0;
+    this.gave = false;
+    for (const f of [this.me, this.foe]) {
+      f.leap = f.air = 0;
+      f.hold = f.held = false;
+    }
+    this.setUp();
+    // 断线之前这一局已经打完了
+    if (this.done) {
+      this.phase = 'dead';
+      this.wait = 0.4;
+    } else this.wait = Math.max(this.wait, 1.6);
   }
 
   /** 打到网上、落地弹起来的运气 */
@@ -652,9 +706,11 @@ export class Match {
   }
 
   step(real: number) {
-    const dt = real * this.pace;
+    const dt = real * this.glide(real);
+    this.spent += real - dt;
     this.clock += dt;
     if (this.meet) this.meet.left -= real;
+    if (this.coming && (!this.meet || this.meet.left <= 0)) return this.struck(this.coming);
     if (this.phase === 'over') {
       this.drift(dt);
       return;
@@ -731,6 +787,10 @@ export class Match {
       return;
     }
 
+    const receiver = this.who(-this.hitter as Side);
+    // 已经挥了：再低也在落地前碰到，不让“我明明挥了”落空
+    const struck = !this.settled && !!receiver.swing && !(this.multi && this.hitter === 1) && !(this.online && receiver.side === -1) && (t >= receiver.swing.t || t >= f.end - 0.012);
+    if (struck && t >= f.end) return this.strike(receiver);
     if (t >= f.end) {
       // 有没有接到、界内界外，都由接球的人那边说了算
       if (this.online && this.hitter === 1) {
@@ -744,11 +804,14 @@ export class Match {
     }
     const s = at(f, t);
     this.shuttle = { p: s.p, v: s.v };
+    // 过了能打的时候还没挥：早点告诉对方这一拍没了，他那边的球不用再等
+    if (this.online && this.hitter === -1 && !this.gave && this.me.contact && !this.me.swing && t > this.me.contact.t + windowOf(this.me.hard, this.me.heavy).late + 0.02) {
+      this.gave = true;
+      this.wires.push({ k: 'plan', at: null });
+    }
 
     if (!this.settled && !(this.multi && this.hitter === 1)) {
-      const receiver = this.who(-this.hitter as Side);
       if (this.auto(receiver.side)) this.think(receiver);
-      // 已经挥了：再低也在落地前碰到，不让“我明明挥了”落空
       if (receiver.swing && !(this.online && receiver.side === -1) && (t >= receiver.swing.t || t >= f.end - 0.012)) {
         this.strike(receiver);
         return;
@@ -934,13 +997,31 @@ export class Match {
     return { r: clampN(land.r, -3.2, 3.2), d: clampN(land.d + 0.5, 0.6, 7.4) };
   }
 
+  /** 联机：这一拍现在就能算准（球不会再碰网），算好了马上告诉对方；算不准就先说一声要挥了 */
+  private ahead(f: Fighter, sw: Swing) {
+    const fl = this.flight!;
+    const lead = { t: sw.t - this.since, at: sw.t };
+    if (!this.taped && fl.crossing !== null && (this.cord || (fl.clearance ?? 1) < 0.012)) return void this.wires.push({ k: 'swing', ...lead });
+    const when = Math.min(sw.t, fl.end - 0.012);
+    sw.ready = { ...this.resolve(f, sw, when), seed: 1 + Math.floor(this.random() * 2147483000) };
+    this.report(sw.ready.shot, sw.ready.contact.p, sw.quality, f.contact!.stretch, f.dive, sw.held, sw.off, sw.shown, f.contact!.spot, sw.ready.seed, lead);
+  }
+  private report(shot: Shot, p: Vec, quality: number, stretch: number, dive: boolean, held: boolean, off: number | null, shown: Swing['shown'], spot: Spot, seed: number, ahead?: { t: number; at: number }) {
+    this.wires.push({ k: 'hit', p, v: shot.v, stroke: shot.stroke, intent: shot.intent, target: shot.target, quality, stretch, dive, held, off, shown: shown && { intent: shown.intent, aim: shown.aim }, at: { r: spot.r, d: spot.d }, seed, ...(shot.cord ? { cord: true } : {}), ...(ahead ? { ahead } : {}) });
+  }
+
+  /** 球飞到第 t 秒时打，打成什么样 */
+  private resolve(f: Fighter, sw: Swing, t: number) {
+    const s = at(this.flight!, t);
+    const contact: Contact = { ...f.contact!, p: s.p, incoming: speed(s.v) };
+    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, tumbling: this.tumbling, bed: f.skill.bed, random: this.random });
+    return { shot, contact };
+  }
+
   private strike(f: Fighter) {
     const sw = f.swing!;
     const c = f.contact!;
-    const s = at(this.flight!, this.since);
-    const contact: Contact = { ...c, p: s.p, incoming: speed(s.v) };
-    if (f.air > 0.05) contact.p = { ...s.p };
-    const shot = hit(f.body, contact, { intent: sw.intent, aim: sw.aim, quality: sw.quality, smash: f.skill.smash * (f.side === 1 ? 1 + 0.025 * this.hot : 1), spread: f.skill.spread, strength: f.skill.strength, defence: f.skill.defence, spring: springOf(f.skill.jump), target: sw.target, flat: sw.flat, tumbling: this.tumbling, bed: f.skill.bed, random: this.random });
+    const { shot, contact } = sw.ready ?? this.resolve(f, sw, Math.min(this.since, this.flight!.end - 0.012));
     f.body.agility = f.skill.agility;
     f.burst = 1;
     tire(f.body, COST[shot.stroke as keyof typeof COST] ?? 0);
@@ -952,14 +1033,15 @@ export class Match {
     f.stuck = (settle * (1.25 - 0.25 * f.body.legs)) / Math.max(0.6, f.body.agility);
     f.landing = !!f.leap && springOf(f.skill.jump) < 0.7;
     f.tight = shot.stroke === 'net' && (shot.flight.clearance ?? 1) < 0.2;
-    this.fire(f, shot, s.p, sw.quality, c.stretch, f.dive, sw.held, sw.off, sw.shown);
+    this.fire(f, shot, contact.p, sw.quality, c.stretch, f.dive, sw.held, sw.off, sw.shown);
   }
 
   /** 球出手：记下来，对面开始判断 */
   private fire(f: Fighter, shot: Shot, p: Vec, quality: number, stretch: number, dive: boolean, held: boolean, off: number | null, shown?: Swing['shown']) {
     if (this.online && f.side === 1) {
-      this.luck = 1 + Math.floor(this.random() * 2147483000);
-      this.wires.push({ k: 'hit', p, v: shot.v, stroke: shot.stroke, intent: shot.intent, target: shot.target, quality, stretch, dive, held, off, shown: shown && { intent: shown.intent, aim: shown.aim }, at: { r: f.body.r, d: f.body.d }, seed: this.luck, ...(shot.cord ? { cord: true } : {}) });
+      const early = f.swing?.ready;
+      this.luck = early?.seed ?? 1 + Math.floor(this.random() * 2147483000);
+      if (!early) this.report(shot, p, quality, stretch, dive, held, off, shown, f.body, this.luck);
     }
     const other = this.who(-f.side as Side);
     const previous = this.shots[this.shots.length - 1];
@@ -998,7 +1080,9 @@ export class Match {
     f.swing = null;
     f.contact = null;
     f.dive = false;
-    this.expect = this.meet = null;
+    this.expect = this.meet = this.coming = null;
+    this.spent = 0;
+    this.gave = false;
     f.last = shot.intent;
     f.wish = null;
     f.hold = f.held = f.fooled = false;

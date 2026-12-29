@@ -508,6 +508,19 @@ export class Sound {
     [1047, 1319, 1568].forEach((f, i) => this.tone(out, ctx.currentTime + i * 0.075, f, f, 0.55, i === 2 ? 0.22 : 0.07, 'triangle'));
   }
 
+  /** 升了一级：四声往上，最后一声留得长 */
+  rise() {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || ctx.state !== 'running') return;
+    const out = ctx.createGain();
+    out.gain.value = 0.16;
+    out.connect(this.dry);
+    [659, 784, 988, 1319].forEach((f, i) => {
+      this.tone(out, ctx.currentTime + 0.35 + i * 0.11, f, f, 0.6, i === 3 ? 0.7 : 0.12, 'triangle');
+      if (i === 3) this.tone(out, ctx.currentTime + 0.35 + i * 0.11, f * 1.5, f * 1.5, 0.28, 0.6, 'triangle');
+    });
+  }
+
   /** 训练里打进去了：连着进，一声比一声高 */
   chime(n: number) {
     const ctx = this.ctx;

@@ -14,17 +14,27 @@ export interface Friend {
   outfit: Outfit;
 }
 type Message =
-  | { k: 'hello'; from: string; name: string; outfit: Outfit; target: number; answer: boolean }
+  /** v：说得来哪一版的话；back：刚刷新过网页，想接着打（每次刷新换一个号） */
+  | { k: 'hello'; from: string; name: string; outfit: Outfit; target: number; answer: boolean; v?: number; back?: string }
+  /** 回答刷新回来的人：打到哪了。分数是说话的人在前 */
+  | { k: 'state'; from: string; name: string; outfit: Outfit; target: number; score: [number, number]; mine: boolean; n?: number }
+  /** 网页关了或者在刷新 */
+  | { k: 'away' }
   | { k: 'full'; to: string }
   | { k: 'again' }
   | { k: 'bye' }
   | { k: 'ping'; t: number }
   | { k: 'pong'; t: number }
   | Wire;
-type Said = { k: 'again' } | Wire;
+type Said = { k: 'again' } | { k: 'say'; line: number } | Wire;
 type Pipe = { send: (m: Message | Sent<Said> | Ack) => void; close: () => void };
-/** 多久没声音算走了 */
-const PATIENCE = 15;
+/** 说到第几版：对方没刷新网页、还是旧的，就别说他听不懂的话 */
+const VERSION = 2;
+/** 断了线等多久，秒。一场加起来最多等 75 秒，拖着不打的人占不到便宜 */
+const PATIENCE = 30;
+const BUDGET = 75;
+/** 等了这么久，就可以自己决定不等了 */
+export const ENOUGH = 10;
 const now = () => performance.now() / 1000;
 
 export interface RoomEvents {
@@ -38,9 +48,53 @@ export interface RoomEvents {
   again(): void;
   wire(w: Wire): void;
   lag(seconds: number): void;
+  /** 对方说了第几句 */
+  say(n: number): void;
+  /** 对方刷新完回来了，要接着打。fresh：刚回来（不是同一次又问一遍）。返回现在的比分；这边没在打就返回空 */
+  back(fresh: boolean): Going | null;
+  /** 自己刷新完回来了，对方告诉我打到哪 */
+  resumed(friend: Friend, target: number, now: Going): void;
   /** 几秒没听到对方的动静了；0 = 正常 */
   quiet(seconds: number): void;
 }
+
+/** 打到哪了：自己几分、对方几分、该不该自己发球 */
+export interface Going {
+  score: [number, number];
+  mine: boolean;
+  /** 和这个朋友打到第几场了：一场换一个人先发球 */
+  n?: number;
+}
+
+/** 正在打的这一场，记在这个标签页里：刷新了还能回来 */
+export interface Seat {
+  code: string;
+  host: boolean;
+  id: string;
+  /** 最后一次还在的时候 */
+  at: number;
+  /** 排位的那一场 */
+  duel?: { duel: string; name: string; level: number };
+}
+const SEAT = 'badie-seat';
+const sit = (s: Seat | null) => {
+  try {
+    if (s) sessionStorage.setItem(SEAT, JSON.stringify(s));
+    else sessionStorage.removeItem(SEAT);
+  } catch {
+    // 存不了就只是刷新以后回不来
+  }
+};
+/** 刚才有没有一场没打完的。对方只等那么久，过了就算了 */
+export function lastSeat(): Seat | null {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SEAT) ?? 'null') as Seat | null;
+    return s && /^[a-z2-9]{8}$/.test(s.code) && Date.now() - s.at < PATIENCE * 1000 ? s : null;
+  } catch {
+    return null;
+  }
+}
+export const leaveSeat = () => sit(null);
 
 /** 报给朋友的名字：登录的用昵称，没登录的用以前在球馆名单上写过的 */
 export async function myName(): Promise<string> {
@@ -95,34 +149,61 @@ export class Room {
   readonly code: string;
   readonly host: boolean;
   private pipe: Pipe;
-  private id = newCode();
+  private id: string;
   private other: string | null = null;
   private me: Friend & { target: number };
   private on: RoomEvents;
   private heard = 0;
   private timer: number;
   private gone = false;
-  private line = new Line<Said>((m) => this.pipe.send(m), ['serve', 'hit', 'point', 'again'], now);
+  private line = this.fresh();
+  private fresh() {
+    return new Line<Said>((m) => this.pipe.send(m), ['serve', 'hit', 'point', 'again', 'say'], now);
+  }
   private again: number;
   private was = 0;
   /** 切到别的页面是什么时候；0 = 正看着 */
   private away = 0;
+  /** 对方说到第几版 */
+  private theirs = 1;
+  /** 这一场已经等了对方多少秒；这一次从几秒算起 */
+  private waited = 0;
+  /** 刷新回来的：这一次的号。对方答了就空 */
+  private back: string | null;
+  private lastBack = '';
+  private duel: Seat['duel'];
+  private said = 0;
 
-  constructor(code: string, host: boolean, me: Friend & { target: number }, on: RoomEvents) {
+  constructor(code: string, host: boolean, me: Friend & { target: number }, on: RoomEvents, more: { seat?: Seat; duel?: Seat['duel'] } = {}) {
     this.code = code;
     this.host = host;
+    this.id = more.seat?.id ?? newCode();
+    this.back = more.seat ? newCode() : null;
+    this.duel = more.duel ?? more.seat?.duel;
     this.me = me;
     this.on = on;
     this.pipe = connect(code, (m) => this.hear(m), () => this.hello(false), () => !this.other && on.failed());
     this.timer = window.setInterval(() => {
-      if (!this.other) return this.host ? undefined : this.hello(false);
+      if (!this.other) return this.host && !this.back ? undefined : this.hello(false);
+      this.mark();
       // 切走了就不出声：画面停了，对方该知道在等人
       if (!this.away) this.pipe.send({ k: 'ping', t: now() });
-      if (now() - this.heard > PATIENCE) this.lost(!navigator.onLine);
+      if (now() - this.heard > this.patience) this.lost(!navigator.onLine);
     }, 2500);
     this.again = window.setInterval(() => this.nudge(), 120);
-    window.addEventListener('pagehide', this.leave);
+    window.addEventListener('pagehide', this.hide);
     document.addEventListener('visibilitychange', this.look);
+  }
+
+  private get patience() {
+    return Math.max(6, Math.min(PATIENCE, BUDGET - this.waited));
+  }
+
+  /** 这一场还在打：打完了再刷新，就不用回来了 */
+  playing = false;
+  private mark() {
+    if (!this.playing) return sit(null);
+    sit({ code: this.code, host: this.host, id: this.id, at: Date.now(), duel: this.duel });
   }
 
   /** 走开得比对方肯等的还久，回来时这一场已经没了 */
@@ -137,37 +218,86 @@ export class Room {
     if (!this.other) return;
     this.line.nudge();
     const still = now() - this.heard > 4 ? Math.floor(now() - this.heard) : 0;
-    if (still !== this.was) this.on.quiet((this.was = still));
+    if (still === this.was) return;
+    if (!still) this.waited += this.was;
+    this.on.quiet((this.was = still));
   }
 
   private hello(answer: boolean) {
-    this.pipe.send({ k: 'hello', from: this.id, name: this.me.name, outfit: this.me.outfit, target: this.me.target, answer });
+    this.pipe.send({ k: 'hello', from: this.id, name: this.me.name, outfit: this.me.outfit, target: this.me.target, answer, v: VERSION, ...(this.back ? { back: this.back } : {}) });
   }
 
   private hear(m: Message | Ack) {
     if (this.gone || !m || typeof m !== 'object' || !finite(m)) return;
     if (m.k === 'hello') {
       if (this.other && this.other !== m.from) return this.host ? this.pipe.send({ k: 'full', to: m.from }) : undefined;
+      this.theirs = Number(m.v) || 1;
+      if (m.back && this.other) return this.welcome(m.back);
+      // 两个人同时刷新了：谁也不知道打到哪，不接
+      if (m.back || this.back) return;
       this.heard = now();
       const first = !this.other;
       this.other = String(m.from);
       if (!m.answer) this.hello(true);
-      if (first) this.on.joined({ name: String(m.name ?? '').slice(0, 20), outfit: safe(m.outfit) }, this.host ? this.me.target : [5, 11, 21].includes(m.target) ? m.target : 11);
+      if (!this.host) this.me = { ...this.me, target: [5, 11, 21].includes(m.target) ? m.target : 11 };
+      if (first) this.on.joined({ name: String(m.name ?? '').slice(0, 20), outfit: safe(m.outfit) }, this.me.target);
       return;
     }
     if (m.k === 'full') return m.to === this.id ? this.on.full() : undefined;
+    if (m.k === 'state') {
+      if (!this.back) return;
+      this.back = null;
+      this.other = String(m.from);
+      this.theirs = VERSION;
+      this.heard = now();
+      const score = [0, 1].map((i) => Math.max(0, Math.min(30, Math.floor(Number(m.score?.[1 - i]) || 0)))) as [number, number];
+      return this.on.resumed({ name: String(m.name ?? '').slice(0, 20), outfit: safe(m.outfit) }, [5, 11, 21].includes(m.target) ? m.target : 11, { score, mine: !m.mine, n: Math.max(0, Math.floor(Number(m.n) || 1)) });
+    }
     if (!this.other) return;
+    if (m.k === 'away') {
+      // 网页关了或者在刷新：马上让这边知道在等，等的时间照算
+      this.heard = Math.min(this.heard, now() - 5);
+      return;
+    }
     this.heard = now();
     if (m.k === 'ping') return this.away ? undefined : this.pipe.send({ k: 'pong', t: m.t });
     if (m.k === 'pong') {
-      this.line.trip = Math.max(0.01, Math.min(2, now() - m.t));
-      return this.on.lag(Math.min(0.5, this.line.trip));
+      this.line.time(now() - m.t);
+      return this.on.lag(this.line.lag);
     }
     if (m.k === 'bye') return this.lost();
     for (const said of this.line.hear(m)) {
       if (said.k === 'again') this.on.again();
+      else if (said.k === 'say') {
+        // 刷屏的不理
+        if (now() - this.said > 0.8) this.on.say(Math.floor(Number(said.line) || 0));
+        this.said = now();
+      }
       else this.on.wire(said);
     }
+  }
+
+  /** 对方刷新完回来了：把比分告诉他，两边都从下一个发球接着打。话从头编号 */
+  private welcome(back: string) {
+    const now_ = this.on.back(back !== this.lastBack);
+    if (!now_) return;
+    this.lastBack = back;
+    this.heard = now();
+    this.line = this.fresh();
+    this.pipe.send({ k: 'state', from: this.id, name: this.me.name, outfit: this.me.outfit, target: this.me.target, score: now_.score, mine: now_.mine, n: now_.n });
+  }
+
+  /** 不等了 */
+  giveUp() {
+    this.lost();
+  }
+
+  /** 说一句（第几句） */
+  say(n: number) {
+    if (this.other && this.theirs >= 2) this.line.send({ k: 'say', line: n });
+  }
+  get chatty() {
+    return this.theirs >= 2;
   }
 
   private lost(me = false) {
@@ -179,6 +309,14 @@ export class Room {
   send(m: Said) {
     this.line.send(m);
   }
+
+  /** 关网页和刷新分不出来：说一声“不在了”，位子留着，回来还能接着打 */
+  private hide = () => {
+    if (this.gone) return;
+    if (!this.other || this.theirs < 2) return this.leave();
+    this.mark();
+    this.pipe.send({ k: 'away' });
+  };
 
   private leave = () => {
     if (this.gone) return;
@@ -193,9 +331,10 @@ export class Room {
 
   private close() {
     this.gone = true;
+    sit(null);
     window.clearInterval(this.timer);
     window.clearInterval(this.again);
-    window.removeEventListener('pagehide', this.leave);
+    window.removeEventListener('pagehide', this.hide);
     document.removeEventListener('visibilitychange', this.look);
     // 等“再见”发出去
     window.setTimeout(() => this.pipe.close(), 400);
