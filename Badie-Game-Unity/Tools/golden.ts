@@ -10,6 +10,7 @@ import { type Body, base, move, newBody, timeTo } from '../../web/src/game/body.
 import { cloneOf, EVEN, type Habit, HabitLog, strengthOf } from '../../web/src/game/clone.ts';
 import { BACK_NAMES, BACKS, BODY, BODY_GROUPS, BUILDS, FRONT_NAMES, FRONTS, hairOf, hairs, pack, shuffle, shuffleBody, STREAKS, unpack, withBand, withBuild, withHair } from '../../web/src/game/features.ts';
 import { Course, pupil, teacher } from '../../web/src/game/course.ts';
+import { Drill, DRILLS, type DrillId, feeder, trainee } from '../../web/src/game/drills.ts';
 import { aimOf, padAim, standAt } from '../../web/src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../../web/src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../../web/src/game/line.ts';
@@ -557,10 +558,43 @@ function learn(seed: number, touch: boolean, clumsy: boolean) {
   return { seed, touch, clumsy, frames, steps, print: h >>> 0 };
 }
 
+/** 训练：一项一档练一次，按得忽早忽晚；地上那些球也搅进指纹 */
+function drill(id: DrillId, level: number, seed: number) {
+  const random = seeded(seed);
+  const hand = seeded(seed + 77);
+  const m = new Match(feeder(OPPONENTS[seed % 5]), { random, target: 99, human: trainee(humanSkill(ratingsOf(OUTFIT, {}), 'you'), id) });
+  const d = new Drill(m, id, level, random);
+  m.train(d);
+  let [h, frames, ball, late] = [1, 0, -1, 0];
+  for (; frames < 60 * 90 && !d.done; frames++) {
+    m.step(1 / 60);
+    for (const e of m.take()) d.take(e);
+    const z = d.zone;
+    h = print(h, m);
+    for (const b of m.loose) for (const x of [b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, flag(b.flight)]) h = stir(h, x);
+    if (z) for (const x of [z.r0, z.r1, z.d0, z.d1]) h = stir(h, x);
+    if (m.phase !== 'rally' || m.hitter !== -1 || m.me.swing || m.due === null) continue;
+    if (ball !== m.hitAt) {
+      ball = m.hitAt;
+      late = (hand() - 0.4) * 0.3;
+      if (hand() < 0.08) late = -9;
+    }
+    if (id === 'leap' && !m.me.leap && m.canJump) m.jump();
+    if (id === 'hold' && !m.me.held && m.due < 0.6 && m.lingers) m.pause();
+    if (m.due > 0.03 + late) continue;
+    const intent: Intent = id === 'smash' || id === 'leap' ? 'attack' : id === 'net' || id === 'block' || (z && z.d0 < 1) ? 'soft' : 'deep';
+    const mid = z ? (z.r0 + z.r1) / 2 : 0;
+    const side = Math.abs(mid) > 0.2 ? -Math.sign(mid) * 0.88 : 0;
+    m.press(intent, side, false, 0, m.choices ? spotOf(m.choices[intent], side, 0) : undefined, 0.45, 0);
+  }
+  return { id, level, seed, frames, hits: d.hits, faults: d.marks.map((k) => k.fault ?? 'none'), print: h >>> 0 };
+}
+
 export function* everything(small: boolean): Generator<object> {
   yield units(small);
   yield self();
   yield { kind: 'learn', runs: Array.from({ length: small ? 8 : 60 }, (_, i) => learn(i + 1, i % 2 === 0, i % 4 > 1)) };
+  yield { kind: 'drills', runs: DRILLS.flatMap(({ id }) => [1, 2, 3].flatMap((level) => Array.from({ length: small ? 1 : 12 }, (_, i) => drill(id, level, 100 * level + i)))) };
   yield lines(small);
   for (const s of setups(small)) {
     if ('pair' in s) yield* pair(...s.pair, s.loss, s.slow);

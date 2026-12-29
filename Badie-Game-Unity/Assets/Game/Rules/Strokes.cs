@@ -599,5 +599,18 @@ namespace Badie.Rules
             if (!done) Strongest(from, to, 45 * Deg, 30, into, out shot);
             return new Shot { Stroke = high ? Stroke.ServeHigh : Stroke.ServeLow, Intent = high ? Intent.Deep : Intent.Soft, V = shot.V, Flight = into, Target = target };
         }
+
+        /// <summary>多球：教练喂的一个球，想喂到哪就到哪，没有误差</summary>
+        public static Shot Toss(in Vec from, in Toss t, Flight into)
+        {
+            var far = from.Z > 0 ? -1 : 1;
+            var to = ToWorld(far, t.Target);
+            Launch shot;
+            var done = t.Intent == Intent.Deep ? Lob(from, to, (64 - 18 * t.Flat) * Deg, 90, into, out shot)
+                : t.Intent == Intent.Soft ? Flattest(from, to, into, out shot, 16, 0.14)
+                : Flattest(from, to, into, out shot, t.Speed, 0.06, -45, 6);
+            if (!done && !Lob(from, to, 60 * Deg, 60, into, out shot)) Strongest(from, to, 50 * Deg, 60, into, out shot);
+            return new Shot { Stroke = t.Intent == Intent.Deep ? Stroke.Lift : t.Intent == Intent.Soft ? Stroke.Net : Stroke.Smash, Intent = t.Intent, V = shot.V, Flight = into, Target = t.Target };
+        }
     }
 }

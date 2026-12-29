@@ -37,6 +37,7 @@ static class Program
                 beats = root.GetProperty("beats").EnumerateArray().Select((x) => x.GetUInt32()).ToArray();
             }
             else if (kind == "learn") learned = Learn.Run(root.GetProperty("runs"));
+            else if (kind == "drills") learned &= Drills.Run(root.GetProperty("runs"));
             else if (kind == "line") Lines.Run(root.GetProperty("steps"), line);
             else games.Add(new Replay(root));
         }
@@ -739,6 +740,61 @@ static class Learn
             else Go(Intent.Deep);
         }
         return (frames, steps, h);
+    }
+}
+
+static class Drills
+{
+    public static bool Run(JsonElement runs)
+    {
+        var (all, ok) = (0, 0);
+        foreach (var r in runs.EnumerateArray())
+        {
+            all++;
+            var id = Enum.Parse<DrillId>(r.GetProperty("id").GetString(), true);
+            var (level, seed) = (r.GetProperty("level").GetInt32(), r.GetProperty("seed").GetUInt32());
+            var (frames, p, print) = Play(id, level, seed);
+            var faults = p.Marks.Select((m) => m.Fault.ToString().ToLowerInvariant()).ToList();
+            var same = frames == r.GetProperty("frames").GetInt32() && p.Hits == r.GetProperty("hits").GetInt32() && faults.SequenceEqual(r.GetProperty("faults").EnumerateArray().Select((x) => x.GetString())) && print == r.GetProperty("print").GetUInt32();
+            if (same) ok++;
+            else Console.WriteLine($"  训练不一致：{id} 第 {level} 档 {seed}，{frames} 帧（该是 {r.GetProperty("frames").GetInt32()}），{string.Join(",", faults)}（该是 {string.Join(",", r.GetProperty("faults").EnumerateArray().Select((x) => x.GetString()))}）");
+        }
+        Console.WriteLine($"训练 {all} 遍，每一帧都一样 {ok} 遍");
+        return ok == all;
+    }
+
+    static (int, Practice, uint) Play(DrillId id, int level, uint seed)
+    {
+        Func<double> random = new Seeded(seed).Next, hand = new Seeded(seed + 77).Next;
+        var m = new Match(DrillRules.Feeder(RosterRules.Opponents[seed % 5]), new Options { Random = random, Target = 99, Human = DrillRules.Trainee(RosterRules.HumanSkill(RosterRules.RatingsOf(new Outfit(), default), "you"), id) });
+        var d = new Practice(m, id, level, random);
+        m.Train(d);
+        var (h, frames, ball, late) = (1u, 0, -1.0, 0.0);
+        for (; frames < 60 * 90 && !d.Done; frames++)
+        {
+            m.Step(1.0 / 60);
+            foreach (var e in m.Take()) d.Take(e);
+            var z = d.Lit();
+            h = SelfCheck.Print(h, m);
+            foreach (var b in m.Loose) foreach (var x in new[] { b.P.X, b.P.Y, b.P.Z, b.V.X, b.V.Y, b.V.Z, b.Flight != null ? 1 : 0 }) SelfCheck.Stir(ref h, x);
+            if (z is Zone q) foreach (var x in new[] { q.R0, q.R1, q.D0, q.D1 }) SelfCheck.Stir(ref h, x);
+            if (m.Phase != Phase.Rally || m.Hitter != -1 || m.Me.Swing != null || m.Due == null) continue;
+            if (ball != m.HitAt)
+            {
+                ball = m.HitAt;
+                late = (hand() - 0.4) * 0.3;
+                if (hand() < 0.08) late = -9;
+            }
+            if (id == DrillId.Leap && m.Me.Leap == 0 && m.CanJump) m.Jump();
+            if (id == DrillId.Hold && !m.Me.Held && m.Due < 0.6 && m.Lingers) m.Pause();
+            if (m.Due > 0.03 + late) continue;
+            var intent = id == DrillId.Smash || id == DrillId.Leap ? Intent.Attack : id == DrillId.Net || id == DrillId.Block || (z is Zone near && near.D0 < 1) ? Intent.Soft : Intent.Deep;
+            var mid = z is Zone a ? (a.R0 + a.R1) / 2 : 0;
+            var side = Math.Abs(mid) > 0.2 ? -Math.Sign(mid) * 0.88 : 0;
+            Spot? target = m.Choices is Choices s ? StrokesRules.SpotOf(s.Of(intent), side, 0) : (Spot?)null;
+            m.Press(intent, side, false, 0, target, 0.45, 0);
+        }
+        return (frames, d, h);
     }
 }
 

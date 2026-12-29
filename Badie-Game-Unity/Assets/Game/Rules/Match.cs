@@ -67,7 +67,7 @@ namespace Badie.Rules
     public struct GameEvent
     {
         public EventKind Kind;
-        /// <summary>Hit、Swing、Tape、Serve：谁；Point：谁得分；Over：谁赢</summary>
+        /// <summary>Hit、Swing、Tape、Serve：谁；Bounce：谁打的；Point：谁得分；Over：谁赢</summary>
         public int Side;
         public Vec P;
 
@@ -298,13 +298,46 @@ namespace Badie.Rules
         public double Deep;
     }
 
-    /// <summary>新手关：不算分，球照单子喂到你手里（Course.cs）</summary>
+    /// <summary>多球：教练手里的下一个球</summary>
+    public struct Toss
+    {
+        /// <summary>Deep 往后场挑，Soft 放网前，Attack 杀过来</summary>
+        public Intent Intent;
+        public Spot Target;
+        /// <summary>挑多平：0 又高又慢，1 又平又快</summary>
+        public double Flat;
+        /// <summary>杀多快，米/秒</summary>
+        public double Speed;
+        /// <summary>对面打完以后隔几秒出手</summary>
+        public double Gap;
+    }
+
+    /// <summary>飞着没人管的、落在地上的球：多球的时候一地都是</summary>
+    public struct Loose
+    {
+        public Vec P, V;
+        /// <summary>还在飞；null = 落地了</summary>
+        public Flight Flight;
+        public double From;
+        public int Side;
+        /// <summary>打在网上掉下来的</summary>
+        public bool Netted;
+    }
+
+    /// <summary>教练：不算分，球照单子喂到你手里（新手关 Course.cs，训练 Drills.cs）</summary>
     public interface ICoach
     {
         /// <summary>这一球谁发</summary>
         int Serves { get; }
         /// <summary>at：教练要在哪碰球；发球是 null。不给 = 这个球不接</summary>
         Feed? Feed(Vec? at);
+        /// <summary>多球：站在 Stand 一个接一个地喂，不等上一个落地</summary>
+        bool Multi { get; }
+        /// <summary>多球的下一个。不给 = 喂完了</summary>
+        Toss? Toss();
+        Spot Stand { get; }
+        /// <summary>两球之间缓多少力气</summary>
+        double Rest { get; }
     }
 
     /// <summary>三种打法各会打出什么球</summary>
@@ -503,6 +536,11 @@ namespace Badie.Rules
         public readonly bool Online;
         /// <summary>新手关：对面是教练</summary>
         public ICoach Coach;
+        /// <summary>多球：上一个还没落地的，和落了一地的</summary>
+        public readonly List<Loose> Loose = new List<Loose>(16);
+        /// <summary>多球：手上这个球已经落地了，等教练喂下一个</summary>
+        bool down;
+        Toss? loaded;
         /// <summary>还没发出去的话。发完要清空</summary>
         public readonly List<Wire> Wires = new List<Wire>(16);
         /// <summary>一来一回的网络时间，秒：藏在自己的球飞过去的那段里</summary>
@@ -511,7 +549,7 @@ namespace Badie.Rules
         double luck = 1;
 
         /// <summary>球路轮着用这几块：正在飞的、事件里还有人在看的，不会马上被盖掉</summary>
-        readonly Flight[] flights = { new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight() };
+        readonly Flight[] flights = { new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight(), new Flight() };
         int turn;
         /// <summary>电脑想象一拍用的</summary>
         readonly Flight dream = new Flight();
@@ -529,6 +567,15 @@ namespace Badie.Rules
             if (options.Online && !options.First) Server = -1;
             SetUp();
         }
+
+        /// <summary>换成训练：教练先站好，从他开始</summary>
+        public void Train(ICoach coach)
+        {
+            Coach = coach;
+            Server = -1;
+            SetUp();
+        }
+        public bool Multi => Coach != null && Coach.Multi;
 
         public Fighter Who(int side) => side == 1 ? Me : Foe;
         public int Score(int side) => side == 1 ? mine : theirs;
@@ -552,6 +599,7 @@ namespace Badie.Rules
         /// <summary>这一分该站哪：发球方得分是双数站右半场，接发球的人在斜对角的发球区里</summary>
         public Spot StandFor(int side)
         {
+            if (Multi) return side == 1 ? new Spot(0, 3.6) : Coach.Stand;
             var right = Score(Server) % 2 == 0 ? 1 : -1;
             return side == Server ? new Spot(right * 0.95, 2.9) : new Spot(right * 1.2, 3.6);
         }
@@ -920,6 +968,17 @@ namespace Badie.Rules
                 var there = Walk(dt);
                 Wait = there ? Wait - dt : Max(Wait, 0.2);
                 ShuttleP = ServeFrom();
+                if (Multi)
+                {
+                    if (Wait > 0) return;
+                    Phase = Phase.Rally;
+                    Flight = Fly(ShuttleP, default, NextFlight());
+                    Hitter = 1;
+                    HitAt = Clock;
+                    down = taped = true;
+                    Load(0.5);
+                    return;
+                }
                 if (Online && Server == -1)
                 {
                     // 等对方的球发过来
@@ -930,6 +989,8 @@ namespace Badie.Rules
                 {
                     var server = Who(Server);
                     var ask = Coach?.Feed(null);
+                    // 练完了，不发了
+                    if (Coach != null && ask == null) return;
                     var high = random() < (server.Skill.Sense > 0.5 ? 0.3 : 0.72);
                     if (ask is Feed feed)
                     {
@@ -955,6 +1016,21 @@ namespace Badie.Rules
             }
             var f = Flight;
             var t = Since;
+            if (Multi)
+            {
+                Tumble(dt);
+                if (Hitter == 1 && Foe.Swing is Swing next && t >= next.T)
+                {
+                    FeedOne();
+                    return;
+                }
+                if (down)
+                {
+                    RollOn(ref ShuttleP, ref ShuttleV, dt);
+                    Run(dt);
+                    return;
+                }
+            }
 
             // 过网那一下：下网、擦网
             if (!taped && f.Crossing is double crossing && t >= crossing && f.Clearance is double clearance && (cord || clearance < 0.012))
@@ -986,14 +1062,15 @@ namespace Badie.Rules
                     else Run(dt);
                     return;
                 }
-                Land();
+                if (Multi) Drop();
+                else Land();
                 return;
             }
             var now = At(f, t);
             ShuttleP = now.P;
             ShuttleV = now.V;
 
-            if (!settled)
+            if (!settled && !(Multi && Hitter == 1))
             {
                 var receiver = Who(-Hitter);
                 if (Auto(receiver.Side)) Think(receiver);
@@ -1005,6 +1082,86 @@ namespace Badie.Rules
                 }
             }
             Run(dt);
+        }
+
+        // ———— 多球
+
+        /// <summary>教练拿起下一个球，wait 秒以后打。等自己这一拍过了网再出手</summary>
+        void Load(double? wait = null)
+        {
+            Foe.Contact = null;
+            Foe.Swing = null;
+            loaded = Coach.Toss();
+            if (!(loaded is Toss toss)) return;
+            var grip = toss.Intent == Intent.Attack ? Grip.Over : Grip.Fore;
+            var stand = Coach.Stand;
+            ref readonly var pose = ref PoseOf(grip);
+            var p = ToWorld(-1, new Spot(stand.R + Foe.Body.Hand * pose.Lr, stand.D - pose.Ld), toss.Intent == Intent.Attack ? 2.5 : 0.95);
+            var t = Max(wait ?? toss.Gap, down ? 0 : (Flight?.Crossing ?? 0) + 0.06);
+            Foe.React = 0.1;
+            Foe.Contact = new Contact { T = t, P = p, Grip = grip, Spot = stand, Spare = 0.3 };
+            Foe.Swing = new Swing { Intent = toss.Intent, Quality = 1, T = t };
+        }
+
+        /// <summary>教练出手：场上那个球随它去</summary>
+        void FeedOne()
+        {
+            var p = Foe.Contact.Value.P;
+            if (Flight != null) Loose.Add(new Loose { P = ShuttleP, V = ShuttleV, Flight = down ? null : Flight, From = HitAt, Side = Hitter, Netted = settled });
+            if (Loose.Count > 14) Loose.RemoveAt(0);
+            down = settled = false;
+            Rest(ref Me.Body, Coach.Rest);
+            Fire(Foe, StrokesRules.Toss(p, loaded.Value, NextFlight()), p, 1, 0, false, false, null, null);
+        }
+
+        /// <summary>手上这个球落地了。没接到的：教练接着喂</summary>
+        void Drop()
+        {
+            var f = Flight;
+            Touch(f, Hitter, settled);
+            Bounce(f.Land, f.Samples[f.Count - 1].V);
+            down = true;
+            if (Hitter == 1) return;
+            Hitter = 1;
+            HitAt = Clock;
+            Streak = 0;
+            Me.Contact = null;
+            Me.Swing = null;
+            Me.Dive = false;
+            Me.Last = Intent.None;
+            Me.Wish = null;
+            taped = true;
+            Load();
+        }
+
+        void Touch(Flight f, int side, bool netted)
+        {
+            var p = f.Land;
+            var near = Min(Abs(Court.HalfSingles - Abs(p.X)), Abs(Court.HalfLength - Abs(p.Z)));
+            events.Add(new GameEvent { Kind = EventKind.Bounce, Side = side, P = p, In = !netted && Inside(p, -side), Near = near, Speed = Speed(f.Samples[f.Count - 1].V) });
+        }
+
+        /// <summary>场上没人管的那些球</summary>
+        void Tumble(double dt)
+        {
+            for (var i = 0; i < Loose.Count; i++)
+            {
+                var b = Loose[i];
+                if (b.Flight == null) RollOn(ref b.P, ref b.V, dt);
+                else if (Clock - b.From >= b.Flight.End)
+                {
+                    Touch(b.Flight, b.Side, b.Netted);
+                    Landed(b.Flight.Land, b.Flight.Samples[b.Flight.Count - 1].V, out b.P, out b.V);
+                    b.Flight = null;
+                }
+                else
+                {
+                    var now = At(b.Flight, Clock - b.From);
+                    b.P = now.P;
+                    b.V = now.V;
+                }
+                Loose[i] = b;
+            }
         }
 
         /// <summary>走到发球、接发球的位置。都站好了返回 true</summary>
@@ -1240,6 +1397,11 @@ namespace Badie.Rules
                 Kind = EventKind.Hit, Side = f.Side, Shot = shot, Grip = grip, P = p, Kmh = kmh, Clean = quality > 0.9 ? Clean.Clean : quality > 0.6 ? Clean.Good : Clean.Rough, Quality = quality, Stretch = stretch,
                 Dive = dive, Off = off, Cut = cut, Held = held, Hard = hard, Late = (shot.Stroke == Stroke.Smash || shot.Stroke == Stroke.JumpSmash) && set < 0.25,
             });
+            if (Multi && other == Foe)
+            {
+                Load();
+                return;
+            }
             Guess(other, shot, held, shown, new Threat { From = ToLocal(f.Side, p).D, Jump = shot.Stroke == Stroke.JumpSmash, Spring = SpringOf(f.Skill.Jump), Quality = quality, Ready = set, Speed = speed, Close = cut || shot.Stroke == Stroke.Kill });
             Read(other);
             var latest = Shots[Shots.Count - 1];
@@ -1668,6 +1830,7 @@ namespace Badie.Rules
         void Deflect(in Vec p, bool over)
         {
             var dir = -Hitter;
+            var gone = Since;
             // 擦网翻过去：几乎没有前进速度，贴着网掉；没过去：贴着网滑下来
             var v = over ? new Vec((Roll() - 0.5) * 0.7, 0.9 + Roll() * 0.5, dir * (0.75 + Roll() * 0.5)) : new Vec((Roll() - 0.5) * 0.4, -0.2, -dir * 0.45);
             var from = new Vec(p.X, over ? Max(p.Y, 1.55) : p.Y, over ? dir * 0.03 : -dir * 0.04);
@@ -1678,6 +1841,16 @@ namespace Badie.Rules
             ShuttleP = from;
             ShuttleV = v;
             Tumbling = over;
+            if (Multi && Hitter == 1)
+            {
+                if (Foe.Contact is Contact c && Foe.Swing is Swing s)
+                {
+                    c.T = s.T = Max(0.2, s.T - gone);
+                    Foe.Contact = c;
+                    Foe.Swing = s;
+                }
+                return;
+            }
             if (over)
             {
                 var receiver = Who(-Hitter);
@@ -1698,10 +1871,8 @@ namespace Badie.Rules
                 last.To = p;
                 Shots[Shots.Count - 1] = last;
             }
-            var near = Min(Abs(Court.HalfSingles - Abs(p.X)), Abs(Court.HalfLength - Abs(p.Z)));
-            var v = f.Samples[f.Count - 1].V;
-            events.Add(new GameEvent { Kind = EventKind.Bounce, P = p, In = good, Near = near, Speed = Speed(v) });
-            Bounce(p, v);
+            Touch(f, Hitter, settled);
+            Bounce(p, f.Samples[f.Count - 1].V);
             if (Online && Hitter == 1)
             {
                 Settle();
@@ -1710,17 +1881,17 @@ namespace Badie.Rules
             Point(good ? Hitter : far, good, null);
         }
 
-        void Bounce(in Vec p, in Vec v)
+        void Bounce(in Vec p, in Vec v) => Landed(p, v, out ShuttleP, out ShuttleV);
+
+        /// <summary>球托先着地：弹起来一点点，滚两下</summary>
+        static void Landed(Vec p, Vec v, out Vec at, out Vec go)
         {
-            // 球托先着地：弹起来一点点，滚两下
-            ShuttleP = new Vec(p.X, 0.03, p.Z);
-            ShuttleV = new Vec(v.X * 0.22, Min(1.5, Abs(v.Y) * 0.24), v.Z * 0.22);
+            at = new Vec(p.X, 0.03, p.Z);
+            go = new Vec(v.X * 0.22, Min(1.5, Abs(v.Y) * 0.24), v.Z * 0.22);
         }
 
-        void Drift(double dt)
+        static void RollOn(ref Vec p, ref Vec v, double dt)
         {
-            ref var p = ref ShuttleP;
-            ref var v = ref ShuttleV;
             if (p.Y > 0.03 || v.Y > 0.2)
             {
                 v.Y -= 9.81 * dt;
@@ -1744,6 +1915,11 @@ namespace Badie.Rules
                 p.X += v.X * dt;
                 p.Z += v.Z * dt;
             }
+        }
+
+        void Drift(double dt)
+        {
+            RollOn(ref ShuttleP, ref ShuttleV, dt);
             for (var i = 0; i < 2; i++)
             {
                 var f = i == 0 ? Me : Foe;
@@ -1798,7 +1974,7 @@ namespace Badie.Rules
             }
             // 21 分制打到 11 分，照规则歇一分钟
             var pause = Target >= 21 && Math.Max(mine, theirs) == 11 && Server == (mine > theirs ? 1 : -1) && Math.Min(mine, theirs) < 11;
-            var part = pause ? 2.5 : Coach != null ? 9 : 1;
+            var part = pause ? 2.5 : Coach != null ? Coach.Rest : 1;
             Rest(ref Me.Body, part);
             Rest(ref Foe.Body, part);
             if (Coach != null) Server = Coach.Serves;

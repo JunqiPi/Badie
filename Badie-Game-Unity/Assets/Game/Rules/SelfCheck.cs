@@ -51,7 +51,7 @@ namespace Badie.Rules
         }
 
         /// <summary>把一个数的六十四位搅进去。−0 当 0，没有的当 −12345</summary>
-        static void Stir(ref uint h, double x)
+        public static void Stir(ref uint h, double x)
         {
             var bits = BitConverter.DoubleToInt64Bits(x + 0.0);
             unchecked
@@ -61,7 +61,7 @@ namespace Badie.Rules
                 h ^= h >> 13;
             }
         }
-        static void Stir(ref uint h, bool b) => Stir(ref h, b ? 1.0 : 0.0);
+        public static void Stir(ref uint h, bool b) => Stir(ref h, b ? 1.0 : 0.0);
 
         /// <summary>比赛的指纹：两个人和球的全部状态。先后和 golden.ts 里的 print 一项对一项</summary>
         public static uint Print(uint h, Match m)

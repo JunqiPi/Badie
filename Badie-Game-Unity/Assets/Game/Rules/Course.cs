@@ -49,6 +49,10 @@ namespace Badie.Rules
         // ———— 教练
 
         public int Serves => Step == Step.Serve ? 1 : -1;
+        public bool Multi => false;
+        public Toss? Toss() => null;
+        public Spot Stand => default;
+        public double Rest => 9;
 
         public Feed? Feed(Vec? at)
         {
