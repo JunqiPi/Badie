@@ -53,13 +53,13 @@ try {
     await page.locator('.game-strings').getByRole('radio', { name: /^Boom/ }).click();
     await page.getByRole('link', { name: 'Sign in to buy players and gear' }).waitFor();
     // 不花钱的那种，没登录也能穿；跳过也算穿好
-    await page.locator('.game-strings').getByRole('radio', { name: /^House/ }).click();
+    await page.locator('.game-strings').getByRole('radio', { name: /^Basic/ }).click();
     await page.getByLabel('Tension').fill('21');
     await page.getByRole('button', { name: 'String' }).click();
     await page.getByRole('button', { name: 'Skip' }).click();
-    await page.getByText('House · 21 lb').waitFor();
+    await page.getByText('Basic · 21 lb').waitFor();
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.getByRole('button', { name: /House · 21 lb/ }).waitFor();
+    await page.getByRole('button', { name: /Basic · 21 lb/ }).waitFor();
     await context.close();
   }
 

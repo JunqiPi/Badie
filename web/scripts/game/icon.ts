@@ -99,9 +99,10 @@ async function make(o: Shot) {
   man.racket.visible = false;
   man.face.draw(o.mood, o.open ?? 1, 0);
   const camera = new THREE.PerspectiveCamera(16, 1, 0.05, 50);
-  const head = man.root.localToWorld(man.at?.[B.Head]?.clone?.() ?? new THREE.Vector3(0, 1.35, 0));
-  camera.position.set(o.x, head.y + o.y + 0.06, o.far);
-  camera.lookAt(o.x, head.y + o.y, 0);
+  // 头有多高：这个身高的人站在原点，下巴大约在这里
+  const chin = 1.35;
+  camera.position.set(o.x, chin + o.y + 0.06, o.far);
+  camera.lookAt(o.x, chin + o.y, 0);
   renderer.render(scene, camera);
   c.drawImage(renderer.domElement, 0, 0);
   scene.remove(man.root);
