@@ -385,6 +385,8 @@ function quintic(x0: number, v0: number, T: number, t: number) {
   return ((((A * t + B2) * t + C) * t + a0 / 2) * t + v0) * t + x0;
 }
 
+/** 缩小了的人腿短，常常伸到头：最后这一截慢慢停 */
+const SOFT = SIZE === 1 ? 0 : 0.03;
 /** 两段反解：让末端到 goal，弯的方向照原来的。返回够不够得着 */
 function reach(a: Athlete, i0: number, i1: number, i2: number, goal: THREE.Vector3, prefer?: THREE.Vector3) {
   const p0 = a.pos[i0];
@@ -1346,7 +1348,18 @@ export class Mover {
     const a = this.figure;
     const foot = k ? B.LeftFoot : B.RightFoot;
     const toe = k ? B.LeftToeBase : B.RightToeBase;
-    reach(a, k ? B.LeftLeg : B.RightLeg, k ? B.LeftShin : B.RightShin, foot, at, V(0, 0, 1).applyQuaternion(a.rot[foot]));
+    const leg = k ? B.LeftLeg : B.RightLeg;
+    const shin = k ? B.LeftShin : B.RightShin;
+    if (SOFT) {
+      // 快伸直时慢慢停下来：够不着的脚直接拽直，膝盖会一帧弹直、下一帧又弯
+      const line = at.sub(a.pos[leg]);
+      const d = line.length();
+      const all = a.rest[leg].distanceTo(a.rest[shin]) + a.rest[shin].distanceTo(a.rest[foot]);
+      const from = all * (1 - SOFT);
+      if (d > from) line.multiplyScalar((all - (all - from) * Math.exp((from - d) / (all - from))) / d);
+      at.add(a.pos[leg]);
+    }
+    reach(a, leg, shin, foot, at, V(0, 0, 1).applyQuaternion(a.rot[foot]));
     a.pos[toe].copy(a.rest[toe]).sub(a.rest[foot]).applyQuaternion(a.rot[foot]).add(a.pos[foot]);
     this.ankle[k].copy(a.pos[foot]);
   }

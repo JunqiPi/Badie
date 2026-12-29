@@ -1096,11 +1096,21 @@ namespace Badie.Motion
         }
 
         /// <summary>这条腿踩到 at</summary>
-        void Tread(int k, in V3 at)
+        void Tread(int k, V3 at)
         {
             var a = Figure;
-            int foot = feetBones[k], toe = toeBones[k];
-            Limb.Reach(a, legBones[k], shinBones[k], foot, at, V3.Front.Turn(a.Rot[foot]));
+            int foot = feetBones[k], toe = toeBones[k], leg = legBones[k], shin = shinBones[k];
+            if (Rules.Style.Size != 1)
+            {
+                // 缩小了的人腿短，常常伸到头：最后这一截慢慢停，不然膝盖一帧弹直、下一帧又弯
+                var line = at - a.Pos[leg];
+                var d = Math.Sqrt(line.LengthSq);
+                var all = V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot]);
+                var soft = all * 0.03;
+                var from = all - soft;
+                if (d > from) at = a.Pos[leg] + line * ((all - soft * Exp((from - d) / soft)) / d);
+            }
+            Limb.Reach(a, leg, shin, foot, at, V3.Front.Turn(a.Rot[foot]));
             a.Pos[toe] = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]) + a.Pos[foot];
             ankle[k] = a.Pos[foot];
         }
