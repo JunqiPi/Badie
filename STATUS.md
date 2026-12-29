@@ -458,7 +458,7 @@
 - 观众和裁判在 `scene/seated.ts`；特写、奖杯、穿线机、头像（`icons/faces.webp`）、入口封面（`pop/poster*.webp`）都换了。
 - 头像和小图：`node scripts/game/styles.mjs pop`；封面：`scripts/game/film.mjs`，参数见 `film.ts` 的注释。
 - 新画风里的按钮：主色黄（#ffd322）配橙边，次要的奶油色配紫边，对手用粉（#ff5a9d）。网页在 `global.css` 最后一段（要写在图层外面才生效），手机版在 `App/Ui.cs` 的 `Tone`。旧画风还是荧光绿。
-- App 图标用新女主角的脸：在 `web/` 下跑 `node scripts/game/icon.mjs 输出目录` 出黄、紫、绿三张，选中的存成 `Badie-Game-Unity/Assets/Game/Editor/Store/icon.png`（不能带透明）。
+- App 图标和商店图的人物是画的（用户 2026-12-29 选定的画法）：图标是 `Badie-Game-Unity/Assets/Game/Editor/Store/icon.png`（紫底、1024、不能带透明）；六个抠好底的人物和标题字在 `Badie-Game-Unity/Store/art/`，`Store/frames.mjs` 把它们和游戏截图排成七张。`web/scripts/game/icon.mjs` 是用 3D 模型出图标的旧办法，留着备用。
 - 19 个球员和教练都照目标图做了模型（头发、衣服、体型、表情），手机版（Unity）一样，默认就是新画风。做法和容易做坏的地方见 `docs/character-art.md`。
 - 没做：真手机上量帧数。
 
