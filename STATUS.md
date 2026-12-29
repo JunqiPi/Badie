@@ -457,7 +457,8 @@
 - 场上的人缩到 `SIZE = 0.86`，球拍不缩；`LOOK=pop node scripts/game/motion.mjs` 量够不够得到球、脚滑不滑。
 - 观众和裁判在 `scene/seated.ts`；特写、奖杯、穿线机、头像（`icons/faces.webp`）、入口封面（`pop/poster*.webp`）都换了。
 - 头像和小图：`node scripts/game/styles.mjs pop`；封面：`scripts/game/film.mjs`，参数见 `film.ts` 的注释。
-- 没做：手机上量帧数；iPhone 版（Unity）正在搬。
+- 19 个球员和教练都照目标图做了模型（头发、衣服、体型、表情），手机版（Unity）一样，默认就是新画风。做法和容易做坏的地方见 `docs/character-art.md`。
+- 没做：真手机上量帧数；新发型、新衣服还没放进捏人选项。
 
 ### 球员换成新模型（2026-12-28，分支 `claude/game-real-motion`，没推 main）
 
