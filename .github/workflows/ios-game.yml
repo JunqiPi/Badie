@@ -103,6 +103,9 @@ jobs:
           # 打过一阵的人：中文，竖着打到杀球特写，横过来接着打完一局五分的，出成绩单
           run played 1240,4,5 "wait 5; shot home; tap Play {name}; wait 1; tap Play {name}; until rally; shot rally; until cut; shot cut; turn left; until rally; shot lying; turn portrait; until over; wait 2; shot over; tap Back; wait 2; turn left; shot home-lying" \
             -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+          # 换线：买一卷，按住拉一半，跳过，看穿好的；锦标赛：直接打决赛，夺冠
+          run gear 5000,4,5 "wait 4; tap Locker; wait 1; tap Racket; wait 1; shot racket; tap Change strings and tension; wait 1.5; tap Boom; wait 1; shot strings; tap Buy for {n} points; wait 1; hold 195,300 4; shot pull; tap Skip; wait 2; shot strung"
+          run cup 5000,4,5 "wait 4; cup city 2; tap Tournament; wait 1.5; shot draw; tap Final · {name}; until rally; lead 4 0; until over; wait 2; shot champion"
           # 真的用手指点：首页 → 捏人 → 上场，挥拍，横过来再挥。游戏自己不动，只记点到了什么
           touch=(-project Badie-Game-Unity/Tools/touch/Touch.xcodeproj -scheme Touch -destination "id=$PHONE" -derivedDataPath build-touch)
           if xcodebuild build-for-testing "${touch[@]}" > out/touch-build.log 2>&1; then
