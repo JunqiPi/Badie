@@ -2,7 +2,9 @@
 
 import * as THREE from 'three';
 import type { CupId } from '../cup.ts';
-import { INK, inked, toon } from './toon.ts';
+import { POP } from '../style.ts';
+import { plum } from './pop.ts';
+import { INK, inked, lined, toon } from './toon.ts';
 
 const METAL: Record<CupId, [body: string, shade: string, trim: string]> = {
   city: ['#f0a06a', '#b0708a', '#ffd9b8'],
@@ -33,9 +35,10 @@ export class Prize {
     this.group.visible = false;
     const lathe = (p: [number, number][]) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), 36);
     const add = (g: THREE.BufferGeometry, at: 0 | 2 | null, width: number, place?: (m: THREE.Mesh) => void) => {
+      if (POP) lined(g);
       const mat = toon(at === null ? '#2b2733' : '#ffd23f', { gloss: at === null ? 0.3 : 0.85 });
       if (at !== null) this.tint.push({ mat, at });
-      for (const m of [new THREE.Mesh(g, mat), new THREE.Mesh(g, inked(width))]) {
+      for (const m of [new THREE.Mesh(g, mat), new THREE.Mesh(g, POP ? plum(width * 2.1) : inked(width))]) {
         place?.(m);
         m.castShadow = m.material === mat;
         this.group.add(m);

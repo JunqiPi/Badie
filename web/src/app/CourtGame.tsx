@@ -120,6 +120,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const pace = useRef({ from: 0, last: 0, frames: 0 });
 
   const [ready, setReady] = useState(false);
+  /** 自己的头像（新画风） */
+  const [selfie, setSelfie] = useState('');
   const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState(false);
   /** 系统把画面收走了，过了两秒还没还回来 */
@@ -266,6 +268,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         onEvent: (e) => handler.current(e),
         onFrame: (x) => onFrame.current(x),
         onCut: (c) => onCut.current(c),
+        onFace: setSelfie,
         onLost: (gone) => lost.current(gone),
       });
       await s.load('/game/', '#ffe36e');
@@ -1531,6 +1534,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       )}
       {mode === 'locker' && (
         <Locker
+          selfie={selfie}
           outfit={progress.outfit} trying={trying} target={progress.target} save={account.save} points={account.points} signedIn={account.signedIn}
 richest={richest}
           rival={rival} beaten={progress.beaten} onRival={setRival}

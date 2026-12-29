@@ -114,6 +114,26 @@ void main() {
   gl_FragColor = out_;
 }`;
 
+/** 头像：主色底、网点、人。画在画面左下角一小块，马上抄走，下一笔就被盖掉 */
+const stamp = /* glsl */ `
+uniform sampler2D shot;
+uniform vec3 tint;
+varying vec2 at;
+void main() {
+  vec2 uv = at * 0.5 + 0.5;
+  vec2 cell = uv * 13.0;
+  cell.x += step(1.0, mod(cell.y, 2.0)) * 0.5;
+  float far = uv.x * 0.55 + (1.0 - uv.y) * 0.55;
+  vec3 c = mix(tint, mix(tint, vec3(1.0), 0.34), smoothstep(0.05, -0.05, length(fract(cell) - 0.5) - 0.46 + far * 0.5));
+  // 人往下挪一点，头顶不顶边
+  vec4 s = texture2D(shot, (uv - vec2(0.5, 0.46)) * 0.92 + 0.5);
+  vec3 lit = s.a > 0.001 ? s.rgb / s.a : vec3(0.0);
+  #ifdef TONE_MAPPING
+    lit = toneMapping(lit);
+  #endif
+  gl_FragColor = vec4(mix(c, sRGBTransferOETF(vec4(lit, 1.0)).rgb, s.a), 1.0);
+}`;
+
 /** 切进来、退出去各几秒 */
 const ENTER = 0.1;
 const LEAVE = 0.14;
@@ -225,6 +245,28 @@ export class CutIn {
     who.pos.forEach((v, i) => v.copy(place[i]));
     who.apply();
     who.hair.place();
+  }
+
+  /** 给这个人拍一张方头像，返回图片地址。要在画正式画面之前调 */
+  snap(renderer: THREE.WebGLRenderer, scene: THREE.Scene, who: Athlete, tint: string): string {
+    const size = 128;
+    who.face.draw('calm', 1, 0);
+    this.shoot(renderer, scene, who, 1, 'finish');
+    const { r, g, b } = new THREE.Color(tint).convertLinearToSRGB();
+    const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader: stamp, depthTest: false, depthWrite: false, uniforms: { shot: { value: this.target.texture }, tint: { value: new THREE.Vector3(r, g, b) } } });
+    const quad = this.scene.children[0] as THREE.Mesh;
+    quad.material = material;
+    const k = renderer.getPixelRatio();
+    const was = renderer.getViewport(new THREE.Vector4());
+    renderer.setViewport(0, 0, size / k, size / k);
+    renderer.render(this.scene, this.flat);
+    renderer.setViewport(was);
+    quad.material = this.material;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    c.getContext('2d')!.drawImage(renderer.domElement, 0, renderer.domElement.height - size, size, size, 0, 0, size, size);
+    material.dispose();
+    return c.toDataURL('image/webp', 0.9);
   }
 
   /** mine：我在右边、朝左看；对手反过来 */

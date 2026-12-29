@@ -1,6 +1,7 @@
 // 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
 import type * as THREE from 'three';
 import type { CutIn, CutKind } from '../../src/game/scene/cutin.ts';
+import type { CupId } from '../../src/game/cup.ts';
 import { CAST } from '../../src/game/scene/pop.ts';
 import { Match, learn } from '../../src/game/match.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
@@ -39,6 +40,11 @@ if (q.has('find')) for (let left = num('nth', 1), i = 0; found < 0 && i < 200 / 
   stage.tick(step);
   if (hits.slice(was).some((h) => h.includes('自己') && h.includes(`"stroke":"${q.get('find')}`)) && --left === 0) found = clock;
 }
+// win=舞的名字：打完以后的庆祝（side=-1 是输），cup=city|national|masters 带奖杯；enter：出场
+if (q.has('win')) await stage.rehearse();
+if (q.has('win')) stage.celebrate(num('side', 1) as 1 | -1, q.get('win')!, q.get('cup') as CupId | null);
+if (q.has('enter')) stage.enter(() => {});
+for (let i = 0; i < num('then', 0) / step; i++, clock += step) stage.tick(step);
 Object.assign(window, {
   stage, match, hits, found,
   // cut=smash|save|finish：切一张特写进来；side=-1 是对面的

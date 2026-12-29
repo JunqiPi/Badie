@@ -427,6 +427,9 @@ export const outline = (width = 2.6) =>
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: new THREE.Color(INK) }, width: { value: width }, least: { value: 0.42 } }]),
   });
 
+/** 描边要这一条：每个点推多远。圆柱方块这些现成的形状没有 */
+export const lined = <T extends THREE.BufferGeometry>(g: T): T => (g.setAttribute('line', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(1), 1)), g);
+
 /** merge 会复制一份，屏幕尺寸要在外面挂回同一个 */
 export const inked = (width?: number) => {
   const m = outline(width);

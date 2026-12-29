@@ -50,6 +50,8 @@ export interface StageOptions {
   onFrame?(stage: Stage): void;
   /** 切特写了：谁、哪一拍、多少秒 */
   onCut?(cut: { kind: CutKind; mine: boolean; stroke: Stroke; kmh: number; long: number; shape: CutIn['shape'] }): void;
+  /** 新画风：玩家自己的人换了样子，头像重拍了一张 */
+  onFace?(url: string): void;
   /** 手机切到后台、内存紧张时，系统会把画面收走：gone = 没了；之后多半会还回来 */
   onLost?(gone: boolean): void;
 }
@@ -380,7 +382,7 @@ export class Stage {
     if (!cheers || !match) return 0;
     if (cup) {
       if (!this.prize) this.scene.add((this.prize = new Prize()).group);
-      this.prize.show(cup, -win * 0.72, win * 1.95, win);
+      this.prize.show(cup, -win * (POP ? 1.08 : 0.72), win * (POP ? 2.3 : 1.95), win);
     }
     const dance = cheers.dances.find((d) => d.id === id) ?? cheers.dances.find((d) => !d.lose)!;
     this.me.reset();
@@ -516,7 +518,15 @@ export class Stage {
     this.me.figure.dress(POP ? toy(lookOf(outfit), { shirt: outfit.shirt !== 'own', shoes: outfit.shoes !== 'court' }) : lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
     this.rackets[0].paint(colorsOf(outfit.racket, outfit.string));
+    if (!POP || outfit.player !== 'you' || !this.o.onFace) return;
+    // 发型和衣服到齐了，下一帧顺手拍张头像
+    const { figure } = this.me;
+    const look = JSON.stringify(figure.look);
+    if (look === this.faced) return;
+    void Promise.all([figure.hair.ready, figure.clothed]).then(() => (this.snapping = look));
   }
+  private faced = '';
+  private snapping = '';
 
   /** 把穿线机推到人前面，球拍夹上去；传空就收走 */
   stringing(outfit: Outfit | null) {
@@ -1179,6 +1189,14 @@ export class Stage {
   }
 
   render() {
+    if (this.snapping && this.view === 'locker') {
+      const { figure } = this.me;
+      if (JSON.stringify(figure.look) === this.snapping) {
+        this.faced = this.snapping;
+        this.o.onFace?.(this.cut.snap(this.renderer, this.scene, figure, figure.look.accent ?? '#fc4f90'));
+      }
+      this.snapping = '';
+    }
     // 近景用全的模型；打球的时候，网那边的人和弱机器上的自己用省面数的，看不出差别
     const close = Boolean(this.party || this.entry || this.replaying || this.view === 'locker');
     this.foe.figure.lite = !close;

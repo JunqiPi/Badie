@@ -29,7 +29,9 @@ try {
   const shot = async () => Buffer.from((await page.evaluate(() => window.next())).split(',')[1], 'base64');
   // 特写切进来以后拍
   if (q.has('cut')) await page.evaluate(() => { window.cutin(); window.next(10); });
-  if (out === 'hits') console.log((await page.evaluate(() => window.hits)).join('\n'));
+  // info：一帧画多少个三角形、多少次
+  if (out === 'info') console.log(await page.evaluate(() => { window.next(3); const { render: r, memory: m } = window.stage.renderer.info; return JSON.stringify({ triangles: r.triangles, calls: r.calls, geometries: m.geometries, textures: m.textures }); }));
+  else if (out === 'hits') console.log((await page.evaluate(() => window.hits)).join('\n'));
   else if (/\.jpg$/.test(out)) writeFileSync(out, await shot());
   else {
     const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(fps), '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });

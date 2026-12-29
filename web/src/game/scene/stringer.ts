@@ -3,7 +3,8 @@
 
 import * as THREE from 'three';
 import { FRAME_P, HEAD_Y, makeRacket, type RacketColors, RX, RY } from './gear.ts';
-import { inked, toon } from './toon.ts';
+import { POP } from '../style.ts';
+import { inked, lined, toon } from './toon.ts';
 import { CROSSES, MAINS, PULLS } from '../strings.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -102,14 +103,14 @@ export class Stringer {
   private ray = new THREE.Raycaster();
 
   constructor() {
-    const ink = inked(2.4);
-    const thin = inked(1.6);
+    const ink = inked(POP ? 4.4 : 2.4);
+    const thin = inked(POP ? 3 : 1.6);
     const add = (to: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, at = V(), line: THREE.Material | null = ink) => {
       const mesh = new THREE.Mesh(g, m);
       mesh.position.copy(at);
       mesh.castShadow = mesh.receiveShadow = true;
       to.add(mesh);
-      if (line) mesh.add(new THREE.Mesh(g, line));
+      if (line) mesh.add(new THREE.Mesh(POP ? lined(g) : g, line));
       return mesh;
     };
     const body = toon('#7b5cff', { gloss: 0.4 });

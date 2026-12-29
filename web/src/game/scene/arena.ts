@@ -296,6 +296,9 @@ function boards(accent: string) {
   return { group, wear, lit };
 }
 
+/** 镜头退进自己这头的看台时，这头的观众不画：方一点的屏幕上后脑勺会挡住底线 */
+const NEAR = 'if (cameraPosition.z > 10.5 && instanceMatrix[3].z > 11.) transformed = vec3(0., -9., 0.);';
+
 /** 看台：四面台阶、座椅、观众。观众是一个网格画很多遍，颜色每人不同，起伏在着色器里做。球迷手里拿充气棒，喝彩时有手机闪光 */
 export class Stands {
   group = new THREE.Group();
@@ -403,6 +406,7 @@ export class Stands {
           transformed.y += excite * max(0., beat) * .16 * step(.35, aPhase) + .006 * sin(time * 1.4 + aPhase * 30.);
           // 兴奋时手举起来
           ${POP ? '// 三种发型，每个人只留一种，其余的缩成一点\n          float cut = 1. + floor(fract(aPhase * 13.7) * 3.);\n          if (kind.y > .5 && abs(kind.y - cut) > .5) transformed = vec3(0., .6, 0.);' : ''}
+          ${NEAR}
           float hand = smoothstep(.2, .34, position.z) * step(1.5, k) * step(k, 2.5) * step(position.y, .45);
           transformed.y += hand * excite * (.45 + .2 * beat) * step(.5, aPhase);
           transformed.x += position.y * .04 * sin(time * .7 + aPhase * 20.);`,
@@ -457,7 +461,8 @@ export class Stands {
           transformed.yz = mat2(cos(lie), sin(lie), -sin(lie), cos(lie)) * transformed.yz;
           float lean = aHold.x * mix(.1, .22 - .3 * beat, up);
           transformed.xy = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * transformed.xy;
-          transformed += vec3(aHold.x * mix(.1, .15, up), .22 + up * .53 + excite * max(0., beat) * .16, .3);`,
+          transformed += vec3(aHold.x * mix(.1, .15, up), .22 + up * .53 + excite * max(0., beat) * .16, .3);
+          ${NEAR}`,
         );
     };
     const two = this.holders.length * 2;

@@ -5,7 +5,8 @@ import type { Zone } from '../drills.ts';
 import type { Match } from '../match.ts';
 import type { Vec } from '../physics.ts';
 import { makeShuttle } from './gear.ts';
-import { inked, toon } from './toon.ts';
+import { POP } from '../style.ts';
+import { inked, lined, toon } from './toon.ts';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -110,10 +111,12 @@ export class Practice {
     };
     const tub = new THREE.CylinderGeometry(0.25, 0.19, 0.4, 22, 1);
     add(tub, toon('#ff8f6b'), 0.2);
-    add(tub, inked(2.2), 0.2, false);
+    if (POP) lined(tub);
+    add(tub, inked(POP ? 4.4 : 2.2), 0.2, false);
     const rim = new THREE.TorusGeometry(0.25, 0.022, 8, 28).rotateX(Math.PI / 2);
     add(rim, toon('#fff7e6'), 0.4);
-    add(rim, inked(1.6), 0.4, false);
+    if (POP) lined(rim);
+    add(rim, inked(POP ? 3.4 : 1.6), 0.4, false);
     for (let i = 0; i < 9; i++) {
       const s = makeShuttle();
       const a = i * 2.4;

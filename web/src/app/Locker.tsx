@@ -31,7 +31,9 @@ const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', l
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, first, onStrings, onFace, onOnline, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
+export function Locker({ selfie, outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, first, onStrings, onFace, onOnline, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
+  /** 自己的头像，还没拍好是空的 */
+  selfie: string;
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -187,7 +189,7 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
               <li key={x.id} ref={trying[tab] === x.id ? worn : undefined} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
                         className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
-                  <Swatch kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
+                  <Swatch selfie={selfie} kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
                   <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
                     {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{count(x.price)}</>}
@@ -348,7 +350,7 @@ const POSES: Record<string, { head: [number, number]; body: string; racket: [num
   strut: { head: [27, 11], body: 'M25 18 23 30M23 30 15 36 11 43M23 30 32 35 37 42M25 20 16 25 10 21M25 20 33 26 39 22', racket: [40, 21, 40] },
 };
 
-function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) {
+function Swatch({ kind, id, value, selfie }: { kind: Kind; id: string; value: number; selfie: string }) {
   const ink = { stroke: '#17140f', strokeWidth: 2.4, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
   if (kind === 'win') {
     const { head: [x, y], body, racket: [a, b, turn] } = POSES[id];
@@ -397,10 +399,10 @@ function Swatch({ kind, id, value }: { kind: Kind; id: string; value: number }) 
       </svg>
     );
   }
-  if (POP && kind === 'player' && id !== 'you') {
+  if (POP && kind === 'player' && (id !== 'you' || selfie)) {
     return (
       <span className="relative block">
-        <Portrait name={playerOf(id).name} className="size-10" />
+        {id === 'you' ? <img src={selfie} alt="" className="size-10 rounded-xl border-2 border-stroke object-cover" /> : <Portrait name={playerOf(id).name} className="size-10" />}
         <b className="absolute -right-1.5 -bottom-1 rounded-md border-2 border-stroke bg-surface px-1 text-[0.6875rem] leading-tight font-black tabular-nums">{value}</b>
       </span>
     );
