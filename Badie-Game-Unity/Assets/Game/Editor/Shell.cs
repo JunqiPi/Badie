@@ -46,7 +46,7 @@ namespace Badie.Editor
         {
             Indic.On();
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
-            (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (468, 1013);
+            (PlayerSettings.defaultScreenWidth, PlayerSettings.defaultScreenHeight) = (1408, 650);
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = true;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
