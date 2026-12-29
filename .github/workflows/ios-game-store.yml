@@ -18,7 +18,8 @@ permissions:
   contents: write # 草稿 release 只有能写的令牌才看得见；这里只下载截图
 
 concurrency:
-  group: testflight
+  # 只看不改的那步不用等上传
+  group: ${{ (contains(github.ref_name, '-store-list-') || inputs.what == 'list') && 'ios-game-store-list' || 'testflight' }}
   cancel-in-progress: false
 
 jobs:

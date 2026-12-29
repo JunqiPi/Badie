@@ -282,6 +282,14 @@ def show(app):
         shots.show(version)
     for p in shots.everything(f"/apps/{app}/inAppPurchasesV2"):
         print(" ", p["attributes"]["productId"], p["attributes"]["state"])
+    # TestFlight：日志是公开的，只写人数和设置，不写组名、人名、邮箱
+    for g in asc.api("GET", f"/apps/{app}/betaGroups?limit=50")["data"]:
+        a = g["attributes"]
+        people = asc.api("GET", f"/betaGroups/{g['id']}/betaTesters?limit=1")["meta"]["paging"]["total"]
+        print("测试组", "内部" if a["isInternalGroup"] else "外部", people, "人", "新构建自动发" if a.get("hasAccessToAllBuilds") else "构建要手动加")
+    for b in asc.api("GET", "/builds?" + urllib.parse.urlencode({"filter[app]": app, "sort": "-uploadedDate", "limit": 5}))["data"]:
+        a = b["attributes"]
+        print("构建", a["version"], a["processingState"], a["uploadedDate"], "过期了" if a["expired"] else "")
 
 
 if __name__ == "__main__":
