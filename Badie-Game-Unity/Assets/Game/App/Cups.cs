@@ -121,7 +121,7 @@ namespace Badie.App
             var foe = run != null ? CupRules.Foe(run) : null;
             var shut = !CupRules.Unlocked(id, Save.Trophies);
             Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
-            Add(Ui.Row(new Big(Ui.Fit(Say("Tournament"), Lying ? 28 : 34, Lying ? 120 : 200), Color.white) { Text = Say("Tournament") }).Pin(64, 0).Size(null, 44));
+            Add(Ui.Row(Named(Say("Tournament"), Lying ? 28 : 34, Lying ? 130 : 200)).Pin(64, 0).Size(null, 44));
 
             var wide = Room(app);
             var sheet = new VisualElement().Size(wide);

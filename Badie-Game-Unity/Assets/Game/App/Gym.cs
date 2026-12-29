@@ -18,7 +18,7 @@ namespace Badie.App
             app.Last = (id, level);
             var own = Save.Own;
             Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
-            var title = new Big(Ui.Fit(Say("Training"), 34, 118), Color.white) { Text = Say("Training") };
+            var title = Named(Say("Training"), 34, 118);
             Add(Ui.Row(title).Pin(64, 0).Size(null, 44));
 
             // 八项：俯视的小球场、练哪项能力、过了几档

@@ -1,0 +1,433 @@
+using System;
+using System.Collections.Generic;
+using Badie.Rules;
+using Badie.Scene;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Shot = Badie.Scene.Shot;
+using static Badie.App.T;
+
+namespace Badie.App
+{
+    // 横屏的大厅、捏人、更衣室。位置照 1920×886 的设计图写
+
+    /// <summary>大厅：自己站在场馆里，右边是打什么，左下角是去哪</summary>
+    public sealed partial class Home
+    {
+        /// <summary>斜着的一块，带网点和黑边；上面可以探出一个人</summary>
+        Slab Tile(float w, float h, Color fill, string text, float size, float room, string more, VisualElement face, Action on)
+        {
+            var s = new Slab(fill, 5 * K, 0).Size(w * K, h * K).Press(on);
+            // 网点：一格一格铺，跟着斜边走
+            s.generateVisualContent += c =>
+            {
+                var p = c.painter2D;
+                var (a, b, lean) = (s.layout.width, s.layout.height, s.layout.height * s.Tilt);
+                p.fillColor = new Color(Hue.Ink.r, Hue.Ink.g, Hue.Ink.b, 0.13f);
+                var gap = 15 * K;
+                for (var y = gap; y < b - gap * 0.4f; y += gap)
+                    for (var x = lean * (1 - y / b) + gap; x < a - lean * y / b - gap * 0.5f; x += gap)
+                    {
+                        p.BeginPath();
+                        p.Arc(new Vector2(x, y), 3.1f * K, 0, 360);
+                        p.Fill();
+                    }
+            };
+            // 字永远在人前面
+            s.Add(face);
+            var words = Ui.Column(Edged(text, Mathf.Min(size, room / Ui.Width(text))), more == "" ? null : Edged(more, 40, Hue.Yellow)).Pin(h * 0.16f * K + 26 * K, null, null, 14 * K);
+            s.Add(words);
+            return s;
+        }
+        /// <summary>从格子里探出来的人：下面齐着格子的边切掉</summary>
+        VisualElement Bust(string name, float wide, float w, float h, float ratio)
+        {
+            var hold = new VisualElement { pickingMode = PickingMode.Ignore }.Size(w * K, h * K);
+            hold.style.overflow = Overflow.Hidden;
+            hold.Add(Pic(name, wide, wide * ratio).Pin(0, 0));
+            return hold;
+        }
+
+        void Lobby()
+        {
+            var app = App;
+            var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
+            // 左上：头像、名字、总评
+            var shot = app.Stage.Selfie();
+            var frame = new Slab(Hue.Yellow, 5 * K).Size(118 * K, 108 * K).Press(() => app.Sweep(() => app.Go(new Locker(app, 0))));
+            if (shot) frame.Add(Pictures.Me(shot, 92 * K));
+            var name = Bout.MyName(Save.Outfit);
+            var card = Put(Ui.Row(frame, Ui.Column(Edged(name, 54), Edged(Say("Overall {n}", ("n", overall)), 34, Hue.Yellow)).Gap(22 * K)), 131, 36);
+            // 右上：点数、设置
+            var purse = Flair.Link(Ui.Row(Flair.Coin(60 * K), Edged(Count(Save.Points), 46).Gap(16 * K)), () =>
+            {
+                if (Shop.Open) app.Sweep(() => Shop.Go(app, () => app.Go(new Home(app))));
+                else app.Sweep(() => app.Go(new Locker(app, 0)));
+            }, 12 * K);
+            var gear = Flair.Link(Flair.Sign("gear", 70 * K), () => app.Go(new Options(app, false)), 12 * K);
+            var top = Right(Ui.Row(purse, gear.Gap(14 * K)), 119, 28);
+
+            // 左下：去哪
+            var doors = new List<(string Sign, string Name, Action On)>
+            {
+                ("shirt", Say("Locker"), () => app.Go(new Locker(app, 0))), ("target", Say("Training"), app.Train),
+            };
+            if (Shop.Open) doors.Add(("bag", Say("Shop"), () => Shop.Go(app, () => app.Go(new Home(app)))));
+#if !BADIE_CN
+            doors.Add(("cup", Say("Leaderboard"), () => app.Go(new Arena(app))));
+#endif
+            var size = 30f;
+            foreach (var d in doors) size = Mathf.Min(size, 138 / Ui.Width(d.Name));
+            var bar = Ui.Row();
+            foreach (var (sign, text, on) in doors)
+            {
+                var face = Ui.Column(Flair.Sign(sign, 88 * K), Edged(text, size).Gap(top: 4 * K));
+                face.style.alignItems = Align.Center;
+                bar.Add(Flair.Link(face.Size(138 * K), () => app.Sweep(on), 4 * K));
+            }
+            var foot = At(100, 0);
+            All.Add(bar.Pin(Mathf.Max(foot.x, App.Safe.xMin - 8), null, null, 34 * H / 886));
+
+            // 右边：打什么
+            var (busy, found) = (false, "");
+#if !BADIE_CN
+            (busy, found) = (app.Net.Seeking || app.Net.Found != "", app.Net.Found);
+#endif
+            var tiles = new List<VisualElement>();
+#if !BADIE_CN
+            var ranked = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Ranked"), 76, 250, Say("Level {n}", ("n", Levels.Of(app.Rating))), Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => Account.Ask(app, () => app.Net.Seek(Way.Ranked), true)), 131, 176);
+            var cups = Right(Tile(252, 150, Tone.Of("#ff8000"), Say("Tournament"), 44, 164, "", Flair.Sign("cup", 92 * K).Pin(null, -20 * K, 26 * K), () => app.Sweep(() => app.Go(new Cups(app)))), 399, 412);
+            var friends = Right(Tile(252, 150, Tone.Of("#0fb5a6"), Say("Friend match"), 44, 120, "", Bust("key-boy", 134, 134, 176, 480 / 168f).Pin(null, null, -10 * K, 0), () => app.Sweep(() => app.Net.Meet())), 131, 412);
+            tiles.AddRange(new[] { ranked, cups, friends });
+#else
+            var cups = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Tournament"), 76, 250, "", Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => app.Sweep(() => app.Go(new Cups(app)))), 131, 350);
+            tiles.Add(cups);
+#endif
+
+            var foe = app.Rival;
+            VisualElement strip = null, go;
+            if (busy)
+            {
+                foreach (var t in tiles) t.SetEnabled(false);
+                foreach (var t in tiles) t.style.opacity = 0.55f;
+#if !BADIE_CN
+                // 等人：就在这儿等，按钮自己报时
+                var clock = Ui.Word("", 44 * K);
+                void Show() => clock.text = app.Net.Sought / 60 + ":" + (app.Net.Sought % 60).ToString("00");
+                Show();
+                clock.schedule.Execute(Show).Every(200);
+                var says = found != "" ? Say("Found {name}. Connecting…", ("name", found)) : Say("Searching for opponent");
+                var wait = new Slab(Tone.White, 5 * K, 0).Size(520 * K, 136 * K).With(NetPage.Spin(40 * K).Gap(right: 18 * K), Ui.Word(says, Ui.Fit(says, 46 * K, (found != "" ? 380 : 260) * K)), found != "" ? null : clock.Gap(20 * K));
+                var stop = new Slab(Tone.White, 5 * K, 0).Size(520 * K, 64 * K).With(Ui.Word(Say("Cancel"), 34 * K)).Press(() =>
+                {
+                    app.Net.Quit();
+                    app.Go(new Home(app, false), false);
+                });
+                strip = Right(stop, 131, 594);
+                go = wait;
+#else
+                go = null;
+#endif
+            }
+            else
+            {
+                var change = Say("Change opponent");
+                var line = new Slab(Hue.Ink, 0).Size(520 * K, 64 * K).Pad(36 * K, 0).Press(() => app.Sweep(() => app.Go(new Ladder(app))));
+                line.style.justifyContent = Justify.SpaceBetween;
+                var wrong = "";
+#if !BADIE_CN
+                wrong = app.Net.Wrong;
+#endif
+                if (wrong != "") line.With(Ui.Word(wrong, Ui.Fit(wrong, 30 * K, 440 * K), Hue.Yellow));
+                else line.With(Ui.Row(Pictures.Who(foe.Look, 78 * K, foe.Level.ToString()).Gap(right: 20 * K), Ui.Word(Bout.NameOf(foe.Name), 36 * K, Hue.Cream)), Ui.Word(change, Ui.Fit(change, 32 * K, 210 * K), Hue.Yellow));
+                strip = Right(line, 131, 594);
+                go = new Slab(Hue.Yellow, 6 * K, 16 * K).Size(520 * K, 136 * K).With(Ui.Word(Say("Start match"), Ui.Fit(Say("Start match"), 76 * K, 430 * K))).Press(() => app.Sweep(() =>
+                {
+                    // 还没捏过自己的人先捏
+                    if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("That’s me"), () => app.Sweep(app.Play)));
+                    else app.Play();
+                }));
+            }
+            All.Add(go.Pin(null, null, At(131, 0).x + Mathf.Max(0, W - App.Safe.xMax + 6 - At(125, 0).x), 62 * H / 886));
+
+            Cover = new Vector2(0.13f, 0);
+            if (!Live) return;
+            card.Slide(-400 * K, 0, 0.26f, 0.12f);
+            top.Slide(400 * K, 0, 0.26f, 0.12f);
+            var i = 0;
+            foreach (var d in bar.Children()) d.Slide(0, 260 * K, 0.26f, 0.16f + 0.04f * i++);
+            i = 0;
+            foreach (var t in tiles) t.Slide(700 * K, 0, 0.26f, 0.16f + 0.05f * i++);
+            strip?.Slide(700 * K, 0, 0.26f, 0.32f);
+            go.Slide(700 * K, 0, 0.28f, 0.38f);
+        }
+    }
+
+    /// <summary>右边一片墨，左边站着人：捏人、更衣室共用的样子</summary>
+    public static class Backdrop
+    {
+        /// <summary>一排页签：选中的那个是黄纸片</summary>
+        public static VisualElement Tabs(string[] names, int on, float size, float gap, float k, Action<int> turn)
+        {
+            var row = Ui.Row();
+            for (var i = 0; i < names.Length; i++)
+            {
+                var to = i;
+                VisualElement face = i == on ? new Rip(names[i], size * 1.24f, Hue.Gold, true, i) : Ui.Word(names[i], size, Hue.Cream);
+                row.Add(Flair.Link(face, () => turn(to), gap / 2));
+            }
+            return row;
+        }
+        /// <summary>这一排放得下的字号</summary>
+        public static float Fit(string[] names, float size, float gap, float room)
+        {
+            var all = 0.6f;
+            foreach (var n in names) all += Ui.Width(n) * 1.06f;
+            return Mathf.Min(size, (room - names.Length * gap) / all);
+        }
+    }
+
+    public sealed partial class Maker
+    {
+        VisualElement strip;
+        /// <summary>横屏：人站在追光里，右边一片墨上挑</summary>
+        void Studio(bool fresh, string say, Action done, int at)
+        {
+            var app = App;
+            var ink = Sheet(Hue.Ink, Paper.Print.Words, 9, 1010, -60, 2000, -60, 2000, 946, 860, 946);
+            Rip one, two = null;
+            var title = Say(fresh ? "Create your player" : "Edit look");
+            var split = title.Length is > 3 and < 9 && title[0] > 0x2e80;
+            if (split)
+            {
+                one = Put(new Rip(title[..2], 104 * K, Hue.Mixed, false, 6), 125, 92, -6);
+                two = Put(new Rip(title[2..], 78 * K, Hue.OnInk, false, 8), 119, 232, -6);
+            }
+            else one = Put(new Rip(title, Rip.Fit(title, 90, 620) * K, Hue.Mixed, false, 6), fresh ? 125 : 215, 92, -6);
+            if (!fresh) Put(Flair.Link(Flair.Sign("back", 74 * K), Up = () => Leave(() => app.Sweep(() => app.Go(new Locker(app, 0)))), 14 * K), 105, 84);
+            strip = new VisualElement { pickingMode = PickingMode.Ignore };
+            Put(strip, 1040, 34, -2);
+            body.Size(At(1800, 0).x - At(1024, 0).x, 548 * H / 886);
+            Put(body, 1024, 136);
+            var dice = Put(Flair.Link(Flair.Sign("dice", 100 * K), Roll, 14 * K), 970, 708);
+            var go = Right(Flair.Press(say, 560 * K, 140 * K, 76 * K, K, () => Leave(done)), 125, 694, -4);
+            Cover = new Vector2(0.28f, 0);
+            Set(face);
+            Turn(at);
+            if (!Live) return;
+            ink.Slide(1000 * K, 0, 0.24f, 0.05f);
+            one.Slam(0.35f, 0.09f);
+            two?.Slam(0.55f, 0.07f);
+            foreach (var e in new[] { strip, body }) e.Slide(900 * K, 0, 0.24f, 0.2f);
+            dice.Slide(0, 260 * K, 0.24f, 0.4f);
+            go.Slide(800 * K, 0, 0.26f, 0.4f);
+        }
+        void Tabs()
+        {
+            if (strip == null) return;
+            strip.Clear();
+            var names = Array.ConvertAll(tabs, x => Say(x.Name));
+            strip.Add(Backdrop.Tabs(names, tab, Backdrop.Fit(names, 50 * K, 40 * K, At(740, 0).x), 40 * K, K, Turn));
+        }
+        /// <summary>一张小纸片：每张歪得不一样，选中的大一圈、黄底</summary>
+        Slab Snip(float size, int i, Func<bool> on)
+        {
+            var lit = false;
+            var s = new Slab(Color.clear, 0)
+            {
+                Shape = (p, w, h, _) =>
+                {
+                    void Box(float by, Color c)
+                    {
+                        Paper.Path(p, new[] { new Vector2(-by, -by), new Vector2(w + by, -by), new Vector2(w + by, h + by), new Vector2(-by, h + by) });
+                        p.fillColor = c;
+                        p.Fill();
+                    }
+                    if (lit)
+                    {
+                        Box(5 * K, Hue.Cream);
+                        Box(0, Hue.Ink);
+                    }
+                    Box(lit ? -6 * K : 0, lit ? Hue.Yellow : Hue.Cream);
+                },
+            }.Size(size, size);
+            s.style.rotate = new Rotate(new[] { -4, 3, -2, 5, 3, -5, 4, -3 }[i % 8]);
+            Sync(() =>
+            {
+                lit = on();
+                s.style.scale = new Scale(lit ? new Vector2(1.08f, 1.08f) : Vector2.one);
+                s.MarkDirtyRepaint();
+            });
+            return s;
+        }
+    }
+
+    public sealed partial class Locker
+    {
+        /// <summary>横屏：左边人穿着，右边一片墨上挑</summary>
+        void Rack(int shelf, Outfit trying)
+        {
+            var app = App;
+            var s = Shelf.All[shelf];
+            var look = trying ?? Shelf.Copy(Save.Outfit);
+            var id = s.Worn(look);
+            var (have, worn) = (Save.Has(s, id), id == s.Worn(Save.Outfit));
+            var self = s.Key == "player" && id == "you";
+            Wash(new Color(Hue.Night.r, Hue.Night.g, Hue.Night.b, 0.5f));
+            var pink = Sheet(Hue.Pink, Paper.Print.Dots, 96, -80, -80, 760, -80, 560, 966, -80, 966);
+            var ink = Sheet(Hue.Ink, Paper.Print.Words, 97, 850, -60, 2000, -60, 2000, 946, 650, 946);
+            // 看鞋、看拍子的时候镜头凑近
+            var near = s.Key switch { "shoes" => new Shot { Far = 2.5f, Look = 0.2f, High = 0.4f, Turn = -18 }, "shirt" => new Shot { Far = 3.1f, Look = 0.62f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
+            var me = Shoot(near, 760, 886);
+            All.Add(me.Pin(At(40, 0).x, 0));
+            Up = () => app.Sweep(() => app.Go(new Home(app)));
+            Put(Flair.Link(Flair.Sign("back", 74 * K), Up, 14 * K), 105, 34);
+            var title = Put(new Rip(Say("Locker"), Rip.Fit(Say("Locker"), 72, 420) * K, null, true, 5), 222, 48, -5);
+            void Till(int short_) => Shop.Go(app, () => app.Go(new Locker(app, shelf, trying)), short_);
+            var purse = Ui.Row(Flair.Coin(50 * K), Edged(Count(Save.Points), 42).Gap(12 * K));
+            Put(Shop.Open ? Flair.Link(purse, () => app.Sweep(() => Till(0)), 10 * K) : (VisualElement)purse, 121, Shop.Open ? 770 : 780);
+
+            var names = Array.ConvertAll(Shelf.All, x => Say(x.Name));
+            Put(Backdrop.Tabs(names, shelf, Backdrop.Fit(names, 46 * K, 40 * K, At(900, 0).x), 40 * K, K, to => app.Go(new Locker(app, to, null, false), false)), 900, 26, -2);
+
+            // 东西本身，画大
+            if (s.Key == "racket") Put(Flair.Racket(id, 520 * K, 20), 960, 148);
+            else if (s.Key == "player" && !self) Put(Pictures.Who(RosterRules.PlayerOf(id).Look, 300 * K, ""), 880, 176, -4);
+            else if (!self)
+            {
+                var plate = new Slab(Hue.Cream, 0) { Tilt = 0.06f }.Size(290 * K, 300 * K).With(Pictures.Of(s, id, 250 * K));
+                Put(plate, 880, 176, -4);
+            }
+            var says = s.Key == "player" ? self ? Bout.MyName(look) : Bout.NameOf(s.Title(id)) : Say(s.Title(id));
+            var left = self ? 900f : 1230f;
+            var word = Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
+            var line = s.Line(id);
+            if (line != "" && !self)
+            {
+                var l = Ui.Text(Say(line), 34 * K, Hue.Cream, true);
+                l.style.maxWidth = 540 * K;
+                Put(l, left + 8, 304, -4);
+            }
+
+            var now = RosterRules.RatingsOf(look, Save.Trained);
+            var was = RosterRules.RatingsOf(Save.Outfit, Save.Trained);
+            if (self && !Save.Guest)
+            {
+                var grid = Train(app, shelf);
+                Put(grid.Size(At(900, 0).x), 890, 240);
+            }
+            else if (s.Key != "win")
+            {
+                // 只写三条：这件东西改得最多的排前面
+                var add = s.Key switch { "racket" => KitRules.RacketOf(id).Add, "shoes" => KitRules.ShoesOf(id).Add, _ => default };
+                var order = new List<int> { 0, 1, 3, 4, 2, 5, 6 };
+                order.Sort((a, b) => Mathf.Abs((float)add[b]) != Mathf.Abs((float)add[a]) ? Mathf.Abs((float)add[b]).CompareTo(Mathf.Abs((float)add[a])) : a.CompareTo(b));
+                var wide = 0f;
+                for (var i = 0; i < 3; i++) wide = Mathf.Max(wide, Ui.Width(Say(WordsRules.RatingName[order[i]])));
+                var size = Mathf.Min(40, 190 / wide);
+                for (var i = 0; i < 3; i++)
+                {
+                    var k = order[i];
+                    var (part, tone) = ((float)now[k] / 99, now[k] > was[k] ? Hue.Pink : Hue.Cream);
+                    var label = P(Say(WordsRules.RatingName[k]), size).Size(wide * size * K + 14 * K);
+                    var delta = (int)now[k] - (int)was[k];
+                    Put(Row(label, Flair.Meter(270 * K, 36 * K, K, () => part, tone), P(((int)now[k]).ToString(), 46, tone).Gap(18 * K), delta == 0 ? null : P((delta > 0 ? "+" : "−") + Mathf.Abs(delta), 32, delta > 0 ? Hue.Pink : Hue.Blue).Gap(12 * K)), left + 4 - i * 8, 386 + i * 66, -2);
+                }
+            }
+            if (s.Key == "racket" && have)
+            {
+                var cord = StringRules.CordOf(Save.Outfit.String);
+                Put(Flair.Link(Ui.Row(P(Say(cord.Name) + " · " + Say("{n} lb", ("n", Save.Outfit.Tension)), 34, Hue.Yellow), new Icon("chevronRight", 26 * K, Hue.Yellow).Gap(8 * K)), () => app.Sweep(() => app.Go(new Strings(app))), 10 * K), left - 30, 584, -2);
+            }
+            if (self) Right(Flair.Link(Ui.Row(new Icon("pencil", 34 * K, Hue.Yellow).Gap(right: 10 * K), P(Say("Edit look"), 38, Hue.Yellow)), () => app.Sweep(() => app.Go(new Maker(app, false, Say("Done"), () => app.Sweep(() => app.Go(new Locker(app, 0)))))), 12 * K), 125, 138);
+
+            // 一排小样：横着滑
+            var room = At(1300, 0).x - At(800, 0).x;
+            var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(room, 176 * K);
+            list.contentContainer.Pad(12 * K, 0);
+            list.contentContainer.style.alignItems = Align.Center;
+            var chosen = 0;
+            for (var i = 0; i < s.Ids.Length; i++)
+            {
+                var x = s.Ids[i];
+                var (on, own, dressed) = (x == id, Save.Has(s, x), x == s.Worn(Save.Outfit));
+                if (on) chosen = i;
+                var cell = new Slab(Color.clear, 0)
+                {
+                    Shape = (p, w, h, _) =>
+                    {
+                        void Box(float by, Color c)
+                        {
+                            Paper.Path(p, new[] { new Vector2(-by, -by), new Vector2(w + by, -by), new Vector2(w + by, h + by), new Vector2(-by, h + by) });
+                            p.fillColor = c;
+                            p.Fill();
+                        }
+                        if (on)
+                        {
+                            Box(5 * K, Hue.Cream);
+                            Box(0, Hue.Ink);
+                        }
+                        Box(on ? -5 * K : 0, on ? Hue.Yellow : own ? Hue.Cream : Tone.Of("#a59e92"));
+                    },
+                }.Size(108 * K, 114 * K).Gap(right: 12 * K).Press(() =>
+                {
+                    var next = Shelf.Copy(look);
+                    s.Wear(next, x);
+                    app.Try(next, s);
+                    app.Go(new Locker(app, shelf, next), false);
+                });
+                cell.style.rotate = new Rotate(new[] { -3, 3, -2, 4 }[i % 4]);
+                cell.Add(s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, 88 * K) : Pictures.Of(s, x, 88 * K));
+                if (dressed || !own) cell.Add(new Icon(dressed ? "check" : "lock", 30 * K).Pin(null, null, 4 * K, 4 * K));
+                list.Add(cell);
+            }
+            Put(list, 800, 668);
+            list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, chosen * 120 * K - room * 0.4f), 0));
+
+            // 右下角那个按钮
+            VisualElement go = null;
+            void Big_(string text, Action on) => go = Right(Flair.Press(text, 440 * K, 140 * K, 70 * K, K, on), 125, 690, -4);
+            if (have)
+            {
+                if (worn) Right(P(Say("Equipped"), Mathf.Min(48, 380 / Ui.Width(Say("Equipped")))), 190, 736, -4);
+                else Big_(Say("Equip"), () =>
+                {
+                    s.Wear(Save.Outfit, id);
+                    Save.Keep();
+                    app.Bought(s);
+                    app.Go(new Locker(app, shelf, null, false), false);
+                });
+            }
+            else if (Save.Guest) Big_(Say("Sign in to buy"), () => Account.Ask(app, () => { }));
+            else
+            {
+                var need = s.Price(id) - Save.Points;
+                if (need > 0 && !Shop.Open) Right(P(Say("{n} more points needed", ("n", Count(need))), Mathf.Min(40, 440 / Ui.Width(Say("{n} more points needed", ("n", Count(need)))))), 150, 740, -4);
+                else Big_(need > 0 ? Say("Get {n} more points", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), async () =>
+                {
+                    if (need > 0)
+                    {
+                        Till(need);
+                        return;
+                    }
+                    go.SetEnabled(false);
+                    var wrong = await Sync.Buy(s.Key + ":" + id, s.Price(id));
+                    if (wrong == "")
+                    {
+                        s.Wear(Save.Outfit, id);
+                        Save.Keep();
+                        app.Bought(s);
+                    }
+                    else app.Tell(wrong);
+                    if (panel != null) app.Go(new Locker(app, shelf, wrong == "" ? null : look, false), false);
+                });
+            }
+            if (!Live) return;
+            pink.Slide(-800 * K, 0, 0.22f, 0.05f);
+            me.Slide(-700 * K, 100 * K, 0.26f, 0.1f);
+            title.Slam(0.3f);
+            word.Slam(0.35f, 0.06f);
+            go?.Slide(700 * K, 0, 0.24f, 0.3f);
+        }
+    }
+}

@@ -31,6 +31,25 @@ namespace Badie.App
         public static string Slot = "badie";
         public static uint? Seed;
 
+        /// <summary>一个点几个像素</summary>
+        public float Dense => scale;
+        /// <summary>横屏的新流程、新界面。竖着拿、旧画风还是原来那一套</summary>
+        public bool Fancy => Style.Pop && Lying;
+        Slash slash;
+        /// <summary>扫过去换一页</summary>
+        public void Sweep(Action middle)
+        {
+            if (Fancy) slash.Run(middle);
+            else middle();
+        }
+        /// <summary>几级，还差多少：登录了听服务器的</summary>
+        public int Rating =>
+#if !BADIE_CN
+            Net?.Mine?.Rating ??
+#endif
+            Save.Rating;
+        Decider decider;
+
         Camera eye;
         UIDocument sheet;
         PanelSettings panel;
@@ -107,16 +126,29 @@ namespace Badie.App
             Net.Side.Resize(Size, Safe, Lying);
             Apply();
             Backstage();
+            root.Add(slash = new Slash());
 #if BADIE_CN
             // 实名认证过了才有首页
-            RealName.Ask(() => Go(new Home(this)));
+            RealName.Ask(Arrive);
 #else
-            Go(new Home(this));
+            Arrive();
 #endif
             Stage.Warm();
             Sync.Wake(this);
             Shop.Wake();
             Net.Wake();
+        }
+
+        void Arrive()
+        {
+            if (Fancy) Go(new Title(this));
+            else Go(new Home(this));
+        }
+        /// <summary>标题点了一下：第一次来先捏一个自己，别的直接到大厅</summary>
+        public void Open()
+        {
+            if (Save.Drilled || Save.Progress.Last != "") Go(new Home(this));
+            else Go(new Maker(this, true, Say("That’s me"), () => Sweep(First), null, 1));
         }
 
 #if UNITY_STANDALONE && !UNITY_EDITOR
@@ -177,9 +209,7 @@ namespace Badie.App
             else if (page is Receipts paid) Go(paid.Again(), false);
             else
 #endif
-            if (page is Home) Go(new Home(this), false);
-            else if (page is Locker l) Go(l.Again(), false);
-            else if (page is Maker m) Go(m.Again(), false);
+            if (page is Act a) Go(a.Again(), false);
             else if (page is Ladder) Go(new Ladder(this), false);
             else if (page is Strings s) Go(s.Again(), false);
             else if (page is Cups c) Go(c.Again(), false);
@@ -209,9 +239,15 @@ namespace Badie.App
 
         public void Go(Page next, bool slide = true)
         {
+#if !BADIE_CN
+            // 在大厅里等人的时候去了别处：不等了
+            if (Fancy && mode == Mode.Menu && page is Home && next is not (Home or Desk) && Net.Seeking) Net.Stop();
+#endif
             page?.RemoveFromHierarchy();
             page = next;
             root.Add(next);
+            slash.BringToFront();
+            Stage.Lights = Fancy && next is Maker ? 0.12f : 1;
             // 刚弹出来的那句话留在最上面
             note?.BringToFront();
             if (!slide) Settle(next);
@@ -331,7 +367,14 @@ namespace Badie.App
         public void Play()
         {
             (cup, versus) = (null, null);
-            Play(!Save.Drilled);
+            Play(!Fancy && !Save.Drilled);
+        }
+        /// <summary>第一球：十比十，赢下这一分就赢</summary>
+        public void First()
+        {
+            (cup, versus) = (null, null);
+            Rival = RosterRules.Opponents[0];
+            Play(false, true);
         }
 #if !BADIE_CN
         /// <summary>联机、和克隆体打一场</summary>
@@ -426,12 +469,14 @@ namespace Badie.App
             Go(new Report(this, id, level, hits, scored.Was, scored.Record));
         }
 
-        void Play(bool lesson)
+        void Play(bool lesson, bool first = false)
         {
+            Stage.Lights = 1;
             Close();
             mode = Mode.Play;
             var foe = versus?.Foe ?? (cup != null ? CupRules.Foe(cup) : Rival);
-            Bout = new Bout(foe, Stage, Hud, Save, Finished, Seed, lesson, cup, versus);
+            Bout = new Bout(foe, Stage, Hud, Save, Finished, Seed, lesson, cup, versus, first);
+            Stage.Best ??= new Badie.Scene.Shot { Once = true, Far = 4.9f, Look = 0.5f, High = 0.44f, Turn = 32, Size = new Vector2Int((int)(780 * Size.y / 886 * scale), (int)(Size.y * scale)) };
             Touches.Reset();
             Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
             Hud.Show(true);
@@ -444,8 +489,27 @@ namespace Badie.App
                 return;
             }
             // 同一个人再来一局就不再出场，断线回来的也不
-            if (met == foe.Name || versus?.Now != null) (entering, met) = (false, foe.Name);
-            if (met == foe.Name) Hud.Playing(true);
+            if (first || met == foe.Name || versus?.Now != null) (entering, met) = (false, foe.Name);
+            if (first) root.Add(decider = new Decider(this, Bout));
+            if (met == foe.Name)
+            {
+                Hud.Playing(true);
+                if (first)
+                {
+                    Hud.Board(false);
+                    // 教学那一分不算见过面：正式打的时候照样走出来
+                    met = "";
+                }
+            }
+            else if (Fancy)
+            {
+                entering = true;
+                Hud.Playing(false);
+                Stage.Meet(Entry);
+                var mine = Say("Overall {n}", ("n", (int)RatingsRules.Overall(versus?.Mine(Save) ?? RosterRules.RatingsOf(Save.Outfit, Save.Trained))));
+                var theirs = cup != null ? Say(CupRules.CupOf(cup.Cup).Name) + " · " + Cups.RoundOf(cup) : versus != null && foe.City == "" ? versus.Way == Way.Friend ? "" : Say("Level {n}", ("n", foe.Level)) : foe.Level > 9 ? Say("World Tour") : Say(foe.City);
+                Go(new Faceoff(this, Bout, mine, theirs));
+            }
             else
             {
                 entering = true;
@@ -460,10 +524,12 @@ namespace Badie.App
             entering = shot != null;
             if (shot is not { } n)
             {
+                if (page is Faceoff) Close();
                 Hud.Plate("", "", "", default, false);
                 Hud.Playing(true);
                 return;
             }
+            if (Fancy) return;
             var (o, foe) = (Save.Outfit, Bout.Rival);
             if (n == 0 && versus != null && foe.City == "") Hud.Plate(foe.Name, versus.Way == Way.Friend ? "" : Say("Level {n}", ("n", foe.Level)), foe.Clone ? Say("Ghost") : Say(KitRules.RacketOf(foe.Racket).Name) + " · " + Say(StringRules.CordOf(foe.String).Name), Tone.Of(Bout.Shown.Look.Shirt), false);
             else if (n == 0) Hud.Plate(Bout.NameOf(foe.Name), foe.Level <= 9 ? Say("Level {n}", ("n", foe.Level)) : "", cup != null ? Say(CupRules.CupOf(cup.Cup).Name) + " · " + Cups.RoundOf(cup) : foe.Level > 9 ? Say("World Tour") : Say(foe.City), Tone.Of(Bout.Shown.Look.Shirt), false);
@@ -472,22 +538,45 @@ namespace Badie.App
 
         void Finished(Bout b)
         {
-            Sync.Finished(b);
+            if (!b.First) Sync.Finished(b);
             mode = Mode.Over;
             // 正开着菜单：对方打完了
             if (page is Options) Close();
-            Net.Done(b);
+            if (!b.First) Net.Done(b);
             Hud.Playing(false);
             Hud.Nothing();
             var champion = b.Cup != null && CupRules.Place(b.Cup) == 1;
             curtainLeft = Stage.Celebrate(b.Won ? 1 : -1, b.Cheer(b.Won), champion ? b.Cup.Cup : null);
+            if (Fancy)
+            {
+                Sweep(() =>
+                {
+                    decider?.RemoveFromHierarchy();
+                    decider = null;
+                    Hud.Show(false);
+                    Go(b.First ? b.Won ? new Gift(this) : new Lost(this, b) : b.Won || b.Cup != null || b.Versus != null ? new Splash(this, b, () => Sweep(() => Score(b))) : new Lost(this, b));
+                });
+                return;
+            }
             curtain = true;
             Hud.Plate(champion ? Say("Champion") : b.Won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(b.Rival.Name))), "", champion ? Say(CupRules.CupOf(b.Cup.Cup).Name) : b.Match.Score(1) + "–" + b.Match.Score(-1), b.Won ? Tone.Lime : Tone.Coral, b.Won, true);
         }
 
-        void Skip()
+        /// <summary>成绩那一页</summary>
+        void Score(Bout b)
         {
-            if (entering) Stage.Begin();
+            if (b.Cup != null) Go(new Placed(this, b));
+#if !BADIE_CN
+            else if (b.Versus != null) Go(new Outcome(this, b));
+#endif
+            else if (Fancy) Go(new Result(this, b));
+            else Go(new Over(this, b));
+        }
+
+        public void Skip()
+        {
+            if (entering && page is Faceoff) Sweep(Stage.Begin);
+            else if (entering) Stage.Begin();
             else if (curtain) curtainLeft = 0;
         }
 
@@ -502,6 +591,8 @@ namespace Badie.App
         }
         public void Leave()
         {
+            decider?.RemoveFromHierarchy();
+            decider = null;
             mode = Mode.Over;
             met = "";
 #if !BADIE_CN
@@ -571,12 +662,9 @@ namespace Badie.App
                 curtain = false;
                 Hud.Plate("", "", "", default, false);
                 Hud.Show(false);
-                if (Bout.Cup != null) Go(new Placed(this, Bout));
-#if !BADIE_CN
-                else if (Bout.Versus != null) Go(new Outcome(this, Bout));
-#endif
-                else Go(new Over(this, Bout));
+                Score(Bout);
             }
+            (page as Act)?.Step(real);
             Ui.Tick(real);
         }
         static Rect Grown(Rect r, float by) => new(r.x - by, r.y - by, r.width + by * 2, r.height + by * 2);

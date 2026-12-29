@@ -9,7 +9,7 @@ using static Badie.App.T;
 namespace Badie.App
 {
     /// <summary>捏人：脸、头发、衣服、身体四页（原来的画风没有衣服那页）。改的是三维里那个人，马上看得到。第一次打球先到这里，已经随便配好一个</summary>
-    public sealed class Maker : Page
+    public sealed partial class Maker : Act
     {
         static readonly (string Name, Detail See)[] tabs = Style.Pop
             ? new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Outfit", Detail.Player), ("Body", Detail.Player) }
@@ -24,27 +24,19 @@ namespace Badie.App
         readonly List<Slab> heads = new();
         readonly System.Random luck = new();
 
-        /// <summary>转了方向：挑好的不动，停在原来那一栏</summary>
-        public readonly Func<Maker> Again;
         /// <summary>fresh：第一次来，先随便配一个；done：做完去哪</summary>
-        public Maker(App app, bool fresh, string say, Action done, Features? made = null, int at = 0) : base(app)
+        public Maker(App app, bool fresh, string say, Action done, Features? made = null, int at = 0) : base(app, made == null)
         {
+            // 转了方向：挑好的不动，停在原来那一栏
             Again = () => new Maker(app, fresh, say, done, face, tab);
             face = made ?? (fresh ? FeaturesRules.Shuffle(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face));
-            void Leave(Action next)
+            if (app.Fancy)
             {
-                Save.Keep();
-                next();
+                Studio(fresh, say, done, at);
+                return;
             }
             Add(Round("chevronLeft", () => Leave(() => app.Go(fresh ? new Home(app) : new Locker(app, 0)))).Pin(0, 0));
-            var dice = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(16, 0).With(new Icon("dice", 20).Gap(right: 6), Ui.Word(Say("Randomize"), 16)).Press(() => Set(tabs[tab].Name switch
-            {
-                // 在哪一页就只换哪一页的，别的页挑好的不动
-                "Face" => Only(FeaturesRules.Shuffle(luck.NextDouble)),
-                "Hair" => FeaturesRules.ShuffleHair(face, luck.NextDouble),
-                "Outfit" => FeaturesRules.ShuffleWear(face, luck.NextDouble),
-                _ => FeaturesRules.ShuffleBody(face, luck.NextDouble),
-            }));
+            var dice = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(16, 0).With(new Icon("dice", 20).Gap(right: 6), Ui.Word(Say("Randomize"), 16)).Press(Roll);
             Add(Lying ? dice.Pin(62, 0) : dice.Pin(right: 4, top: 0));
 
             var row = Ui.Row().Gap(bottom: -2);
@@ -67,6 +59,20 @@ namespace Badie.App
             Set(face);
             Turn(at);
         }
+
+        void Leave(Action next)
+        {
+            Save.Keep();
+            next();
+        }
+        void Roll() => Set(tabs[tab].Name switch
+        {
+            // 在哪一页就只换哪一页的，别的页挑好的不动
+            "Face" => Only(FeaturesRules.Shuffle(luck.NextDouble)),
+            "Hair" => FeaturesRules.ShuffleHair(face, luck.NextDouble),
+            "Outfit" => FeaturesRules.ShuffleWear(face, luck.NextDouble),
+            _ => FeaturesRules.ShuffleBody(face, luck.NextDouble),
+        });
 
         Features Only(in Features f)
         {
@@ -94,6 +100,7 @@ namespace Badie.App
         void Turn(int to)
         {
             tab = to;
+            Tabs();
             for (var i = 0; i < heads.Count; i++)
             {
                 heads[i].Fill = i == to ? Tone.Ink : Tone.White;
@@ -119,7 +126,9 @@ namespace Badie.App
         readonly List<Action> pending = new();
         void Sync(Action a) => pending.Add(a);
 
-        static Label Small(string text) => Ui.Word(text, 13, Tone.Soft);
+        /// <summary>直接写在底上的字：墨底上是奶白的</summary>
+        Color Say_ => App.Fancy ? Hue.Cream : Tone.Ink;
+        Label Small(string text) => Ui.Word(text, 13, App.Fancy ? Hue.Cream : Tone.Soft);
 
         /// <summary>一排颜色</summary>
         VisualElement Swatches(IReadOnlyList<string> list, Func<int> now, Action<int> pick, int columns, bool none = false)
@@ -167,13 +176,13 @@ namespace Badie.App
                         p.LineTo(new Vector2(x + w - 1.5f, 6));
                         p.LineTo(new Vector2(x, 6));
                         p.ClosePath();
-                        p.fillColor = i == face[at] ? Tone.Ink : Tone.Of("#cfc7b6");
+                        p.fillColor = i == face[at] ? (App.Fancy ? Hue.Yellow : Tone.Ink) : Tone.Of(App.Fancy ? "#6a6355" : "#cfc7b6");
                         p.Fill();
                         x += w + 5;
                     }
                 });
                 Sync(dots.MarkDirtyRepaint);
-                var mid = Ui.Column(Ui.Word(Say(name), 16), dots.Gap(top: 4)).Grow();
+                var mid = Ui.Column(Ui.Word(Say(name), 16, Say_), dots.Gap(top: 4)).Grow();
                 mid.style.alignItems = Align.Center;
                 page.Add(Ui.Row(new Slab(Tone.White, 2).Size(56, 46).With(new Icon("chevronLeft", 18)).Press(() => By(-1)), mid, new Slab(Tone.Lime, 2).Size(56, 46).With(new Icon("chevronRight", 18)).Press(() => By(1))).Gap(top: 5));
             }
@@ -250,7 +259,7 @@ namespace Badie.App
                 b.Fill = now() ? Tone.Lime : Tone.Pale;
                 ((Label)b[0]).text = now() ? Say("On") : Say("Off");
             });
-            return Ui.Row(Ui.Word(Say(name), 16).Grow(), b).Gap(top: 10);
+            return Ui.Row(Ui.Word(Say(name), 16, Say_).Grow(), b).Gap(top: 10);
         }
 
         // ———— 衣服
@@ -281,14 +290,14 @@ namespace Badie.App
         /// <summary>一格一款的小图，横着滑</summary>
         VisualElement Styles(string sheet, int count, Func<int> now, Action<int> pick)
         {
-            const float size = 68;
+            var size = App.Fancy ? 114 * K : 68;
             var art = Resources.Load<Texture2D>((Style.Pop ? "art/pop-" : "art/hair-") + sheet);
-            var row = Ui.Scroll(ScrollViewMode.Horizontal).Size(null, size + 8).Gap(-12, 3, -12);
-            row.contentContainer.Pad(12, 0);
+            var row = Ui.Scroll(ScrollViewMode.Horizontal).Size(null, size + (App.Fancy ? 14 : 8)).Gap(-12, 3, -12);
+            row.contentContainer.Pad(12, App.Fancy ? 6 : 0);
             for (var i = 0; i < count; i++)
             {
                 var k = i;
-                var cell = new Slab(Tone.White, 2).Size(size + 8, size).Gap(right: -3).Press(() => pick(k));
+                var cell = App.Fancy ? Snip(size, i, () => now() == k).Gap(right: 14 * K).Press(() => pick(k)) : new Slab(Tone.White, 2).Size(size + 8, size).Gap(right: -3).Press(() => pick(k));
                 // 八列一张的大图里切一格
                 var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(size - 6, size - 6);
                 pic.style.overflow = Overflow.Hidden;
@@ -296,10 +305,10 @@ namespace Badie.App
                 all.style.backgroundImage = art;
                 pic.Add(all);
                 cell.Add(pic);
-                Sync(() => cell.Fill = now() == k ? Tone.Lime : Tone.White);
+                if (!App.Fancy) Sync(() => cell.Fill = now() == k ? Tone.Lime : Tone.White);
                 row.Add(cell);
             }
-            row.schedule.Execute(() => row.scrollOffset = new Vector2(Mathf.Max(0, now() * (size + 5) - 120), 0));
+            row.schedule.Execute(() => row.scrollOffset = new Vector2(Mathf.Max(0, now() * (size + (App.Fancy ? 14 * K : 5)) - 120), 0));
             return row;
         }
 
@@ -338,7 +347,7 @@ namespace Badie.App
         VisualElement Slide(BodyPart part, string name, Detail see)
         {
             const int max = FeaturesRules.BodyMax;
-            var now = Ui.Word("", 14, Tone.Soft);
+            var now = Ui.Word("", 14, App.Fancy ? Hue.Cream : Tone.Soft);
             now.style.width = 58;
             now.style.unityTextAlign = TextAnchor.MiddleRight;
             var bar = new VisualElement().Size(null, 36).Grow();
@@ -397,7 +406,7 @@ namespace Badie.App
                 if (bar.HasPointerCapture(e.pointerId)) To(e.localPosition.x);
             });
             bar.RegisterCallback<PointerUpEvent>(e => bar.ReleasePointer(e.pointerId));
-            var word = Ui.Word(Say(name), Ui.Fit(Say(name), 14, 88));
+            var word = Ui.Word(Say(name), Ui.Fit(Say(name), 14, 88), Say_);
             word.style.width = 96;
             word.style.overflow = Overflow.Hidden;
             word.style.textOverflow = TextOverflow.Ellipsis;

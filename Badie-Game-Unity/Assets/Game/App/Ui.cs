@@ -88,6 +88,8 @@ namespace Badie.App
         public float Border;
         public Vector2 Drop;
         public bool Left = true, Right = true;
+        /// <summary>不要斜块，自己画：笔、宽、高、是不是按着</summary>
+        public Action<Painter2D, float, float, bool> Shape;
         Action pressed;
         bool down;
 
@@ -138,7 +140,8 @@ namespace Badie.App
         {
             if (down == on) return;
             down = on;
-            style.translate = on ? new Translate(Drop.x * 0.7f + 1, Drop.y * 0.7f + 1) : new Translate(0, 0);
+            if (Shape == null) style.translate = on ? new Translate(Drop.x * 0.7f + 1, Drop.y * 0.7f + 1) : new Translate(0, 0);
+            else style.scale = new Scale(on ? new Vector2(0.95f, 0.95f) : Vector2.one);
             MarkDirtyRepaint();
         }
 
@@ -148,6 +151,11 @@ namespace Badie.App
             if (w <= 0 || h <= 0 || float.IsNaN(w)) return;
             var lean = h * Tilt;
             var p = c.painter2D;
+            if (Shape != null)
+            {
+                Shape(p, w, h, down);
+                return;
+            }
             void Quad(Vector2 o)
             {
                 p.BeginPath();

@@ -54,6 +54,9 @@ namespace Badie.Editor
         {
             Busy = true;
             eye.enabled = false;
+            var paper = App.App.Paper;
+            var safe = App.App.PaperSafe ?? new Rect(0, 0, paper.width, paper.height);
+            var was = ("", paper.width, paper.height, App.App.PaperScale, new[] { (int)(paper.height - safe.yMax), (int)(paper.width - safe.xMax), (int)safe.yMin, (int)safe.xMin });
             Application.targetFrameRate = -1;
             var (count, first) = (0, T.Language);
             foreach (var language in Languages)
@@ -72,7 +75,8 @@ namespace Badie.Editor
             Speak(first);
             Shape(("", 64, 64, 1, new int[4]));
             yield return null;
-            Shape(Screens[1]);
+            // 量完回到原来的屏幕，后面的步骤接着点
+            Shape(was);
             yield return null;
             Debug.Log($"BADIE 量完 {name} 问题 {count}");
             eye.enabled = true;

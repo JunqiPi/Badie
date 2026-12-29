@@ -30,6 +30,7 @@ namespace Badie.App
         public static void Wake(App _) { }
         public static void Sleep() { }
         public static void Back() { }
+        public static void Gift() { }
         public static void Finished(Bout _) { }
         public static void Practised(DrillId id, int level, int hits) { }
 

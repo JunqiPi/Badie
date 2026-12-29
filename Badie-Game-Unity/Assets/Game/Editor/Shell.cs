@@ -105,6 +105,53 @@ namespace Badie.Editor
             EditorApplication.EnterPlaymode();
         }
 
+        /// <summary>录像用：手指落在哪、怎么划，画一个半透明的圆</summary>
+        sealed class Finger : UnityEngine.UIElements.VisualElement
+        {
+            const float Long = 0.42f;
+            Vector2 from, to;
+            float t = 9;
+            public Finger()
+            {
+                pickingMode = UnityEngine.UIElements.PickingMode.Ignore;
+                style.position = UnityEngine.UIElements.Position.Absolute;
+                (style.left, style.top, style.right, style.bottom) = (0, 0, 0, 0);
+                generateVisualContent += c =>
+                {
+                    if (t >= Long) return;
+                    var p = c.painter2D;
+                    var u = Mathf.Clamp01(t / 0.2f);
+                    var at = Vector2.Lerp(from, to, u);
+                    var a = 1 - Mathf.Clamp01((t - 0.26f) / (Long - 0.26f));
+                    if (from != to)
+                    {
+                        p.BeginPath();
+                        p.MoveTo(from);
+                        p.LineTo(at);
+                        p.lineWidth = 12;
+                        p.lineCap = UnityEngine.UIElements.LineCap.Round;
+                        p.strokeColor = new Color(1, 1, 1, 0.45f * a);
+                        p.Stroke();
+                    }
+                    p.BeginPath();
+                    p.Arc(at, 15, 0, 360);
+                    p.fillColor = new Color(1, 1, 1, 0.55f * a);
+                    p.Fill();
+                    p.strokeColor = new Color(0.09f, 0.08f, 0.06f, 0.8f * a);
+                    p.lineWidth = 2;
+                    p.Stroke();
+                };
+            }
+            public void Show(Vector2 a, Vector2 b) => (from, to, t) = (a, b, 0);
+            public void Step(float dt)
+            {
+                if (t >= Long) return;
+                t += dt;
+                BringToFront();
+                MarkDirtyRepaint();
+            }
+        }
+
         /// <summary>照着步骤点。一步一行：
         /// wait 秒 | shot 名字 | tap 英文原文 | icon chevronLeft | main（最大的按钮）| leave（不打了，回首页）| back（安卓的返回键）| press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| drill leap 2（练哪项第几档）| marks 5（打到第五个有结果）| hold、slide（界面上按住、划过去）| cup city 2（这一站已经赢了两轮）| lead 10 3（改比分）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
@@ -118,6 +165,8 @@ namespace Badie.Editor
             readonly Robot robot = new();
             Camera eye;
             Reel reel;
+            Finger finger;
+            bool pointed;
 
             void Awake()
             {
@@ -135,6 +184,7 @@ namespace Badie.Editor
                 frame++;
                 if (frame < 3 || Fit.Busy) return;
                 reel?.Step();
+                finger?.Step(App.App.Step);
                 if (lesson is { } to)
                 {
                     // 新手关：走到这一步、画面停住，再等卡片滑到位
@@ -152,7 +202,7 @@ namespace Badie.Editor
                 if (left > 0)
                 {
                     left -= App.App.Step;
-                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" or "Placed" or "Outcome" : Over()))
+                    if (untilOver && (untilPage ? App.App.One.Where is "Over" or "Report" or "Placed" or "Outcome" or "Splash" or "Lost" or "Gift" : Over()))
                     {
                         left = 0;
                         eye.enabled = true;
@@ -167,6 +217,21 @@ namespace Badie.Editor
                     enabled = false;
                     return;
                 }
+                // 录像：手指先落下来，隔一下再点
+                if (finger != null && !pointed && steps.Peek().Split(' ')[0] is "tap" or "press" or "main" or "icon")
+                {
+                    var (kind, goal) = (steps.Peek().Split(' ')[0], steps.Peek().Contains(' ') ? steps.Peek()[(steps.Peek().IndexOf(' ') + 1)..] : "");
+                    Robot.Dry = true;
+                    pointed = kind == "tap" ? Robot.Tap(goal) : kind == "press" ? Robot.Press(new Vector2(float.Parse(goal.Split(',')[0], CultureInfo.InvariantCulture), float.Parse(goal.Split(',')[1], CultureInfo.InvariantCulture))) : kind == "main" ? Robot.Main() : Robot.Icon(goal);
+                    Robot.Dry = false;
+                    if (pointed)
+                    {
+                        finger.Show(Robot.At, Robot.At);
+                        left = 0.22f;
+                        return;
+                    }
+                }
+                pointed = false;
                 var step = steps.Dequeue();
                 var (what, rest) = step.IndexOf(' ') is var at && at < 0 ? (step, "") : (step[..at], step[(at + 1)..].Trim());
                 static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
@@ -174,9 +239,17 @@ namespace Badie.Editor
                 switch (what)
                 {
                     case "wait": left = F(rest); break;
+                    // 录像里画出手指点在哪、怎么划
+                    case "finger":
+                        finger = new Finger();
+                        App.App.One.Hud.parent.Add(finger);
+                        Robot.Swiped = finger.Show;
+                        break;
                     case "auto": (left, auto) = (F(rest), true); break;
                     // 打到下一次得分，停半秒
                     case "point": (left, auto, scored) = (60, true, true); break;
+                    // 和 until page 一样，画面照画：录像用
+                    case "play": (left, auto, untilOver, untilPage) = (120, true, true, true); break;
                     case "until":
                         (left, auto, untilOver, untilPage) = (600, true, true, rest == "page");
                         // 等打完的时候不用画，快几倍

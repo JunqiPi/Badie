@@ -70,6 +70,8 @@ namespace Badie.App
                     Do = "game_open", Who = Cloud.User, Points = Save.Points,
                     Body = Json.Write(Json.Of(("p_points", Save.Points), ("p_open", p.Open), ("p_beaten", p.Beaten.ConvertAll(x => (object)x)))),
                 });
+                // 第一球送的拍子、没登录时打出来的等级：紧跟着报
+                if (Save.Starter != "") Save.Queue.Insert(1, new Save.Owed { Do = "game_starter", Who = Cloud.User, Body = Gifted });
                 Save.Keep();
                 _ = Send();
             }
@@ -94,7 +96,17 @@ namespace Badie.App
             if (seen != Save.Seen || points != Save.Points) app.Fresh();
         }
 
+        static string Gifted => Json.Write(Json.Of(("p_racket", Save.Starter), ("p_rating", Save.Rating)));
+
         // ———— 报上去
+
+        /// <summary>赢下第一球，挑了一把拍子</summary>
+        public static void Gift()
+        {
+            if (!On) return;
+            Put("game_starter", Gifted);
+            _ = Send();
+        }
 
         /// <summary>打完一场和电脑的比赛。点数已经加在手机上了</summary>
         public static void Finished(Bout b)

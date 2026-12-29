@@ -147,7 +147,7 @@ namespace Badie.App
             if (!lying) note.Pin(0, right: 0, bottom: pad ? h + 26 : 22);
             else if (step is null or Step.Pick or Step.End) note.Pin(120, right: 110, bottom: 4);
             else note.Pin(step == Step.Spot ? 120 : 0, right: step == Step.Jump ? 110 : 0, bottom: 4);
-            note.style.alignItems = !lying || step is null or Step.Pick or Step.End ? Align.Center : step == Step.Spot ? Align.FlexEnd : Align.FlexStart;
+            note.style.alignItems = usual = !lying || step is null or Step.Pick or Step.End ? Align.Center : step == Step.Spot ? Align.FlexEnd : Align.FlexStart;
         }
 
         // ———— 训练
@@ -367,6 +367,7 @@ namespace Badie.App
         // ———— 底下的一句话
 
         string said = "";
+        Align usual = Align.Center;
         /// <summary>key 一样就不重画</summary>
         void Note(string key, Func<VisualElement> make)
         {
@@ -374,6 +375,7 @@ namespace Badie.App
             said = key;
             note.Clear();
             card = null;
+            note.style.alignItems = key.StartsWith("teach") && lying && Rules.Style.Pop ? Align.FlexStart : usual;
             if (key == "") return;
             var e = make();
             // 外面包一层：窄的手机上放不下就整个缩小一点
@@ -402,9 +404,20 @@ namespace Badie.App
             // 绿的是我得分，红的是对方得分；比分在上面，不再写一遍
             return new Slab(won ? Tone.Lime : Tone.Coral, 2, 4).Pad(24, 9).With(Ui.Word(text, 19));
         });
-        public void Teach(Intent lesson, Stroke stroke) => Note("teach " + lesson + stroke, () => new Slab(Tone.Cream, 2, 5).Pad(24, 11).With(
+        public void Teach(Intent lesson, Stroke stroke) => Note("teach " + lesson + stroke, () => lying && Rules.Style.Pop ? Guide(lesson, stroke) : new Slab(Tone.Cream, 2, 5).Pad(24, 11).With(
             new Gesture(lesson, 56).Gap(right: 13),
             Ui.Word(Gesture.Say(lesson) + " · " + Say(WordsRules.StrokeName(stroke)), 21)));
+        /// <summary>横屏：黄方块里一个箭头，旁边剪报字。放在左下角，不压着人</summary>
+        VisualElement Guide(Intent lesson, Stroke stroke)
+        {
+            var k = size.y / 886;
+            var text = Gesture.Say(lesson) + " " + Say(WordsRules.StrokeName(stroke));
+            var row = Ui.Row(new Gesture(lesson, 118 * k).Gap(right: 22 * k), new Rip(text, Rip.Fit(text, 60, 560) * k, Hue.OnPink, true).Slam(0.1f, 0.03f));
+            row.style.rotate = new Rotate(-3);
+            return row;
+        }
+        /// <summary>比分牌收起来：第一球上面另有一块</summary>
+        public void Board(bool on) => board.Show(on);
         /// <summary>轮到你发球。brief＝提示关了，只写这一句</summary>
         public void Serving(bool brief = false) => Note(brief ? "serve brief" : "serve", () =>
         {
@@ -545,7 +558,14 @@ namespace Badie.App
             p.Arc(new Vector2(r + 3, r + 4), r, 0, 360);
             p.fillColor = Tone.Ink;
             p.Fill();
-            Dot(p, r, Tone.Peach, 3);
+            if (Rules.Style.Pop)
+            {
+                p.BeginPath();
+                p.Arc(new Vector2(r, r), r + 3, 0, 360);
+                p.fillColor = Hue.Cream;
+                p.Fill();
+            }
+            Dot(p, r, Rules.Style.Pop ? Hue.Pink : Tone.Peach, 3);
         }
 
         // ———— 转场、名牌

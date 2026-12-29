@@ -18,6 +18,17 @@ namespace Badie.App
 
         static VisualElement Root => App.One.Hud.parent;
 
+        /// <summary>只找在哪、先不点：录像的时候手指先落下来</summary>
+        public static bool Dry;
+        public static Vector2 At;
+        /// <summary>在场上划了一下：从哪到哪</summary>
+        public static Action<Vector2, Vector2> Swiped;
+        static bool Go(Slab s)
+        {
+            At = s.worldBound.center;
+            return Dry || s.Poke();
+        }
+
         /// <summary>按钮上写着这句话的，点一下。先找译文，再找原文。带空的句子照抄原文：Play {name}</summary>
         public static bool Tap(string text) => Poke(T.Say(text)) || Poke(text);
         static bool Poke(string text)
@@ -31,7 +42,7 @@ namespace Badie.App
                 for (VisualElement e = l; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
                 for (VisualElement e = l; e != null; e = e.parent) if (e is Slab s && s.CanPoke) { found = s; return; }
             });
-            return found != null && found.Poke();
+            return found != null && Go(found);
         }
 
         /// <summary>点图标按钮：比如 chevronLeft</summary>
@@ -44,7 +55,7 @@ namespace Badie.App
                 for (VisualElement e = i; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
                 for (VisualElement e = i; e != null; e = e.parent) if (e is Slab s && s.CanPoke) { found = s; return; }
             });
-            return found != null && found.Poke();
+            return found != null && Go(found);
         }
         /// <summary>点这一页最大的那个按钮</summary>
         public static bool Main()
@@ -56,12 +67,14 @@ namespace Badie.App
                 for (VisualElement e = s; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
                 if (s.CanPoke && s.worldBound.height > 40 && (found == null || Area(s) > Area(found))) found = s;
             });
-            return found != null && found.Poke();
+            return found != null && Go(found);
         }
 
         /// <summary>点这个位置（界面上的点）</summary>
         public static bool Press(Vector2 at)
         {
+            At = at;
+            if (Dry) return true;
             for (var e = Root.panel.Pick(at); e != null; e = e.parent) if (e is Slab s && s.Poke()) return true;
             return false;
         }
@@ -122,6 +135,7 @@ namespace Badie.App
         {
             var q = App.One.Touches.Fake;
             var id = finger++;
+            Swiped?.Invoke(from, to);
             q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Began, At = from });
             if (to != from) q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Moved, At = to });
             q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = to });

@@ -139,7 +139,16 @@ namespace Badie.App
         int asking, missed;
         bool resume;
 
-        public Standing Mine { get; private set; }
+        public Standing Mine
+        {
+            get => mine;
+            private set
+            {
+                mine = value;
+                if (value != null) app.Save.Rating = value.Rating;
+            }
+        }
+        Standing mine;
         /// <summary>这一场加减了多少；空 = 还没定</summary>
         public int? Change { get; private set; }
         /// <summary>这一场升了一级</summary>
@@ -188,6 +197,7 @@ namespace Badie.App
             if (!dirty) return;
             dirty = false;
             if (app.Page is NetPage p) app.Go(p.Again(), false);
+            else if (app.Fancy && app.Page is Home h) app.Go(h.Again(), false);
         }
 
         /// <summary>切到后台、锁屏、来电话；回来</summary>
@@ -203,7 +213,7 @@ namespace Badie.App
             else if (!away && resume)
             {
                 resume = false;
-                if (app.Page is Arena) Seek(Way);
+                if (app.Page is Arena or Home) Seek(Way);
             }
         }
 
@@ -505,7 +515,9 @@ namespace Badie.App
         public void Seek(Way way)
         {
             Quit();
-            if (app.Page is not Arena) app.Go(new Arena(app));
+            // 新界面在大厅里等
+            if (app.Fancy && app.Page is not Home) app.Go(new Home(app));
+            else if (!app.Fancy && app.Page is not Arena) app.Go(new Arena(app));
             (Way, Seeking, sought, missed) = (way, true, App.Now, 0);
             Next(++asking);
             Touch();
@@ -607,7 +619,7 @@ namespace Badie.App
             var a = await Cloud.Rpc("game_climb", ("p_level", level), ("p_mine", mine), ("p_theirs", theirs), ("p_target", target));
             if (!a.Ok || !a.Data.Has("rating")) return;
             Mine = Standing.Read(a.Data);
-            if (Mine.Level > was) app.Tell(Say("Level up: {n}", ("n", Mine.Level)));
+            if (Mine.Level > was && !app.Fancy) app.Tell(Say("Level up: {n}", ("n", Mine.Level)));
         }
         public async void Refresh() => await Ask();
         async Task Ask()
@@ -944,7 +956,7 @@ namespace Badie.App
                 bar.Gap(top: 5)).Grow());
         }
         /// <summary>转圈</summary>
-        protected static VisualElement Spin(float size = 18)
+        public static VisualElement Spin(float size = 18)
         {
             var e = new Sketch(size, size, p =>
             {
@@ -995,7 +1007,7 @@ namespace Badie.App
                 Net.Quit();
                 app.Go(new Home(app));
             }).Pin(0, 0));
-            Add(new Big(34, Color.white) { Text = busy ? Say(Net.Way == Way.Casual ? "Quick match" : "Ranked") : Say("Online") }.Pin(64, 0));
+            Add(Named(busy ? Say(Net.Way == Way.Casual ? "Quick match" : "Ranked") : Say("Online"), 34, 300).Pin(64, 0));
 
             var top = Ui.Column();
             if (Net.Prize is { } won && !busy) top.Add(new Slab(Tone.Butter, 2, 3).Size(null, 50).Pad(16, 0).Gap(bottom: 8, right: 3).With(Medal(won.Place, 28).Gap(right: 10), Ui.Word(Say("Last week: {n}", ("n", won.Place)), 15).Grow(), new Icon("coins", 16).Gap(right: 4), Ui.Word("+" + won.Points, 16)));
@@ -1192,7 +1204,7 @@ namespace Badie.App
             }
             Add(Round("chevronLeft", Back).Pin(0, 0));
             var title = Say("Play a friend");
-            Add(new Big(Ui.Fit(title, 34, app.Size.x - 110), Color.white) { Text = title }.Pin(64, 0));
+            Add(Named(title, 34, app.Size.x - 110).Pin(64, 0));
             var sheet = Ui.Column();
             switch (Net.State)
             {

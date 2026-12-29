@@ -11,7 +11,8 @@ namespace Badie.App
         [Serializable]
         class Paper
         {
-            public int open = 1, smash, rally, wins, losses, days, target = 11, points, tips, aimed;
+            public string starter = "";
+            public int rating, open = 1, smash, rally, wins, losses, days, target = 11, points, tips, aimed;
             public int[] beaten = { };
             public string last = "", player = "you", racket = "even", cord = "house", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
             public string[] owned = { };
@@ -74,6 +75,10 @@ namespace Badie.App
             runs.RemoveAll(r => r.Cup == run.Cup);
             runs.Add(run);
         }
+        /// <summary>等级分，100 分一级。登录了以后跟着服务器的</summary>
+        public int Rating;
+        /// <summary>赢下第一球挑的那把拍子，登录的时候报上去</summary>
+        public string Starter = "";
         /// <summary>三种打法都教过了</summary>
         public bool Taught;
         /// <summary>新手关走过了（或者跳过了）</summary>
@@ -106,6 +111,7 @@ namespace Badie.App
             foreach (var r in p.runs) if (CupRules.Sound(r)) Put(r);
             foreach (var t in p.trophies) if (Array.Exists(CupRules.Cups, c => c.Id == t.Cup)) Trophies.Add(t);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson, Hints, Feedback) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first", !p.plain, !p.hushed);
+            (Rating, Starter) = (p.rating, p.starter ?? "");
             (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
             foreach (var x in p.queue) Queue.Add(x);
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
@@ -120,7 +126,7 @@ namespace Badie.App
             Owned.CopyTo(owned);
             PlayerPrefs.SetString(slot, JsonUtility.ToJson(new Paper
             {
-                open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
+                rating = Rating, starter = Starter, open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, plain = !Hints, hushed = !Feedback, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
@@ -188,7 +194,7 @@ namespace Badie.App
         public void Forget(bool all)
         {
             if (all) Queue.RemoveAll(x => x.Who == Who);
-            (Who, Nick, Seen, Points) = ("", "", "", 0);
+            (Who, Nick, Seen, Points, Rating, Starter) = ("", "", "", 0, 0, "");
             Owned.Clear();
             for (var i = 0; i < Ratings.Count; i++) Trained[i] = Reps[i] = 0;
             foreach (var s in Shelf.All) if (!Has(s, s.Worn(Outfit))) s.Wear(Outfit, s.Ids[0]);

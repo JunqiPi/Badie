@@ -44,6 +44,40 @@ namespace Badie.App
         public int Purse { get; private set; }
         public int Smash, Rally, Earned;
         public bool NewSmash, NewRally;
+        /// <summary>第一次打开打的那一分</summary>
+        public readonly bool First;
+        /// <summary>等级分：打之前、打之后</summary>
+        public int From { get; private set; }
+        public int To { get; private set; }
+
+        /// <summary>丢的分按怎么丢的数：输了告诉他最该练哪样</summary>
+        readonly Dictionary<Reason, int> lost = new();
+        static readonly (string Say, DrillId Fix, Reason[] Why)[] leaks =
+        {
+            ("Lost to smashes: {n}", DrillId.Block, new[] { Reason.Smash, Reason.JumpSmash, Reason.Body }),
+            ("Lost at the net: {n}", DrillId.Net, new[] { Reason.Drop, Reason.Kill, Reason.Landing }),
+            ("Into the net: {n}", DrillId.Net, new[] { Reason.IntoNet }),
+            ("Out: {n}", DrillId.Drop, new[] { Reason.Out, Reason.ShortClear }),
+            ("Missed shots: {n}", DrillId.Rally, new[] { Reason.Whiff }),
+            ("Out of position: {n}", DrillId.Corners, new[] { Reason.LongRun, Reason.WrongFoot, Reason.Stretched, Reason.Fooled, Reason.Winner, Reason.Cut }),
+            ("Out of stamina: {n}", DrillId.Rally, new[] { Reason.Tired, Reason.Spent }),
+        };
+        /// <summary>丢分最多的那一样，至少两分才算</summary>
+        public (string Say, int Count, DrillId Fix)? Leak
+        {
+            get
+            {
+                (string, int, DrillId)? worst = null;
+                var most = 1;
+                foreach (var (say, fix, why) in leaks)
+                {
+                    var n = 0;
+                    foreach (var w in why) n += lost.TryGetValue(w, out var x) ? x : 0;
+                    if (n > most) (most, worst) = (n, (say, n, fix));
+                }
+                return worst;
+            }
+        }
         public bool Won => Match.Score(1) > Match.Score(-1);
 
         readonly HashSet<Intent> learned = new();
@@ -65,20 +99,22 @@ namespace Badie.App
         float fooledIn;
         Vec eyeOn;
 
-        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false, Run cup = null, Versus versus = null)
+        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false, Run cup = null, Versus versus = null, bool first = false)
         {
-            (Cup, Versus) = (cup, versus);
+            (Cup, Versus, First) = (cup, versus, first);
             (Rival, this.stage, this.hud, this.save, this.over) = (rival, stage, hud, save, over);
             var o = save.Outfit;
             var skill = RosterRules.HumanSkill(versus?.Mine(save) ?? RosterRules.RatingsOf(o, save.Trained), o.Player, StringRules.BedOf(o));
             leaps = RatingsRules.CanLeap(skill);
-            Match = new Match(lesson ? Course.Teacher(rival) : cup != null || versus != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
+            Match = new Match(lesson ? Course.Teacher(rival) : first ? ProgressRules.Ease(rival, 4) : cup != null || versus != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
             {
                 Target = versus?.Target ?? cup?.Target ?? save.Target, Online = Live, First = versus?.First ?? true, Hand = RosterRules.PlayerOf(o.Player).Hand,
-                Human = lesson ? Course.Pupil(skill) : skill,
+                Human = lesson || first ? Course.Pupil(skill) : skill,
                 Random = seed is { } s ? new Seeded(s).Next : null,
             });
             if (lesson) Match.Coach = Course = new Course(Match);
+            // 第一球就是赛末点，对方发球
+            if (first) Match.Restore(Match.Target - 1, Match.Target - 1, -1);
             // 断线回来的：接着刚才的比分
             if (versus?.Now is { } going) Match.Restore(going.Me, going.Foe, going.Mine ? 1 : -1);
             if (save.Taught || lesson || Live) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
@@ -212,6 +248,7 @@ namespace Badie.App
                     hud.Quiet();
                     lesson = Intent.None;
                     Rally = Math.Max(Rally, e.Shots.Count);
+                    if (e.Side == -1) lost[e.Reason] = lost.TryGetValue(e.Reason, out var had) ? had + 1 : 1;
                     (recap, recapMine, recapText) = (save.Hints, e.Side == 1, WordsRules.Because(e.Reason));
                     Buzz.Point(recapMine);
                     stage.Sound?.Tick(recapMine);
@@ -275,7 +312,19 @@ namespace Badie.App
         void Finish(bool won)
         {
             var m = Match;
+            if (First)
+            {
+                // 第一球不算一场：赢了就算学会了
+                if (won) (save.Drilled, save.Taught, save.Rating) = (true, true, Math.Max(save.Rating, Levels.First));
+                save.Keep();
+                recap = false;
+                over(this);
+                return;
+            }
             var (mine, theirs) = (m.Score(1), m.Score(-1));
+            From = App.One.Rating;
+            To = won && Versus == null ? Levels.After(From, Rival.Level, m.Target) : From;
+            save.Rating = To;
             var p = save.Progress;
             // 用比对手强很多的球员打，点数少
             var edge = Live || Rival.Clone ? 0 : (Versus != null ? CloneRules.Even : RatingsRules.Overall(RosterRules.RatingsOf(save.Outfit, save.Trained))) - rivalOverall[Rival.Level - 1];

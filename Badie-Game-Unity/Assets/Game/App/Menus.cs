@@ -30,13 +30,17 @@ namespace Badie.App
         protected Slab Round(string icon, Action on)
         {
             if (icon == "chevronLeft") Up = on;
+            // 新界面：返回是一支奶白的箭头，走的时候斜片扫过
+            if (App.Fancy && icon == "chevronLeft") return Flair.Link(Flair.Sign("back", 36), () => App.Sweep(on), 4);
             return new Slab(Tone.White, 2, 3).Size(50, 44).With(new Icon(icon, 20)).Press(on);
         }
+        /// <summary>页头的名字：新界面是剪报字</summary>
+        protected VisualElement Named(string text, float size, float room) => App.Fancy ? new Rip(text, Rip.Fit(text, Mathf.Min(size, 32), room), null, true, 5) : new Big(Ui.Fit(text, size, room), Color.white) { Text = text };
         /// <summary>有多少点数</summary>
-        protected Slab Purse() => new Slab(Tone.Butter, 2, 3).Pad(16, 0).Size(null, 44).With(new Icon("coins", 20).Gap(right: 6), Ui.Word(Count(Save.Points), 19));
+        protected Slab Purse() => App.Fancy ? Flair.Link(Ui.Row(Flair.Coin(26), new Big(20, Hue.Cream, 0.09f) { Text = Count(Save.Points) }.Gap(7)), () => { }, 6) : new Slab(Tone.Butter, 2, 3).Pad(16, 0).Size(null, 44).With(new Icon("coins", 20).Gap(right: 6), Ui.Word(Count(Save.Points), 19));
         public static string Count(int n) => n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
         /// <summary>最重要的那个按钮：一页只有一个</summary>
-        protected static Slab Main(string text, string icon, Action on, float size = 26) => new Slab(Tone.Lime, 3, 6).Size(null, 70).Pad(26, 0).With(icon == "" ? null : new Icon(icon, size * 0.9f).Gap(right: 10), Ui.Word(text, size)).Press(on);
+        protected static Slab Main(string text, string icon, Action on, float size = 26) => new Slab(global::Badie.App.App.One.Fancy ? Hue.Yellow : Tone.Lime, 3, 6).Size(null, 70).Pad(26, 0).With(icon == "" ? null : new Icon(icon, size * 0.9f).Gap(right: 10), Ui.Word(text, size)).Press(on);
         protected static Slab Plain(string text, Action on, float size = 17) => new Slab(Tone.White, 2, 4).Size(null, 48).Pad(18, 0).With(Ui.Word(text, size)).Press(on);
         /// <summary>两个并排的按钮：字长的语言自己缩到放得下</summary>
         protected Slab Half(string text, Action on) => Plain(text, on, Ui.Fit(text, 17, (Mathf.Min(App.Size.x, Lying ? 400 : 480) - 80) / 2 - 52));
@@ -51,10 +55,16 @@ namespace Badie.App
     }
 
     /// <summary>打开就是这一页：自己的人站在中间，下面是下一个对手和一个大按钮</summary>
-    public sealed class Home : Page
+    public sealed partial class Home : Act
     {
-        public Home(App app) : base(app)
+        public Home(App app, bool live = true) : base(app, live)
         {
+            Again = () => new Home(app, false);
+            if (app.Fancy)
+            {
+                Lobby();
+                return;
+            }
             var gear = Round("gear", () => app.Go(new Options(app, false)));
             var purse = Purse().Press(() =>
             {
@@ -125,7 +135,7 @@ namespace Badie.App
             var dim = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-200, -200, -200, -200);
             dim.Shade();
             if (!Lying) Add(dim);
-            var title = new Big(34, Color.white) { Text = Say("Opponent") };
+            var title = Named(Say("Opponent"), 34, 260);
             Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
             Add(title.Pin(64, 0));
             var list = Ui.Scroll(ScrollViewMode.Vertical);
@@ -169,13 +179,16 @@ namespace Badie.App
     }
 
     /// <summary>更衣室：上面是穿着新东西的自己，下面挑。点一下就穿上看</summary>
-    public sealed class Locker : Page
+    public sealed partial class Locker : Act
     {
-        /// <summary>原样再排一次</summary>
-        public readonly Func<Locker> Again;
-        public Locker(App app, int shelf, Outfit trying = null) : base(app)
+        public Locker(App app, int shelf, Outfit trying = null, bool live = true) : base(app, live && trying == null)
         {
-            Again = () => new Locker(app, shelf, trying);
+            Again = () => new Locker(app, shelf, trying, false);
+            if (app.Fancy)
+            {
+                Rack(shelf, trying);
+                return;
+            }
             var s = Shelf.All[shelf];
             var look = trying ?? Shelf.Copy(Save.Outfit);
             var id = s.Worn(look);
@@ -356,13 +369,14 @@ namespace Badie.App
                     var wrong = await Sync.Train(k, cost);
                     if (wrong == "") app.Spent();
                     else app.Tell(wrong);
-                    if (panel != null) app.Go(new Locker(app, shelf), false);
+                    if (panel != null) app.Go(new Locker(app, shelf, null, false), false);
                     if (wrong != "") return;
                     // 弹跳练够了：告诉他怎么跳杀
                     if (before < leapt && before + 1 >= leapt) app.Tell(Say(WordsRules.Tips[2].Second));
                 });
                 plus.SetEnabled(!full && cost <= Save.Points);
-                var (name, now) = (Ui.Word(Say(WordsRules.RatingName[i]), Ui.Fit(Say(WordsRules.RatingName[i]), 13, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 2 - 66 - (Lying ? 38 : 0)), Tone.Soft), Ui.Word(((int)own[i]).ToString(), 18));
+                var ink = app.Fancy ? Hue.Cream : Tone.Ink;
+                var (name, now) = (Ui.Word(Say(WordsRules.RatingName[i]), Ui.Fit(Say(WordsRules.RatingName[i]), app.Fancy ? 16 : 13, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 2 - 66 - (Lying ? 38 : 0)), app.Fancy ? ink : Tone.Soft), Ui.Word(((int)own[i]).ToString(), 18, ink));
                 // 横着拿时矮：名字和数字放一行
                 var cell = Ui.Row(Lying ? Ui.Row(name.Grow(), now.Gap(right: 8)).Grow() : Ui.Column(name, now).Grow(), plus);
                 cell.style.width = Length.Percent(49.6f);

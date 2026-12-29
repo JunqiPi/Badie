@@ -342,7 +342,7 @@ namespace Badie.App
             Add(dim);
             Add(Round("chevronLeft", back).Pin(0, 0));
             var title = Say("Purchases");
-            Add(new Big(Ui.Fit(title, 34, app.Size.x - 110), Color.white) { Text = title }.Pin(64, 0));
+            Add(Named(title, 34, app.Size.x - 110).Pin(64, 0));
             var list = Ui.Scroll(ScrollViewMode.Vertical);
             var wide = Mathf.Min(app.Size.x - 28, 560);
             Add(list.Size(wide).Pin((app.Size.x - 28 - wide) / 2, 58, null, 0));

@@ -53,6 +53,39 @@ namespace Badie.Scene
         public Person Foe => foe.Person;
         public Vector3 MeAt => me.At;
 
+        // ———— 照相棚：菜单、对阵、赢了那几页贴在纸片上的人
+
+        readonly Booth booth = new();
+        /// <summary>现在有哪几张要拍</summary>
+        public readonly List<Shot> Shots = new();
+        /// <summary>这一场杀得最快的那一下，成绩那页用。空的 = 不留</summary>
+        public Shot Best;
+        int bestKmh;
+        bool snap;
+        bool away;
+        void Photos()
+        {
+            if (snap && Best != null)
+            {
+                away = true;
+                Best.Done = false;
+                var f = me.Person.Figure;
+                var hip = me.Person.Root.transform.TransformPoint(World.Of(f.Pos[0]));
+                booth.Take(Best, me.Person, hip, (float)(me.Person.Look.Height * Style.Size), 1, hip.y);
+            }
+            snap = false;
+            foreach (var x in Shots)
+            {
+                var s = x.Mine ? me : foe;
+                // 庆祝的时候赢的人背对球网，输的人在网那边来回走
+                var front = party != null ? -party.Win : x.Mine ? 1 : -1;
+                booth.Take(x, s.Person, s.At, (float)(s.Person.Look.Height * Style.Size), front);
+            }
+            if (Shots.Count == 0 && !away) return;
+            away = Shots.Count > 0;
+            foreach (var s in new[] { me, foe }) s.Person.Layer(away ? Booth.Away : CourtPipeline.Shiny);
+        }
+
         readonly Lettering text;
         readonly Gear gear;
         readonly Fx fx;
@@ -113,7 +146,7 @@ namespace Badie.Scene
             camera.farClipPlane = 90;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Style.Pop ? new Color32(0x15, 0x08, 0x33, 255) : new Color32(0x0d, 0x0a, 0x18, 255);
-            camera.cullingMask &= ~(1 << 10);
+            camera.cullingMask &= ~(1 << 10 | 1 << Booth.Away);
             props = new Props(file(Style.Pop ? "props-pop" : "props"));
             Hall = new Hall(props, picture);
             text = new Lettering(font);
@@ -192,6 +225,8 @@ namespace Badie.Scene
             kit?.Show(Drilling);
             Hall.Rival(Array.FindIndex(RivalsRules.Rivals, r => r.Name == rival.Name));
             this.you = you;
+            (bestKmh, snap) = (0, false);
+            if (Best != null) Best.Done = false;
             replayed = false;
             reel.Clear();
             trail.Clear();
@@ -251,13 +286,17 @@ namespace Badie.Scene
 
         // ———— 出场：场馆暗下来，追光照着对手走进来，再换到你，然后灯全亮、镜头升起来开打
 
-        sealed class Entry { public double From; public float T, Long; public int Shot = -1; public Action<int?> On; }
+        sealed class Entry { public double From; public float T, Long; public int Shot = -1; public Action<int?> On; public bool Both; }
         Entry entry;
         /// <summary>场馆的灯开了多少：0 = 只有追光</summary>
         float house = 1;
+        /// <summary>菜单里灯开多少：捏人的时候暗下来，光只照着人</summary>
+        public float Lights = 1;
         int walkOn;
 
         public void Enter(Action<int?> on) => entry = new Entry { From = Now, On = on };
+        /// <summary>两个人站在自己那边，拍下来贴在对阵那一页上。什么时候开打由那一页说了算</summary>
+        public void Meet(Action<int?> on) => entry = new Entry { From = Now, On = on, Both = true };
 
         /// <summary>不看出场了，直接开打</summary>
         public void Begin()
@@ -279,6 +318,42 @@ namespace Badie.Scene
         {
             var e = entry;
             var m = Match;
+            if (e.Both)
+            {
+                // 联机时对方已经发球了，不能再等
+                if (Now - e.From > 9 || m.Phase != Phase.Ready || m.Serving != null)
+                {
+                    Begin();
+                    return false;
+                }
+                if (e.Shot < 0)
+                {
+                    e.Shot = 0;
+                    foreach (var s in new[] { me, foe })
+                    {
+                        // 走出来的那几段都低着头；用等发球的样子：站定了，抬头看着对面
+                        s.Mover.Reset();
+                        s.Person.Headless = false;
+                        s.Person.Visible = true;
+                    }
+                    Props(false, false);
+                    Target.Set(null);
+                    stand.Set(null);
+                    house = 0;
+                    Sound?.Crowd(0.85f, true);
+                    e.On?.Invoke(0);
+                }
+                clock += real;
+                e.T += real;
+                me.Mover.Update(real, m, m.Me);
+                foe.Mover.Update(real, m, m.Foe);
+                me.Person.Figure.Sway(real);
+                foe.Person.Figure.Sway(real);
+                fx.Look(Camera);
+                Hall.Step(real);
+                Lamps();
+                return true;
+            }
             var next = e.T >= e.Long;
             var shot = next ? e.Shot + 1 : e.Shot;
             // 联机时对方已经发球了，不能再等
@@ -592,6 +667,7 @@ namespace Badie.Scene
             Run(real);
             me.Person.Pose();
             foe.Person.Pose();
+            Photos();
             Frame();
         }
 
@@ -623,9 +699,9 @@ namespace Badie.Scene
                 Revel(real);
                 return;
             }
-            if (house < 1)
+            if (house != Lights)
             {
-                house = Mathf.Min(1, house + real / 0.5f);
+                house = Mathf.MoveTowards(house, Lights, real / 0.5f);
                 Lamps();
             }
             if (reel.Playing)
@@ -783,6 +859,7 @@ namespace Badie.Scene
                     reel.Struck(match.Clock, e.P, e.Side);
                     lastHit = e;
                     var hard = Heavy(e.Shot.Stroke);
+                    if (mine && (e.Shot.Stroke is Stroke.Smash or Stroke.JumpSmash) && e.Kmh > bestKmh) (bestKmh, snap) = (e.Kmh, true);
                     // 完美杀球：时机正好的重杀、扑球、拦截
                     var perfect = hard && e.Quality > 0.9 && !demo;
                     blast = perfect;
@@ -1223,6 +1300,7 @@ namespace Badie.Scene
             foe.Person.Dispose();
             skin.Dispose();
             cut.Dispose();
+            booth.Dispose();
             kit?.Dispose();
             prize?.Dispose();
             Bench?.Dispose();
