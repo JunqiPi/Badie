@@ -131,7 +131,7 @@ namespace Badie.App
             var ink = Sheet(Hue.Ink, Paper.Print.Words, 6, 930, -60, 2000, -60, 2000, 946, 700, 946);
             girl.PlaceInFront(ink);
             var logo = Put(Pic("key-logo", 840, 406), 955, 170, -5);
-            var go = Mid(new Rip(Say("Tap to start"), Rip.Fit(Say("Tap to start"), 54, 760) * K, Hue.OnInk, true), 1370, 742, -4);
+            var go = Mid(new Rip(Say("Tap to start"), Rip.Fit(Say("Tap to start"), 68, 800) * K, Hue.OnInk, true), 1370, 742, -4);
             Whole(() => app.Sweep(app.Open), "Tap to start");
             if (live)
             {

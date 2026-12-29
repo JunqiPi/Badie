@@ -101,7 +101,7 @@ namespace Badie.Scene
         public void Rest()
         {
             if (raws.Count == 0) return;
-            lens.targetTexture = null;
+            if (lens) lens.targetTexture = null;
             foreach (var r in raws.Values)
             {
                 r.Release();

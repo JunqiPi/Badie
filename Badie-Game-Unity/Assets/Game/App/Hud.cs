@@ -135,7 +135,7 @@ namespace Badie.App
             var j = lying ? 84f : 92f;
             Leap.Size(j, j).Pin(right: 6, bottom: 18);
             Seat();
-            calls.Pin(0, size.y * (lying ? 0.09f : 0.2f), 0);
+            calls.Pin(0, size.y * CallsAt, 0);
             calls.style.alignItems = Align.Center;
         }
 
@@ -417,7 +417,14 @@ namespace Badie.App
             return row;
         }
         /// <summary>比分牌收起来：第一球上面另有一块</summary>
-        public void Board(bool on) => board.Show(on);
+        public void Board(bool on)
+        {
+            board.Show(boarded = on);
+            calls.Pin(0, size.y * CallsAt, 0);
+        }
+        bool boarded = true;
+        /// <summary>喊出来的字从多高开始：第一球上面有比分，往下让</summary>
+        float CallsAt => !lying ? 0.2f : boarded ? 0.09f : 0.21f;
         /// <summary>轮到你发球。brief＝提示关了，只写这一句</summary>
         public void Serving(bool brief = false) => Note(brief ? "serve brief" : "serve", () =>
         {

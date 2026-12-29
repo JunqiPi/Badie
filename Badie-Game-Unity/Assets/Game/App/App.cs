@@ -480,6 +480,7 @@ namespace Badie.App
             Touches.Reset();
             Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
             Hud.Show(true);
+            Hud.Board(true);
             curtain = false;
             if (lesson)
             {
@@ -494,12 +495,7 @@ namespace Badie.App
             if (met == foe.Name)
             {
                 Hud.Playing(true);
-                if (first)
-                {
-                    Hud.Board(false);
-                    // 教学那一分不算见过面：正式打的时候照样走出来
-                    met = "";
-                }
+                if (first) Hud.Board(false);
             }
             else if (Fancy)
             {
@@ -516,7 +512,8 @@ namespace Badie.App
                 Hud.Playing(false);
                 Stage.Enter(Entry);
             }
-            met = foe.Name;
+            // 第一球不算见过面：正式打的时候照样先看对阵
+            met = first ? "" : foe.Name;
         }
 
         void Entry(int? shot)

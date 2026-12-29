@@ -108,13 +108,13 @@ namespace Badie.App
             leaps = RatingsRules.CanLeap(skill);
             Match = new Match(lesson ? Course.Teacher(rival) : first ? ProgressRules.Ease(rival, 4) : cup != null || versus != null ? rival : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
             {
-                Target = versus?.Target ?? cup?.Target ?? save.Target, Online = Live, First = versus?.First ?? true, Hand = RosterRules.PlayerOf(o.Player).Hand,
+                Target = first ? 21 : versus?.Target ?? cup?.Target ?? save.Target, Online = Live, First = versus?.First ?? true, Hand = RosterRules.PlayerOf(o.Player).Hand,
                 Human = lesson || first ? Course.Pupil(skill) : skill,
                 Random = seed is { } s ? new Seeded(s).Next : null,
             });
             if (lesson) Match.Coach = Course = new Course(Match);
-            // 第一球就是赛末点，对方发球
-            if (first) Match.Restore(Match.Target - 1, Match.Target - 1, -1);
+            // 第一球是 29 平：照规则谁拿下这一分谁赢，对方发球
+            if (first) Match.Restore(29, 29, -1);
             // 断线回来的：接着刚才的比分
             if (versus?.Now is { } going) Match.Restore(going.Me, going.Foe, going.Mine ? 1 : -1);
             if (save.Taught || lesson || Live) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });

@@ -129,7 +129,12 @@ namespace Badie.App
             for (var i = 0; i < won; i++) run = CupRules.Played(run, save.Target, save.Target - 4 - i);
             save.Put(run);
         }
-        public static void Lead(string rest) => App.One.Bout?.Match.Restore(int.Parse(rest.Split(' ')[0]), int.Parse(rest.Split(' ')[1]), 1);
+        public static void Lead(string rest)
+        {
+            var (me, foe) = (int.Parse(rest.Split(' ')[0]), int.Parse(rest.Split(' ')[1]));
+            App.One.Bout?.Match.Restore(me, foe, 1);
+            App.One.Hud.Score(me, foe, 1);
+        }
 
         public void Swipe(Vector2 from, Vector2 to)
         {

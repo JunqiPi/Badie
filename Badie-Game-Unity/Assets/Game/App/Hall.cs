@@ -277,7 +277,7 @@ namespace Badie.App
             var pink = Sheet(Hue.Pink, Paper.Print.Dots, 96, -80, -80, 760, -80, 560, 966, -80, 966);
             var ink = Sheet(Hue.Ink, Paper.Print.Words, 97, 850, -60, 2000, -60, 2000, 946, 650, 946);
             // 看鞋、看拍子的时候镜头凑近
-            var near = s.Key switch { "shoes" => new Shot { Far = 2.5f, Look = 0.2f, High = 0.4f, Turn = -18 }, "shirt" => new Shot { Far = 3.1f, Look = 0.62f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
+            var near = s.Key switch { "shoes" => new Shot { Far = 4f, Look = 0.46f, High = 0.5f, Turn = -18 }, "shirt" => new Shot { Far = 3.6f, Look = 0.66f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
             var me = Shoot(near, 760, 886);
             All.Add(me.Pin(At(40, 0).x, 0));
             Up = () => app.Sweep(() => app.Go(new Home(app)));

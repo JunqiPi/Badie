@@ -460,6 +460,10 @@
 - 新画风里的按钮：主色黄（#ffd322）配橙边，次要的奶油色配紫边，对手用粉（#ff5a9d）。网页在 `global.css` 最后一段（要写在图层外面才生效），手机版在 `App/Ui.cs` 的 `Tone`。旧画风还是荧光绿。
 - App 图标和商店图的人物是画的（用户 2026-12-29 选定的画法）：图标是 `Badie-Game-Unity/Assets/Game/Editor/Store/icon.png`（紫底、1024、不能带透明）；六个抠好底的人物和标题字在 `Badie-Game-Unity/Store/art/`，`Store/frames.mjs` 把它们和游戏截图排成七张。`web/scripts/game/icon.mjs` 是用 3D 模型出图标的旧办法，留着备用。
 - 19 个球员和教练都照目标图做了模型（头发、衣服、体型、表情），手机版（Unity）一样，默认就是新画风。做法和容易做坏的地方见 `docs/character-art.md`。
+- **手机版的新流程和界面**（2026-12-29，横屏＋新画风才有，竖屏和旧画风照旧；等用户看过录像再上 iPhone）：标题 → 捏自己 → 赛末点打一分 → 挑第一把球拍 → 大厅；一把是对阵 → 比赛 → 赢了 → 成绩 → 升级 → 下一个。各页在 `App/Acts.cs`，大厅、捏人、更衣室在 `App/Hall.cs`，剪报字、撕纸边、换页斜片在 `App/Flair.cs`，人物贴纸在 `Scene/Booth.cs`。为什么这么走见 `docs/game-flow.md`。
+  - 用户定的：杂志拼贴的样子只点缀在标题、对阵、输赢、升级这些页；大厅还是人站在场馆里，只换按钮；等对手就在大厅里普通地等。
+  - 国内单机版（`BADIE_CN`）用 `App/Alone.cs` 里的空 `Sync`，`Sync` 加了新方法那边也要加。
+  - 送的第一把球拍存在 `game_saves.starter`（迁移 `20270115000000_game_starter.sql`，没部署；pgTAP 没在本机跑过）。
 - 没做：真手机上量帧数。
 
 ### 球员换成新模型（2026-12-28，分支 `claude/game-real-motion`，没推 main）
