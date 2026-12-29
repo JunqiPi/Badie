@@ -386,6 +386,7 @@
 <<<<<<< HEAD
 - **统计**（2026-12-28，迁移 `20270107000000_game_counts.sql`，`src/game/tally.ts` 决定往哪一格加一，`counts.ts` 送出去，`GameNumbers.tsx` 在 `/admin/` 显示）：每天多少个浏览器看到、开打、第一次开打、打完第一局、第二天 / 一周内又来、打了几个半分钟，手机电脑分开。只有每天的总数，不带账号、编号；是不是“又来了”由浏览器自己记着第一天（`badie-game-days`）。没登录也能加一，所以有人存心捣乱能把数刷高，大决定别只看这个。隐私政策写了。测试：`game_counts.test.sql`、`tally.test.ts`，`ranked.e2e` 和 `moderation.e2e` 里各有一段。
 - **手机上选落点**（2026-12-28，用户说手机上不知道怎么选往哪打）：左下角一块小球场（`GameHud.tsx` 的 `AimPad`，换算在 `input.ts` 的 `padAim`），按哪儿打哪儿，左右连着、远近三档，和 W A S D 走同一条路；对手站在哪也画在上面；松手后留到打出这一拍。三种打法都教过才出来，用过 3 次就不再写说明。“起跳”挪到右下角，按住接着往下滑就是跳杀。只用一只手也能打：斜着滑照旧分左右。横着拿时镜头退远抬高（`stage.ts` 的 `low`）：以前看台占掉半屏、自己的底线不在画面里，现在整个场都在；中途转屏也行。
+- **新手关和两种选落点**（2026-12-28，用户要的，还没上线）：没学过的人（`progress.drilled`）第一次开打先走一遍，随时能跳过，暂停菜单里能重来。对面换成教练喂球，十一步：发球、高远、放网、杀球、左右、落点、选一种、停顿、挡杀球、封网、跳杀（用键盘鼠标没有“选一种”）。每样第一次球到面前停住等人，做成别的卡片晃一下、错五次也放过去。教什么、教练打什么在 `src/game/course.ts`，画面在 `Course.tsx`，比赛那边只多了 `Match.coach`（不算分、球照单子打）。手机选落点可以“斜着滑”“按小球场”或者两种都要（`progress.steer`），新手关里试过再选，暂停菜单里能改。iPhone 版是同一套（`Rules/Course.cs`、`App/Lesson.cs`），`Tools/RulesCheck` 拿同一个假新手两边逐帧比。
 - **iPhone 游戏**（`Badie-Game-Unity/`，2026-12-28，单独的 App，还没上过真机、没开 App ID）：Unity 6000.4.7f1，规则、动作、画面、声音、界面都已经从网页搬过来，首页 → 捏人 → 出场 → 比赛 → 成绩单能走通，竖屏、横屏、iPad 都排过。
   - 程序分 `Rules / Motion / Draw / Scene / Sound / App` 六块；画面是自写的管线 `CourtPipeline`；界面用 UI Toolkit、全部写在代码里。改了网页的规则或动作，这边要照着改，然后跑 `Tools/RulesCheck`、`Tools/MotionCheck`（`dotnet run -c Release`）：指纹一样才算搬对。
   - 数据和译文从网页抄：`Make.Setup`（用 `-batchmode -executeMethod Badie.Editor.Make.Setup` 跑）、`node Tools/words.mjs`、`node Tools/sound.mjs`。

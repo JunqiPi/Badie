@@ -607,6 +607,52 @@ html[data-playing] {
 @media (width < 40rem) { [data-aim] .game-note { bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 11.5rem); } }
 .game-note { position: absolute; inset: auto 0.75rem max(1rem, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 0.5rem; }
 .game-keys { display: none; }
+/* 新手关：一张卡片、一条进度，手势照着要做的动作一直走 */
+.game-lesson { display: flex; align-items: center; gap: 0.875rem; padding: 0.625rem 0.875rem 0.625rem 0.625rem; }
+.game-lesson[data-nudge] { animation: game-nudge 380ms ease-out; }
+@keyframes game-nudge { 20% { translate: -7px; } 45% { translate: 6px; } 70% { translate: -3px; } }
+.game-note:has([data-step='jump']) { padding-right: 5.75rem; }
+@media (width >= 64rem) { .game-note:has([data-step='jump']) { padding-right: 0; } }
+/* 手机横着：卡片靠边，别挡着人。选落点那一步小球场在左边，卡片就去右边 */
+@media (height < 30rem) and (orientation: landscape) {
+  .game-note:has([data-step]) { justify-items: start; padding-right: 0; }
+  .game-note:has([data-step='spot']) { justify-items: end; }
+  .game-note > [data-step] { max-width: 19.5rem; }
+}
+.game-pip { width: 0.875rem; height: 0.875rem; border: 2px solid var(--color-stroke); border-radius: 999px; background: var(--color-surface-muted); }
+.game-pip[data-on] { background: var(--color-lime); animation: pop 260ms cubic-bezier(0.2, 1.3, 0.4, 1); }
+.game-course { display: grid; gap: 0.375rem; width: min(15rem, 46vw); padding: 0.5rem 0.75rem 0.625rem; border: 2.5px solid #17140f; border-radius: 14px; background: #17140f; color: #f5f0e6; }
+.game-course b { font-size: 0.9375rem; line-height: 1.2; }
+.game-course span { display: flex; gap: 3px; }
+.game-course i { flex: 1; height: 0.4375rem; border-radius: 999px; background: rgb(255 255 255 / 0.2); transition: background 240ms; }
+.game-course i[data-on] { background: var(--color-lime); }
+.game-course i[data-now] { background: #ffffff; }
+.game-motion [data-part] { transform-box: fill-box; transform-origin: center; }
+.game-motion [data-part='hand'] { animation: game-slide 1.5s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
+.game-motion[data-move='down'], .game-motion[data-move='jump'] { --dy: 1; }
+.game-motion[data-move='up'], .game-motion[data-move='stand'], .game-motion[data-move='spot'] { --dy: -1; }
+.game-motion[data-move='left'] { --dx: -0.72; --dy: -0.94; }
+.game-motion[data-move='right'] { --dx: 0.72; --dy: -0.94; }
+@keyframes game-slide {
+  0%, 12% { transform: translate(calc(var(--dx, 0) * -11px), calc(var(--dy, 0) * -11px)); opacity: 1; }
+  52%, 74% { transform: translate(calc(var(--dx, 0) * 11px), calc(var(--dy, 0) * 11px)); opacity: 1; }
+  88% { transform: translate(calc(var(--dx, 0) * 11px), calc(var(--dy, 0) * 11px)); opacity: 0; }
+  89% { transform: translate(calc(var(--dx, 0) * -11px), calc(var(--dy, 0) * -11px)); opacity: 0; }
+  100% { transform: translate(calc(var(--dx, 0) * -11px), calc(var(--dy, 0) * -11px)); opacity: 1; }
+}
+.game-motion[data-move='tap'] [data-part='hand'] { animation: game-tap 1.2s ease-out infinite; }
+.game-motion[data-move='tap'] [data-part='ring'] { animation: game-ripple 1.2s ease-out infinite; }
+@keyframes game-tap { 0%, 60%, 100% { transform: scale(1); } 22% { transform: scale(0.76); } }
+@keyframes game-ripple { 0%, 18% { transform: scale(0.5); opacity: 0; } 26% { opacity: 1; } 80%, 100% { transform: scale(1.15); opacity: 0; } }
+.game-motion[data-move='hold'] [data-part='hand'] { animation: game-press 2s ease-in-out infinite; }
+.game-motion[data-move='hold'] [data-part='ring'] { stroke-dasharray: 107; rotate: -90deg; animation: game-fill 2s linear infinite; }
+@keyframes game-press { 0%, 8%, 92%, 100% { transform: scale(1.18); } 18%, 80% { transform: scale(0.84); } }
+@keyframes game-fill { 0%, 16% { stroke-dashoffset: 107; opacity: 1; } 76% { stroke-dashoffset: 0; opacity: 1; } 90%, 100% { stroke-dashoffset: 0; opacity: 0; } }
+.game-motion [data-part='key'] { animation: game-key 1.5s ease-out infinite; }
+.game-motion [data-part='spot'] { animation: game-tap 1.5s ease-out infinite; }
+@keyframes game-key { 0%, 8%, 88%, 100% { transform: none; } 18%, 74% { transform: translateY(3px) scale(0.93); } }
+@media (width < 40rem) { [data-aim] .game-note:has([role='dialog']) { bottom: max(1rem, env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .game-motion [data-part], .game-lesson[data-nudge] { animation: none; } }
 /* 捏人的滑杆：手指按得准，竖着滑还能滚页面 */
 .game-range { position: relative; width: 100%; height: 2.25rem; appearance: none; background: none; cursor: pointer; touch-action: pan-y; }
 .game-range::-webkit-slider-runnable-track { height: 0.625rem; border: 2px solid var(--color-stroke); border-radius: 999px; background: var(--color-surface-muted); }
@@ -673,14 +719,14 @@ html[data-playing] {
 @keyframes game-call { 0% { opacity: 0; scale: 0.55; } 14% { opacity: 1; scale: 1.1; } 24%, 78% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 0.96; translate: -50% -10px; } }
 
 /* 特写上的字：色带在屏幕边上，中心在高 31%（竖屏 22.8%，手机横着 41.5%）的地方，往里斜 8 度，和 scene/cutin.ts 的 PLACE 一样 */
-.game-cut { position: absolute; top: 31%; right: 0; width: 25%; padding-inline: 0.55rem; display: grid; justify-items: start; align-content: center; gap: 0.12em; pointer-events: none; translate: 0 -50%; rotate: -8deg; font-size: clamp(1.375rem, 3.5cqi, 4rem); animation: game-cut 1s linear both; }
+.game-cut { position: absolute; top: 31%; right: 0; width: 28%; padding-inline: 0.55rem; display: grid; justify-items: start; align-content: center; gap: 0.12em; pointer-events: none; translate: 0 -50%; rotate: -8deg; font-size: clamp(1.375rem, 3.5cqi, 4rem); animation: game-cut 1s linear both; }
 .game-cut:not([data-mine]) { right: auto; left: 0; justify-items: end; rotate: 8deg; }
 .game-cut b { max-width: 62%; font-size: 1em; font-weight: 900; line-height: 0.95; letter-spacing: -0.02em; color: #fffbf2; -webkit-text-stroke: 0.2em #17140f; paint-order: stroke fill; text-shadow: 0.06em 0.08em 0 #17140f; text-wrap: balance; transform: skewX(-9deg); }
 .game-cut:not([data-mine]) b { text-align: end; }
 .game-cut span, .game-cut i { padding: 0.1em 0.5em; background: #17140f; color: #fffbf2; font-size: max(0.36em, 0.6875rem); font-style: normal; font-weight: 900; line-height: 1.25; white-space: nowrap; font-variant-numeric: tabular-nums; clip-path: polygon(0.35em 0, 100% 0, calc(100% - 0.35em) 100%, 0 100%); }
 .game-cut i { background: #fffbf2; color: #17140f; font-size: max(0.5em, 0.8125rem); }
-.game-cut[data-shape='tall'] { top: 22.8%; width: 54%; font-size: 7cqi; }
-.game-cut[data-shape='flat'] { top: 41.5%; width: 22%; font-size: 3.3cqi; }
+.game-cut[data-shape='tall'] { top: 22.8%; width: 62%; font-size: 7cqi; }
+.game-cut[data-shape='flat'] { top: 41.5%; width: 26%; font-size: 3.3cqi; }
 @keyframes game-cut { 0% { opacity: 0; transform: translateX(var(--from, 3rem)); } 11% { opacity: 1; transform: none; } 86% { opacity: 1; } 100% { opacity: 0; transform: translateX(var(--from, 3rem)); } }
 .game-cut:not([data-mine]) { --from: -3rem; }
 

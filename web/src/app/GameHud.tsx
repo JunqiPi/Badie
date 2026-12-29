@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type PointerEvent, type ReactNode, type Ref }
 import type { Device } from '../game/input';
 import type { Look, Rival } from '../game/rivals';
 import type { Intent, Stroke } from '../game/strokes';
+import type { Steer } from '../game/course';
 import { controls, lessons, strokeName, tips } from '../game/words';
 import { t } from './i18n';
 import { Icon, type IconName } from './icons';
@@ -231,9 +232,13 @@ export function Serve({ device }: { device: Device }) {
 }
 
 /** 按 Esc 出来的菜单 */
-export function PauseMenu({ online, touch, first, onResume, onChange, onLeave, onView, onFull }: {
+export function PauseMenu({ online, touch, steer, first, onResume, onChange, onLeave, onView, onFull, onSteer, onLearn }: {
   online: boolean;
   touch: boolean;
+  steer: Steer;
+  onSteer: (steer: Steer) => void;
+  /** 再走一遍新手关；联机、排位里没有 */
+  onLearn?: () => void;
   /** 现在是自己的视角 */
   first: boolean;
   onResume: () => void;
@@ -253,15 +258,29 @@ export function PauseMenu({ online, touch, first, onResume, onChange, onLeave, o
       <div className="grid gap-4">
         <h2 id="paused" className="text-title2">{online ? t('Menu') : t('Paused')}</h2>
         <Controls touch={touch} />
-        <div className="grid gap-2 sm:grid-cols-2">
-          <button type="button" autoFocus onClick={onResume} className="button button-lg sm:col-span-2"><Icon name="play" className="size-5" />{t('Keep playing')}</button>
-          <button type="button" onClick={onView} className="button button-quiet">{first ? t('See the whole court') : t('See through your own eyes')}</button>
-          <button type="button" onClick={onFull} className="button button-quiet">{t('Full screen')}</button>
-          <button type="button" onClick={onChange} className="button button-quiet">{t('Change players')}</button>
-          <button type="button" onClick={onLeave} className="button button-quiet">{t('Leave the game')}</button>
+        {touch && <SteerChoice steer={steer} onSteer={onSteer} />}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" autoFocus onClick={onResume} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Keep playing')}</button>
+          <button type="button" onClick={onView} className="button button-quiet px-2!">{first ? t('See the whole court') : t('See through your own eyes')}</button>
+          <button type="button" onClick={onFull} className="button button-quiet px-2!">{t('Full screen')}</button>
+          {onLearn && <button type="button" onClick={onLearn} className="button button-quiet col-span-2">{t('How to play')}</button>}
+          <button type="button" onClick={onChange} className="button button-quiet px-2!">{t('Change players')}</button>
+          <button type="button" onClick={onLeave} className="button button-quiet px-2!">{t('Leave the game')}</button>
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** 暂停菜单里：手机上怎么选落点 */
+function SteerChoice({ steer, onSteer }: { steer: Steer; onSteer: (steer: Steer) => void }) {
+  return (
+    <div role="radiogroup" aria-label={t('Aim with')} className="flex flex-wrap items-center gap-2">
+      <span className="mr-auto text-subhead font-bold">{t('Aim with')}</span>
+      {([['slide', 'Slide'], ['pad', 'Small court'], ['both', 'Both']] as const).map(([id, name]) => (
+        <button key={id} type="button" role="radio" aria-checked={steer === id} onClick={() => onSteer(id)} className={`press min-h-11 rounded-full border-2 border-stroke px-3.5 text-subhead font-bold ${steer === id ? 'bg-lime text-on-accent' : 'bg-surface'}`}>{t(name)}</button>
+      ))}
+    </div>
   );
 }
 
@@ -277,7 +296,7 @@ function Controls({ touch }: { touch: boolean }) {
           <dd className="text-footnote font-bold">{t(text)}</dd>
         </div>
       ))}
-      {(touch ? tips : tips.slice(-1)).map((tip) => <p key={tip[0]} className="text-footnote text-ink-secondary">{t(tip[touch ? 1 : 0])}</p>)}
+      <p className="text-footnote text-ink-secondary">{t(tips[tips.length - 1][touch ? 1 : 0])}</p>
     </dl>
   );
 }

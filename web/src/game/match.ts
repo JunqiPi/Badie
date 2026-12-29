@@ -227,6 +227,23 @@ export interface Options {
   online?: { first: boolean };
 }
 
+/** 新手关里教练打的一拍 */
+export interface Feed {
+  intent: Intent;
+  aim: number;
+  /** 想落到哪（接球的人的坐标）；不写就照平常的打 */
+  target?: Spot;
+  /** 发球：−1 近、0 平常、1 深 */
+  deep?: number;
+}
+/** 新手关：不算分，球照单子喂到你手里（course.ts） */
+export interface Coach {
+  /** 这一球谁发 */
+  readonly serves: Side;
+  /** at：教练要在哪碰球；发球是 null。不给 = 这个球不接 */
+  feed(at: Vec | null): Feed | null;
+}
+
 export class Match {
   phase: Phase = 'ready';
   clock = 0;
@@ -265,6 +282,8 @@ export class Match {
   tumbling = false;
   /** 对面是真人 */
   readonly online: boolean;
+  /** 新手关：对面是教练 */
+  coach: Coach | null = null;
   /** 还没发出去的话 */
   wires: Wire[] = [];
   /** 一来一回的网络时间，秒：藏在自己的球飞过去的那段里 */
@@ -487,6 +506,11 @@ export class Match {
     return this.phase === 'rally' && this.hitter === -1 && !!c && !f.swing && !f.held && !f.leap && !f.dive && !c.cut && c.spare > 0.03 && c.t - this.since > 0.03;
   }
 
+  /** 真的停得住：架着拍子等一下，球还在够得到的地方 */
+  get lingers() {
+    return this.canPause && !!linger(this.me.body, this.flight!, this.since, this.me.contact!);
+  }
+
   /** 现在三种打法各会打出什么球；不该你打就是 null */
   get choices(): Record<Intent, Stroke> | null {
     if (this.demo) return null;
@@ -598,8 +622,9 @@ export class Match {
       }
       if (this.wait <= 0 && this.auto(this.server) && !this.serving) {
         const f = this.who(this.server);
+        const ask = this.coach?.feed(null);
         const high = this.random() < (f.skill.sense > 0.5 ? 0.3 : 0.72);
-        this.serving = { high, aim: this.random() * 2 - 1, quality: clampN(f.skill.touch + 0.1, 0, 1), at: this.clock + SERVE_SWING };
+        this.serving = ask ? { high: ask.intent !== 'soft', aim: ask.aim, deep: ask.deep, quality: 1, at: this.clock + SERVE_SWING } : { high, aim: this.random() * 2 - 1, quality: clampN(f.skill.touch + 0.1, 0, 1), at: this.clock + SERVE_SWING };
       }
       if (this.serving && this.clock >= this.serving.at) {
         const { high, aim, quality, deep } = this.serving;
@@ -940,7 +965,7 @@ export class Match {
     f.leap = 0;
     // 守在网前、拍子举着：平着过来的球跳起来截
     const near = f.body.d < 3.35 && f.shuttle !== null;
-    f.cut = !near ? 0 : auto ? (f.last === 'soft' && this.random() < 0.15 + 0.55 * skill.reads ? 0.3 : 0) : f.wish && f.wish.d < 2.75 ? 0.42 : 0;
+    f.cut = !near || (auto && this.coach) ? 0 : auto ? (f.last === 'soft' && this.random() < 0.15 + 0.55 * skill.reads ? 0.3 : 0) : f.wish && f.wish.d < 2.75 ? 0.42 : 0;
     /** 差得不远：最后一步跨到底就够到了，不用扑 */
     let wide = false;
     const go = (burst: number, dive: number, stride = false) => {
@@ -985,7 +1010,7 @@ export class Match {
       f.dive = false;
     }
     // 电脑要不要跳：跳得好的人常跳，五级以下基本不跳，腿软了也不跳
-    if (auto && f.contact && !f.dive && !f.cut) {
+    if (auto && !this.coach && f.contact && !f.dive && !f.cut) {
       const high = f.contact as Contact;
       const spring = springOf(skill.jump);
       const like = tasteOf.get(skill)?.['jump-smash'] ?? 1;
@@ -1009,7 +1034,7 @@ export class Match {
     }
     if (f.bet && !auto) this.events.push({ type: 'bet', right: f.bet > 0 });
     if (this.online && f.side === 1) this.wires.push({ k: 'plan', at: c?.t ?? null });
-    if (auto) this.thinking = c ? { list: options(f), best: [], leave: this.leaves(f) } : null;
+    if (auto) this.thinking = c ? { list: options(f), best: [], leave: !this.coach && this.leaves(f) } : null;
   }
 
   /** 明显要出界的球放掉 */
@@ -1024,6 +1049,14 @@ export class Match {
   private think(f: Fighter) {
     const th = this.thinking;
     if (!th || !f.contact || f.swing || th.leave) return;
+    if (this.coach) {
+      if (this.since < f.contact.t - 0.16) return;
+      const ask = this.coach.feed(f.contact.p);
+      if (!ask) return;
+      const { intent, aim, target } = ask;
+      f.swing = { intent, aim, target, quality: 1, off: 0, held: false, t: f.contact.t, flat: 0 };
+      return;
+    }
     const next = th.list.pop();
     if (next) {
       th.best.push({ ...next, value: this.imagine(f, f.contact, next.intent, next.aim) });
@@ -1181,12 +1214,13 @@ export class Match {
   }
 
   private point(to: Side, good: boolean, said?: Reason) {
-    this.score[to] += 1;
+    if (!this.coach) this.score[to] += 1;
     const reason = said ?? why(this.shots, to, good, this.settled, this.me, this.foe);
     if (this.online && !said) this.wires.push({ k: 'point', mine: to === 1, reason, score: [this.score[1], this.score[-1]] });
     this.server = to;
     this.phase = 'dead';
-    this.wait = 3;
+    // 练习：捡起来接着来，不看回放
+    this.wait = this.coach ? 1.1 : 3;
     for (const f of [this.me, this.foe]) {
       f.swing = null;
       f.hold = false;
@@ -1215,7 +1249,8 @@ export class Match {
     }
     // 21 分制打到 11 分，照规则歇一分钟
     const pause = this.target >= 21 && Math.max(score[1], score[-1]) === 11 && this.server === (score[1] > score[-1] ? 1 : -1) && Math.min(score[1], score[-1]) < 11;
-    for (const f of [this.me, this.foe]) rest(f.body, pause ? 2.5 : 1);
+    for (const f of [this.me, this.foe]) rest(f.body, pause ? 2.5 : this.coach ? 9 : 1);
+    if (this.coach) this.server = this.coach.serves;
     this.setUp();
   }
 

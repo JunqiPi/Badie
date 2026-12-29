@@ -6,6 +6,7 @@ import type { Sound } from '../game/audio';
 import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { cloneOf, EVEN, HabitLog } from '../game/clone';
+import { Course, pupil, teacher, type Steer } from '../game/course';
 import { type Device, type Dir, listen, padAim, standAt } from '../game/input';
 import type { GameEvent, Match } from '../game/match';
 import { CHEERS, earned, OUTFIT, type Outfit } from '../game/kit';
@@ -16,7 +17,8 @@ import { type Look, RIVALS, type Rival } from '../game/rivals';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained } from '../game/roster';
 import type { Stage, StageOptions, View } from '../game/scene/stage';
 import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
-import { because, jumpTips, strokeName, tips } from '../game/words';
+import { because, jumpTips, slideTip, strokeName, tips } from '../game/words';
+import { CourseBar, CourseCard, EndCard, PickCard, type Drill } from './Course';
 import { AimPad, Board, type Call, Callout, CutLine, type CutText, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
 import { counts } from './counts';
 import { type Kind, useGameSave } from './gameSave';
@@ -47,6 +49,8 @@ const loadKit = () =>
   }));
 
 type Lesson = Intent;
+/** 教学里还没轮到自己打的时候，先写这个名字 */
+const PLAIN: Record<Intent, Stroke> = { deep: 'clear', attack: 'smash', soft: 'drop' };
 /** 这一场的最好成绩；record = 哪几项破了自己的纪录 */
 type Best = { smash: number; rally: number; record: ('smash' | 'rally')[]; points: number };
 type Point = { mine: boolean; line: string; key: number };
@@ -164,6 +168,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const learned = useRef<Set<Lesson>>(new Set());
   const lessonNow = useRef<Lesson | null>(null);
   const tries = useRef<Record<Lesson, number>>({ deep: 0, attack: 0, soft: 0 });
+  /** 新手关：正在学就有，平常是 null */
+  const course = useRef<Course | null>(null);
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const drilled = useRef('');
+  /** 做成别的了：卡片晃一下 */
+  const [nudge, setNudge] = useState(0);
   /** 跳过几次了：头两次提醒一下怎么跳 */
   const jumps = useRef(0);
 
@@ -289,8 +299,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   /** 这一场自己怎么打的 */
   const log = useRef(new HabitLog());
 
-  /** even：排位，和电脑打也拉平，也不因为连输就放水 */
-  const start = useCallback((next: Rival, saved: Progress, friend?: { first: boolean; target: number }, even = false) => {
+  /** even：排位，和电脑打也拉平，也不因为连输就放水。lesson：新手关，对面是教练 */
+  const start = useCallback((next: Rival, saved: Progress, friend?: { first: boolean; target: number }, even = false, lesson = false) => {
     const { current: s } = stage;
     const { current: k } = tools;
     if (!s || !k) return;
@@ -301,12 +311,19 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       room.current = null;
       setOnline(null);
     }
-    const m = friend
+    const m = lesson
+      ? new k.Match(teacher(next), { target: saved.target, human: pupil(humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player)), hand })
+      : friend
       ? new k.Match(next, { target: friend.target, human: humanSkill(evened(saved.outfit), saved.outfit.player), hand, online: { first: friend.first } })
       : even
       ? new k.Match(next, { target: 11, human: humanSkill(evened(saved.outfit, trained.current), saved.outfit.player), hand })
       : new k.Match(next.level === rival.level ? ease(next, saved.losses) : next, { target: saved.target, human: humanSkill(ratingsOf(saved.outfit, trained.current), saved.outfit.player), hand });
     match.current = m;
+    course.current = lesson ? new Course(m, control.current.device === 'touch') : null;
+    m.coach = course.current;
+    drilled.current = '';
+    setDrill(null);
+    setNudge(0);
     log.current = new HabitLog();
     if (import.meta.env.DEV || import.meta.env.PUBLIC_TRIAL) Object.assign(window, { badieMatch: m, badieStage: s });
     setRival(next);
@@ -316,13 +333,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setCall(null);
     setBest({ smash: 0, rally: 0, record: [], points: 0 });
     setTip('');
-    setIntro(true);
+    setIntro(!lesson);
     setServing(false);
     setMode('play');
     wiped.current = 0;
     setWipe(0);
     setRerun(false);
-    learned.current = new Set(saved.taught || friend ? ['deep', 'attack', 'soft'] : []);
+    learned.current = new Set(saved.taught || friend || lesson ? ['deep', 'attack', 'soft'] : []);
     lessonNow.current = null;
     tries.current = { deep: 0, attack: 0, soft: 0 };
     setLesson(null);
@@ -343,6 +360,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setCurtain(null);
     // 庆祝动作趁打球的时候下载
     void s.rehearse().catch(() => {});
+    if (lesson) return setEntry(null);
     const who = `${next.level} ${next.name}`;
     if (met.current === who || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setEntry(null);
@@ -442,6 +460,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const saved = loadProgress();
     const m = new k.Match(OPPONENTS[saved.open - 1], { target: 11, hand: playerOf(saved.outfit.player).hand });
     match.current = m;
+    course.current = null;
     forfeit();
     room.current?.quit();
     room.current = null;
@@ -648,6 +667,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
   const quit = useCallback(() => {
     forfeit();
+    course.current = null;
     room.current?.quit();
     room.current = null;
     // 登录的人从 /arena/ 进来：一步回到首页（发现），不停在小游戏的封面
@@ -668,6 +688,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       if (m?.demo && e.type === 'over') window.setTimeout(() => match.current === m && demo(), 2600);
       return;
     }
+    const { current: c } = course;
+    if (c) {
+      const went = c.take(e);
+      if (went === 'good') sound.current?.tick(true);
+      if (went === 'again') setNudge((n) => n + 1);
+      if (e.type === 'point') {
+        setCall(null);
+        // 没有比分，照样要切一下镜头再发球
+        wiped.current = -1;
+      }
+      if (e.type !== 'hit' && e.type !== 'swing' && e.type !== 'tape') return;
+    }
     log.current.add(e);
     if (e.type === 'serve') {
       setPoint(null);
@@ -677,7 +709,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       // 还不会跳杀的，先不教跳杀，等练会了再教
       const at = tips.findIndex((x, i) => i >= progress.tips && (canLeap(m.me.skill) || !jumpTips.includes(x)));
       const more = progress.taught && at >= 0 && played % 2 === 1;
-      setTip(more ? tips[at][control.current.device === 'touch' ? 1 : 0] : '');
+      const touch = control.current.device === 'touch';
+      setTip(!more ? '' : touch && at === 0 && progress.steer === 'slide' ? slideTip : tips[at][touch ? 1 : 0]);
       if (more) keep({ ...progress, tips: at + 1 });
     }
     if (e.type === 'hit' && e.side === -1) {
@@ -770,12 +803,17 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     for (const w of m.wires.splice(0)) room.current?.send(w);
   };
 
+  /** 手机上现在怎么选落点。新手关里两种都要试，选过了才照选的来 */
+  const steering = () => (course.current && !course.current.picked ? 'both' : progress.steer);
+
   /** 这一拍打到哪：按着 W A S D 就听它的，没按就看滑得往哪边斜，都没有就往对方空着的那边偏一点 */
   const shotAt = (m: Match, intent: Intent, slant = 0) => {
     const strokes = m.choices;
     const { dir: d } = control.current;
     const empty = m.phase === 'ready' ? 0 : m.foe.body.r > 0.25 ? 0.6 : m.foe.body.r < -0.25 ? -0.6 : 0;
-    const side = d.x || (Math.abs(slant) > 0.15 ? slant : empty);
+    // 选了“按小球场”的人，滑歪了不算数
+    const tilt = Math.abs(slant) > 0.15 && !(control.current.device === 'touch' && steering() === 'pad') ? slant : 0;
+    const side = d.x || tilt || empty;
     return { aim: side, target: strokes && m.phase === 'rally' ? spotOf(strokes[intent], side, d.y) : undefined, flat: d.y > 0 ? 0 : d.y < 0 ? 0.85 : 0.45, deep: d.y };
   };
   const put = (name: keyof typeof tags.current, p: { x: number; y: number } | null) => {
@@ -813,13 +851,14 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       if (stand.textContent !== name) stand.textContent = name;
     }
     // 高球来了，跳不跳自己定
-    const high = live && learned.current.size > 2 && m.canJump;
+    const { current: c0 } = course;
+    const high = live && learned.current.size > 2 && (!c0 || c0.step === 'jump') && m.canJump;
     const button = tags.current.jump;
     if (button) button.hidden = !(high && control.current.device === 'touch');
     // 手机：小球场。三种打法都教过了才出来，一样一样学
     const touch = control.current.device === 'touch';
     const board = pad.current;
-    const show = live && touch && learned.current.size > 2 && m.phase !== 'over';
+    const show = live && touch && learned.current.size > 2 && m.phase !== 'over' && steering() !== 'slide' && (!c0 || c0.pad);
     if (board && board.hidden === show) {
       board.hidden = !show;
       frame.current?.toggleAttribute('data-aim', show);
@@ -854,6 +893,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setIntro(false);
     if (stage.current?.replaying) return stage.current.skip();
     if (m.phase === 'dead') return m.skip();
+    const { current: lesson } = course;
+    if (lesson) {
+      if (lesson.step === 'pick' || lesson.step === 'end') return;
+      if (lesson.waits) return setNudge((n) => n + 1);
+      const { x, y } = control.current.dir;
+      lesson.swung(x || (Math.abs(slant) > 0.15 ? slant : 0), x !== 0 || y !== 0);
+    }
     const a = shotAt(m, intent, slant);
     const used = m.press(intent, a.aim, false, stage.current?.speed === 1 ? ago : 0, a.target, a.flat, a.deep);
     if (used) setUsed({ intent, key: m.clock, jump: m.me.leap > 0 });
@@ -877,12 +923,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   };
   const holdOn = () => {
     const m = match.current;
-    if (!m || paused.current || !m.canPause) return;
+    if (!m || paused.current || !m.canPause || (course.current && course.current.step !== 'hold')) return;
     if (m.pause(shotAt(m, 'deep').aim)) setCall({ text: t('Hold'), tone: 'surface', key: m.clock });
   };
   const takeOff = () => {
     const m = match.current;
-    if (!m || m.demo || paused.current || stage.current?.replaying || learned.current.size < 3) return;
+    if (!m || m.demo || paused.current || stage.current?.replaying || learned.current.size < 3 || (course.current && course.current.step !== 'jump')) return;
     if (m.jump()) {
       jumps.current += 1;
       setCall({ text: t('Take off'), tone: 'peach', key: m.clock });
@@ -967,6 +1013,23 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       wiped.current = m.score[1] + m.score[-1];
       setWipe(m.clock);
     }
+    const { current: lesson } = course;
+    if (lesson) {
+      const speed = lesson.speed();
+      ramp.current = Math.min(1, ramp.current + 0.02);
+      s.speed = Math.min(speed, ramp.current);
+      const { step, move, at, got, need } = lesson;
+      const intent = step === 'deep' || step === 'soft' || step === 'attack' ? step : null;
+      const stroke = (intent && (m.choices?.[intent] ?? (drill?.step === step ? drill.stroke : PLAIN[intent]))) || 'clear';
+      // 选一种、学完了：等画面停住再出来
+      const card = step === 'pick' || step === 'end' ? speed === 0 : true;
+      const key = [step, move, got, stroke, m.me.held, card].join();
+      if (key !== drilled.current) {
+        drilled.current = key;
+        setDrill({ step, move, at, total: lesson.steps.length, got, need, stroke, held: m.me.held, leaps: canLeap(humanSkill(ratingsOf(progress.outfit, trained.current), progress.outfit.player)), card });
+      }
+      return;
+    }
     const missing = learned.current.size < 3;
     const c = m.me.contact;
     const { due } = m;
@@ -1000,7 +1063,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       stand(d) {
         const m = match.current;
         // 刚打完那一下手还在滑，不算
-        if (m && !paused.current && m.since > 0.24) m.place(standAt(d));
+        if (!m || paused.current || m.since <= 0.24) return;
+        m.place(standAt(d));
+        course.current?.moved(d);
       },
       steer(d) {
         h.dir = d;
@@ -1047,6 +1112,21 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     return () => window.clearInterval(id);
   }, [mode]);
 
+  // ———— 新手关
+  /** 没走过新手关的人先走一遍，随时能跳过 */
+  const begin = (r: Rival, saved: Progress) => start(r, saved, undefined, false, !saved.drilled);
+  const learn = () => start(rival, progress, undefined, false, true);
+  const pick = (steer: Steer) => {
+    keep({ ...progress, steer });
+    course.current?.next();
+  };
+  /** 学完了（或者跳过）：打第一场。学完的人，比赛里不再从头教 */
+  const drillOver = (done: boolean) => {
+    const next = { ...progress, drilled: true, ...(done ? { taught: true, tips: Math.max(3, progress.tips), aimed: 3 } : {}) };
+    keep(next);
+    start(rival, next);
+  };
+
   const playing = mode !== 'idle';
   const coaching = lesson !== null && mode === 'play';
   const next = OPPONENTS[Math.min(LAST, rival.level + 1) - 1];
@@ -1088,7 +1168,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           {cut && !rerun && <CutLine cut={cut} />}
           {call && !coaching && !rerun && <Callout call={call} />}
           <div className="game-note">
-            {rerun ? null : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
+            {rerun ? null
+              : drill && course.current ? (drill.step === 'pick' ? drill.card && <PickCard onPick={pick} /> : drill.step === 'end' ? drill.card && <EndCard name={personName(rival.name)} onPlay={() => drillOver(true)} onAgain={learn} />
+                : <CourseCard drill={drill} touch={device === 'touch'} nudge={nudge} />)
+              : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
               : point ? <Recap key={point.key} point={point} />
               : online?.status === 'left' || online?.status === 'away' ? <Hint>{goneText(online)}</Hint>
               : quiet > 0 ? <Hint>{t('Waiting for {name}…', { name: nameOf(rival) })} {quiet}</Hint>
@@ -1114,11 +1197,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       )}
       {((mode === 'play' && entry === null) || (mode === 'over' && curtain === null)) && (
         <header className="game-top">
-          {mode === 'play' && <Board rows={[
+          {mode === 'play' && drill && <CourseBar drill={drill} />}
+          {mode === 'play' && !drill && <Board rows={[
             { name: progress.outfit.player === 'you' ? t('You') : personName(me.name), score: score[0], serving: server === 1, mine: true, legs: myLegs },
             { name: nameOf(rival), score: score[1], serving: server === -1, mine: false, legs: theirLegs },
           ]} />}
           <div className="ml-auto flex gap-2">
+            {mode === 'play' && drill && drill.step !== 'end' && <button type="button" onClick={() => drillOver(false)} className="button button-quiet min-h-11! px-4!">{t('Skip')}</button>}
             <HudButton
               icon={progress.muted ? 'soundOff' : 'sound'}
               label={progress.muted ? t('Turn sound on') : t('Turn sound off')}
@@ -1172,7 +1257,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           onDone={() => {
             const outfit = { ...progress.outfit, player: 'you', face: pack(face.now) };
             wear(outfit);
-            if (face.first) start(rival, { ...progress, outfit });
+            if (face.first) begin(rival, { ...progress, outfit });
             else lock();
           }}
         />
@@ -1192,7 +1277,7 @@ richest={richest}
             stage.current?.wear(o);
             if (stage.current?.detail === 'win') void stage.current.audition(o.win);
           }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => start(r, progress)} onClose={quit}
+          onBuy={buy} onTrain={account.train} shop={shop} onFace={() => sculpt(false)} onRanked={() => openRank()} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
         />
       )}
       {mode === 'rank' && (
@@ -1207,7 +1292,7 @@ richest={richest}
       {mode === 'play' && <Keys dir={dir} used={used} />}
       {mode === 'play' && menu && (
         <PauseMenu
-          online={Boolean(online)} touch={device === 'touch'} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={lock} onLeave={quit} onFull={full}
+          online={Boolean(online)} touch={device === 'touch'} steer={progress.steer} onSteer={(steer) => keep({ ...progress, steer })} onLearn={online || ranked.current ? undefined : learn} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={lock} onLeave={quit} onFull={full}
           onView={() => {
             const view = progress.view === 'first' ? 'behind' : 'first';
             keep({ ...progress, view });

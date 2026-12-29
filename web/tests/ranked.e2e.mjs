@@ -102,8 +102,8 @@ try {
   await leave(page);
   duel = await settled(ann);
   assert.ok(duel.a_change < 0 && duel.winner === null, JSON.stringify(duel));
-  // 开过两局：中途退出的那一局，和刚才这一局排位
-  assert.equal(counted(), 'new:1,player:1,seen:1,start:2');
+  // 前面进去的是新手关，不算一局
+  assert.equal(counted(), 'new:1,player:1,seen:1,start:1');
   assert.equal(sql(`select rating from public.game_ladder where user_id = '${ben.id}'`), String(BASE + 40));
   await context.close();
 

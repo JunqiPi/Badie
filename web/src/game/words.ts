@@ -25,6 +25,9 @@ export const tips: [string, string][] = [
 /** 其中讲跳杀的两条：弹跳没练够的人先不教 */
 export const jumpTips = tips.slice(2, 4);
 
+/** 手机上选了“斜着滑”的人，第一条换成这个 */
+export const slideTip = 'Slide toward a side and the shuttle goes there.';
+
 /** 教学：三种球各会怎样 */
 export const lessons: Record<Intent, string> = {
   deep: 'Sends it to the back of the court',
