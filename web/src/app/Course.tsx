@@ -59,7 +59,7 @@ function why({ step, move, held, leaps }: Drill, touch: boolean): string {
 }
 
 /** 会动的手势：手指（或者鼠标）照着要做的动作走一遍，一直重复 */
-function Motion({ move, touch }: { move: Move; touch: boolean }) {
+export function Motion({ move, touch }: { move: Move; touch: boolean }) {
   const tint = move === 'down' || move === 'jump' ? 'bg-butter' : move === 'tap' ? 'bg-lime' : move === 'hold' ? 'bg-peach' : 'bg-sky';
   const pad = move === 'spot';
   return (

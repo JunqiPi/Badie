@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import type { Sound } from '../audio.ts';
 import { type GameEvent, type Match, windowOf } from '../match.ts';
 import { pace } from '../pace.ts';
-import { type Flight, at as flightAt } from '../physics.ts';
+import { type Flight, type Vec, at as flightAt } from '../physics.ts';
 import { toWorld } from '../body.ts';
 import { type Outfit, OUTFIT, racketOf, RACKETS } from '../kit.ts';
+import type { Zone } from '../drills.ts';
 import type { Rival } from '../rivals.ts';
 import { lookOf, playerOf } from '../roster.ts';
 import { settled, strokeFor, type Stroke } from '../strokes.ts';
@@ -17,6 +18,7 @@ import { Beam, Burst, Confetti, Gauge, Marker, Ring, Shock, Spot, Swoosh, Trail 
 import { makeRacket, makeShuttle } from './gear.ts';
 import { Athlete, type AthleteAsset, B, loadAthlete } from './athlete.ts';
 import { type CheerLibrary, type Dance, type MoveLibrary, Mover, loadCheers, loadMoves } from './mover.ts';
+import { Practice } from './practice.ts';
 import { Reel } from './replay.ts';
 import { SUN, screen as paper } from './toon.ts';
 
@@ -61,6 +63,17 @@ export class Stage {
   /** 对面场上：按着方向键要打的那一块 */
   target = new Marker(1.5, true);
   private stand = new Marker(0.8, false);
+  /** 训练用的东西，第一次练才做出来 */
+  private kit: Practice | null = null;
+  /** 训练里亮着的那一块 */
+  set zone(z: Zone | null) {
+    if (this.kit) this.kit.zone = z;
+  }
+  /** 打进去了：地上炸一圈，那一块闪一下 */
+  scored(p: Vec | null) {
+    this.kit?.hit();
+    if (p) this.shock.pop(p);
+  }
   /** 两个人脚下的体力 */
   private gauge = [new Gauge(), new Gauge()];
 
@@ -208,7 +221,14 @@ export class Stage {
     this.blast = false;
     this.me.reset();
     this.foe.reset();
-    this.arena.stands.fill(match.demo ? 0.8 : 0.22 + rival.level * 0.085);
+    // 训练馆里没有观众
+    const drill = !!match.coach?.stand;
+    this.arena.stands.fill(drill ? 0 : match.demo ? 0.8 : 0.22 + rival.level * 0.085);
+    if (drill && !this.kit) this.scene.add((this.kit = new Practice()).group);
+    if (this.kit) {
+      this.kit.zone = null;
+      this.kit.group.visible = drill;
+    }
     this.you = you;
     this.replayed = false;
     this.reel.clear();
@@ -694,6 +714,7 @@ export class Stage {
     this.me.landed = this.foe.landed = null;
     this.o.sound?.breath(this.view === 'watch' ? 0 : 1 - match.me.body.legs);
     this.fly(dt);
+    this.kit?.update(dt, match, this.camera, !!match.coach?.stand);
     this.arena.net.update(dt);
     this.arena.stands.update(dt);
     this.burst.update(real);
@@ -781,7 +802,8 @@ export class Stage {
       // 完美杀球：时机正好的重杀、扑球、拦截
       const perfect = hard && e.quality > 0.9 && !match.demo;
       this.blast = perfect;
-      if (perfect && e.side === -1 && !calm && this.view !== 'watch') this.show('smash', -1, e.shot.stroke, e.kmh);
+      // 训练里教练一个接一个地杀，不用回回都亮相
+      if (perfect && e.side === -1 && !calm && !match.coach?.stand && this.view !== 'watch') this.show('smash', -1, e.shot.stroke, e.kmh);
       if (perfect) this.burst.smash(e.p, e.shot.v, e.side === 1 ? 1.25 : 1.5);
       else if (this.view !== 'watch') {
         if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
@@ -822,7 +844,7 @@ export class Stage {
       sound?.net(e.type === 'tape', e.p);
     } else if (e.type === 'bounce') {
       this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
-      if (this.blast) {
+      if (this.blast && !match.multi) {
         this.shock.pop(e.p);
         if (!calm && this.view !== 'watch') this.trauma = Math.min(1, this.trauma + 0.35);
       }

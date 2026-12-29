@@ -7,7 +7,7 @@ import { canLeap } from './ratings.ts';
 import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from './physics.ts';
 import type { Rival, Skill } from './rivals.ts';
 import { ROSTER, humanSkill } from './roster.ts';
-import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, springOf, strokeFor, trouble } from './strokes.ts';
+import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, springOf, strokeFor, toss, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
 export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
@@ -69,7 +69,8 @@ export type GameEvent =
   /** 擦网。side = 谁打的；cord = 搓出来的滚网，不是碰巧 */
   | { type: 'tape'; side: Side; p: Vec; over: boolean; cord: boolean }
   | { type: 'netted'; p: Vec }
-  | { type: 'bounce'; p: Vec; in: boolean; near: number; speed: number }
+  /** side：谁打的 */
+  | { type: 'bounce'; side: Side; p: Vec; in: boolean; near: number; speed: number }
   | { type: 'point'; to: Side; reason: Reason; shots: LoggedShot[] }
   | { type: 'serve'; side: Side }
   | { type: 'over'; winner: Side };
@@ -236,12 +237,40 @@ export interface Feed {
   /** 发球：−1 近、0 平常、1 深 */
   deep?: number;
 }
-/** 新手关：不算分，球照单子喂到你手里（course.ts） */
+/** 多球：教练手里的下一个球 */
+export interface Toss {
+  /** deep 往后场挑，soft 放网前，attack 杀过来 */
+  intent: Intent;
+  target: Spot;
+  /** 挑多平：0 又高又慢，1 又平又快 */
+  flat?: number;
+  /** 杀多快，米/秒 */
+  speed?: number;
+  /** 对面打完以后隔几秒出手 */
+  gap: number;
+}
+/** 飞着没人管的、落在地上的球：多球的时候一地都是 */
+export interface Loose {
+  p: Vec;
+  v: Vec;
+  /** 还在飞；null = 落地了 */
+  flight: Flight | null;
+  from: number;
+  side: Side;
+  /** 打在网上掉下来的 */
+  netted: boolean;
+}
+/** 教练：不算分，球照单子喂到你手里（新手关 course.ts，训练 drills.ts） */
 export interface Coach {
   /** 这一球谁发 */
   readonly serves: Side;
   /** at：教练要在哪碰球；发球是 null。不给 = 这个球不接 */
   feed(at: Vec | null): Feed | null;
+  /** 有这个 = 多球：站在 stand 一个接一个地喂，不等上一个落地。给 null = 喂完了 */
+  toss?(): Toss | null;
+  readonly stand?: Spot;
+  /** 两球之间缓多少力气；不写 = 歇够 */
+  readonly rest?: number;
 }
 
 export class Match {
@@ -284,6 +313,11 @@ export class Match {
   readonly online: boolean;
   /** 新手关：对面是教练 */
   coach: Coach | null = null;
+  /** 多球：上一个还没落地的，和落了一地的 */
+  loose: Loose[] = [];
+  /** 多球：手上这个球已经落地了，等教练喂下一个 */
+  private down = false;
+  private loaded: Toss | null = null;
   /** 还没发出去的话 */
   wires: Wire[] = [];
   /** 一来一回的网络时间，秒：藏在自己的球飞过去的那段里 */
@@ -303,6 +337,16 @@ export class Match {
     this.online = !!options.online;
     if (options.online && !options.online.first) this.server = -1;
     this.setUp();
+  }
+
+  /** 换成训练：教练先站好，从他开始 */
+  train(coach: Coach) {
+    this.coach = coach;
+    this.server = -1;
+    this.setUp();
+  }
+  get multi() {
+    return !!this.coach?.toss;
   }
 
   who(side: Side) {
@@ -328,6 +372,7 @@ export class Match {
 
   /** 这一分该站哪：发球方得分是双数站右半场，接发球的人在斜对角的发球区里 */
   spot(side: Side): Spot {
+    if (this.multi) return side === 1 ? { r: 0, d: 3.6 } : { ...this.coach!.stand! };
     const right = this.score[this.server] % 2 === 0 ? 1 : -1;
     return side === this.server ? { r: right * 0.95, d: 2.9 } : { r: right * 1.2, d: 3.6 };
   }
@@ -615,6 +660,16 @@ export class Match {
       const there = this.walk(dt);
       this.wait = there ? this.wait - dt : Math.max(this.wait, 0.2);
       this.shuttle.p = this.serveFrom();
+      if (this.multi) {
+        if (this.wait > 0) return;
+        this.phase = 'rally';
+        this.flight = fly(this.shuttle.p, vec());
+        this.hitter = 1;
+        this.hitAt = this.clock;
+        this.down = this.taped = true;
+        this.load(0.5);
+        return;
+      }
       if (this.online && this.server === -1) {
         // 等对方的球发过来
         if (this.serving && this.clock > this.serving.at + 1.5) this.serving = null;
@@ -623,6 +678,8 @@ export class Match {
       if (this.wait <= 0 && this.auto(this.server) && !this.serving) {
         const f = this.who(this.server);
         const ask = this.coach?.feed(null);
+        // 练完了，不发了
+        if (this.coach && !ask) return;
         const high = this.random() < (f.skill.sense > 0.5 ? 0.3 : 0.72);
         this.serving = ask ? { high: ask.intent !== 'soft', aim: ask.aim, deep: ask.deep, quality: 1, at: this.clock + SERVE_SWING } : { high, aim: this.random() * 2 - 1, quality: clampN(f.skill.touch + 0.1, 0, 1), at: this.clock + SERVE_SWING };
       }
@@ -641,6 +698,16 @@ export class Match {
     }
     const f = this.flight!;
     const t = this.since;
+    if (this.multi) {
+      this.tumble(dt);
+      const { foe } = this;
+      if (this.hitter === 1 && foe.swing && t >= foe.swing.t) return this.feedOne();
+      if (this.down) {
+        roll(this.shuttle, dt);
+        this.run(dt);
+        return;
+      }
+    }
 
     // 过网那一下：下网、擦网
     if (!this.taped && f.crossing !== null && t >= f.crossing && f.clearance !== null && (this.cord || f.clearance < 0.012)) {
@@ -668,13 +735,14 @@ export class Match {
         else this.run(dt);
         return;
       }
-      this.land();
+      if (this.multi) this.drop();
+      else this.land();
       return;
     }
     const s = at(f, t);
     this.shuttle = { p: s.p, v: s.v };
 
-    if (!this.settled) {
+    if (!this.settled && !(this.multi && this.hitter === 1)) {
       const receiver = this.who(-this.hitter as Side);
       if (this.auto(receiver.side)) this.think(receiver);
       // 已经挥了：再低也在落地前碰到，不让“我明明挥了”落空
@@ -684,6 +752,72 @@ export class Match {
       }
     }
     this.run(dt);
+  }
+
+  // ———— 多球
+
+  /** 教练拿起下一个球，wait 秒以后打。等自己这一拍过了网再出手 */
+  private load(wait?: number) {
+    const { foe } = this;
+    foe.contact = foe.swing = null;
+    this.loaded = this.coach!.toss!();
+    if (!this.loaded) return;
+    const { intent, gap } = this.loaded;
+    const grip: Grip = intent === 'attack' ? 'over' : 'fore';
+    const stand = this.coach!.stand!;
+    const p = toWorld(-1, { r: stand.r + foe.body.hand * POSE[grip].lr, d: stand.d - POSE[grip].ld }, intent === 'attack' ? 2.5 : 0.95);
+    const t = Math.max(wait ?? gap, this.down ? 0 : (this.flight?.crossing ?? 0) + 0.06);
+    foe.react = 0.1;
+    foe.contact = { t, p, incoming: 0, grip, spot: { ...stand }, stretch: 0, spare: 0.3 };
+    foe.swing = { intent, aim: 0, quality: 1, held: false, off: 0, t };
+  }
+
+  /** 教练出手：场上那个球随它去 */
+  private feedOne() {
+    const { foe } = this;
+    const { p } = foe.contact!;
+    if (this.flight) this.loose.push({ ...this.shuttle, flight: this.down ? null : this.flight, from: this.hitAt, side: this.hitter, netted: this.settled });
+    if (this.loose.length > 14) this.loose.shift();
+    this.down = this.settled = false;
+    rest(this.me.body, this.coach!.rest ?? 1);
+    this.fire(foe, toss(p, this.loaded!), p, 1, 0, false, false, null);
+  }
+
+  /** 手上这个球落地了。没接到的：教练接着喂 */
+  private drop() {
+    const f = this.flight!;
+    this.touch(f, this.hitter, this.settled);
+    this.bounce(f.land, f.samples[f.samples.length - 1].v);
+    this.down = true;
+    if (this.hitter === 1) return;
+    this.hitter = 1;
+    this.hitAt = this.clock;
+    this.streak = 0;
+    const { me } = this;
+    me.contact = me.swing = null;
+    me.dive = false;
+    me.last = 'none';
+    me.wish = null;
+    this.taped = true;
+    this.load();
+  }
+
+  private touch(f: Flight, side: Side, netted: boolean) {
+    const p = f.land;
+    const near = Math.min(Math.abs(COURT.halfSingles - Math.abs(p.x)), Math.abs(COURT.halfLength - Math.abs(p.z)));
+    this.events.push({ type: 'bounce', side, p, in: !netted && inside(p, -side as Side), near, speed: speed(f.samples[f.samples.length - 1].v) });
+  }
+
+  /** 场上没人管的那些球 */
+  private tumble(dt: number) {
+    for (const b of this.loose) {
+      const { flight } = b;
+      if (!flight) roll(b, dt);
+      else if (this.clock - b.from >= flight.end) {
+        this.touch(flight, b.side, b.netted);
+        Object.assign(b, landed(flight.land, flight.samples[flight.samples.length - 1].v), { flight: null });
+      } else Object.assign(b, { p: at(flight, this.clock - b.from).p, v: at(flight, this.clock - b.from).v });
+    }
   }
 
   /** 走到发球、接发球的位置。都站好了返回 true */
@@ -870,6 +1004,7 @@ export class Match {
     // 自己的直线那边：球到对面哪一侧，自己就往那一侧偏一点
     f.shuttle = toLocal(f.side, shot.flight.land).r;
     this.events.push({ type: 'hit', side: f.side, shot, grip, p, kmh: v, clean: quality > 0.9 ? 'clean' : quality > 0.6 ? 'good' : 'rough', quality, stretch, dive, off, cut, held, hard, late: /smash/.test(shot.stroke) && set < 0.25 });
+    if (this.multi && other === this.foe) return this.load();
     this.guess(other, shot, held, shown, { from: toLocal(f.side, p).d, jump: shot.stroke === 'jump-smash', spring: springOf(f.skill.jump), quality, ready: set, speed: speed(shot.v), close: cut || shot.stroke === 'kill' });
     this.read(other);
     this.shots[this.shots.length - 1].fooled = other.fooled;
@@ -1145,6 +1280,7 @@ export class Match {
 
   private deflect(p: Vec, over: boolean) {
     const dir = -this.hitter;
+    const gone = this.since;
     // 擦网翻过去：几乎没有前进速度，贴着网掉；没过去：贴着网滑下来
     const v = over ? vec((this.roll() - 0.5) * 0.7, 0.9 + this.roll() * 0.5, dir * (0.75 + this.roll() * 0.5)) : vec((this.roll() - 0.5) * 0.4, -0.2, -dir * 0.45);
     const from = { ...p, y: over ? Math.max(p.y, 1.55) : p.y, z: over ? dir * 0.03 : -dir * 0.04 };
@@ -1152,6 +1288,11 @@ export class Match {
     this.hitAt = this.clock;
     this.shuttle = { p: from, v };
     this.tumbling = over;
+    if (this.multi && this.hitter === 1) {
+      const { contact, swing } = this.foe;
+      if (contact && swing) contact.t = swing.t = Math.max(0.2, swing.t - gone);
+      return;
+    }
     if (over) {
       const receiver = this.who(-this.hitter as Side);
       receiver.react = 0.12;
@@ -1166,9 +1307,8 @@ export class Match {
     const good = !this.settled && inside(p, far);
     const last = this.shots[this.shots.length - 1];
     if (last) last.to = p;
-    const near = Math.min(Math.abs(COURT.halfSingles - Math.abs(p.x)), Math.abs(COURT.halfLength - Math.abs(p.z)));
     const v = f.samples[f.samples.length - 1].v;
-    this.events.push({ type: 'bounce', p, in: good, near, speed: speed(v) });
+    this.touch(f, this.hitter, this.settled);
     this.bounce(p, v);
     if (this.online && this.hitter === 1) return this.settle();
     const winner = good ? this.hitter : far;
@@ -1176,31 +1316,11 @@ export class Match {
   }
 
   private bounce(p: Vec, v: Vec) {
-    // 球托先着地：弹起来一点点，滚两下
-    this.shuttle = { p: { ...p, y: 0.03 }, v: vec(v.x * 0.22, Math.min(1.5, Math.abs(v.y) * 0.24), v.z * 0.22) };
+    this.shuttle = landed(p, v);
   }
 
   private drift(dt: number) {
-    const { p, v } = this.shuttle;
-    if (p.y > 0.03 || v.y > 0.2) {
-      v.y -= 9.81 * dt;
-      p.x += v.x * dt;
-      p.y += v.y * dt;
-      p.z += v.z * dt;
-      if (p.y < 0.03) {
-        p.y = 0.03;
-        v.y = Math.abs(v.y) * 0.3;
-        v.x *= 0.5;
-        v.z *= 0.5;
-        if (v.y < 0.35) v.y = 0;
-      }
-    } else {
-      const k = Math.exp(-dt * 6);
-      v.x *= k;
-      v.z *= k;
-      p.x += v.x * dt;
-      p.z += v.z * dt;
-    }
+    roll(this.shuttle, dt);
     for (const f of [this.me, this.foe]) {
       this.leap(f, dt);
       f.stuck = Math.max(0, f.stuck - dt);
@@ -1249,7 +1369,7 @@ export class Match {
     }
     // 21 分制打到 11 分，照规则歇一分钟
     const pause = this.target >= 21 && Math.max(score[1], score[-1]) === 11 && this.server === (score[1] > score[-1] ? 1 : -1) && Math.min(score[1], score[-1]) < 11;
-    for (const f of [this.me, this.foe]) rest(f.body, pause ? 2.5 : this.coach ? 9 : 1);
+    for (const f of [this.me, this.foe]) rest(f.body, pause ? 2.5 : this.coach ? this.coach.rest ?? 9 : 1);
     if (this.coach) this.server = this.coach.serves;
     this.setUp();
   }
@@ -1268,6 +1388,31 @@ export class Match {
     const list = this.events;
     this.events = [];
     return list;
+  }
+}
+
+/** 球托先着地：弹起来一点点，滚两下 */
+const landed = (p: Vec, v: Vec) => ({ p: { ...p, y: 0.03 }, v: vec(v.x * 0.22, Math.min(1.5, Math.abs(v.y) * 0.24), v.z * 0.22) });
+
+function roll({ p, v }: { p: Vec; v: Vec }, dt: number) {
+  if (p.y > 0.03 || v.y > 0.2) {
+    v.y -= 9.81 * dt;
+    p.x += v.x * dt;
+    p.y += v.y * dt;
+    p.z += v.z * dt;
+    if (p.y < 0.03) {
+      p.y = 0.03;
+      v.y = Math.abs(v.y) * 0.3;
+      v.x *= 0.5;
+      v.z *= 0.5;
+      if (v.y < 0.35) v.y = 0;
+    }
+  } else {
+    const k = Math.exp(-dt * 6);
+    v.x *= k;
+    v.z *= k;
+    p.x += v.x * dt;
+    p.z += v.z * dt;
   }
 }
 

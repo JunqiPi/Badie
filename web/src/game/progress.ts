@@ -1,6 +1,7 @@
 // 打到第几级、最好成绩、开关设置：只存在这个浏览器里
 
 import type { Steer } from './course.ts';
+import type { DrillId } from './drills.ts';
 import { OUTFIT, type Outfit } from './kit.ts';
 import type { Rival } from './rivals.ts';
 
@@ -30,6 +31,8 @@ export interface Progress {
   drilled: boolean;
   /** 手机上怎么选落点：斜着滑、按小球场、两种都行 */
   steer: Steer;
+  /** 训练：每一项三档的最好成绩 */
+  drills: Partial<Record<DrillId, number[]>>;
   /** 学的是哪一版操作：操作改了就重新教一遍 */
   guide: number;
   view: 'behind' | 'first';
@@ -48,7 +51,7 @@ export const LAST = 15;
 
 const GUIDE = 3;
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', drills: {}, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
 
 export function loadProgress(): Progress {
   try {
@@ -58,6 +61,7 @@ export function loadProgress(): Progress {
       ...(saved.guide === GUIDE ? {} : { taught: false, tips: 0, guide: GUIDE }),
       open: Math.max(1, Math.min(LAST, Number(saved.open) || 1)),
       beaten: Array.isArray(saved.beaten) ? saved.beaten : [],
+      drills: saved.drills && typeof saved.drills === 'object' ? saved.drills : {},
       target: TARGETS.includes(saved.target as 11) ? saved.target! : 11,
       outfit: { ...OUTFIT, ...(saved.outfit ?? {}) },
       points: Math.max(0, Number(saved.points) || 0),

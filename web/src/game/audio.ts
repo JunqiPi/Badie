@@ -500,6 +500,18 @@ export class Sound {
     [1047, 1319, 1568].forEach((f, i) => this.tone(out, ctx.currentTime + i * 0.075, f, f, 0.55, i === 2 ? 0.22 : 0.07, 'triangle'));
   }
 
+  /** 训练里打进去了：连着进，一声比一声高 */
+  chime(n: number) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted) return;
+    const out = ctx.createGain();
+    out.gain.value = 0.13;
+    out.connect(this.dry);
+    const f = 659 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][Math.min(9, Math.max(0, n - 1))] / 12);
+    this.tone(out, ctx.currentTime, f, f, 0.6, 0.16, 'triangle');
+    this.tone(out, ctx.currentTime + 0.07, f * 1.5, f * 1.5, 0.4, 0.2, 'triangle');
+  }
+
   /** 界面的小声音：写分、按钮 */
   tick(high = false) {
     const ctx = this.ctx;

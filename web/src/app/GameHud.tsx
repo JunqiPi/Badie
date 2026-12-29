@@ -89,6 +89,7 @@ export function AimPad({ pad, teach, onAim, onLift }: { pad: Ref<HTMLDivElement>
         <path d="M8 8h88v108M8 116V8M8 17h88M8 84h88M52 8v76" opacity="0.8" />
         <path d="M3 116h98" strokeWidth="5" />
       </svg>
+      <u />
       <i data-dot="foe" />
       <i data-dot="aim" />
       {teach && <b>{t('Touch where it should land')}</b>}
@@ -232,8 +233,10 @@ export function Serve({ device }: { device: Device }) {
 }
 
 /** 按 Esc 出来的菜单 */
-export function PauseMenu({ online, touch, steer, first, onResume, onChange, onLeave, onView, onFull, onSteer, onLearn }: {
+export function PauseMenu({ online, touch, steer, first, onResume, onChange, onLeave, onView, onFull, onSteer, onLearn, drill }: {
   online: boolean;
+  /** 正在训练：“换人”换成“练别的” */
+  drill?: boolean;
   touch: boolean;
   steer: Steer;
   onSteer: (steer: Steer) => void;
@@ -264,7 +267,7 @@ export function PauseMenu({ online, touch, steer, first, onResume, onChange, onL
           <button type="button" onClick={onView} className="button button-quiet px-2!">{first ? t('See the whole court') : t('See through your own eyes')}</button>
           <button type="button" onClick={onFull} className="button button-quiet px-2!">{t('Full screen')}</button>
           {onLearn && <button type="button" onClick={onLearn} className="button button-quiet col-span-2">{t('How to play')}</button>}
-          <button type="button" onClick={onChange} className="button button-quiet px-2!">{t('Change players')}</button>
+          <button type="button" onClick={onChange} className="button button-quiet px-2!">{drill ? t('Train something else') : t('Change players')}</button>
           <button type="button" onClick={onLeave} className="button button-quiet px-2!">{t('Leave the game')}</button>
         </div>
       </div>
