@@ -7,43 +7,61 @@ import { CAST } from './pop.ts';
 
 const PLUM = '#5c225c';
 const INKY = '#43205a';
-const CREAM = '#fee7d6';
 
-type Person = Pick<Look, 'skin' | 'hair' | 'front' | 'back' | 'eye' | 'top' | 'bottom' | 'shirt' | 'trim' | 'shorts' | 'shoes' | 'accent' | 'height' | 'shape'> & Pick<Partial<Look>, 'streak' | 'lash' | 'face' | 'print' | 'dye' | 'cut'>;
+type Person = Pick<Look, 'skin' | 'hair' | 'front' | 'back' | 'eye' | 'top' | 'bottom' | 'shirt' | 'trim' | 'shorts' | 'shoes' | 'accent' | 'height' | 'shape'> & Pick<Partial<Look>, 'streak' | 'lash' | 'face' | 'print' | 'dye' | 'cut' | 'hose' | 'stripe' | 'pad'>;
 const face = (eyes: NonNullable<Look['face']>['eyes'] = 'plain', brows: NonNullable<Look['face']>['brows'] = 'plain', mouth: NonNullable<Look['face']>['mouth'] = 'plain', extra: NonNullable<Look['face']>['extra'] = 'none') => ({ eyes, brows, mouth, extra });
 
 export const CREW: Record<string, Person> = {
   // ———— 巡回的九位对手
-  aino: { skin: '#fdd0b4', hair: '#fbe3a2', front: 'airy', back: 'braids', eye: '#4b9fd8', lash: true, top: 'hood', bottom: 'bubble', shirt: '#8fe0c0', trim: '#fff1de', shorts: '#fff1de', shoes: '#8fe0c0', accent: '#4fbf9f', height: 1.66, face: face('wide', 'worried', 'wobble', 'blush'),
-    shape: { weight: 0.5, legs: -0.4, face: 0.6, chin: -0.5, neck: -0.4 } },
-  tom: { skin: '#f7bb95', hair: '#8f4a2c', front: 'curls', back: 'afro', eye: '#7fae3f', top: 'zip', bottom: 'wide', shirt: '#ffab5e', trim: '#3c6e8f', shorts: '#3c6e8f', shoes: CREAM, accent: '#ffd98a', height: 1.9, face: face('sleepy', 'plain', 'grin', 'freckles'),
-    shape: { weight: -0.35, legs: 0.7, reach: 0.6, neck: 0.4, face: -0.3, shoulders: -0.4 } },
-  nok: { skin: '#d8905f', hair: '#3a1c3f', streak: 'tip:#ff7ab8', front: 'airy', back: 'buns', eye: '#c25a1e', lash: true, top: 'tank', bottom: 'pants', shirt: '#ffe04a', trim: '#ff5fa8', shorts: '#ff5fa8', shoes: '#ffe04a', accent: '#ffe04a', height: 1.58, face: face('plain', 'plain', 'cat'),
-    shape: { weight: -0.3, legs: -0.3, head: 0.4, jaw: -0.4 } },
-  'min-jun': { skin: '#fcc6a0', hair: '#33204a', front: 'comma', back: 'block', eye: '#5a3fd0', top: 'zip', bottom: 'wide', shirt: '#6cc4ff', trim: '#ffffff', shorts: '#ffffff', shoes: '#c9f23c', accent: '#c9f23c', height: 1.74, face: face('plain', 'thick'),
-    shape: { weight: 0.35, muscle: 0.6, legs: -0.7, thighs: 0.6, jaw: 0.5, face: 0.3 } },
-  priya: { skin: '#b06a42', hair: '#2f1836', front: 'side', back: 'braid', eye: '#e08a1e', lash: true, top: 'tee', bottom: 'skirt', shirt: '#bda6ff', trim: '#ffce3a', shorts: '#ffce3a', shoes: '#bda6ff', accent: '#ff7a4a', height: 1.76, face: face(),
-    shape: { weight: -0.3, legs: 0.8, reach: 0.4, neck: 0.2, face: -0.3 } },
-  wei: { skin: '#eaa873', hair: '#33204a', front: 'crop', back: 'buzz', eye: '#8a4a1e', top: 'jersey', bottom: 'wide', shirt: '#ffd23a', trim: '#e23a5a', shorts: '#e23a5a', shoes: '#ffffff', accent: '#ffd23a', height: 1.68, face: face('plain', 'thick', 'teeth'),
-    shape: { weight: 0.95, muscle: 0.7, shoulders: 0.6, legs: -0.8, neck: 0.4, jaw: 0.9, face: 0.5 } },
-  freja: { skin: '#fecdb2', hair: '#ffd66b', cut: 'band', front: 'tendrils', back: 'pony', eye: '#2f8fd0', lash: true, top: 'tank', bottom: 'bubble', shirt: '#ff6f5e', trim: '#ffffff', shorts: '#ffffff', shoes: '#ff6f5e', accent: '#ff6f5e', height: 1.88,
-    shape: { muscle: 0.4, legs: 0.7, shoulders: 0.2, waist: -0.4, jaw: -0.2 } },
-  rafi: { skin: '#a8683f', hair: '#3a1c3f', front: 'curls', back: 'fade', eye: '#c9f23c', top: 'hood', bottom: 'pants', shirt: INKY, trim: '#d8f53c', shorts: INKY, shoes: '#d8f53c', accent: '#d8f53c', height: 1.74, face: face('plain', 'plain', 'plain', 'plaster'),
-    shape: { weight: -0.8, legs: 0.3, reach: 0.6, face: -0.5 } },
-  haruka: { skin: '#fed3b8', hair: '#33204a', streak: '#ffffff', front: 'blunt', back: 'bob', eye: '#d8324a', lash: true, top: 'zip', bottom: 'skirt', shirt: '#ffffff', trim: '#e0344a', shorts: '#e0344a', shoes: '#ffffff', accent: '#e0344a', height: 1.66, face: face('sleepy'),
-    shape: { weight: -0.2, legs: 0.1, head: 0.2 } },
+  // 软软圆圆的新手，头顶一根翘着的芽
+  aino: { skin: '#fec5a1', hair: '#fee1a9', front: 'scallop', back: 'bell', eye: '#3fae86', lash: true, top: 'hood', bottom: 'puff', shirt: '#8fe0a8', trim: '#6e2668', shorts: '#6e2668', stripe: '#6e2668', shoes: '#8fe0a8', accent: '#8fe0a8', height: 1.64, face: face('wide', 'worried', 'smile', 'blush'),
+    shape: { weight: 0.5, legs: -0.5, face: 0.6, chin: -0.5, neck: -0.4 } },
+  // 瘦高、犯困，一大团卷发
+  tom: { skin: '#febc8f', hair: '#8c4c3d', front: 'curls', back: 'afro', eye: '#8c4c3d', top: 'zip', bottom: 'wide', shirt: '#fe9d50', trim: '#6f2669', shorts: '#6f2669', stripe: '#6f2669', shoes: '#fe9d50', accent: '#fe9d50', height: 1.9, face: face('sleepy', 'thick', 'plain', 'freckles'),
+    shape: { weight: -0.45, legs: 0.8, reach: 0.6, neck: 0.4, face: -0.3, shoulders: -0.5 } },
+  // 小个子，两个蘸了粉色的丸子
+  nok: { skin: '#e8955c', hair: '#352940', streak: 'tip:#fe3896', front: 'notch', back: 'buns', eye: '#e02a86', lash: true, top: 'tee', bottom: 'skirt', shirt: '#fe3896', trim: '#6e1f63', shorts: '#fee539', hose: '#3c2b50', shoes: '#fe3896', accent: '#fee539', height: 1.56, face: face('plain', 'plain', 'cat'),
+    shape: { weight: -0.35, legs: -0.2, head: 0.5, jaw: -0.4 } },
+  // 矮壮，裤子两边两道荧光绿
+  'min-jun': { skin: '#febe92', hair: '#3b2f49', front: 'comma', back: 'block', eye: '#3f78e8', top: 'vest', bottom: 'pants', shirt: '#6ea6ff', trim: '#d5f54d', shorts: '#6ea6ff', stripe: '#d5f54d', shoes: '#6ea6ff', accent: '#6ea6ff', height: 1.72, face: face('plain', 'thick'),
+    shape: { weight: 0.3, muscle: 0.7, legs: -0.7, thighs: 0.6, jaw: 0.5, face: 0.3, shoulders: 0.3 } },
+  // 长腿，一根很重的大辫子
+  priya: { skin: '#c4663f', hair: '#38233d', front: 'side', back: 'braid', eye: '#8a4fe0', lash: true, top: 'tee', bottom: 'wide', shirt: '#cf9bff', trim: '#cf9bff', shorts: '#3c2b50', stripe: '#cf9bff', hose: '#cf9bff', shoes: '#cf9bff', accent: '#cf9bff', height: 1.76, face: face('plain', 'thick', 'smile'),
+    shape: { weight: -0.35, legs: 0.9, reach: 0.5, neck: 0.3, face: -0.3 } },
+  // 方的：最宽的小个子，一口白牙
+  wei: { skin: '#f19a67', hair: '#4a2830', front: 'none', back: 'buzz', eye: '#8a4a1e', top: 'hood', bottom: 'puff', shirt: '#fede39', trim: '#fede39', shorts: '#7a3a34', stripe: '#7a3a34', shoes: '#fede39', accent: '#fede39', height: 1.66, face: face('plain', 'thick', 'teeth'),
+    shape: { weight: 1, muscle: 0.9, shoulders: 0.9, legs: -0.9, neck: 0.4, jaw: 1, face: 0.6, arms: 0.5 } },
+  // 高挑，高马尾甩一道大弧
+  freja: { skin: '#fec7a2', hair: '#fde07e', front: 'flick', back: 'pony', eye: '#3f86e0', lash: true, top: 'vest', bottom: 'skirt', shirt: '#fe5f62', trim: '#fe5f62', shorts: '#fff0de', hose: '#fe5f62', shoes: '#fe5f62', accent: '#fe5f62', height: 1.88, face: face('plain', 'plain', 'smile'),
+    shape: { muscle: 0.3, legs: 0.9, shoulders: 0.2, waist: -0.4, jaw: -0.2 } },
+  // 又瘦又韧，头顶一大串卷往前倾
+  rafi: { skin: '#c86f45', hair: '#37223b', front: 'tower', back: 'tower', eye: '#a8c81e', top: 'vest', bottom: 'widepad', shirt: '#3c2b50', trim: '#e6fb34', shorts: '#3c2b50', stripe: '#3c2b50', hose: '#e6fb34', pad: '#2f1d3a', shoes: '#e6fb34', accent: '#3c2b50', height: 1.74, face: face('plain', 'thick'),
+    shape: { weight: -0.9, legs: 0.4, reach: 0.6, face: -0.5 } },
+  // 钟形短发，一道白
+  haruka: { skin: '#fdceab', hair: '#35283c', streak: '#fff3df', front: 'blunt', back: 'bob', eye: '#e23a3a', lash: true, top: 'tee', bottom: 'skirt', shirt: '#fff3e4', trim: '#f34944', shorts: '#f34944', hose: '#3c2b50', shoes: '#f34944', accent: '#f34944', height: 1.62, face: face('sleepy', 'plain', 'smile'),
+    shape: { weight: -0.2, legs: 0, head: 0.3 } },
   // ———— 国手
-  kai: { skin: '#f4b286', hair: '#4a2348', front: 'mshape', back: 'wolf', eye: '#e0562a', top: 'jersey', bottom: 'pants', shirt: '#ff5a36', trim: '#ffffff', shorts: '#2f4fc4', shoes: '#ffffff', accent: '#ffffff', height: 1.74, face: face('plain', 'thick', 'pout'), shape: { muscle: 0.2, legs: 0.1 } },
-  miao: { skin: '#fed0b0', hair: '#2f2a5a', front: 'wings', back: 'low', eye: '#1fa58a', lash: true, top: 'zip', bottom: 'bubble', shirt: '#2fb59a', trim: '#fff1de', shorts: '#2b3f7a', shoes: '#fff1de', accent: '#7fe8d0', height: 1.7, face: face('sleepy'), shape: { weight: -0.2, legs: 0.3 } },
-  yang: { skin: '#eaae80', hair: '#33204a', streak: '#ffab5e', front: 'pomp', back: 'fade', eye: '#ffab3a', top: 'tank', bottom: 'pants', shirt: INKY, trim: '#ffab5e', shorts: '#ffab5e', shoes: INKY, accent: INKY, height: 1.92, face: face('plain', 'thick'), shape: { muscle: 0.9, shoulders: 0.7, legs: 0.3, jaw: 0.4 } },
+  // 一头乱鬃，人却站得很紧
+  kai: { skin: '#ec9159', hair: '#35263a', front: 'mshape', back: 'wild', eye: '#e8842a', top: 'hood', bottom: 'puffpad', shirt: '#fe5836', trim: '#fe5836', shorts: '#3c2b50', stripe: '#3c2b50', pad: '#fe7a3c', shoes: '#fd944a', accent: '#fd944a', height: 1.74, face: face('plain', 'thick', 'pout'), shape: { muscle: 0.3, legs: 0 } },
+  // 两片平平的翅膀，低马尾绕到身前
+  miao: { skin: '#ffc69c', hair: '#33253a', front: 'wings', back: 'low', eye: '#1fa57a', lash: true, top: 'vest', bottom: 'wide', shirt: '#72dc9c', trim: '#1f6478', shorts: '#1f6478', stripe: '#1f6478', hose: '#72dc9c', shoes: '#72dc9c', accent: '#72dc9c', height: 1.7, face: face('sleepy', 'plain', 'smile'), shape: { weight: -0.3, legs: 0.4, waist: -0.4 } },
+  // 又高又壮，大飞机头上一道橙
+  yang: { skin: '#f6a974', hair: '#35263c', streak: '#fe9b4d', front: 'pomp', back: 'quiff', eye: '#5a4ad8', top: 'vest', bottom: 'pants', shirt: '#3c2b50', trim: '#fe9b4d', shorts: '#3c2b50', stripe: '#fe9b4d', shoes: '#fe9b4d', accent: '#fe9b4d', height: 1.92, face: face('plain', 'thick'), shape: { muscle: 0.9, shoulders: 0.8, legs: 0.5, jaw: 0.4 } },
   // ———— 大师
-  kirito: { skin: '#fdcaa6', hair: '#8a4f30', front: 'curtain', back: 'short', eye: '#5b7fe0', top: 'hood', bottom: 'wide', shirt: '#ffffff', trim: '#ff6f5e', shorts: '#33407a', shoes: '#ff6f5e', accent: '#ff6f5e', height: 1.75, face: face('sleepy'), shape: { weight: -0.15 } },
-  cheng: { skin: '#f0b287', hair: '#33204a', front: 'none', back: 'flat', eye: '#b06a1e', top: 'jersey', bottom: 'wide', shirt: '#ffc02e', trim: '#ff6a4a', shorts: '#8a1f3f', shoes: '#ffc02e', accent: '#ff6a4a', height: 1.94, face: face('plain', 'thick', 'pout'), shape: { weight: 0.6, muscle: 1, shoulders: 1, chest: 0.5, neck: 0.6, jaw: 1, face: 0.4 } },
-  wayne: { skin: '#eaa873', hair: '#33407a', streak: 'tip:#6cc4ff', front: 'spiky', back: 'fade', eye: '#2f8fe0', top: 'jersey', bottom: 'wide', shirt: '#8fd4ff', trim: '#ffe04a', shorts: '#ffe04a', shoes: '#33407a', accent: '#33407a', height: 1.68, face: face('wide', 'plain', 'teeth'), shape: { weight: -0.5, calves: 0.6, legs: -0.1 } },
-  anders: { skin: '#fed0b4', hair: '#f3c766', front: 'slick', back: 'lowbun', eye: '#3f9fc8', top: 'zip', bottom: 'pants', shirt: '#ffffff', trim: '#ff6250', shorts: '#ff6250', shoes: '#ffffff', accent: '#ffffff', height: 1.985, face: face(), shape: { legs: 0.8, reach: 0.9, weight: -0.2, neck: 0.4, chin: 0.6 } },
-  zack: { skin: '#e8a878', hair: '#33204a', streak: '#ffe04a', front: 'crop', back: 'mohawk', eye: '#ffb01e', top: 'tank', bottom: 'wide', shirt: '#ffe04a', trim: INKY, shorts: INKY, shoes: '#ff6a4a', accent: '#ffe04a', height: 1.84, face: face('plain', 'thick', 'grin'), shape: { muscle: 1, arms: 0.7, shoulders: 0.6, thighs: 0.5 } },
-  li: { skin: '#eeb084', hair: '#2f1836', streak: '#ff4a4a', front: 'sweep', back: 'wolf', eye: '#d8324a', top: 'jersey', bottom: 'pants', shirt: '#c9f23c', trim: '#d8324a', shorts: '#d8324a', shoes: '#ffffff', accent: '#c9f23c', height: 1.79, face: face('plain', 'thick'), shape: { muscle: 0.4, legs: 0.2, shoulders: 0.2 } },
-  coach: { skin: '#eaa873', hair: '#b9b4c4', front: 'slick', back: 'buzz', eye: '#8a4a1e', top: 'zip', bottom: 'pants', shirt: INKY, trim: '#c9f23c', shorts: INKY, shoes: '#c9f23c', accent: '#c9f23c', height: 1.76, face: face('sleepy', 'thick', 'plain', 'moustache'), shape: { weight: 0.7, legs: -0.4, waist: 0.6 } },
+  // 一身白，只有领子是珊瑚色
+  kirito: { skin: '#fdc9a5', hair: '#8a4834', front: 'curtain', back: 'short', eye: '#8a4834', top: 'zip', bottom: 'pufftall', shirt: '#fff3ea', trim: '#fb6c68', shorts: '#fff3ea', stripe: '#fff3ea', hose: '#fff3ea', shoes: '#fff3ea', accent: '#fff3ea', height: 1.73, face: face('sleepy', 'thick'), shape: { weight: -0.2 } },
+  // 一堵墙
+  cheng: { skin: '#d98350', hair: '#35263c', front: 'none', back: 'flat', eye: '#c98a1e', top: 'vest', bottom: 'pants', shirt: '#ffd02e', trim: '#fd6560', shorts: '#ffd02e', stripe: '#fd6560', shoes: '#fd6560', accent: '#fd6560', height: 1.94, face: face('plain', 'thick', 'pout'), shape: { weight: 0.6, muscle: 1, shoulders: 1, chest: 0.7, neck: 0.8, arms: 1, forearms: 0.8, jaw: 1, thighs: 0.5 } },
+  // 五根蘸了天蓝的大刺
+  wayne: { skin: '#fcae7b', hair: '#392b63', streak: 'tip:#7cc1fb', front: 'spiky', back: 'spiky', eye: '#2f8fe0', top: 'hood', bottom: 'puffpad', shirt: '#7cc6ff', trim: '#ffda32', shorts: '#43305f', stripe: '#43305f', pad: '#ffda32', shoes: '#7cc6ff', accent: '#7cc6ff', height: 1.64, face: face('plain', 'thick', 'teeth'), shape: { weight: -0.4, calves: 0.6, legs: -0.4, face: 0.2 } },
+  // 最高、最长，头顶一个小髻
+  anders: { skin: '#fdc7a2', hair: '#fbdc86', front: 'none', back: 'knot', eye: '#4a86e0', top: 'zip', bottom: 'wide', shirt: '#fc6f62', trim: '#fff3ea', shorts: '#fff3ea', stripe: '#fc6f62', hose: '#fff3ea', shoes: '#fc6f62', accent: '#fc6f62', height: 1.985, face: face('plain', 'thick'), shape: { legs: 1, reach: 0.9, weight: -0.3, neck: 0.5, chin: 0.6, shoulders: 0.2 } },
+  // 鸡冠头中间一道黄闪电
+  zack: { skin: '#e0834e', hair: '#372036', streak: '#fdd924', front: 'none', back: 'mohawk', eye: '#f0a21e', top: 'vest', bottom: 'puffpad', shirt: '#3c2b50', trim: '#fdd924', shorts: '#3c2b50', stripe: '#fdd924', hose: '#3c2b50', pad: '#fdd924', shoes: '#fe575d', accent: '#fdd924', height: 1.8, face: face('plain', 'thick', 'teeth'), shape: { muscle: 1, arms: 0.7, shoulders: 0.6, thighs: 0.5, legs: -0.1 } },
+  // 冠军：一头往后甩的长发，一缕红
+  li: { skin: '#fec592', hair: '#3a2442', streak: '#fe4351', front: 'sweep', back: 'mane', eye: '#e8324a', top: 'zip', bottom: 'pants', shirt: '#cdf52a', trim: '#fe4351', shorts: '#3c2b50', stripe: '#fe4351', shoes: '#cdf52a', accent: '#fe4351', height: 1.82, face: face('plain', 'thick'), shape: { muscle: 0.4, legs: 0.6, shoulders: 0.4 } },
+  // 教练：银发低髻、紫外套、一个哨子
+  coach: { skin: '#fecfa5', hair: '#e8dbe6', front: 'side', back: 'sidebun', eye: '#6a2f68', lash: true, top: 'jacket', bottom: 'slacks', shirt: '#9c55d3', trim: '#7a3cb4', shorts: '#582056', stripe: '#582056', shoes: '#9c55d3', accent: '#9c55d3', height: 1.68, face: face('sleepy', 'thick', 'pout'), shape: { weight: -0.1, legs: -0.1, shoulders: -0.3 } },
 };
 
 /** 描边是黑的，衣服和头发就不能也是黑的，不然糊成一团：太深的往紫里提 */
@@ -57,8 +75,8 @@ const LONG = new Set(['bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'side
 /** worn：玩家给这个人换过球衣、球鞋，颜色就照换上的来 */
 export function toy(look: Look, worn: { shirt?: boolean; shoes?: boolean } = {}): Look {
   const me = CREW[look.who ?? ''];
-  const colours = (k: Look): Partial<Look> => ({ ...(worn.shirt ? { shirt: k.shirt, trim: lift(k.trim, PLUM), shorts: lift(k.shorts, INKY), print: k.print, dye: k.dye } : {}), ...(worn.shoes ? { shoes: lift(k.shoes, INKY), accent: k.accent, gum: k.gum } : {}) });
-  if (me) return { ...look, print: undefined, dye: undefined, gum: undefined, cut: 'short', ...me, ...colours(look) };
+  const colours = (k: Look): Partial<Look> => ({ ...(worn.shirt ? { shirt: k.shirt, trim: lift(k.trim, PLUM), shorts: lift(k.shorts, INKY), print: k.print, dye: k.dye, hose: undefined, stripe: undefined, pad: undefined } : {}), ...(worn.shoes ? { shoes: lift(k.shoes, INKY), accent: k.accent, gum: k.gum } : {}) });
+  if (me) return { ...look, print: undefined, dye: undefined, gum: undefined, hose: undefined, stripe: undefined, pad: undefined, cut: 'short', ...me, ...colours(look) };
   // 还没捏过的新玩家
   if (!look.face && !look.who) return { ...CAST.girl, number: look.number, ...colours(look) };
   const lash = look.lash ?? LONG.has(look.back ?? '');

@@ -243,7 +243,7 @@ def job(tag, k):
     import popwear; return raw(popwear.PIECES[k])
 
 
-COLOURS = ['shirt', 'collar', 'shorts', 'stripe', 'pad', 'sock', 'upper', 'tongue', 'sole', 'tread', 'patch', 'ink', 'heel']
+COLOURS = ['shirt', 'collar', 'shorts', 'stripe', 'pad', 'sock', 'upper', 'tongue', 'sole', 'tread', 'patch', 'ink', 'heel', 'hose']
 NEAR = lambda P: np.min([f(P) for f in body_all], 0)
 class Wear:
     """衣服、鞋全在一块网格里，每个点记着用调色板的第几格：画一次就够"""

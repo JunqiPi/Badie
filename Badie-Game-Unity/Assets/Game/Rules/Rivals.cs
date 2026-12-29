@@ -142,6 +142,8 @@ namespace Badie.Rules
         public string Streak;
         /// <summary>潮玩人物穿哪一款上衣、下装（FeaturesRules.Tops / Bottoms），长不长睫毛；不写就给一套默认的</summary>
         public string Top, Bottom;
+        /// <summary>袜子（紧身裤）、裤子侧面那一条、护膝的颜色；不写就照别的颜色配</summary>
+        public string Hose, Stripe, Pad;
         public bool? Lash;
         /// <summary>捏出来的脸；没有就是原来画的那种</summary>
         public Drawn? Face;

@@ -96,6 +96,8 @@ namespace Badie.Draw
                 c.Save();
                 c.Translate(s * middle, 0);
                 c.Scale(s * 1.07, 1.07);
+                // 外眼角往上提一点，眼神才利落
+                if (kind.Eyes != "dots" && kind.Brows != "worried" && kind.Brows != "plain") c.Rotate(-0.11);
                 if (kind.Eyes == "dots") Dot(o);
                 else Eye(kind.Eyes == "sleepy" ? o * 0.72 : o, kind.Eyes == "wonky" ? (s > 0 ? 0.8 : -0.5) : g * s);
                 c.Restore();
@@ -346,8 +348,8 @@ namespace Badie.Draw
                 return;
             }
             // 里粗外尖的一笔，里头压得低
-            var fat = kind.Brows == "thick" ? 16 : 10.5;
-            var (i, o) = kind.Brows == "worried" ? (-16, 14) : (6, 0);
+            var fat = kind.Brows == "thick" ? 18 : 10.5;
+            var (i, o) = kind.Brows == "worried" ? (-16, 14) : kind.Brows == "thick" ? (16, -10) : (6, 0);
             c.FillStyle = Hairline;
             c.BeginPath();
             c.MoveTo(s * 34, y + tilt + i - fat);
@@ -410,11 +412,32 @@ namespace Badie.Draw
                 c.Stroke();
                 return;
             }
-            if (mouth is "grin" or "teeth" or "tongue")
+            if (mouth == "teeth")
+            {
+                // 一口白牙：两头方方的，中间一道缝
+                void Wide()
+                {
+                    c.BeginPath();
+                    c.MoveTo(-46, -16);
+                    c.QuadraticCurveTo(0, -8, 46, -16);
+                    c.BezierCurveTo(46, 14, 26, 21, 0, 21);
+                    c.BezierCurveTo(-26, 21, -46, 14, -46, -16);
+                }
+                Wide();
+                c.FillStyle = Tooth;
+                c.Fill();
+                Line("rgba(150,90,130,.5)", 3, -42, 3, 0, 9, 42, 3);
+                c.StrokeStyle = PlumColor;
+                c.LineWidth = 5.5;
+                Wide();
+                c.Stroke();
+                return;
+            }
+            if (mouth is "grin" or "tongue")
             {
                 // 咧嘴：一牙弯月，露牙或吐舌头
                 Moon();
-                c.FillStyle = mouth == "teeth" ? Tooth : Inside;
+                c.FillStyle = Inside;
                 c.Fill();
                 if (mouth == "tongue")
                 {
@@ -430,6 +453,11 @@ namespace Badie.Draw
                 return;
             }
             var firm = mood == Mood.Focus;
+            if (mouth == "smile")
+            {
+                Line(line, 5, -19, -4, 0, 10, 19, -4);
+                return;
+            }
             if (mouth == "cat")
             {
                 Line(line, 5, -24, -3, -13, 13, 0, -2);

@@ -75,6 +75,10 @@ export interface Look {
   /** 潮玩人物穿哪一款上衣、下装（scene/popwear.ts），长不长睫毛 */
   top?: string;
   bottom?: string;
+  /** 袜子（紧身裤）、裤子侧面那一条、护膝的颜色；不写就照别的颜色配 */
+  hose?: string;
+  stripe?: string;
+  pad?: string;
   lash?: boolean;
   /** 捏出来的脸；没有就是原来画的那种 */
   face?: Drawn;

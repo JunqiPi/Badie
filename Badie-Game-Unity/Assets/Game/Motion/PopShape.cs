@@ -27,7 +27,7 @@ namespace Badie.Motion
             Model a = file("top-" + top), b = file("bottom-" + bottom);
             var list = new List<Part> { body["skin"], body["head"], Join("wear", body["wear"], a["wear"], b["wear"]) };
             // 没袖子的上衣露肩膀；下装自己带着露出来的那截腿
-            var shoulders = top == "tank" ? body["shoulders"] : null;
+            var shoulders = top is "tank" or "vest" ? body["shoulders"] : null;
             if (shoulders != null || b["legs"] != null) list.Add(Join("legs", shoulders, b["legs"]));
             return made[key] = list.ToArray();
         }
@@ -72,11 +72,11 @@ namespace Badie.Motion
 
     public sealed class PopShapes
     {
-        /// <summary>每根骨头：原来在哪、现在在哪、朝哪，再加沿着骨头拉长多少、变粗多少</summary>
+        /// <summary>每根骨头：原来在哪、现在在哪、朝哪，再加沿着骨头拉长多少、变粗多少、根上变粗多少</summary>
         struct Way
         {
             public V3 From, To, Axis;
-            public double Long, Thick;
+            public double Long, Thick, Root;
         }
 
         readonly Skeleton bones;
@@ -91,7 +91,12 @@ namespace Badie.Motion
             way = new Way[bones.Names.Length];
         }
 
+        /// <summary>鞋比做好的大多少</summary>
+        const double Shoe = 1.28;
+
         static double Unit(double x) => JsMath.Clamp(x, -1, 1);
+        /// <summary>往胖、往壮走得比往瘦走得远：比赛里人小，要一眼看出来</summary>
+        static double Bold(double x) => Unit(x) * (x > 0 ? 1.5 : 1);
         static double Smooth(double t)
         {
             var x = Math.Min(1, Math.Max(0, t));
@@ -103,14 +108,14 @@ namespace Badie.Motion
         {
             var at = bones.Own;
             var tall = Unit((height - Shapes.Standard) / 0.225);
-            double fat = Unit(shape.Weight), big = Unit(shape.Muscle), legs = Unit(shape.Legs), reach = Unit(shape.Reach), shoulders = Unit(shape.Shoulders), hips = Unit(shape.Hips), waist = Unit(shape.Waist), chest = Unit(shape.Chest), neck = Unit(shape.Neck);
+            double fat = Bold(shape.Weight), big = Bold(shape.Muscle), legs = Unit(shape.Legs), reach = Unit(shape.Reach), shoulders = Unit(shape.Shoulders), hips = Unit(shape.Hips), waist = Unit(shape.Waist), chest = Unit(shape.Chest), neck = Unit(shape.Neck);
             double arms = Unit(shape.Arms), forearms = Unit(shape.Forearms), thighs = Unit(shape.Thighs), calves = Unit(shape.Calves);
-            var leg = 1 + 0.09 * legs + 0.055 * tall;
+            var leg = 1 + 0.12 * legs + 0.055 * tall;
             var arm = 1 + 0.08 * reach + 0.03 * tall;
             var trunk = 1 - 0.06 * legs;
             var up = (leg - 1) * (at[Bone.LeftLeg].Y - at[Bone.LeftFoot].Y);
             foreach (var i in spine) now[i] = new V3(at[i].X, at[Bone.Hips].Y + up + (at[i].Y - at[Bone.Hips].Y) * trunk, at[i].Z);
-            var wide = 0.032 * shoulders + 0.018 * big + 0.012 * fat;
+            var wide = 0.010 + 0.05 * shoulders + 0.018 * big + 0.012 * fat;
             var hipWide = 0.014 * hips + 0.012 * fat;
             for (var side = 0; side < 2; side++)
             {
@@ -130,17 +135,18 @@ namespace Badie.Motion
                 var kind = bone >= Bone.LeftShoulder ? bone - 8 : bone;
                 switch (kind)
                 {
-                    case Bone.Hips: return (1 + 0.22 * fat + 0.05 * big + 0.12 * hips, trunk);
-                    case Bone.Spine1: return (1 + 0.36 * fat + 0.02 * big + 0.18 * waist, trunk);
-                    case Bone.Spine2: return (1 + 0.34 * fat + 0.08 * big + 0.16 * waist, trunk);
-                    case Bone.Chest: return (1 + 0.24 * fat + 0.20 * big + 0.13 * chest + 0.07 * shoulders, trunk);
+                    case Bone.Hips: return (1.05 + 0.22 * fat + 0.05 * big + 0.12 * hips, trunk);
+                    case Bone.Spine1: return (1.10 + 0.36 * fat + 0.02 * big + 0.18 * waist, trunk);
+                    case Bone.Spine2: return (1.13 + 0.34 * fat + 0.08 * big + 0.16 * waist, trunk);
+                    case Bone.Chest: return (1.13 + 0.24 * fat + 0.20 * big + 0.13 * chest + 0.07 * shoulders, trunk);
                     case Bone.Neck1: case Bone.Neck2: return (1 + 0.10 * fat + 0.13 * big + 0.16 * neck, 1);
                     case Bone.RightShoulder: return (1 + 0.08 * fat + 0.10 * big, 1);
-                    case Bone.RightArm: return (1 + 0.20 * fat + 0.28 * big + 0.20 * arms, arm);
-                    case Bone.RightForeArm: return (1 + 0.15 * fat + 0.22 * big + 0.17 * forearms, arm);
-                    case Bone.RightHand: return (1 + 0.04 * fat + 0.03 * big, 1);
-                    case Bone.RightLeg: return (1 + 0.18 * fat + 0.13 * big + 0.14 * thighs, leg);
-                    case Bone.RightShin: return (1 + 0.13 * fat + 0.15 * big + 0.16 * calves, leg);
+                    case Bone.RightArm: return (1.18 + 0.20 * fat + 0.50 * big + 0.34 * arms, arm);
+                    case Bone.RightForeArm: return (1.22 + 0.15 * fat + 0.30 * big + 0.24 * forearms, arm);
+                    case Bone.RightHand: return (1.10 + 0.05 * fat + 0.08 * big, 1);
+                    case Bone.RightLeg: return (1.10 + 0.18 * fat + 0.13 * big + 0.14 * thighs, leg);
+                    case Bone.RightShin: return (1.10 + 0.13 * fat + 0.15 * big + 0.16 * calves, leg);
+                    case Bone.RightLeg + 2: case Bone.RightLeg + 3: return (Shoe, Shoe);
                     default: return (1, 1);
                 }
             }
@@ -151,7 +157,16 @@ namespace Badie.Motion
                 var kind = p >= Bone.LeftShoulder ? p - 8 : p;
                 var limb = kind == Bone.RightArm || kind == Bone.RightForeArm || kind == Bone.RightLeg || kind == Bone.RightShin;
                 var (thick, longer) = Of(p);
-                way[i] = new Way { From = at[p], To = now[p], Axis = limb ? (at[p + 1] - at[p]).Normalized : V3.Up, Long = longer, Thick = thick };
+                V3 from = at[p], to = now[p];
+                // 肩膀宽了，衣服的肩头跟着出去，不和手臂脱开
+                if (kind == Bone.RightShoulder) to += new V3(p == Bone.LeftShoulder ? wide : -wide, 0, 0);
+                // 鞋从脚腕正下方的地面往外放大，鞋底还踩在地上
+                if (kind == Bone.RightLeg + 2 || kind == Bone.RightLeg + 3)
+                {
+                    var foot = p - (kind - (Bone.RightLeg + 2));
+                    (from, to) = (new V3(at[foot].X, 0, at[foot].Z), new V3(now[foot].X, 0, now[foot].Z));
+                }
+                way[i] = new Way { From = from, To = to, Root = kind == Bone.RightArm ? Math.Min(1, thick) : thick, Axis = limb ? (at[p + 1] - at[p]).Normalized : V3.Up, Long = longer, Thick = thick };
             }
             for (var i = 0; i < Figure.Count; i++)
             {
@@ -205,14 +220,17 @@ namespace Badie.Motion
                     if (w == 0) continue;
                     ref readonly var q = ref way[bone[o + k]];
                     double dx = sx - q.From.X, dy = sy - q.From.Y, dz = sz - q.From.Z;
-                    var t = (dx * q.Axis.X + dy * q.Axis.Y + dz * q.Axis.Z) * (q.Long - q.Thick);
-                    x += w * (q.To.X + dx * q.Thick + q.Axis.X * t);
-                    y += w * (q.To.Y + dy * q.Thick + q.Axis.Y * t);
-                    z += w * (q.To.Z + dz * q.Thick + q.Axis.Z * t);
-                    var u = (fx * q.Axis.X + fy * q.Axis.Y + fz * q.Axis.Z) * (1 / q.Long - 1 / q.Thick);
-                    a += w * (fx / q.Thick + q.Axis.X * u);
-                    b += w * (fy / q.Thick + q.Axis.Y * u);
-                    c += w * (fz / q.Thick + q.Axis.Z * u);
+                    var along = dx * q.Axis.X + dy * q.Axis.Y + dz * q.Axis.Z;
+                    // 手臂从肩头往下才粗起来，不从背心里顶出去
+                    var thick = q.Root == q.Thick ? q.Thick : q.Root + (q.Thick - q.Root) * Smooth((along - 0.01) / 0.11);
+                    var t = along * (q.Long - thick);
+                    x += w * (q.To.X + dx * thick + q.Axis.X * t);
+                    y += w * (q.To.Y + dy * thick + q.Axis.Y * t);
+                    z += w * (q.To.Z + dz * thick + q.Axis.Z * t);
+                    var u = (fx * q.Axis.X + fy * q.Axis.Y + fz * q.Axis.Z) * (1 / q.Long - 1 / thick);
+                    a += w * (fx / thick + q.Axis.X * u);
+                    b += w * (fy / thick + q.Axis.Y * u);
+                    c += w * (fz / thick + q.Axis.Z * u);
                     sum += w;
                 }
                 spots[p] = (float)(x / sum);

@@ -64,7 +64,7 @@ export class Closet {
     const lite = [this.few ?? this.shoes, ...pieces.map((p) => p.lite.get('wear') ?? p.parts.get('wear')!)];
     const wear = join(full, full.map((g) => g.index));
     // 露在外面的皮肤：下装带着腿，没袖子的上衣再加肩膀
-    const bare = [key.startsWith('tank') ? this.shoulders : undefined, pieces[1].parts.get('legs')].filter((g) => g !== undefined);
+    const bare = [/^(tank|vest)/.test(key) ? this.shoulders : undefined, pieces[1].parts.get('legs')].filter((g) => g !== undefined);
     const few = [bare.includes(this.shoulders!) ? this.shoulders : undefined, pieces[1].lite.get('legs') ?? pieces[1].parts.get('legs')].filter((g) => g !== undefined);
     const legs = bare.length ? join(bare, bare.map((g) => g.index)) : null;
     const out = { wear, wearLite: sharing(wear, join(full, lite.map((g) => g.index)).index!), legs, legsLite: legs && sharing(legs, join(bare, few.map((g) => g.index)).index!) };
@@ -76,8 +76,11 @@ export class Closet {
 const clamp = (x: number) => (x > 1 ? 1 : x < -1 ? -1 : x);
 const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
-interface PopBody extends Body { /** 每根骨头九个数：原来在哪、现在在哪、朝哪；再加沿着骨头拉长多少、变粗多少 */ way: Float64Array; face: number; jaw: number; chin: number }
-const W = 11;
+interface PopBody extends Body { /** 每根骨头九个数：原来在哪、现在在哪、朝哪；再加沿着骨头拉长多少、变粗多少、根上变粗多少 */ way: Float64Array; face: number; jaw: number; chin: number }
+const W = 12;
+/** 鞋比做好的大多少 */
+const SHOE = 1.28;
+const SOLE = new Set(['Foot', 'ToeBase']);
 
 /** 和 shape.ts 的 Shapes 一样用：body() 算体型，carve() 把一个零件变过去 */
 export class PopShapes {
@@ -96,8 +99,9 @@ export class PopShapes {
     const s = Object.fromEntries(Object.entries(look.shape ?? {}).map(([k, v]) => [k, clamp(v ?? 0)])) as Partial<Record<string, number>>;
     const v = (k: string) => s[k] ?? 0;
     const tall = clamp((look.height - STANDARD) / 0.225);
-    const [fat, big] = [v('weight'), v('muscle')];
-    const leg = 1 + 0.09 * v('legs') + 0.055 * tall;
+    // 往胖、往壮走得比往瘦走得远：比赛里人小，要一眼看出来
+    const [fat, big] = [v('weight') * (v('weight') > 0 ? 1.5 : 1), v('muscle') * (v('muscle') > 0 ? 1.5 : 1)];
+    const leg = 1 + 0.12 * v('legs') + 0.055 * tall;
     const arm = 1 + 0.08 * v('reach') + 0.03 * tall;
     const trunk = 1 - 0.06 * v('legs');
     const at = (n: string) => this.at[this.bones.indexOf(n)];
@@ -107,7 +111,7 @@ export class PopShapes {
     const get = (n: string) => now[this.bones.indexOf(n)];
     const hips = at('Hips');
     for (const n of ['Hips', 'Spine1', 'Spine2', 'Chest', 'Neck1', 'Neck2', 'Head', 'LeftShoulder', 'RightShoulder']) set(n, at(n).clone().setY(hips.y + up + (at(n).y - hips.y) * trunk));
-    const wide = 0.032 * v('shoulders') + 0.018 * big + 0.012 * fat;
+    const wide = 0.010 + 0.05 * v('shoulders') + 0.018 * big + 0.012 * fat;
     const hipWide = 0.014 * v('hips') + 0.012 * fat;
     for (const [side, x] of [['Left', 1], ['Right', -1]] as const) {
       const go = (a: string, b: string, k: number, dx = 0) => set(side + b, get(side + a).clone().add(at(side + b).clone().sub(at(side + a)).multiplyScalar(k)).add(new THREE.Vector3(x * dx, 0, 0)));
@@ -120,10 +124,10 @@ export class PopShapes {
       go('Foot', 'ToeBase', 1);
     }
     const girth: Record<string, number> = {
-      Hips: 1 + 0.22 * fat + 0.05 * big + 0.12 * v('hips'), Spine1: 1 + 0.36 * fat + 0.02 * big + 0.18 * v('waist'), Spine2: 1 + 0.34 * fat + 0.08 * big + 0.16 * v('waist'), Chest: 1 + 0.24 * fat + 0.20 * big + 0.13 * v('chest') + 0.07 * v('shoulders'),
+      Hips: 1.05 + 0.22 * fat + 0.05 * big + 0.12 * v('hips'), Spine1: 1.10 + 0.36 * fat + 0.02 * big + 0.18 * v('waist'), Spine2: 1.13 + 0.34 * fat + 0.08 * big + 0.16 * v('waist'), Chest: 1.13 + 0.24 * fat + 0.20 * big + 0.13 * v('chest') + 0.07 * v('shoulders'),
       Neck1: 1 + 0.10 * fat + 0.13 * big + 0.16 * v('neck'), Neck2: 1 + 0.10 * fat + 0.13 * big + 0.16 * v('neck'), Shoulder: 1 + 0.08 * fat + 0.10 * big,
-      Arm: 1 + 0.20 * fat + 0.28 * big + 0.20 * v('arms'), ForeArm: 1 + 0.15 * fat + 0.22 * big + 0.17 * v('forearms'), Hand: 1 + 0.04 * fat + 0.03 * big,
-      Leg: 1 + 0.18 * fat + 0.13 * big + 0.14 * v('thighs'), Shin: 1 + 0.13 * fat + 0.15 * big + 0.16 * v('calves'),
+      Arm: 1.18 + 0.20 * fat + 0.50 * big + 0.34 * v('arms'), ForeArm: 1.22 + 0.15 * fat + 0.30 * big + 0.24 * v('forearms'), Hand: 1.10 + 0.05 * fat + 0.08 * big,
+      Foot: SHOE, ToeBase: SHOE, Leg: 1.10 + 0.18 * fat + 0.13 * big + 0.14 * v('thighs'), Shin: 1.10 + 0.13 * fat + 0.15 * big + 0.16 * v('calves'),
     };
     const next: Record<string, string> = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' };
     const long: Record<string, number> = { Arm: arm, ForeArm: arm, Leg: leg, Shin: leg, Hips: trunk, Spine1: trunk, Spine2: trunk, Chest: trunk };
@@ -134,7 +138,12 @@ export class PopShapes {
       const side = name.startsWith('Left') ? 'Left' : name.startsWith('Right') ? 'Right' : '';
       const kind = name.slice(side.length);
       const axis = next[kind] ? at(side + next[kind]).clone().sub(at(name)).normalize() : new THREE.Vector3(0, 1, 0);
-      way.set([...this.at[p].toArray(), ...now[p].toArray(), ...axis.toArray(), long[kind] ?? 1, girth[kind] ?? 1], i * W);
+      // 鞋从脚腕正下方的地面往外放大，鞋底还踩在地上
+      const foot = SOLE.has(kind) ? this.bones.indexOf(`${side}Foot`) : p;
+      const [from, to] = SOLE.has(kind) ? [this.at[foot].clone().setY(0), now[foot].clone().setY(0)] : [this.at[p], now[p].clone()];
+      // 肩膀宽了，衣服的肩头跟着出去，不和手臂脱开
+      if (kind === 'Shoulder') to.x += (side === 'Left' ? 1 : -1) * wide;
+      way.set([...from.toArray(), ...to.toArray(), ...axis.toArray(), long[kind] ?? (SOLE.has(kind) ? SHOE : 1), girth[kind] ?? 1, kind === 'Arm' ? Math.min(1, girth.Arm) : girth[kind] ?? 1], i * W);
     });
     // 转子骨头跟着自己那一节
     const rest = new Float32Array(this.bones.length * 3);
@@ -180,8 +189,11 @@ export class PopShapes {
         const o = bone[n + k] * W;
         const dx = still[p] - way[o], dy = still[p + 1] - way[o + 1], dz = still[p + 2] - way[o + 2];
         const ax = way[o + 6], ay = way[o + 7], az = way[o + 8];
-        const long = way[o + 9], thick = way[o + 10];
-        const t = (dx * ax + dy * ay + dz * az) * (long - thick);
+        const along = dx * ax + dy * ay + dz * az;
+        const long = way[o + 9], root = way[o + 11];
+        // 手臂从肩头往下才粗起来，不从背心里顶出去
+        const thick = root === way[o + 10] ? root : root + (way[o + 10] - root) * smooth((along - 0.01) / 0.11);
+        const t = along * (long - thick);
         x += w * (way[o + 3] + dx * thick + ax * t);
         y += w * (way[o + 4] + dy * thick + ay * t);
         z += w * (way[o + 5] + dz * thick + az * t);

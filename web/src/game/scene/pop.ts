@@ -185,7 +185,7 @@ export function palette(look: Look): Record<string, string> {
   const dark = '#5c225c';
   const accent = look.accent ?? look.dye ?? '#fc4f90';
   return {
-    shirt: look.shirt, collar: look.trim, shorts: look.shorts, stripe: accent, pad: look.trim || dark, sock: '#fee3d0',
+    shirt: look.shirt, collar: look.trim, shorts: look.shorts, stripe: look.stripe ?? accent, pad: look.pad ?? (look.trim || dark), sock: '#fee3d0', hose: look.hose ?? (look.bottom === 'skirt' ? look.trim || dark : '#fee3d0'),
     upper: look.shoes, tongue: '#fee7d6', sole: '#fee3d0', tread: look.gum ?? accent, patch: '#fde134', ink: '#54244f', heel: accent,
   };
 }

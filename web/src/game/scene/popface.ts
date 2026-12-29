@@ -49,6 +49,8 @@ export class PopFace extends Face {
       c.save();
       c.translate(s * this.middle * 1000, 0);
       c.scale(s * 1.07, 1.07);
+      // 外眼角往上提一点，眼神才利落
+      if (kind.eyes !== 'dots' && kind.brows !== 'worried' && kind.brows !== 'plain') c.rotate(-0.11);
       if (kind.eyes === 'dots') this.dot(c, mood, o);
       else this.eye(c, mood, kind.eyes === 'sleepy' ? o * 0.72 : o, kind.eyes === 'wonky' ? (s > 0 ? 0.8 : -0.5) : g * s, kind.eyes, long);
       c.restore();
@@ -289,8 +291,8 @@ export class PopFace extends Face {
     const y = { calm: -84, focus: -76, effort: -74, happy: -92, tired: -84 }[mood];
     if (long && kind === 'plain') return this.stroke(c, this.hairline, 9, [s * 40, y + tilt], [s * 86, y - 9], [s * 122, y + 4 - tilt * 0.3]);
     // 里粗外尖的一笔，里头压得低
-    const fat = kind === 'thick' ? 16 : 10.5;
-    const [i, o] = kind === 'worried' ? [-16, 14] : [6, 0];
+    const fat = kind === 'thick' ? 18 : 10.5;
+    const [i, o] = kind === 'worried' ? [-16, 14] : kind === 'thick' ? [16, -10] : [6, 0];
     c.fillStyle = this.hairline;
     c.beginPath();
     c.moveTo(s * 34, y + tilt + i - fat);
@@ -345,13 +347,26 @@ export class PopFace extends Face {
       c.stroke();
       return;
     }
-    if (kind === 'grin' || kind === 'teeth' || kind === 'tongue') {
+    if (kind === 'teeth') {
+      // 一口白牙：两头方方的，中间一道缝
+      const mouth = () => { c.beginPath(); c.moveTo(-46, -16); c.quadraticCurveTo(0, -8, 46, -16); c.bezierCurveTo(46, 14, 26, 21, 0, 21); c.bezierCurveTo(-26, 21, -46, 14, -46, -16); };
+      mouth();
+      c.fillStyle = '#fff6ee';
+      c.fill();
+      this.stroke(c, 'rgba(150,90,130,.5)', 3, [-42, 3], [0, 9], [42, 3]);
+      c.strokeStyle = PLUM;
+      c.lineWidth = 5.5;
+      mouth();
+      c.stroke();
+      return;
+    }
+    if (kind === 'grin' || kind === 'tongue') {
       // 咧嘴：一牙弯月，露牙或吐舌头
       c.beginPath();
       c.moveTo(-32, -8);
       c.quadraticCurveTo(0, 2, 32, -8);
       c.bezierCurveTo(26, 20, -26, 20, -32, -8);
-      c.fillStyle = kind === 'teeth' ? '#fff6ee' : '#7a1838';
+      c.fillStyle = '#7a1838';
       c.fill();
       if (kind === 'tongue') {
         c.fillStyle = '#ff6f86';
@@ -368,6 +383,7 @@ export class PopFace extends Face {
       c.stroke();
       return;
     }
+    if (kind === 'smile') { this.stroke(c, c.strokeStyle as string, 5, [-19, -4], [0, 10], [19, -4]); return; }
     if (kind === 'cat') { this.stroke(c, c.strokeStyle as string, 5, [-24, -3], [-13, 13], [0, -2]); this.stroke(c, c.strokeStyle as string, 5, [0, -2], [13, 13], [24, -3]); return; }
     if (kind === 'wobble') { c.moveTo(-24, 0); c.bezierCurveTo(-14, -10, -10, 9, 0, 0); c.bezierCurveTo(10, -9, 14, 10, 24, 0); c.stroke(); return; }
     // 不长睫毛的那种脸默认是一边嘴角挑起来的笑

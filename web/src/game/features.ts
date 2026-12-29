@@ -64,7 +64,7 @@ export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freck
 export interface Drawn {
   eyes: (typeof EYES)[number];
   brows: (typeof BROWS)[number];
-  mouth: (typeof MOUTHS)[number];
+  mouth: (typeof MOUTHS)[number] | 'smile';
   extra: (typeof EXTRAS)[number];
 }
 
