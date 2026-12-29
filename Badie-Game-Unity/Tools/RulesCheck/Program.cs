@@ -197,6 +197,7 @@ static class Json
                 w.Spot = e.GetProperty("at").Spot();
                 w.Seed = e.Num("seed");
                 w.Cord = e.Flag("cord");
+                if (e.TryGetProperty("ahead", out var early)) (w.Ahead, w.T, w.At) = (true, early.Num("t"), early.Num("at"));
                 break;
         }
         return w;
@@ -219,7 +220,7 @@ static class Json
                 V(w.V);
                 S(w.Target);
                 S(w.Spot);
-                r.AddRange(new object[] { w.Stroke.Key(), w.Intent.Key(), w.Quality, w.Stretch, Flag(w.Dive), Flag(w.Held), Box(w.Off), w.Shown?.Intent.Key(), Box(w.Shown?.Aim), w.Seed, Flag(w.Cord) });
+                r.AddRange(new object[] { w.Stroke.Key(), w.Intent.Key(), w.Quality, w.Stretch, Flag(w.Dive), Flag(w.Held), Box(w.Off), w.Shown?.Intent.Key(), Box(w.Shown?.Aim), w.Seed, Flag(w.Cord), Flag(w.Ahead), w.T, Box(w.At) });
                 break;
         }
         return r;
@@ -332,7 +333,7 @@ sealed class Replay
         {
             var outfit = Units.Outfit(me);
             var r = RosterRules.RatingsOf(outfit, me.GetProperty("trained").Ratings());
-            o.Human = RosterRules.HumanSkill(me.Flag("even") ? RatingsRules.Level(r, CloneRules.Even) : r, outfit.Player);
+            o.Human = RosterRules.HumanSkill(me.Flag("even") ? RatingsRules.Level(r, CloneRules.Even) : r, outfit.Player, StringRules.BedOf(outfit));
             o.Hand = RosterRules.PlayerOf(outfit.Player).Hand;
         }
         if (g.TryGetProperty("first", out var first))
@@ -420,13 +421,13 @@ sealed class Replay
 /// <summary>一个一个函数比</summary>
 static class Units
 {
-    public static Outfit Outfit(JsonElement e) => new Outfit { Player = e.GetProperty("player").GetString(), Racket = e.GetProperty("racket").GetString(), Shoes = e.GetProperty("shoes").GetString() };
+    public static Outfit Outfit(JsonElement e) => new Outfit { Player = e.GetProperty("player").GetString(), Racket = e.GetProperty("racket").GetString(), String = e.GetProperty("string").GetString(), Tension = e.GetProperty("tension").GetInt32(), Shoes = e.GetProperty("shoes").GetString() };
 
     public static List<object> Skill(Skill s)
     {
         var r = new List<object>();
         for (var i = 0; i < Badie.Rules.Skill.Count; i++) r.Add(s[i]);
-        r.Add(Json.Box(s.Backhand));
+        r.AddRange(new[] { Json.Box(s.Backhand), Json.Box(s.Bed?.K), Json.Box(s.Bed?.Wide) });
         return r;
     }
 
@@ -490,8 +491,43 @@ static class Units
             case "racket":
             {
                 var x = KitRules.RacketOf(S(0));
-                r.AddRange(new object[] { x.Name, x.Line, x.Frame, x.Accent, x.Strings, x.Grip, (double)x.Price });
+                r.AddRange(new object[] { x.Name, x.Line, x.Frame, x.Accent, x.Grip, (double)x.Price });
                 r.AddRange(Row(x.Add));
+                break;
+            }
+            case "string":
+            {
+                var x = StringRules.CordOf(S(0));
+                r.AddRange(new object[] { x.Name, x.Line, (double)x.Price, x.Gauge, x.Color, x.Smash, x.Pace, x.Spread, x.Miss });
+                break;
+            }
+            case "bed":
+            {
+                var bed = StringRules.BedOf(S(0), (int)N(1));
+                r.AddRange(new object[] { bed.K, bed.Wide, StringRules.Gain(bed, N(2), N(3)), StringRules.Stray(bed), StringRules.Steady(bed), StringRules.SweetSpot(bed), StringRules.PitchOf(S(0), (int)N(1)), (double)StringRules.SmashAt(new Skill { Smash = 100, Strength = 0.9, Bed = bed }, N(2)) });
+                break;
+            }
+            case "cup":
+            {
+                var cup = CupRules.CupOf(S(0));
+                var run = CupRules.Enter(cup, (int)N(1), (uint)N(2));
+                r.AddRange(run.Draw.Select((l) => (object)(double)l));
+                for (var i = 3; !CupRules.Ended(run); i += 2)
+                {
+                    r.Add((double)CupRules.Foe(run).Level);
+                    var round = run.Rounds;
+                    run = CupRules.Played(run, (int)N(i), (int)N(i + 1));
+                    r.AddRange(CupRules.Field(run).Select((l) => (object)(double)l));
+                    for (var k = 0; k < 4 >> round; k++) r.AddRange(new object[] { (double)run.Score(round, k).A, (double)run.Score(round, k).B });
+                }
+                var at = CupRules.Place(run);
+                var shelf = new List<Trophy>();
+                CupRules.Shelve(shelf, run);
+                CupRules.Shelve(shelf, run);
+                var won = CupRules.TrophyOf(shelf, cup.Id);
+                var next = Array.IndexOf(CupRules.Cups, cup) + 1;
+                r.AddRange(new object[] { (double)at, (double)CupRules.PurseOf(cup, at, run.Target), (double)won.Wins, (double)won.Best, Json.Flag(next < CupRules.Cups.Length && CupRules.Unlocked(CupRules.Cups[next].Id, shelf)) });
+                if (!CupRules.Sound(run)) r.Add("坏的存档");
                 break;
             }
             case "shoes":
@@ -574,8 +610,9 @@ static class Units
                 break;
             case "timing":
             {
-                var w = MatchRules.WindowOf(N(1), N(2));
-                r.AddRange(new object[] { MatchRules.Timing(N(0), N(1), N(2)), w.Clean, w.Good, w.Early, w.Late });
+                var bed = StringRules.BedOf(S(3), (int)N(4));
+                var w = MatchRules.WindowOf(N(1), N(2), bed);
+                r.AddRange(new object[] { MatchRules.Timing(N(0), N(1), N(2), bed), w.Clean, w.Good, w.Early, w.Late });
                 break;
             }
             case "earned": r.Add((double)KitRules.Earned(N(0), N(1) != 0, N(2), N(3), N(4))); break;

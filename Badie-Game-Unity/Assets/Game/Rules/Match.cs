@@ -137,6 +137,8 @@ namespace Badie.Rules
         /// <summary>擦网、落地的运气</summary>
         public double Seed;
         public bool Cord;
+        /// <summary>Hit：刚挥、还没碰到。T 秒以后、球飞到第 At 秒时碰到</summary>
+        public bool Ahead;
 
         // Point
         public bool Mine;
@@ -168,6 +170,16 @@ namespace Badie.Rules
         /// <summary>高远、挑球打多平</summary>
         public double? Flat;
         public Feint? Shown;
+        /// <summary>联机：挥的那一刻就算好这一拍，先告诉对方，把网络的时间抢回来</summary>
+        public Prepared Ready;
+    }
+
+    /// <summary>已经算好、还没碰到球的一拍</summary>
+    public sealed class Prepared
+    {
+        public Shot Shot;
+        public Contact Contact;
+        public double Seed;
     }
 
     /// <summary>被骗了：先往 Spot 动，到 Until 才发现</summary>
@@ -380,13 +392,18 @@ namespace Badie.Rules
         /// hard（0–1）= 这一拍有多难接：越难，能差的越少。
         /// heavy（0–1）= 接杀有多重：杀过来的球不能提前乱划，早了晚了都碰不到。对方杀得越好越窄，自己反应越快、押对了边越宽
         /// </summary>
-        public static Window WindowOf(double hard, double heavy = 0) => new Window
+        public static Window WindowOf(double hard, double heavy = 0, Bed bed = null)
         {
-            Clean = Mix(0.065 - 0.021 * hard, 0.018, heavy),
-            Good = Mix(0.142 - 0.053 * hard, 0.03, heavy),
-            Early = Mix(0.5 - 0.236 * hard, 0.045, heavy),
-            Late = Mix(0.295 - 0.195 * hard, 0.04, heavy),
-        };
+            // 高磅的甜区小：点得差一点就不算打准；够不够得着和线没关系。重杀本来就只有一瞬间，再缩就没法接了
+            var wide = bed != null ? 1 + (bed.Wide - 1) * (1 - 0.8 * heavy) : 1;
+            return new Window
+            {
+                Clean = Mix(0.065 - 0.021 * hard, 0.018, heavy) * wide,
+                Good = Mix(0.142 - 0.053 * hard, 0.03, heavy) * wide,
+                Early = Mix(0.5 - 0.236 * hard, 0.045, heavy),
+                Late = Mix(0.295 - 0.195 * hard, 0.04, heavy),
+            };
+        }
         static double Mix(double a, double b, double heavy) => a * Pow(b / a, heavy);
 
         /// <summary>从对方出手到自己起动，秒。会接杀的人看对方架拍就准备好了；杀过来的球只有零点三四秒，谁都得提前半拍</summary>
@@ -429,9 +446,9 @@ namespace Badie.Rules
         public static double PoseYaw(in Contact c) => PoseOf(c.Grip).Yaw;
 
         /// <summary>时机 → 击球质量</summary>
-        public static double Timing(double off, double hard = 0, double heavy = 0)
+        public static double Timing(double off, double hard = 0, double heavy = 0, Bed bed = null)
         {
-            var w = WindowOf(hard, heavy);
+            var w = WindowOf(hard, heavy, bed);
             var early = off < 0;
             var a = Abs(off);
             if (a <= w.Clean) return 1;
@@ -746,15 +763,16 @@ namespace Badie.Rules
             }
             var swing = new Swing
             {
-                Intent = intent, Aim = aim, Off = off, Held = f.Held || (held && c.Spare > 0.05), Quality = Timing(off, f.Hard, f.Heavy) * (f.Dive ? 0.62 : 1),
+                Intent = intent, Aim = aim, Off = off, Held = f.Held || (held && c.Spare > 0.05), Quality = Timing(off, f.Hard, f.Heavy, f.Skill.Bed) * (f.Dive ? 0.62 : 1),
                 T = Clamp(Since + SwingTime, c.T - 0.05, c.T + w.Late), Target = target, Flat = flat,
             };
             if (faked is Seen fake && Clock - fake.At < 0.3) swing.Shown = fake.Feint;
             else if (f.Held && Abs(tell - aim) > 0.5) swing.Shown = new Feint { Intent = intent, Aim = tell };
-            f.Swing = swing;
             faked = null;
             events.Add(new GameEvent { Kind = EventKind.Swing, Side = 1, Miss = false });
-            if (Online) Wires.Add(new Wire { K = WireKind.Swing, T = swing.T - Since, At = swing.T });
+            // 球已经下网了，这一下只是挥给自己看的
+            if (Online && !settled) Ahead(f, ref swing);
+            f.Swing = swing;
             return true;
         }
 
@@ -877,7 +895,8 @@ namespace Badie.Rules
                 case WireKind.Plan:
                     if (Phase == Phase.Rally && Hitter == 1)
                     {
-                        expect = w.At;
+                        // 够不着了：一直飞到落地
+                        expect = w.At ?? Flight.End;
                         if (w.Leap && Aloft(f) is Contact c)
                         {
                             f.Leap = Max(0.12, f.Skill.Jump);
@@ -893,16 +912,19 @@ namespace Badie.Rules
                 case WireKind.Hit:
                 {
                     if (Phase == Phase.Dead && !Done) Next();
-                    if (Phase == Phase.Over || (Phase == Phase.Rally && Hitter == -1)) return;
-                    // 对方的坐标转 180 度
-                    var p = new Vec(-w.P.X, w.P.Y, -w.P.Z);
-                    var v = new Vec(-w.V.X, w.V.Y, -w.V.Z);
-                    f.Body.R = w.Spot.R;
-                    f.Body.D = w.Spot.D;
-                    Serving = null;
-                    luck = w.Seed;
-                    var shot = new Shot { Stroke = w.Stroke, Intent = w.Intent, Target = w.Target, V = v, Flight = Fly(p, v, NextFlight()), Cord = w.Cord };
-                    Fire(f, shot, p, w.Quality, w.Stretch, w.Dive, w.Held, w.Off, w.Shown);
+                    if (Phase == Phase.Over || (Phase == Phase.Rally && (Hitter == -1 || settled))) return;
+                    if (!w.Ahead || Phase != Phase.Rally)
+                    {
+                        Struck(w);
+                        return;
+                    }
+                    // 他刚挥，拍子还没碰到球：把球带到那一点，正好在那一刻打出来。网络慢的把赶路的时间扣掉，但不让球突然窜一下
+                    var there = w.At ?? 0;
+                    meet = true;
+                    meetAt = there;
+                    meetLeft = Max(Max(0.03, w.T - Lag / 2), (there - Since) / 1.3);
+                    coming = w;
+                    if (f.Contact != null) f.Swing = new Swing { Intent = w.Intent, Aim = 0, Quality = 1, Held = false, Off = 0, T = there };
                     break;
                 }
                 case WireKind.Point:
@@ -911,6 +933,22 @@ namespace Badie.Rules
                     if (Phase != Phase.Rally) Settle();
                     break;
             }
+        }
+
+        /// <summary>对方先发过来、还没到时候的那一拍</summary>
+        Wire? coming;
+        /// <summary>对方这一拍打出来了</summary>
+        void Struck(in Wire w)
+        {
+            // 对方的坐标转 180 度
+            var p = new Vec(-w.P.X, w.P.Y, -w.P.Z);
+            var v = new Vec(-w.V.X, w.V.Y, -w.V.Z);
+            Foe.Body.R = w.Spot.R;
+            Foe.Body.D = w.Spot.D;
+            Serving = null;
+            luck = w.Seed;
+            var shot = new Shot { Stroke = w.Stroke, Intent = w.Intent, Target = w.Target, V = v, Flight = Fly(p, v, NextFlight()), Cord = w.Cord };
+            Fire(Foe, shot, p, w.Quality, w.Stretch, w.Dive, w.Held, w.Off, w.Shown);
         }
 
         /// <summary>对方说球飞到第几秒时接</summary>
@@ -929,19 +967,60 @@ namespace Badie.Rules
             theirs = w.Score;
         }
 
-        /// <summary>球往真人对手那边飞：慢一点点，把网络来回的时间补上；到了该打的时候还没消息，就更慢地等</summary>
-        double Tempo
+        double tempo = 1;
+        /// <summary>这一拍飞过去，已经比原速多花了几秒</summary>
+        double spent;
+        /// <summary>已经告诉对方这一拍没了</summary>
+        bool gave;
+        /// <summary>联机时球飞过去：开头这一段照原速</summary>
+        const double Hold0 = 0.15;
+
+        /// <summary>
+        /// 球往真人对手那边飞：把网络来回的时间补上。出手那一下照原来的速度（杀球还是那么快），
+        /// 之后越飞越慢，像球自己被空气拖住；到了该打的时候还没消息也不急刹，接着慢下去
+        /// </summary>
+        double Glide(double real)
         {
-            get
+            var f = Flight;
+            if (!Online || Phase != Phase.Rally || Hitter != 1 || f == null || settled) return tempo = 1;
+            if (verdict != null) return tempo = Min(1.15, tempo + real * 8);
+            // 对方已经挥了：两边的球在同一刻飞到同一点
+            if (meet) return tempo = meetLeft > 0.004 ? Clamp((meetAt - Since) / meetLeft, 0.05, 2.5) : 0.05;
+            var t = Max(0.2, expect ?? (Foe.Contact is Contact c ? c.T : f.End));
+            var x = Clamp((Since / t - Hold0) / (1 - Hold0), 0, 1);
+            if (x >= 1) return tempo = Max(0.1, tempo * Exp(-real * 7));
+            // 还差多少秒没补：已经慢下来的算在里面
+            var owed = Max(0, Lag - spent);
+            var drag = Min(6, 2 * owed / (t * (1 - Hold0) * (1 - x * x)));
+            var want = 1 / (1 + drag * x);
+            return tempo += (want - tempo) * Min(1, real * 30);
+        }
+
+        /// <summary>联机断过线：照这个比分、这个人发球，从头开始这一分</summary>
+        public void Restore(int me, int foe, int server)
+        {
+            (mine, theirs, Server) = (me, foe, server);
+            verdict = coming = null;
+            meet = false;
+            expect = null;
+            Serving = null;
+            Wires.Clear();
+            tempo = 1;
+            spent = 0;
+            gave = false;
+            foreach (var f in new[] { Me, Foe })
             {
-                var f = Flight;
-                if (!Online || Phase != Phase.Rally || Hitter != 1 || f == null || settled) return 1;
-                if (verdict != null) return 1.15;
-                // 对方已经挥了：两边的球在同一刻飞到同一点
-                if (meet) return meetLeft > 0.004 ? Clamp((meetAt - Since) / meetLeft, 0.05, 2.5) : 0.05;
-                var t = expect ?? (Foe.Contact is Contact c ? c.T : f.End);
-                return Since < t ? t / (t + Lag) : 0.3;
+                f.Leap = f.Air = 0;
+                f.Hold = f.Held = false;
             }
+            SetUp();
+            // 断线之前这一局已经打完了
+            if (Done)
+            {
+                Phase = Phase.Dead;
+                Wait = 0.4;
+            }
+            else Wait = Max(Wait, 1.6);
         }
 
         /// <summary>打到网上、落地弹起来的运气</summary>
@@ -955,9 +1034,15 @@ namespace Badie.Rules
 
         public void Step(double real)
         {
-            var dt = real * Tempo;
+            var dt = real * Glide(real);
+            spent += real - dt;
             Clock += dt;
             if (meet) meetLeft -= real;
+            if (coming is Wire early && (!meet || meetLeft <= 0))
+            {
+                Struck(early);
+                return;
+            }
             if (Phase == Phase.Over)
             {
                 Drift(dt);
@@ -1053,6 +1138,13 @@ namespace Badie.Rules
                 return;
             }
 
+            var receiver = Who(-Hitter);
+            // 已经挥了：再低也在落地前碰到，不让“我明明挥了”落空
+            if (t >= f.End && !settled && receiver.Swing is Swing low && !(Multi && Hitter == 1) && !(Online && receiver.Side == -1))
+            {
+                Strike(receiver, low);
+                return;
+            }
             if (t >= f.End)
             {
                 // 有没有接到、界内界外，都由接球的人那边说了算
@@ -1069,12 +1161,16 @@ namespace Badie.Rules
             var now = At(f, t);
             ShuttleP = now.P;
             ShuttleV = now.V;
+            // 过了能打的时候还没挥：早点告诉对方这一拍没了，他那边的球不用再等
+            if (Online && Hitter == -1 && !gave && Me.Swing == null && Me.Contact is Contact gone && t > gone.T + WindowOf(Me.Hard, Me.Heavy).Late + 0.02)
+            {
+                gave = true;
+                Wires.Add(new Wire { K = WireKind.Plan, At = null });
+            }
 
             if (!settled && !(Multi && Hitter == 1))
             {
-                var receiver = Who(-Hitter);
                 if (Auto(receiver.Side)) Think(receiver);
-                // 已经挥了：再低也在落地前碰到，不让“我明明挥了”落空
                 if (receiver.Swing is Swing swing && !(Online && receiver.Side == -1) && (t >= swing.T || t >= f.End - 0.012))
                 {
                     Strike(receiver, swing);
@@ -1298,19 +1394,48 @@ namespace Badie.Rules
             return new Spot(Clamp(land.R, -3.2, 3.2), Clamp(land.D + 0.5, 0.6, 7.4));
         }
 
+        /// <summary>联机：这一拍现在就能算准（球不会再碰网），算好了马上告诉对方；算不准就先说一声要挥了</summary>
+        void Ahead(Fighter f, ref Swing sw)
+        {
+            var fl = Flight;
+            double t = sw.T - Since, at = sw.T;
+            if (!taped && fl.Crossing != null && (cord || (fl.Clearance ?? 1) < 0.012))
+            {
+                Wires.Add(new Wire { K = WireKind.Swing, T = t, At = at });
+                return;
+            }
+            var shot = Resolve(f, sw, Min(sw.T, fl.End - 0.012), out var contact);
+            sw.Ready = new Prepared { Shot = shot, Contact = contact, Seed = 1 + Floor(random() * 2147483000) };
+            var c = f.Contact.Value;
+            Wires.Add(new Wire
+            {
+                K = WireKind.Hit, P = contact.P, V = shot.V, Stroke = shot.Stroke, Intent = shot.Intent, Target = shot.Target, Quality = sw.Quality, Stretch = c.Stretch, Dive = f.Dive, Held = sw.Held, Off = sw.Off,
+                Shown = sw.Shown, Spot = c.Spot, Seed = sw.Ready.Seed, Cord = shot.Cord, Ahead = true, T = t, At = at,
+            });
+        }
+
+        /// <summary>球飞到第 t 秒时打，打成什么样</summary>
+        Shot Resolve(Fighter f, in Swing sw, double t, out Contact contact)
+        {
+            var s = At(Flight, t);
+            contact = f.Contact.Value;
+            contact.P = s.P;
+            contact.Incoming = Speed(s.V);
+            return Hit(f.Body, contact, new Request
+            {
+                Intent = sw.Intent, Aim = sw.Aim, Quality = sw.Quality, Smash = f.Skill.Smash * (f.Side == 1 ? 1 + 0.025 * Hot : 1), Spread = f.Skill.Spread, Strength = f.Skill.Strength,
+                Defence = f.Skill.Defence, Spring = SpringOf(f.Skill.Jump), Target = sw.Target, Flat = sw.Flat, Tumbling = Tumbling, Bed = f.Skill.Bed, Random = random,
+            }, NextFlight());
+        }
+
         void Strike(Fighter f, in Swing sw)
         {
             var c = f.Contact.Value;
-            var s = At(Flight, Since);
-            var contact = c;
-            contact.P = s.P;
-            contact.Incoming = Speed(s.V);
             var spring = SpringOf(f.Skill.Jump);
-            var shot = Hit(f.Body, contact, new Request
-            {
-                Intent = sw.Intent, Aim = sw.Aim, Quality = sw.Quality, Smash = f.Skill.Smash * (f.Side == 1 ? 1 + 0.025 * Hot : 1), Spread = f.Skill.Spread, Strength = f.Skill.Strength,
-                Defence = f.Skill.Defence, Spring = spring, Target = sw.Target, Flat = sw.Flat, Tumbling = Tumbling, Random = random,
-            }, NextFlight());
+            Contact contact;
+            Shot shot;
+            if (sw.Ready is Prepared done) (shot, contact) = (done.Shot, done.Contact);
+            else shot = Resolve(f, sw, Min(Since, Flight.End - 0.012), out contact);
             f.Body.Agility = f.Skill.Agility;
             f.Burst = 1;
             Tire(ref f.Body, Cost(shot.Stroke));
@@ -1322,7 +1447,7 @@ namespace Badie.Rules
             f.Stuck = settle * (1.25 - 0.25 * f.Body.Legs) / Max(0.6, f.Body.Agility);
             f.Landing = f.Leap != 0 && spring < 0.7;
             f.Tight = shot.Stroke == Stroke.Net && (shot.Flight.Clearance ?? 1) < 0.2;
-            Fire(f, shot, s.P, sw.Quality, c.Stretch, f.Dive, sw.Held, sw.Off, sw.Shown);
+            Fire(f, shot, contact.P, sw.Quality, c.Stretch, f.Dive, sw.Held, sw.Off, sw.Shown);
         }
 
         /// <summary>球出手：记下来，对面开始判断</summary>
@@ -1330,8 +1455,9 @@ namespace Badie.Rules
         {
             if (Online && f.Side == 1)
             {
-                luck = 1 + Floor(random() * 2147483000);
-                Wires.Add(new Wire
+                var early = f.Swing?.Ready;
+                luck = early?.Seed ?? 1 + Floor(random() * 2147483000);
+                if (early == null) Wires.Add(new Wire
                 {
                     K = WireKind.Hit, P = p, V = shot.V, Stroke = shot.Stroke, Intent = shot.Intent, Target = shot.Target, Quality = quality, Stretch = stretch, Dive = dive, Held = held, Off = off,
                     Shown = shown, Spot = new Spot(f.Body.R, f.Body.D), Seed = luck, Cord = shot.Cord,
@@ -1383,7 +1509,10 @@ namespace Badie.Rules
             f.Contact = null;
             f.Dive = false;
             expect = null;
+            coming = null;
             meet = false;
+            spent = 0;
+            gave = false;
             f.Last = shot.Intent;
             f.Wish = null;
             f.Hold = f.Held = f.Fooled = false;
@@ -1777,7 +1906,7 @@ namespace Badie.Rules
 
         double Imagine(Fighter f, in Contact c, Intent intent, double aim)
         {
-            var shot = Hit(f.Body, c, new Request { Intent = intent, Aim = aim, Quality = 0.95, Smash = f.Skill.Smash, Spread = 0, Strength = f.Skill.Strength, Defence = f.Skill.Defence, Spring = SpringOf(f.Skill.Jump), Random = AlwaysOne }, dream);
+            var shot = Hit(f.Body, c, new Request { Intent = intent, Aim = aim, Quality = 0.95, Smash = f.Skill.Smash, Spread = 0, Strength = f.Skill.Strength, Defence = f.Skill.Defence, Spring = SpringOf(f.Skill.Jump), Bed = f.Skill.Bed, Random = AlwaysOne }, dream);
             var rival = Who(-f.Side);
             // 对方到时候会站在哪：正在往回位点跑
             var ghost = rival.Body;

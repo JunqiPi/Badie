@@ -102,7 +102,7 @@ select is((select j -> 'clone' from twin), '{"habit": {"games": 4, "smash": 0.9}
 select ok((select not j ? 'room' and not j ? 'house' from twin), '不是真人房间');
 select is((select pg_temp.done(j, 11, 7) from twin) ->> 'change', round(pg_temp.gain(600, 650) * 0.75)::int::text, '按他的分数算');
 select pg_temp.login(2);
-select is((public.game_standing()) - 'rank', '{"rating": 650, "level": 7, "peak": 0, "wins": 0, "losses": 0}'::jsonb, '主人的分数不动');
+select is((public.game_standing()) - 'rank' - 'week' - 'prize', '{"rating": 650, "level": 7, "peak": 0, "wins": 0, "losses": 0}'::jsonb, '主人的分数不动');
 select throws_ok($$ select public.game_duel_end((select (j ->> 'duel')::uuid from twin), 'done', 11, 0) $$, '22023', 'not_found', '主人不能去报这一场');
 
 -- 谁不会被克隆

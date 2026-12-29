@@ -77,6 +77,8 @@ namespace Badie.Rules
         public double? Flat;
         /// <summary>来球刚滚过网，还在翻跟头</summary>
         public bool Tumbling;
+        /// <summary>球线和磅数；空着就是 24 磅的普通线</summary>
+        public Bed Bed;
         /// <summary>0–1 的随机数</summary>
         public Func<double> Random;
     }
@@ -391,13 +393,19 @@ namespace Badie.Rules
             var defence = q.Defence ?? 0.5;
             var skill = Hands(q.Spread);
             // 正在翻跟头的球（刚滚过网）拍面找不准，手上功夫好的影响小
-            var rough = Trouble(b, c, q.Quality, defence) + (q.Tumbling ? 0.5 - 0.3 * skill : 0);
+            // 线和磅数：打得正不正（点得准、人也到位）决定赚还是亏
+            var bed = q.Bed;
+            var lively = bed != null ? StringRules.Gain(bed, q.Quality * (0.5 + 0.5 * Settled(c)), q.Strength ?? 0.9) : 1;
+            var off = bed != null ? Min(1, (1 - q.Quality) * StringRules.Stray(bed)) : 1 - q.Quality;
+            var spread = bed != null ? q.Spread * StringRules.Steady(bed) : q.Spread;
+            var rough = Trouble(b, c, 1 - off, defence) + (q.Tumbling ? 0.5 - 0.3 * skill : 0);
             // 挡网是借力：拍面对上就行，人再狼狈也能挡得很近。挡得好不好，先看点得准不准，再看反应（来球不快就看手上）
             var calm = c.Incoming > 20 ? defence : Max(defence, skill);
             // 放网靠手：点得准、手上稳，人伸到底也能贴着网过；手生的人一勉强就冒高
-            var bad = stroke == Stroke.Block ? Min(rough, 0.9 * (1 - q.Quality) + rough * (0.34 - 0.24 * calm))
-                : stroke == Stroke.Net ? Min(rough, (1 - q.Quality) * (0.95 - 0.5 * skill) + rough * (0.42 - 0.3 * skill)) : rough;
-            var might = Force(b, c, q.Quality, q.Strength ?? 0.9);
+            var bad = stroke == Stroke.Block ? Min(rough, 0.9 * off + rough * (0.34 - 0.24 * calm))
+                : stroke == Stroke.Net ? Min(rough, off * (0.95 - 0.5 * skill) + rough * (0.42 - 0.3 * skill)) : rough;
+            var pace = lively * (bed?.Pace ?? 1);
+            var might = Force(b, c, q.Quality, q.Strength ?? 0.9) * pace;
             // 越勉强越往里打：谁都会给自己留余地
             var margin = Edge + Min(0.5, bad * 0.55);
             var wide = Court.HalfSingles - margin;
@@ -416,7 +424,7 @@ namespace Badie.Rules
                 case Stroke.JumpSmash:
                 {
                     var lift = stroke == Stroke.JumpSmash ? 1 + 0.1 * q.Spring : 1;
-                    cap = q.Smash * lift * Power(b) * (0.86 + 0.14 * q.Quality) * (0.72 + 0.28 * Pow(Min(1, Ready(c) / 0.45), 0.7)) * (c.Grip == Grip.BackOver ? b.Backhand ?? 0.5 : 1) * (0.97 + 0.03 * Min(1, (from.Y - 2) / 0.6)) * Lucky(q, Ready(c));
+                    cap = q.Smash * lift * Power(b) * (0.86 + 0.14 * q.Quality) * (0.72 + 0.28 * Pow(Min(1, Ready(c) / 0.45), 0.7)) * (c.Grip == Grip.BackOver ? b.Backhand ?? 0.5 : 1) * (0.97 + 0.03 * Min(1, (from.Y - 2) / 0.6)) * Lucky(q, Ready(c)) * lively * (bed?.Smash ?? 1);
                     cap = Min(cap, Fastest);
                     // 全力打还能过网的最陡角度：打点越高、离网越近，越陡
                     d = Max(3, Min(5.9, from.Y * me.D / Max(0.3, from.Y - 1.66) - me.D + 0.1));
@@ -427,18 +435,18 @@ namespace Badie.Rules
                 }
                 case Stroke.Kill:
                     // 球只比网高一点就压不下去，得平着往深处扑；硬往近处压反而慢，会被捡起来
-                    cap = Min(q.Smash * 0.76, 52);
+                    cap = Min(q.Smash * 0.76, 52) * pace;
                     least = Min(5.5, from.Y * me.D / Max(0.05, from.Y - 1.58) - me.D);
                     d = Max(3.7, least);
                     net = 0.05;
                     break;
                 case Stroke.Drive:
-                    cap = Min(q.Smash * 0.56, 40);
+                    cap = Min(q.Smash * 0.56, 40) * pace;
                     d = 5.4;
                     net = 0.1;
                     break;
                 case Stroke.Push:
-                    cap = Min(q.Smash * 0.48, 34);
+                    cap = Min(q.Smash * 0.48, 34) * pace;
                     d = 5.7;
                     net = 0.16;
                     break;
@@ -479,14 +487,14 @@ namespace Badie.Rules
             }
 
             // 误差：落点左右、深浅、过网高度
-            var s = bad * q.Spread;
+            var s = bad * spread;
             var small = stroke == Stroke.Net || stroke == Stroke.Drop || stroke == Stroke.Block;
-            var loose = Scatter(b, q.Spread, small);
+            var loose = Scatter(b, spread, small);
             r += Gauss(q.Random) * (loose + (small ? 0.28 : 0.42) * s);
             d += Gauss(q.Random) * (loose + (small ? 0.32 : 0.44) * s);
             // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
             net += Min(0.34, bad * (small ? 0.26 : smash ? 0.05 : 0.14));
-            var over = Gauss(q.Random) * (0.012 + 0.014 * q.Spread + (stroke == Stroke.Net ? 0.09 : 0.13) * s + 0.07 * Weary(b));
+            var over = Gauss(q.Random) * (0.012 + 0.014 * spread + (stroke == Stroke.Net ? 0.09 : 0.13) * s + 0.07 * Weary(b));
             // 滚网：蹭着白带翻过去
             var cord = stroke == Stroke.Net && q.Random() < CordChance(q.Spread, q.Quality, c.Stretch, Weary(b));
             if (cord)

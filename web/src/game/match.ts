@@ -503,7 +503,8 @@ export class Match {
     f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy, f.skill.bed) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
     this.faked = null;
     this.events.push({ type: 'swing', side: 1, miss: false });
-    if (this.online) this.ahead(f, f.swing);
+    // 球已经下网了，这一下只是挥给自己看的
+    if (this.online && !this.settled) this.ahead(f, f.swing);
     return true;
   }
 
@@ -613,7 +614,7 @@ export class Match {
       if (this.phase === 'ready' && this.server === -1) this.serving = { high: false, aim: 0, quality: 1, at: this.clock + SERVE_SWING };
     } else if (w.k === 'hit') {
       if (this.phase === 'dead' && !this.done) this.next();
-      if (this.phase === 'over' || (this.phase === 'rally' && this.hitter === -1)) return;
+      if (this.phase === 'over' || (this.phase === 'rally' && (this.hitter === -1 || this.settled))) return;
       if (!w.ahead || this.phase !== 'rally') return this.struck(w);
       // 他刚挥，拍子还没碰到球：把球带到那一点，正好在那一刻打出来。网络慢的把赶路的时间扣掉，但不让球突然窜一下
       this.meet = { at: w.ahead.at, left: Math.max(0.03, w.ahead.t - this.lag / 2, (w.ahead.at - this.since) / 1.3) };

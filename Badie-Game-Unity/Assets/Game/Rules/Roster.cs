@@ -130,18 +130,19 @@ namespace Badie.Rules
             return all;
         }
 
-        /// <summary>能力值加上这位球员的招牌球</summary>
-        public static Skill SkillFor(string player, in Ratings r)
+        /// <summary>能力值加上这位球员的招牌球，和手里球拍穿的线</summary>
+        public static Skill SkillFor(string player, in Ratings r, Bed bed = null)
         {
             var s = SkillOf(r);
             s.Backhand = PlayerOf(player).Backhand;
+            s.Bed = bed;
             return s;
         }
 
         /// <summary>玩家操作的人：选球归玩家，跑动和力气归球员；等球掉到舒服的高度再打，留出看球的时间</summary>
-        public static Skill HumanSkill(in Ratings r, string player = "you")
+        public static Skill HumanSkill(in Ratings r, string player = "you", Bed bed = null)
         {
-            var s = SkillFor(player, r);
+            var s = SkillFor(player, r, bed);
             s.Eager = 0.45;
             s.Sense = 0;
             s.Hold = 0;

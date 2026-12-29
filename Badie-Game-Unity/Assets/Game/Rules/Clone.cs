@@ -134,7 +134,7 @@ namespace Badie.Rules
         public static Rival CloneOf(Twin t)
         {
             var p = PlayerOf(t.Outfit.Player);
-            var own = SkillFor(p.Id, Level(RatingsOf(t.Outfit, t.Trained), Even));
+            var own = SkillFor(p.Id, Level(RatingsOf(t.Outfit, t.Trained), Even), StringRules.BedOf(t.Outfit));
             var flat = SkillOf(new Ratings { Power = Even, Speed = Even, Stamina = Even, Touch = Even, Defence = Even, Craft = Even, Jump = Even });
             var plain = StrengthOf(t.Rating);
             var skill = new Skill();
@@ -151,10 +151,11 @@ namespace Badie.Rules
             if (t.Habit.Hold is double hold) skill.Hold = Clamp((skill.Hold + hold) / 2, 0, 0.4);
             if (t.Habit.Good is double good) skill.Touch = Clamp(skill.Touch + (good - 0.8) * 0.1, 0.6, 0.95);
             skill.Backhand = p.Backhand;
+            skill.Bed = own.Bed;
             return new Rival
             {
                 Level = t.Level, Name = t.Name, City = "", Country = "", Path = "", Hand = p.Hand, Line = "A clone of another player. The computer is playing.",
-                Skill = skill, Taste = TasteOf(t.Habit), Look = LookOf(t.Outfit), Style = p.Style, Racket = t.Outfit.Racket, Win = t.Outfit.Win, Clone = true,
+                Skill = skill, Taste = TasteOf(t.Habit), Look = LookOf(t.Outfit), Style = p.Style, Racket = t.Outfit.Racket, String = t.Outfit.String, Tension = t.Outfit.Tension, Win = t.Outfit.Win, Clone = true,
             };
         }
     }

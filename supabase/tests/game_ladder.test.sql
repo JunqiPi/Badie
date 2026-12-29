@@ -43,7 +43,7 @@ select throws_ok($$ select * from public.game_ladder $$, '42501', null, '不能�
 select throws_ok($$ select public.game_settle('00000000-0000-0000-0000-000000000000') $$, '42501', null, '不能自己叫它结算');
 
 -- 跟电脑打
-select is((public.game_standing()), '{"rating": 0, "level": 1, "peak": 0, "wins": 0, "losses": 0, "rank": null}'::jsonb, '刚开始是 1 级');
+select is((public.game_standing()), '{"rating": 0, "level": 1, "peak": 0, "wins": 0, "losses": 0, "rank": null, "week": 0, "prize": null}'::jsonb, '刚开始是 1 级');
 select is((public.game_climb(1, 11, 5, 11))->>'rating', '25', '赢了电脑加 25');
 select is((public.game_climb(1, 11, 5, 11))->>'rating', '25', '40 秒内再报不算');
 select throws_ok($$ select public.game_climb(1, 4, 2, 11) $$, '22023', 'invalid_result', '没打完的比分不收');
@@ -75,7 +75,7 @@ select pg_temp.login(2);
 select is((public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 8, 11))->>'change', '-18', '对方也说输了，马上算');
 select is((public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 11, 8))->>'rating', '332', '结了以后改口没用');
 select pg_temp.login(1);
-select is((public.game_standing()) - 'rank', '{"rating": 324, "level": 4, "peak": 400, "wins": 1, "losses": 0}'::jsonb, '赢的加 24');
+select is((public.game_standing()) - 'rank' - 'week' - 'prize', '{"rating": 324, "level": 4, "peak": 400, "wins": 1, "losses": 0}'::jsonb, '赢的加 24');
 select pg_temp.login(4);
 select throws_ok($$ select public.game_duel_end((select (j ->> 'duel')::uuid from one), 'done', 11, 0) $$, '22023', 'not_found', '不是自己的比赛不能报');
 

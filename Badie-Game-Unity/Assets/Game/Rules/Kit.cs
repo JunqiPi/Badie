@@ -1,4 +1,4 @@
-// 装备：球拍和球鞋只做取舍，加一项就要减一项，贵的不比便宜的强；球衣只换样子。都用点数换：打球挣的，或者买的。
+// 装备：便宜的只做取舍，好球拍样样不弱，但差得不多；球鞋都是取舍；球衣只换样子。都用点数换：打球挣的，或者买的。
 // 价钱在数据库里也有一份（迁移里的 game_items），网页版的测试会比对
 //
 // 对应网页版的 kit.ts。改价、加装备要两边一起改
@@ -15,7 +15,7 @@ namespace Badie.Rules
         public string Frame;
         /// <summary>拍框上下两截和锥帽的颜色</summary>
         public string Accent;
-        public string Strings, Grip;
+        public string Grip;
         public int Price;
     }
 
@@ -54,22 +54,28 @@ namespace Badie.Rules
     public sealed class Outfit
     {
         public string Player = "you", Racket = "even", Shoes = "court", Shirt = "own", Win = "monkey";
+        /// <summary>球拍上穿的线和磅数</summary>
+        public string String = "house";
+        public int Tension = StringRules.Usual;
         /// <summary>自己捏的脸（Features.cs 的 Pack）；空的就是还没捏过</summary>
         public string Face = "";
     }
 
     public static class KitRules
     {
-        /// <summary>头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力</summary>
+        /// <summary>三档：起步的一项不加；500 的有一头强、一头弱，加起来多 7；2500 的样样不弱，加起来多 22（七项一共）。手感差得多的是线和磅数（Strings.cs）。头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力</summary>
         public static readonly Racket[] Rackets =
         {
-            new Racket { Id = "even", Name = "Even", Line = "Balanced. No strong side, no weak side.", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Strings = "#fbfaf4", Grip = "#ffffff", Price = 0 },
-            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. Bigger smash, slower defence.", Add = new Ratings { Power = 6, Defence = -5 }, Frame = "#e5383b", Accent = "#ffe36e", Strings = "#fbfaf4", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Quick in defence, less behind the smash.", Add = new Ratings { Defence = 6, Power = -5 }, Frame = "#8fcdf7", Accent = "#ffffff", Strings = "#fbfaf4", Grip = "#ffffff", Price = 500 },
-            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. Precise, but you do all the work.", Add = new Ratings { Touch = 5, Stamina = -5 }, Frame = "#7b5cff", Accent = "#ff9ac4", Strings = "#ffe36e", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "whip", Name = "Whip", Line = "Soft shaft. Easy length, less control.", Add = new Ratings { Power = 4, Touch = -4 }, Frame = "#ff8a3d", Accent = "#17324d", Strings = "#fbfaf4", Grip = "#ffc98f", Price = 500 },
-            new Racket { Id = "gold", Name = "Goldie", Line = "Plays like the Even. Looks like a trophy.", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Strings = "#ffe36e", Grip = "#17140f", Price = 800 },
-            new Racket { Id = "candy", Name = "Candy", Line = "Plays like the Even. Pink all the way down.", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#9fe8c3", Strings = "#ffb3cf", Grip = "#ff5f8f", Price = 800 },
+            new Racket { Id = "even", Name = "Even", Line = "Balanced. No strong side, no weak side.", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Grip = "#ffffff", Price = 0 },
+            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. Bigger smash, slower defence.", Add = new Ratings { Power = 10, Defence = -3 }, Frame = "#e5383b", Accent = "#ffe36e", Grip = "#17140f", Price = 500 },
+            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Quick in defence, less behind the smash.", Add = new Ratings { Defence = 10, Power = -3 }, Frame = "#8fcdf7", Accent = "#ffffff", Grip = "#ffffff", Price = 500 },
+            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. Precise, but you do all the work.", Add = new Ratings { Touch = 10, Stamina = -3 }, Frame = "#7b5cff", Accent = "#ff9ac4", Grip = "#17140f", Price = 500 },
+            new Racket { Id = "whip", Name = "Whip", Line = "Soft shaft. Easy length, less control.", Add = new Ratings { Power = 5, Stamina = 6, Touch = -4 }, Frame = "#ff8a3d", Accent = "#17324d", Grip = "#ffc98f", Price = 500 },
+            new Racket { Id = "anvil", Name = "Anvil", Line = "Head-heavy without the slow defence. A smash you can hear outside.", Add = new Ratings { Power = 13, Jump = 5, Touch = 3, Defence = 1 }, Frame = "#2b2733", Accent = "#ff7d6b", Grip = "#ff7d6b", Price = 2500 },
+            new Racket { Id = "dart", Name = "Dart", Line = "So light you forget it’s there. First to every shuttle.", Add = new Ratings { Defence = 10, Speed = 6, Touch = 3, Craft = 3 }, Frame = "#ffffff", Accent = "#7b5cff", Grip = "#8fcdf7", Price = 2500 },
+            new Racket { Id = "quill", Name = "Quill", Line = "Writes the shuttle onto the line.", Add = new Ratings { Touch = 12, Craft = 7, Stamina = 3 }, Frame = "#1f8f88", Accent = "#ffe36e", Grip = "#ffffff", Price = 2500 },
+            new Racket { Id = "gold", Name = "Goldie", Line = "Plays like the Even. Looks like a trophy.", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Grip = "#17140f", Price = 800 },
+            new Racket { Id = "candy", Name = "Candy", Line = "Plays like the Even. Pink all the way down.", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#9fe8c3", Grip = "#ff5f8f", Price = 800 },
         };
 
         public static readonly Shoes[] AllShoes =

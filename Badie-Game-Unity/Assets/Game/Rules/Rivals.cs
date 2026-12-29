@@ -36,6 +36,8 @@ namespace Badie.Rules
         public double Hold;
         /// <summary>反手高点能打出正手几成力。多数人五六成，招牌反手杀的人八成多</summary>
         public double? Backhand;
+        /// <summary>球拍上穿的线；空着就是 24 磅的普通线，电脑对手都是</summary>
+        public Bed Bed;
 
         /// <summary>前面十三项，不算反手</summary>
         public const int Count = 13;
@@ -162,6 +164,9 @@ namespace Badie.Rules
         public int? Style;
         /// <summary>朋友自己选的球拍；电脑对手的跟着球衣配</summary>
         public string Racket;
+        /// <summary>朋友穿的线和磅数</summary>
+        public string String;
+        public int Tension = StringRules.Usual;
         /// <summary>别的玩家的克隆体：人是他的，电脑在打</summary>
         public bool Clone;
         /// <summary>赢了以后跳什么；没写就按等级轮着来</summary>

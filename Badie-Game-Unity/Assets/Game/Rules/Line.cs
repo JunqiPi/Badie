@@ -23,6 +23,8 @@ namespace Badie.Rules
         {
             public Sent<M> M;
             public double At;
+            /// <summary>只发过一遍的才知道“收到”是回哪一遍的</summary>
+            public bool Once;
         }
 
         int sent;
@@ -32,8 +34,24 @@ namespace Badie.Rules
         int done;
         readonly Dictionary<int, M> early = new Dictionary<int, M>();
         readonly List<M> ready = new List<M>();
-        /// <summary>一来一回几秒</summary>
-        public double Trip = 0.1;
+        /// <summary>最近十二次一来一回各几秒。看中间的数：开局加载卡一帧、偶尔堵一下，不会让后面的球都变慢</summary>
+        readonly List<double> trips = new List<double>(13), sorted = new List<double>(13);
+        double worse = 0.12;
+        /// <summary>平常一来一回几秒</summary>
+        public double Trip { get; private set; } = 0.1;
+        /// <summary>该留多少秒给网络：平常的，再往慢的那头靠一点</summary>
+        public double Lag => Min(0.6, (Trip + worse) / 2);
+        /// <summary>量到一次来回</summary>
+        public void Time(double s)
+        {
+            trips.Add(Max(0.01, Min(2, s)));
+            if (trips.Count > 12) trips.RemoveAt(0);
+            sorted.Clear();
+            sorted.AddRange(trips);
+            sorted.Sort();
+            Trip = sorted[(int)Floor((sorted.Count - 1) * 0.5)];
+            worse = sorted[(int)Floor((sorted.Count - 1) * 0.8)];
+        }
         readonly Action<Sent<M>> send;
         readonly Func<M, bool> must;
         readonly Func<double> now;
@@ -54,7 +72,7 @@ namespace Badie.Rules
                 return;
             }
             var w = new Sent<M> { Message = m, N = ++sent };
-            waiting.Add(new Waiting { M = w, At = now() });
+            waiting.Add(new Waiting { M = w, At = now(), Once = true });
             send(w);
         }
 
@@ -67,6 +85,7 @@ namespace Badie.Rules
                 var w = waiting[i];
                 if (now() - w.At < patience) continue;
                 w.At = now();
+                w.Once = false;
                 waiting[i] = w;
                 send(w.M);
             }
@@ -81,6 +100,7 @@ namespace Badie.Rules
                 for (var i = 0; i < waiting.Count; i++)
                 {
                     if (waiting[i].M.N != m.N) continue;
+                    if (waiting[i].Once) Time(now() - waiting[i].At);
                     waiting.RemoveAt(i);
                     break;
                 }

@@ -9,6 +9,8 @@
 import { type Body, base, move, newBody, timeTo } from '../../web/src/game/body.ts';
 import { cloneOf, EVEN, type Habit, HabitLog, strengthOf } from '../../web/src/game/clone.ts';
 import { BACK_NAMES, BACKS, BODY, BODY_GROUPS, BUILDS, FRONT_NAMES, FRONTS, hairOf, hairs, pack, shuffle, shuffleBody, STREAKS, unpack, withBand, withBuild, withHair } from '../../web/src/game/features.ts';
+import { CUPS, type CupId, ended, enter, field, foe as nextFoe, place, played, purseOf, shelve, type Shelf, unlocked } from '../../web/src/game/cup.ts';
+import { bedOf, gain, pitchOf, smashAt, steady, stray, STRINGS, sweetSpot } from '../../web/src/game/strings.ts';
 import { Course, pupil, teacher } from '../../web/src/game/course.ts';
 import { Drill, DRILLS, type DrillId, feeder, trainee } from '../../web/src/game/drills.ts';
 import { aimOf, padAim, standAt } from '../../web/src/game/input.ts';
@@ -36,7 +38,7 @@ export function seeded(seed: number) {
 
 const flag = (b: unknown) => (b ? 1 : 0);
 const SKILL = ['agility', 'stamina', 'reaction', 'spread', 'touch', 'smash', 'strength', 'jump', 'defence', 'eager', 'sense', 'reads', 'hold'] as const;
-const skillRow = (s: Skill): Cell[] => [...SKILL.map((k) => s[k]), s.backhand ?? null];
+const skillRow = (s: Skill): Cell[] => [...SKILL.map((k) => s[k]), s.backhand ?? null, s.bed?.k ?? null, s.bed?.wide ?? null];
 
 // ———— 一场怎么开
 
@@ -46,9 +48,9 @@ export interface Setup {
   /** 对手：第几个；连输几场以后放水；或者别人的克隆体 */
   foe: number;
   losses?: number;
-  twin?: { rating: number; player: string; racket: string; shoes: string; habit: Partial<Habit> };
+  twin?: { rating: number; player: string; racket: string; string: string; tension: number; shoes: string; habit: Partial<Habit> };
   /** 自己：哪位球员、什么装备、练了多少；even = 拉平到 82 */
-  me?: { player: string; racket: string; shoes: string; trained: Partial<Ratings>; even: boolean };
+  me?: { player: string; racket: string; string: string; tension: number; shoes: string; trained: Partial<Ratings>; even: boolean };
   /** 两边都是电脑 */
   demo?: number;
   target: number;
@@ -63,13 +65,13 @@ export interface Setup {
 }
 
 function foeOf(s: Setup): Rival {
-  if (s.twin) return cloneOf({ name: 'x', rating: s.twin.rating, level: 5, outfit: { ...OUTFIT, player: s.twin.player, racket: s.twin.racket, shoes: s.twin.shoes }, trained: {}, habit: s.twin.habit });
+  if (s.twin) return cloneOf({ name: 'x', rating: s.twin.rating, level: 5, outfit: { ...OUTFIT, player: s.twin.player, racket: s.twin.racket, string: s.twin.string, tension: s.twin.tension, shoes: s.twin.shoes }, trained: {}, habit: s.twin.habit });
   return s.losses ? ease(OPPONENTS[s.foe], s.losses) : OPPONENTS[s.foe];
 }
 
 const mineOf = (s: NonNullable<Setup['me']>) => {
   const r = ratingsOf({ ...OUTFIT, player: s.player, racket: s.racket, shoes: s.shoes }, s.trained);
-  return humanSkill(s.even ? level(r, EVEN) : r, s.player);
+  return humanSkill(s.even ? level(r, EVEN) : r, s);
 };
 
 export function open(s: Setup): Match {
@@ -364,7 +366,7 @@ export function* setups(small: boolean): Generator<Setup | { pair: [Setup, Setup
   const pick = <T,>(list: readonly T[]) => list[Math.floor(r() * list.length)];
   const frames = () => pick([{ frame: 1 / 60, jitter: 0, split: true }, { frame: 1 / 60, jitter: 0, split: false }, { frame: 1 / 120, jitter: 0, split: true }, { frame: 1 / 60, jitter: 0.6, split: true }, { frame: 1 / 30, jitter: 0.4, split: true }]);
   const pilot = (patient = false) => ({ seed: Math.floor(r() * 1e9), noise: round(0.04 + r() * 0.14), jump: round(r()), pause: round(r() * 0.6), feint: round(r() * 0.4), place: round(r() * 0.8), early: round(r() * 0.15), aim: round(r()), patient });
-  const kit = () => ({ player: pick(ROSTER).id, racket: pick(RACKETS).id, shoes: pick(SHOES).id });
+  const kit = () => ({ player: pick(ROSTER).id, racket: pick(RACKETS).id, string: pick(STRINGS).id, tension: 18 + Math.floor(r() * 15), shoes: pick(SHOES).id });
   const me = (even = false) => ({ ...kit(), trained: r() < 0.5 ? {} : Object.fromEntries(RATINGS.map((k) => [k, Math.floor(r() * 45)])), even });
   const habit = (): Partial<Habit> => (r() < 0.2 ? {} : { clear: round(r()), drop: round(r()), smash: round(r()), lift: round(r()), soft: round(r()), drive: round(r()), ...(r() < 0.5 ? { jump: round(r()) } : {}), cross: round(r()), body: round(r() * 0.5), hold: round(r() * 0.5), good: round(0.5 + r() * 0.5) });
   const seed = () => Math.floor(r() * 4294967295);
@@ -376,7 +378,7 @@ export function* setups(small: boolean): Generator<Setup | { pair: [Setup, Setup
   for (let i = 0; i < count.taught; i++) yield { id: `taught-${i}`, seed: seed(), foe: Math.floor(r() * OPPONENTS.length), target: 5, ...frames(), pilot: pilot(true) };
   for (let i = 0; i < count.pairs; i++) {
     const [a, b] = [me(true), me(true)];
-    const s = (id: string, mine: typeof a, theirs: typeof a, first: boolean): Setup => ({ id, seed: seed(), foe: 0, twin: { rating: 0, player: theirs.player, racket: theirs.racket, shoes: theirs.shoes, habit: {} }, me: mine, target: small ? 5 : pick([5, 11]), frame: 1 / 60, jitter: 0, split: true, pilot: pilot(), first });
+    const s = (id: string, mine: typeof a, theirs: typeof a, first: boolean): Setup => ({ id, seed: seed(), foe: 0, twin: { rating: 0, player: theirs.player, racket: theirs.racket, string: theirs.string, tension: theirs.tension, shoes: theirs.shoes, habit: {} }, me: mine, target: small ? 5 : pick([5, 11]), frame: 1 / 60, jitter: 0, split: true, pilot: pilot(), first });
     const one = s(`net-${i}a`, a, b, true);
     yield { pair: [one, { ...s(`net-${i}b`, b, a, false), target: one.target }], loss: i % 3 ? 0 : 0.2, slow: i % 3 ? 0.05 : 0.15 };
   }
@@ -394,7 +396,28 @@ export function units(small: boolean) {
   const looks = (l: Look): Cell[] => [l.name ?? null, l.number ?? null, l.eye ?? null, l.skin, l.hair, l.cut, l.shirt, l.trim, l.shorts, l.shoes, l.print ?? null, l.dye ?? null, l.accent ?? null, l.gum ?? null, l.height, l.front ?? null, l.back ?? null, l.streak ?? null, ...Object.values(hairOf(l)), ...BODY.slice(1).map((k) => (l.shape as Record<string, number> | undefined)?.[k] ?? 0), l.face?.eyes ?? null, l.face?.extra ?? null];
   OPPONENTS.forEach((o, i) => add('opponent', [i], [o.level, o.name, o.hand, o.line, o.style ?? null, ...looks(o.look), ...skillRow(o.skill), ...(['clear', 'smash', 'jump-smash', 'drop', 'drive', 'push', 'kill', 'lift', 'net', 'block', 'cross', 'body', 'repeat'] as const).map((k) => o.taste[k] ?? null)]));
   ROSTER.forEach((p, i) => add('player', [i], [p.id, p.name, p.tier, p.hand, p.line, p.style, p.price, p.backhand ?? null, overall(p.ratings), ...flat(p.ratings), ...looks(p.look)]));
-  for (const x of RACKETS) add('racket', [x.id], [x.name, x.line, x.frame, x.accent, x.strings, x.grip, x.price, ...RATINGS.map((k) => x.add[k] ?? 0)]);
+  for (const x of RACKETS) add('racket', [x.id], [x.name, x.line, x.frame, x.accent, x.grip, x.price, ...RATINGS.map((k) => x.add[k] ?? 0)]);
+  for (const x of STRINGS) add('string', [x.id], [x.name, x.line, x.price, x.gauge, x.color, x.smash, x.pace, x.spread, x.miss]);
+  for (const c of CUPS) for (let i = 0; i < (small ? 4 : 60); i++) {
+    // 一站从报名打到底：每一轮还剩谁、别的场几比几、下一场打谁
+    const seed = Math.floor(r() * 4294967296);
+    let run = enter(c, [5, 11, 21][i % 3], seed);
+    const said: Cell[] = [...run.draw];
+    const scores: number[] = [];
+    while (!ended(run)) {
+      const mine = r() < 0.75;
+      const [a, b] = mine ? [run.target, Math.floor(r() * (run.target - 1))] : [Math.floor(r() * (run.target - 1)), run.target];
+      scores.push(a, b);
+      said.push(nextFoe(run)!.level);
+      run = played(run, a, b);
+      said.push(...field(run), ...run.results.at(-1)!.flat());
+    }
+    const at = place(run)!;
+    let shelf: Shelf = shelve({}, run);
+    shelf = shelve(shelf, run);
+    const next = CUPS[CUPS.indexOf(c) + 1]?.id as CupId | undefined;
+    add('cup', [c.id, run.target, seed, ...scores], [...said, at, purseOf(c, at, run.target), shelf[c.id]!.wins, shelf[c.id]!.best, flag(next && unlocked(next, shelf))]);
+  }
   for (const x of SHOES) add('shoes', [x.id], [x.name, x.line, x.color, x.accent, x.gum, x.price, ...RATINGS.map((k) => x.add[k] ?? 0)]);
   for (const x of SHIRTS) add('shirt', [x.id], [x.name, x.shirt, x.dye, x.print, x.trim, x.shorts, x.price]);
   for (const k of Object.keys(strokeName) as Stroke[]) add('stroke', [k], [strokeName[k]]);
@@ -416,8 +439,11 @@ export function units(small: boolean) {
     const t = { from: 2 + r() * 5, jump: r() < 0.5, spring: r(), quality: r(), speed: 40 + r() * 100, wide: r() * 2.5, defence: r(), away: r() * 3, legs: r(), fooled: r() < 0.3, close: r() < 0.2, ready: r() };
     add('kill', [t.from, flag(t.jump), t.spring, t.quality, t.speed, t.wide, t.defence, t.away, t.legs, flag(t.fooled), flag(t.close), t.ready], [killChance(t)]);
     const [off, hard, heavy] = [r() * 0.8 - 0.4, r(), r() < 0.5 ? 0 : r()];
-    const w = windowOf(hard, heavy);
-    add('timing', [off, hard, heavy], [timing(off, hard, heavy), w.clean, w.good, w.early, w.late]);
+    const strung = { string: STRINGS[i % STRINGS.length].id, tension: 16 + Math.floor(r() * 19) };
+    const bed = bedOf(strung);
+    if (bed) add('bed', [strung.string, strung.tension, hard, 0.6 + heavy * 0.5], [bed.k, bed.wide, gain(bed, hard, 0.6 + heavy * 0.5), stray(bed), steady(bed), sweetSpot(bed), pitchOf(strung), smashAt({ smash: 100, strength: 0.9, bed }, hard)]);
+    const w = windowOf(hard, heavy, bed);
+    add('timing', [off, hard, heavy, strung.string, strung.tension], [timing(off, hard, heavy, bed), w.clean, w.good, w.early, w.late]);
     const e = [Math.floor(r() * 22), flag(r() < 0.5), 1 + Math.floor(r() * 15), [5, 11, 21][i % 3], Math.floor(r() * 80) - 40];
     add('earned', e, [earned(e[0], !!e[1], e[2], e[3], e[4])]);
     const [from, plus] = [50 + Math.floor(r() * 40), Math.floor(r() * 20)];
@@ -518,7 +544,7 @@ export function self() {
 
 /** 新手关：照着卡片做的新手，做到学完。clumsy = 每样第一次都做成别的 */
 function learn(seed: number, touch: boolean, clumsy: boolean) {
-  const m = new Match(teacher(OPPONENTS[seed % 5]), { random: seeded(seed), human: pupil(humanSkill(ratingsOf(OUTFIT, {}), 'you')) });
+  const m = new Match(teacher(OPPONENTS[seed % 5]), { random: seeded(seed), human: pupil(humanSkill(ratingsOf(OUTFIT, {}))) });
   const c = new Course(m, touch);
   m.coach = c;
   let [h, frames, slip] = [1, 0, clumsy];
@@ -562,7 +588,7 @@ function learn(seed: number, touch: boolean, clumsy: boolean) {
 function drill(id: DrillId, level: number, seed: number) {
   const random = seeded(seed);
   const hand = seeded(seed + 77);
-  const m = new Match(feeder(OPPONENTS[seed % 5]), { random, target: 99, human: trainee(humanSkill(ratingsOf(OUTFIT, {}), 'you'), id) });
+  const m = new Match(feeder(OPPONENTS[seed % 5]), { random, target: 99, human: trainee(humanSkill(ratingsOf(OUTFIT, {})), id) });
   const d = new Drill(m, id, level, random);
   m.train(d);
   let [h, frames, ball, late] = [1, 0, -1, 0];

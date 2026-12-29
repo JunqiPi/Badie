@@ -101,6 +101,21 @@ test('刷新网页回来：从说好的比分接着打，两边一直到最后�
   }
 });
 
+test('球下网以后再按：不会告诉对方打到了，只说这一分没了', () => {
+  const m = new Match(RIVALS[5], { target: 5, random: seeded(1), human: humanSkill(playerOf('you').ratings), online: { first: false } });
+  m.receive({ k: 'serve' });
+  // 对方打过来的平球，比网低一点
+  m.receive({ k: 'hit', p: { x: 0, y: 1.62, z: 3 }, v: { x: 0.1, y: -0.6, z: -22 }, stroke: 'net', intent: 'soft', target: { r: 0, d: 1 }, quality: 1, stretch: 0, dive: false, held: false, off: 0, at: { r: 0, d: 3 }, seed: 1 });
+  let down = false;
+  for (let i = 0; i < 200 && m.phase === 'rally'; i++) {
+    m.step(1 / 60);
+    if (m.take().some((e) => e.type === 'netted' || (e.type === 'tape' && !e.over))) down = true;
+    if (down) m.press('soft', 0);
+  }
+  assert.ok(down, '下网了');
+  assert.deepEqual(m.wires.map((w) => w.k).filter((k) => k !== 'plan'), ['point']);
+});
+
 test('断线那一分正好是最后一分：回来就是打完了，不会卡住', () => {
   const g = new Match(RIVALS[5], { target: 5, random: seeded(1), online: { first: true } });
   g.restore(5, 2, 1);
