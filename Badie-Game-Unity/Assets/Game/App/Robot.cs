@@ -1,0 +1,100 @@
+#if UNITY_EDITOR || BADIE_DRILL
+using System;
+using System.Globalization;
+using Badie.Rules;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Badie.App
+{
+    /// <summary>测试时替人点、替人打球。编辑器里的 Shell.Drive 和手机上的 Drill 共用；正式包里没有这个文件</summary>
+    public sealed class Robot
+    {
+        int finger = 1, hits;
+        uint luck = 99;
+        float since;
+
+        static VisualElement Root => App.One.Hud.parent;
+
+        /// <summary>按钮上写着这句话的，点一下。先找译文，再找原文。带空的句子照抄原文：Play {name}</summary>
+        public static bool Tap(string text) => Poke(T.Say(text)) || Poke(text);
+        static bool Poke(string text)
+        {
+            Slab found = null;
+            var (a, b) = (text.IndexOf('{'), text.IndexOf('}'));
+            bool Same(string s) => a < 0 ? s == text : s.Length > a + text.Length - b - 1 && s.StartsWith(text[..a]) && s.EndsWith(text[(b + 1)..]);
+            Root.Query<Label>().ForEach(l =>
+            {
+                if (found != null || !Same(l.text)) return;
+                for (VisualElement e = l; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
+                for (VisualElement e = l; e != null; e = e.parent) if (e is Slab s && s.CanPoke) { found = s; return; }
+            });
+            return found != null && found.Poke();
+        }
+
+        /// <summary>点这个位置（界面上的点）</summary>
+        public static bool Press(Vector2 at)
+        {
+            for (var e = Root.panel.Pick(at); e != null; e = e.parent) if (e is Slab s && s.Poke()) return true;
+            return false;
+        }
+
+        /// <summary>把界面上的字都打出来</summary>
+        public static void Tell() => Tell(Root);
+        static void Tell(VisualElement e)
+        {
+            if (e.resolvedStyle.display == DisplayStyle.None) return;
+            if (e is Label { text: not "" } l) Debug.Log($"BADIE 字 {l.worldBound.x:0},{l.worldBound.y:0} {l.worldBound.width:0}x{l.worldBound.height:0} {l.text}");
+            foreach (var c in e.Children()) Tell(c);
+        }
+
+        public void Swipe(Vector2 from, Vector2 to)
+        {
+            var q = App.One.Touches.Fake;
+            var id = finger++;
+            q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Began, At = from });
+            if (to != from) q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Moved, At = to });
+            q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = to });
+        }
+
+        float Luck() => (luck = luck * 1664525 + 1013904223) / 4294967296f;
+
+        /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳。每帧叫一次</summary>
+        public void Play(float dt)
+        {
+            var app = App.One;
+            if (app.Bout is not { Paused: false } b) return;
+            var m = b.Match;
+            var mid = app.Size * 0.5f;
+            since += dt;
+            if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null && since > 1.2f)
+            {
+                since = 0;
+                Swipe(mid, Luck() < 0.5f ? mid : mid - new Vector2(0, 60));
+            }
+            if (m.Phase != Phase.Rally || m.Hitter != -1 || m.Due is not { } due || m.Me.Contact is not { } c || since < 0.3f) return;
+            if (due > 0.03 + Luck() * 0.05) return;
+            since = 0;
+            hits++;
+            var pad = app.Hud.Pad.worldBound;
+            if (hits % 2 == 0 && app.Hud.Pad.Shown() && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(Luck() < 0.5f ? 0.15f : 0.85f, Luck()), pad.center);
+            var high = c.P.Y > 2 && Luck() < 0.8f;
+            Swipe(mid, high ? mid + new Vector2(Luck() * 30 - 15, 70) : Luck() < 0.3f ? mid : mid + new Vector2(Luck() * 40 - 20, -70));
+        }
+
+        /// <summary>存盘换个名字，不碰真的。have：几点,打赢到第几级,打到几分；空的 = 第一次打开</summary>
+        public static void Prepare(string slot, string have)
+        {
+            App.Slot = slot;
+            PlayerPrefs.DeleteKey(slot);
+            if (string.IsNullOrEmpty(have)) return;
+            var n = Array.ConvertAll(have.Split(','), s => int.Parse(s, CultureInfo.InvariantCulture));
+            var save = new Save(slot) { Points = n[0], Taught = true, Aimed = 9, Tips = 99 };
+            for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
+            (save.Progress.Smash, save.Progress.Rally) = (214, 9);
+            if (n.Length > 2) save.Target = n[2];
+            save.Keep();
+        }
+    }
+}
+#endif

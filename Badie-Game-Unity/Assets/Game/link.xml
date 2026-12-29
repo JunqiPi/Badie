@@ -1,0 +1,10 @@
+<!-- 打包时会把没人用的代码剥掉。这几个是 JsonUtility 靠反射填的，留着 -->
+<linker>
+  <assembly fullname="Badie.App">
+    <type fullname="Badie.App.Save/Paper" preserve="all" />
+  </assembly>
+  <assembly fullname="Badie.Scene">
+    <type fullname="Badie.Scene.Props/Head" preserve="all" />
+    <type fullname="Badie.Scene.Props/MeshHead" preserve="all" />
+  </assembly>
+</linker>

@@ -81,20 +81,10 @@ namespace Badie.Editor
             App.App.PaperScale = float.Parse(Arg("-scale", "3"), CultureInfo.InvariantCulture);
             var safe = Array.ConvertAll(Arg("-safe", "0,0,0,0").Split(','), float.Parse);
             App.App.PaperSafe = new Rect(safe[3], safe[2], size[0] - safe[1] - safe[3], size[1] - safe[0] - safe[2]);
-            App.App.Slot = "drive";
             App.App.Seed = uint.Parse(Arg("-seed", "7"));
             App.App.Tongue = Arg("-lang", "zh-Hans");
             App.App.Step = 1 / 60f;
-            PlayerPrefs.DeleteKey("drive");
-            var s = Arg("-save", "");
-            if (s == "") return;
-            // 打过一阵的人：几点,打赢到第几级,打到几分
-            var n = Array.ConvertAll(s.Split(','), int.Parse);
-            var save = new Save("drive") { Points = n[0], Taught = true, Aimed = 9, Tips = 99 };
-            for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
-            (save.Progress.Smash, save.Progress.Rally) = (214, 9);
-            if (n.Length > 2) save.Target = n[2];
-            save.Keep();
+            Robot.Prepare("drive", Arg("-save", ""));
         }
 
         /// <summary>跑起来以后 -do 里的步骤才动</summary>
@@ -111,10 +101,8 @@ namespace Badie.Editor
             readonly Queue<string> steps = new();
             float left;
             bool auto, untilOver, untilPage;
-            int frame, finger = 1;
-            uint luck = 99;
-            float lastSwing;
-            int hits;
+            int frame;
+            readonly Robot robot = new();
             Camera eye;
 
             void Awake()
@@ -132,7 +120,7 @@ namespace Badie.Editor
             {
                 frame++;
                 if (frame < 3) return;
-                if (auto) Bot();
+                if (auto) robot.Play(App.App.Step);
                 if (left > 0)
                 {
                     left -= App.App.Step;
@@ -166,79 +154,23 @@ namespace Badie.Editor
                         break;
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
                     case "tap":
-                        if (!Tap(T.Say(rest)) && !Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
+                        if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
                         left = 0.05f;
                         break;
                     case "press":
-                        var e = Root.panel.Pick(V(rest));
-                        for (; e != null; e = e.parent) if (e is Slab s && s.Poke()) break;
-                        if (e == null) Debug.Log("BADIE 出错 这里没有按钮 " + rest);
+                        if (!Robot.Press(V(rest))) Debug.Log("BADIE 出错 这里没有按钮 " + rest);
                         left = 0.05f;
                         break;
                     case "drag":
                         var two = rest.Split(' ');
-                        Swipe(V(two[0]), V(two[1]));
+                        robot.Swipe(V(two[0]), V(two[1]));
                         left = 0.05f;
                         break;
-                    case "say": Tell(Root, 0); break;
+                    case "say": Robot.Tell(); break;
                 }
             }
 
-            static VisualElement Root => App.App.One.Hud.parent;
             static bool Over() => App.App.One.Bout is { Match: { Done: true } };
-
-            static bool Tap(string text)
-            {
-                Slab found = null;
-                Root.Query<Label>().ForEach(l =>
-                {
-                    if (found != null || l.text != text) return;
-                    for (VisualElement e = l; e != null; e = e.parent) if (e.resolvedStyle.display == DisplayStyle.None) return;
-                    for (VisualElement e = l; e != null; e = e.parent) if (e is Slab s && s.CanPoke) { found = s; return; }
-                });
-                return found != null && found.Poke();
-            }
-
-            static void Tell(VisualElement e, int deep)
-            {
-                if (e.resolvedStyle.display == DisplayStyle.None) return;
-                if (e is Label { text: not "" } l) Debug.Log($"BADIE 字 {l.worldBound.x:0},{l.worldBound.y:0} {l.worldBound.width:0}x{l.worldBound.height:0} {l.text}");
-                foreach (var c in e.Children()) Tell(c, deep + 1);
-            }
-
-            void Swipe(Vector2 from, Vector2 to)
-            {
-                var q = App.App.One.Touches.Fake;
-                var id = finger++;
-                q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Began, At = from });
-                if (to != from) q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Moved, At = to });
-                q.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = to });
-            }
-
-            float Luck() => (luck = luck * 1664525 + 1013904223) / 4294967296f;
-
-            /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳</summary>
-            void Bot()
-            {
-                var app = App.App.One;
-                if (app.Bout is not { Paused: false } b) return;
-                var m = b.Match;
-                var mid = app.Size * 0.5f;
-                lastSwing += App.App.Step;
-                if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null && lastSwing > 1.2f)
-                {
-                    lastSwing = 0;
-                    Swipe(mid, Luck() < 0.5f ? mid : mid - new Vector2(0, 60));
-                }
-                if (m.Phase != Phase.Rally || m.Hitter != -1 || m.Due is not { } due || m.Me.Contact is not { } c || lastSwing < 0.3f) return;
-                if (due > 0.03 + Luck() * 0.05) return;
-                lastSwing = 0;
-                hits++;
-                var pad = app.Hud.Pad.worldBound;
-                if (hits % 2 == 0 && app.Hud.Pad.Shown() && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(Luck() < 0.5f ? 0.15f : 0.85f, Luck()), pad.center);
-                var high = c.P.Y > 2 && Luck() < 0.8f;
-                Swipe(mid, high ? mid + new Vector2(Luck() * 30 - 15, 70) : Luck() < 0.3f ? mid : mid + new Vector2(Luck() * 40 - 20, -70));
-            }
 
             System.Collections.IEnumerator Shoot(string name)
             {

@@ -1,0 +1,105 @@
+name: iPhone game
+
+# 单独的 iPhone 游戏（Badie-Game-Unity）：编译 Unity 导出的 Xcode 工程，装进模拟器自己点、自己打，截图。
+# CI 上没有 Unity 的许可证，工程要先在本机导出（Ios.Build），打包传到一个草稿 release：
+#   gh release create ios-game-build --draft --title "iPhone game build" ; gh release upload ios-game-build xcode.tar.gz
+# 模拟器的叫 xcode.tar.gz，真机的叫 xcode-device.tar.gz（有才编）。没有草稿 release 就跳过。跑完把草稿删掉。
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - ".github/workflows/ios-game.yml"
+
+permissions:
+  contents: write # 草稿 release 只有能写的令牌才看得见；这里只下载
+
+concurrency:
+  group: ios-game-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+
+      - name: Get the Xcode project
+        id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download ios-game-build -R "$GITHUB_REPOSITORY" -p xcode.tar.gz; then
+            tar xzf xcode.tar.gz && rm xcode.tar.gz && ls xcode && du -sh xcode
+            echo have=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::没有等着编的工程，跳过"
+          fi
+
+      - name: Boot iPhone
+        if: steps.get.outputs.have
+        run: |
+          xcodebuild -version
+          PHONE=$(python3 Badie-iOS/scripts/pick_simulator.py)
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$PHONE"
+
+      - name: Build
+        if: steps.get.outputs.have
+        timeout-minutes: 45
+        working-directory: xcode
+        run: |
+          # 从 Windows 上带过来的脚本和编译工具没有执行权限
+          find . -name "*.sh" -exec chmod +x {} +
+          [ -d Il2CppOutputProject/IL2CPP/build ] && chmod -R +x Il2CppOutputProject/IL2CPP/build
+          set +e
+          xcodebuild build -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
+            -destination "id=$PHONE" -derivedDataPath ../build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > ../build.log 2>&1
+          STATUS=$?
+          echo "----- errors -----"
+          grep -E "error:|Undefined symbols|referenced from|ld: " ../build.log | sort -u | head -80
+          tail -8 ../build.log
+          exit $STATUS
+
+      - name: Install
+        if: steps.get.outputs.have
+        run: |
+          APP=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          echo "模拟器包：$(du -sh "$APP" | cut -f1)"; du -sh "$APP"/* "$APP"/Frameworks/*/* | sort -h | tail -12
+          xcrun simctl bootstatus "$PHONE" -b | tail -1
+          xcrun simctl install "$PHONE" "$APP"
+
+      - name: Play
+        if: steps.get.outputs.have
+        timeout-minutes: 25
+        run: |
+          # 模拟器用的是 Mac 的显卡，帧数不代表真机
+          run() { bash Badie-Game-Unity/Tools/simulator.sh "$PHONE" "$@" || echo "$1" >> bad; }
+          # 第一次打开的人：英文，先捏一个自己再上场
+          run first "" "wait 5; shot home; tap Play {name}; wait 2; shot maker; tap Play {name}; wait 2; shot enter; until rally; shot rally"
+          # 打过一阵的人：中文，竖着打到杀球特写，横过来接着打完一局五分的，出成绩单
+          run played 1240,4,5 "wait 5; shot home; tap Play {name}; until rally; shot rally; until cut; shot cut; turn left; until rally; shot lying; turn portrait; until over; wait 2; shot over; tap Back; wait 2; turn left; shot home-lying" \
+            -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+          for l in zh-Hant ja ko th hi vi; do run $l 1240,4,5 "wait 5; shot home" -AppleLanguages "($l)"; done
+          [ ! -e bad ] || { echo "有问题的：$(tr '\n' ' ' < bad)"; exit 1; }
+
+      - name: System log
+        if: always() && steps.get.outputs.have
+        run: |
+          xcrun simctl spawn "$PHONE" log show --last 25m --style compact --predicate 'senderImagePath CONTAINS "UnityFramework" OR (processImagePath CONTAINS "Containers/Bundle" AND (messageType == error OR messageType == fault))' > out/system.log 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
+          grep -vE "^Timestamp" out/system.log | sed -E 's/^.{24}//' | cut -c1-200 | sort | uniq -c | sort -rn | head -30
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.get.outputs.have
+        with:
+          name: iphone-game
+          path: |
+            out
+            build.log
+          retention-days: 7

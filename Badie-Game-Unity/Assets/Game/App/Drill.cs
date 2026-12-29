@@ -1,0 +1,130 @@
+#if BADIE_DRILL && !UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+
+namespace Badie.App
+{
+    /// <summary>
+    /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build 加了 -drill 的包里才有，正式包里一行都没有。步骤从环境变量读：
+    /// BADIE_DO = "wait 3; shot home; tap Play; until rally; auto 8; shot rally"，BADIE_SAVE = 几点,打赢到第几级,打到几分。
+    /// shot 只说一声“该拍了”，画面放慢，等外面拍好、放一个 名字.done 到 Documents 里再往下走。
+    /// 每两秒记一次：平均、最慢一帧多少毫秒，声音最响多少
+    /// </summary>
+    public sealed class Drill : MonoBehaviour
+    {
+        static string Env(string name) => Environment.GetEnvironmentVariable(name) ?? "";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Before()
+        {
+            Application.logMessageReceivedThreaded += (text, trace, type) =>
+            {
+                if (type is LogType.Exception or LogType.Error or LogType.Assert) Debug.Log("BADIE 出错 " + text + "\n" + trace);
+            };
+            if (Env("BADIE_DO") == "") return;
+            Robot.Prepare("drill", Env("BADIE_SAVE"));
+            DontDestroyOnLoad(new GameObject("drill", typeof(Drill)));
+        }
+
+        readonly Queue<string> steps = new();
+        readonly Robot robot = new();
+        readonly float[] heard = new float[1024];
+        float left, since, worst, loud;
+        int counted;
+        bool auto;
+        Func<bool> until;
+        string shot;
+
+        void Start()
+        {
+            foreach (var s in Env("BADIE_DO").Split(';')) if (s.Trim() != "") steps.Enqueue(s.Trim());
+            Debug.Log($"BADIE 机器 {SystemInfo.deviceModel} iOS {SystemInfo.operatingSystem} {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceVersion} 上下反 {SystemInfo.graphicsUVStartsAtTop}");
+            Debug.Log($"BADIE 屏幕 {Screen.width}x{Screen.height} {Screen.dpi}dpi {Screen.currentResolution.refreshRateRatio.value:0}Hz 安全区 {Screen.safeArea} 界面 {App.One.Size} 语言 {Application.systemLanguage}/{T.Language}");
+            var a = AudioSettings.GetConfiguration();
+            Debug.Log($"BADIE 声音 {AudioSettings.outputSampleRate} 一次 {a.dspBufferSize} 格 {a.speakerMode}");
+        }
+
+        void Measure()
+        {
+            var t = Time.unscaledDeltaTime;
+            (since, worst, counted) = (since + t, Mathf.Max(worst, t), counted + 1);
+            AudioListener.GetOutputData(heard, 0);
+            foreach (var x in heard) loud = Mathf.Max(loud, Mathf.Abs(x));
+            if (since < 2) return;
+            Debug.Log($"BADIE 帧 {App.One.Where ?? "比赛"} {counted / since:0} 帧每秒，平均 {since / counted * 1000:0.0} 毫秒，最慢 {worst * 1000:0.0}，声音 {loud:0.000}");
+            (since, worst, counted, loud) = (0, 0, 0, 0);
+        }
+
+        void LateUpdate()
+        {
+            Measure();
+            if (auto) robot.Play(Time.unscaledDeltaTime);
+            if (shot != null)
+            {
+                if (!File.Exists(Path.Combine(Application.persistentDataPath, shot + ".done")) && (left -= Time.unscaledDeltaTime) > 0) return;
+                shot = null;
+                App.Step = 0;
+            }
+            else if (left > 0)
+            {
+                left -= Time.unscaledDeltaTime;
+                if (until != null && until()) left = 0;
+                else if (left <= 0 && until != null) Debug.Log("BADIE 出错 等太久了");
+                if (left > 0) return;
+                until = null;
+            }
+            if (steps.Count == 0)
+            {
+                Debug.Log("BADIE 点完了");
+                enabled = false;
+                return;
+            }
+            var step = steps.Dequeue();
+            var at = step.IndexOf(' ');
+            var (what, rest) = at < 0 ? (step, "") : (step[..at], step[(at + 1)..].Trim());
+            Debug.Log("BADIE 做 " + step);
+            float Seconds() => float.Parse(rest, CultureInfo.InvariantCulture);
+            switch (what)
+            {
+                case "wait": (left, auto) = (Seconds(), false); break;
+                case "auto": (left, auto) = (Seconds(), true); break;
+                // 自己打，打到出现这个为止：rally 来回了几拍 | cut 杀球特写 | over 出了成绩单
+                case "until":
+                    (left, auto) = (420, true);
+                    var from = Time.unscaledTime;
+                    until = rest switch
+                    {
+                        "rally" => () => App.One.Bout is { Match: { Phase: Badie.Rules.Phase.Rally, Hitter: 1 } } && Time.unscaledTime - from > 3,
+                        "cut" => () => App.One.Hud.Cutting,
+                        "over" => () => App.One.Where == "Over",
+                        _ => throw new ArgumentException(rest),
+                    };
+                    break;
+                case "shot":
+                    (shot, left) = (rest, 25);
+                    App.Step = 0.001f;
+                    Debug.Log("BADIE 拍 " + rest);
+                    break;
+                case "tap":
+                    if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
+                    left = 0.1f;
+                    break;
+                case "press":
+                    var xy = Array.ConvertAll(rest.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
+                    if (!Robot.Press(new Vector2(xy[0], xy[1]))) Debug.Log("BADIE 出错 这里没有按钮 " + rest);
+                    left = 0.1f;
+                    break;
+                case "turn":
+                    Screen.orientation = rest switch { "left" => ScreenOrientation.LandscapeLeft, "right" => ScreenOrientation.LandscapeRight, _ => ScreenOrientation.Portrait };
+                    left = 1.5f;
+                    break;
+                case "say": Robot.Tell(); break;
+                default: Debug.Log("BADIE 出错 不认识这一步 " + step); break;
+            }
+        }
+    }
+}
+#endif
