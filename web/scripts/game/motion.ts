@@ -18,7 +18,7 @@ const near = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => {
 };
 
 learn(RIVALS);
-const [asset, library] = await Promise.all([loadAthlete('/game/athlete.bin'), loadMoves('/game/moves.bin')]);
+const [asset, library] = await Promise.all([loadAthlete(new URLSearchParams(location.search).get('look') === 'pop' ? '/game/pop/athlete.bin' : '/game/athlete.bin'), loadMoves('/game/moves.bin')]);
 const misses: number[] = [];
 const slides: number[] = [];
 const hips: number[] = [];

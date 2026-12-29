@@ -9,7 +9,7 @@ import type { Intent } from '../../src/game/strokes.ts';
 const D = 1 / 120;
 const at = (a: number[], p: number) => a.toSorted((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] ?? 0;
 learn(RIVALS);
-const [asset, library] = await Promise.all([loadAthlete('/game/athlete.bin'), loadMoves('/game/moves.bin')]);
+const [asset, library] = await Promise.all([loadAthlete(new URLSearchParams(location.search).get('look') === 'pop' ? '/game/pop/athlete.bin' : '/game/athlete.bin'), loadMoves('/game/moves.bin')]);
 
 /** 一个人的脚步账 */
 class Book {

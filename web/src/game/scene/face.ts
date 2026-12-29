@@ -13,7 +13,7 @@ const SIZE = 1024;
 const PLAIN: Drawn = { eyes: 'plain', brows: 'plain', mouth: 'plain', extra: 'none' };
 
 export class Face {
-  private canvas = document.createElement('canvas');
+  protected canvas = document.createElement('canvas');
   map: THREE.CanvasTexture;
   private key = '';
   look: Look;

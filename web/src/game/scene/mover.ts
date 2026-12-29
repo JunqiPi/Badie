@@ -625,6 +625,8 @@ export class Mover {
     this.at.set(at.x + x * c + z * s, pose.hips.y * size, at.z - x * s + z * c);
   }
   private dancing = false;
+  /** 手臂短的人击球时身子往前送了几成 */
+  private reach = 0;
 
   // ———— 场地坐标 ↔ 人自己的坐标（x = 自己的左、z 朝网、网在 0；左手的人镜像）
 
@@ -1199,7 +1201,9 @@ export class Mover {
     this.lent.add(this.behind);
     this.was.set(pose.hips.x + this.lent.x, 0, pose.hips.z + this.lent.z);
     a.pos[0].copy(pose.hips).add(this.lent);
-    a.fit(swing);
+    // 打完就换到别的片段时，送出去的身子也是一点点收回来的，不在一帧里弹回去
+    this.reach = this.fresh ? swing : Math.max(swing, this.reach - dt * 5.5);
+    a.fit(this.reach);
 
     // 脚
     const goals = [V(), V()];

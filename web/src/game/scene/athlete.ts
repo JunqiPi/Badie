@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
-import { Hair, HairStore } from './hair.ts';
+import { type Block, Hair, HairStore } from './hair.ts';
+import { palette, plum, pop } from './pop.ts';
+import { PopFace } from './popface.ts';
 import { Shapes, type Skull, STANDARD } from './shape.ts';
 import { inked, toon, type Toon } from './toon.ts';
 
@@ -24,10 +26,15 @@ interface Header {
   lo: [number, number, number];
   size: number;
   grip: [number, number, number];
-  face: { eye: number[]; mouth: number[]; centre: number[] };
+  face: { eye: number[]; mouth: number[]; centre: number[]; span?: number };
   parts: { name: string; at: number; count: number; indices: number; lite?: number }[];
   /** 3：每个点多 4 个字节 paint = 折痕、遮蔽、缝线、泛红；多一份省面数的索引；按差值分字节存。观众那个文件没有版本号 */
   version?: number;
+  /** 潮玩人物：画法在 pop.ts。base 是录动作的那副标准骨架，blocks 是挡头发的身体，colours 是衣服调色板每一格的名字 */
+  pop?: number;
+  base?: [number, number, number][];
+  blocks?: Block[];
+  colours?: string[];
 }
 
 export interface AthleteAsset {
@@ -247,13 +254,16 @@ export class Athlete {
   /** 布和头发：六个小弹簧，各追着身上的一个点 */
   private bobs = LOOSE.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), lag: new THREE.Vector3(), fresh: true }));
 
-  private asset: AthleteAsset;
+  asset: AthleteAsset;
+  private pop: boolean;
 
   constructor(asset: AthleteAsset, look: Look) {
     this.asset = asset;
     const { head } = asset;
     this.look = look;
-    this.face = new Face(look, head.face);
+    this.pop = Boolean(head.pop);
+    this.face = this.pop ? new PopFace(look, { ...head.face, span: head.face.span! }) : new Face(look, head.face);
+    const ink = this.pop ? plum : inked;
     const inverse: THREE.Matrix4[] = [];
     const list: THREE.Bone[] = [];
     head.bones.forEach((b, i) => {
@@ -270,7 +280,7 @@ export class Athlete {
         this.bones.push(bone);
       }
     });
-    this.base = this.rest.map((v) => v.clone());
+    this.base = head.base ? head.base.map((v) => new THREE.Vector3(...v)) : this.rest.map((v) => v.clone());
     [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.base[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
@@ -304,7 +314,10 @@ export class Athlete {
     }
     const skin = '#a57a92';
     const cloth = '#8f86b4';
-    const make: Record<string, () => Toon> = {
+    const make: Record<string, () => Toon> = this.pop ? {
+      skin: () => pop('#fff', 'skin'), head: () => pop('#fff', 'skin', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! } }),
+      wear: () => pop('#fff', 'cloth', { wear: head.colours!.length }), hair: () => pop('#fff', 'hair', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! }, over: true }), tip: () => pop('#fff', 'cloth'), tie: () => pop('#fff', 'cloth'), clip: () => pop('#fff', 'cloth'), band: () => pop('#fff', 'cloth'),
+    } : {
       skin: () => toon('#fff', { shade: skin, paint: 1, lined: true }), head: () => {
         const m = toon('#fff', { shade: skin, face: this.face.map, paint: 1 });
         m.uniforms.eye = { value: head.face.eye[1] };
@@ -326,7 +339,7 @@ export class Athlete {
           this.arms.push(...was);
           return;
         }
-        const line = inked();
+        const line = ink();
         this.lines.push(line);
         for (const m of [this.materials[name], line]) {
           const arm = new THREE.SkinnedMesh(made[i], m);
@@ -350,18 +363,19 @@ export class Athlete {
       mesh.bind(skeleton, new THREE.Matrix4());
       this.meshes[name] = [mesh];
       if (name === 'lace') continue;
-      const line = inked();
+      const line = ink();
       this.lines.push(line);
       this.loosen(line, name);
-      const ink = new THREE.SkinnedMesh(geometry, line);
-      ink.frustumCulled = false;
-      this.root.add(ink);
-      ink.bind(skeleton, new THREE.Matrix4());
-      this.meshes[name].push(ink);
+      const edge = new THREE.SkinnedMesh(geometry, line);
+      edge.frustumCulled = false;
+      this.root.add(edge);
+      edge.bind(skeleton, new THREE.Matrix4());
+      this.meshes[name].push(edge);
     }
     this.materials.hair = make.hair();
     this.materials.wrist = make.band();
-    const line = inked();
+    if (this.pop) for (const name of ['tip', 'tie', 'clip']) this.materials[name] = make[name]();
+    const line = ink();
     this.lines.push(line);
     this.loosen(line, 'hair');
     this.hair = new Hair(this, asset.hair!, this.bones[B.Head], this.materials.hair, line);
@@ -369,14 +383,15 @@ export class Athlete {
     for (const kind in this.materials) this.loosen(this.materials[kind], kind);
     const own = this.materials.skin.uniforms;
     own.collar?.value.copy(this.rest[B.Neck1]).add(v0.set(0, -0.005, 0.05));
-    this.materials.shirt.uniforms.shoulder?.value.copy(this.wide[0]);
-    this.materials.shirt.uniforms.elbow?.value.copy(this.wide[1]);
+    this.materials.shirt?.uniforms.shoulder?.value.copy(this.wide[0]);
+    this.materials.shirt?.uniforms.elbow?.value.copy(this.wide[1]);
     this.root.add(this.racket);
     this.dress(look);
   }
 
   /** 会晃的、跟体型走的，都在这儿挂上 */
   private loosen(m: THREE.ShaderMaterial, kind: string) {
+    if (this.pop) return;
     if (SHAPED.includes(kind)) m.defines = { ...m.defines, STILL: '' };
     if (!SWAYS[kind]) return;
     m.defines = { ...m.defines, SWAY: SWAYS[kind] };
@@ -423,6 +438,20 @@ export class Athlete {
     const set = (name: string, color: string) => this.materials[name].uniforms.color.value.set(color);
     set('skin', look.skin);
     set('head', look.skin);
+    if (this.pop) {
+      const colours = palette(look);
+      this.asset.head.colours!.forEach((name, i) => this.materials.wear.uniforms.colours.value[i].set(colours[name]));
+      set('hair', look.hair);
+      set('tip', look.streak?.replace('tip:', '') ?? look.hair);
+      set('tie', look.trim);
+      set('clip', colours.patch);
+      set('wrist', look.trim);
+      this.hair.wear(look);
+      this.face.draw('calm', 1, 0);
+      this.show();
+      this.root.scale.setScalar(look.height / STANDARD);
+      return;
+    }
     const dye = (name: string, color: string) => this.materials[name].uniforms.dye.value.set(color);
     // 纯黑的布会和墨线糊成一团：提亮一点
     const lift = (color: string) => (color === '#17140f' ? '#2b2733' : color);
@@ -527,6 +556,8 @@ export class Athlete {
     this.chain(this.base);
     trod[0].copy(pos[B.RightFoot]);
     trod[1].copy(pos[B.LeftFoot]);
+    // 厚底鞋：脚踝比标准身材高
+    if (this.pop) trod.forEach((t, k) => { const foot = LEGS[k][3]; t.y += rest[foot].y - this.base[foot].y; });
     gap.copy(pos[B.RightHand]);
     const arms = ARMS.map(([, elbow, hand]) => [this.beside(pos[elbow], new THREE.Vector3(), this.thick[5]), this.beside(pos[hand], new THREE.Vector3(), 0)]);
     // 踩得低的那只脚说了算；两只脚差不多高就各算一半
@@ -604,6 +635,7 @@ export class Athlete {
 
   /** 动作拉出来的褶：转身、举手、抬腿各多少 */
   private wrinkle() {
+    if (this.pop) return;
     const turned = (from: number, at: number, child: number) => v1.copy(this.rest[child]).sub(this.rest[at]).normalize().applyQuaternion(this.rot[at]).applyQuaternion(q0.copy(this.rot[from]).invert());
     const step = (x: number) => Math.min(1, Math.max(0, x));
     // 胸口的朝向相对骨盆转了多少
@@ -643,7 +675,7 @@ export class Athlete {
     }
     for (const a of this.arms) a.visible = this.hidden;
     this.hair.show(this.hidden ? HIDDEN : null);
-    this.materials.head.uniforms.shaved.value = this.hair.shaved;
+    if (!this.pop) this.materials.head.uniforms.shaved.value = this.hair.shaved;
   }
 
   /** 拍子上离握拍点 reach 米的地方，人自己的坐标 */

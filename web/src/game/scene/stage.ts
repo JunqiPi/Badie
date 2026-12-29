@@ -24,13 +24,15 @@ import { Practice } from './practice.ts';
 import { Prize } from './prize.ts';
 import { Stringer } from './stringer.ts';
 import { Reel } from './replay.ts';
+import { cast } from './pop.ts';
 import { SUN, screen as paper } from './toon.ts';
+import { POP } from '../style.ts';
 
 /** locker = 更衣室：镜头绕到网前看自己选的球员 */
 export type View = 'first' | 'behind' | 'watch' | 'locker';
 
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
-const HAZE = new THREE.Color('#231c42');
+const HAZE = new THREE.Color(POP ? '#2a1158' : '#231c42');
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** 这支拍穿上这种线是什么颜色 */
 const colorsOf = (racket: string, string?: string) => ({ ...racketOf(racket), strings: cordOf(string).color });
@@ -151,7 +153,7 @@ export class Stage {
   /** folder：模型、动作、观众三个文件所在的目录 */
   async load(folder: string, accent: string) {
     this.folder = folder;
-    const [body, moves, crowd] = await Promise.all([loadAthlete(`${folder}athlete.bin`, `${folder}shape.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
+    const [body, moves, crowd] = await Promise.all([POP ? loadAthlete(`${folder}pop/athlete.bin`) : loadAthlete(`${folder}athlete.bin`, `${folder}shape.bin`), loadMoves(`${folder}moves.bin`), loadAthlete(`${folder}crowd.bin`)]);
     this.build(crowd.parts.get('fan')!, body, moves, accent);
     // 头发另外下载，等它戴上再编译
     await Promise.all([this.me.figure.hair.ready, this.foe.figure.hair.ready]);
@@ -166,10 +168,11 @@ export class Stage {
     scene.add(this.arena.group);
     scene.environment = this.arena.environment;
     scene.environmentIntensity = 0.5;
-    scene.background = new THREE.Color('#0d0a18');
+    scene.background = new THREE.Color(POP ? '#150833' : '#0d0a18');
     scene.fog = new THREE.Fog('#231c42', 16, 46);
-    scene.add(new THREE.HemisphereLight('#fdf8ff', '#6fae93', 1.7));
+    scene.add(POP ? new THREE.HemisphereLight('#e4dcff', '#5a6cff', 1.75) : new THREE.HemisphereLight('#fdf8ff', '#6fae93', 1.7));
     const { sun } = this;
+    if (POP) sun.color.set('#ffeef8');
     sun.position.set(2.2, 12, 2.5);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(this.o.quality > 0.6 ? 2048 : 1024);
@@ -185,7 +188,7 @@ export class Stage {
     sun.shadow.radius = 5;
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
-      const figure = new Athlete(body, lookOf(OUTFIT));
+      const figure = new Athlete(body, POP ? cast(side === -1) : lookOf(OUTFIT));
       const racket = makeRacket(colorsOf(OUTFIT.racket));
       figure.racket.add(racket.group);
       scene.add(figure.root);
@@ -202,13 +205,13 @@ export class Stage {
   /** 换一场 */
   play(match: Match, rival: Rival, view: View, you: string, outfit: Outfit = OUTFIT) {
     this.match = match;
-    this.foe.figure.dress({ name: rival.name, number: `${rival.level}`, ...rival.look });
+    this.foe.figure.dress(POP ? cast(true) : { name: rival.name, number: `${rival.level}`, ...rival.look });
     this.foe.style = rival.style ?? null;
     // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
     const { shirt, trim, dye } = rival.look;
     this.rackets[1].paint(rival.racket ? colorsOf(rival.racket, rival.string) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
     if (match.demo) {
-      this.me.figure.dress(match.demo.look);
+      this.me.figure.dress(POP ? cast(false) : match.demo.look);
       this.me.style = match.demo.style ?? null;
     } else this.wear(outfit);
     this.target.set(null);
@@ -508,7 +511,7 @@ export class Stage {
 
   /** 换上选的球员、球衣、球鞋和球拍 */
   wear(outfit: Outfit) {
-    this.me.figure.dress(lookOf(outfit));
+    this.me.figure.dress(POP ? cast(false) : lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
     this.rackets[0].paint(colorsOf(outfit.racket, outfit.string));
   }

@@ -44,7 +44,8 @@ export class HairStore {
 }
 
 /** 挡头发的身体：从哪根骨头的哪儿到哪根骨头的哪儿、多粗。坐标是站姿时的（米） */
-const BLOCKS: [Bone, number, number, number, Bone, number, number, number, number][] = [
+export type Block = [Bone, number, number, number, Bone, number, number, number, number];
+const BLOCKS: Block[] = [
   ['Head', 0, 1.712, -0.022, 'Head', 0, 1.7, 0.01, 0.088],
   ['Neck1', 0, 1.44, -0.075, 'Neck2', 0, 1.575, -0.022, 0.062],
   ['LeftShoulder', 0.145, 1.402, -0.062, 'Neck1', 0.055, 1.452, -0.056, 0.057],
@@ -68,12 +69,14 @@ export class Hair {
   private head: THREE.Bone;
   private skin: THREE.Material;
   private line: THREE.Material;
-  private meshes: { mesh: THREE.SkinnedMesh; ink: THREE.SkinnedMesh; full: THREE.BufferGeometry; lite?: THREE.BufferGeometry }[] = [];
+  private meshes: { own: THREE.Material; mesh: THREE.SkinnedMesh; ink: THREE.SkinnedMesh; full: THREE.BufferGeometry; lite?: THREE.BufferGeometry }[] = [];
   private pieces: { skeleton: THREE.Skeleton; at: number[][] }[] = [];
   private chains: Chain[] = [];
-  private caps = new Float64Array(BLOCKS.length * CAPSULE);
+  /** 潮玩人物的身体另有一套，写在模型文件里 */
+  private blocks: Block[];
+  private caps: Float64Array;
   /** 每根胶囊现在多粗：胖瘦不一样 */
-  private thick = BLOCKS.map((b) => b[8]);
+  private thick: number[];
   private ends: { bone: number; at: THREE.Vector3 }[][] = [];
   private frame = new Float64Array(12);
   private key = '';
@@ -91,6 +94,9 @@ export class Hair {
     this.head = head;
     this.skin = skin;
     this.line = line;
+    this.blocks = man.asset.head.blocks ?? BLOCKS;
+    this.caps = new Float64Array(this.blocks.length * CAPSULE);
+    this.thick = this.blocks.map((b) => b[8]);
   }
 
   /** 换发型。新的没下载完之前还是旧的，不闪光头 */
@@ -148,7 +154,8 @@ export class Hair {
           mesh.bind(skeleton, new THREE.Matrix4());
           return mesh;
         };
-        const one = { mesh: make(this.skin), ink: make(this.line), full, lite: piece.lite.get(name) };
+        const own = this.man.materials[name] ?? this.skin;
+        const one = { own, mesh: make(own), ink: make(this.line), full, lite: piece.lite.get(name) };
         one.mesh.castShadow = true;
         this.meshes.push(one);
       }
@@ -174,13 +181,13 @@ export class Hair {
       });
       s.fresh = true;
     }
-    this.ends = BLOCKS.map(([a, ax, ay, az, b, bx, by, bz], i) => ([[a, ax, ay, az], [b, bx, by, bz]] as [Bone, number, number, number][]).map(([bone, x, y, z]) => {
+    this.ends = this.blocks.map(([a, ax, ay, az, b, bx, by, bz], i) => ([[a, ax, ay, az], [b, bx, by, bz]] as [Bone, number, number, number][]).map(([bone, x, y, z]) => {
       const at = new THREE.Vector3(x, y, z);
-      return { bone: B[bone], at: i ? at.sub(base[B[bone]]) : onto(at, [x, y, z]).sub(rest[B.Head]) };
+      return { bone: B[bone], at: i ? at.sub((this.man.asset.head.blocks ? rest : base)[B[bone]]) : onto(at, [x, y, z]).sub(rest[B.Head]) };
     }));
     // 身上贴着每根胶囊的那些点，比标准身材往外挪了多少。挪得多的说话份量重，头发才不会陷进最鼓的那块
-    const sum = BLOCKS.map(() => [0, 0]);
-    for (const name of ['shirt', 'skin']) {
+    const sum = this.blocks.map(() => [0, 0]);
+    if (this.blocks === BLOCKS) for (const name of ['shirt', 'skin']) {
       const g = shaped.get(name);
       if (!g) continue;
       const from = g.attributes.still.array, to = g.attributes.position.array;
@@ -200,14 +207,14 @@ export class Hair {
         }
       }
     }
-    this.thick = BLOCKS.map((b, i) => (i ? b[8] + (sum[i][1] ? sum[i][0] / sum[i][1] : 0) : b[8] * skull.scale));
+    this.thick = this.blocks.map((b, i) => (i ? b[8] + (sum[i][1] ? sum[i][0] / sum[i][1] : 0) : b[8] * skull.scale));
   }
 
   /** 第一人称：不画，只留影子 */
   show(hidden: THREE.Material | null) {
     this.hidden = hidden;
     for (const m of this.meshes) {
-      m.mesh.material = hidden ?? this.skin;
+      m.mesh.material = hidden ?? m.own;
       m.ink.visible = !hidden;
     }
   }
@@ -224,7 +231,7 @@ export class Hair {
     this.gauge();
     for (const { still } of this.chains) {
       still.fresh = true;
-      swing(still, this.frame, this.caps, BLOCKS.length, 0);
+      swing(still, this.frame, this.caps, this.blocks.length, 0);
     }
     this.place(true);
   }
@@ -233,7 +240,7 @@ export class Hair {
   sway(dt: number) {
     if (!this.chains.length) return;
     this.gauge();
-    for (const c of this.chains) swing(c.strand, this.frame, this.caps, BLOCKS.length, dt);
+    for (const c of this.chains) swing(c.strand, this.frame, this.caps, this.blocks.length, dt);
     this.place();
   }
 
@@ -243,7 +250,7 @@ export class Hair {
     m0.compose(this.head.position, this.head.quaternion, v0.set(1, 1, 1)).premultiply(root.matrix);
     const e = m0.elements;
     for (let k = 0; k < 4; k++) for (let j = 0; j < 3; j++) this.frame[k * 3 + j] = e[k * 4 + j];
-    for (let i = 0; i < BLOCKS.length; i++) {
+    for (let i = 0; i < this.blocks.length; i++) {
       for (let k = 0; k < 2; k++) {
         const { bone, at } = this.ends[i][k];
         v0.copy(at).applyQuaternion(rot[bone]).add(pos[bone]).applyMatrix4(root.matrix).toArray(this.caps, i * CAPSULE + k * 3);

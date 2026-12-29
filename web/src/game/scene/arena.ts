@@ -6,14 +6,18 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURT, netHeight } from '../physics.ts';
 import { RIVALS } from '../rivals.ts';
+import { POP } from '../style.ts';
+import { DUSK, GROUND, NEON, REFLECT, strips, windows } from './neon.ts';
 
 export const PALETTE = {
   ink: '#17140f', cream: '#f5f0e6', lime: '#d4f33f', lavender: '#c8beff', peach: '#ffc98f', pink: '#ffb3cf', sky: '#a8d8ff', butter: '#ffe36e', mint: '#9fe8c3',
 };
 
-const SKINS = ['#f6d3b8', '#eab78f', '#d39a6a', '#b07646', '#8a5631', '#5f3a22'];
-const HAIRS = ['#1b1512', '#2a1c14', '#4a2f1d', '#7a4b2a', '#b98a4e', '#8f8a85'];
-const PLAIN = ['#f5f0e6', '#d8d2ea', '#8d84c4', '#5b5399', '#3d3a5e', '#2c2a40', '#6f7fae', '#b9a6c9'];
+const SKINS = POP ? DUSK.skins : ['#f6d3b8', '#eab78f', '#d39a6a', '#b07646', '#8a5631', '#5f3a22'];
+const HAIRS = POP ? DUSK.hairs : ['#1b1512', '#2a1c14', '#4a2f1d', '#7a4b2a', '#b98a4e', '#8f8a85'];
+const PLAIN = POP ? DUSK.plain : ['#f5f0e6', '#d8d2ea', '#8d84c4', '#5b5399', '#3d3a5e', '#2c2a40', '#6f7fae', '#b9a6c9'];
+/** 看台几排：霓虹场馆只留四排，后面露出窗外的夜景 */
+const ROWS = POP ? 4 : 9;
 
 const FONT = '900 100px "Nunito Variable", Nunito, ui-rounded, system-ui, sans-serif';
 
@@ -52,7 +56,7 @@ function pooled<T extends THREE.Material>(material: T, reach = 1): T {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace(
       '#include <opaque_fragment>',
       `float away = length(max(abs(vPlace.xz) - vec2(4.3, 8.4), 0.)) * ${(0.15 / reach).toFixed(3)} + max(vPlace.y - 1.2, 0.) * ${(0.17 / reach).toFixed(3)};
-      outgoingLight *= mix(vec3(.13, .11, .27), vec3(1.), exp(-away));
+      outgoingLight *= mix(${POP ? 'vec3(.34, .24, .52)' : 'vec3(.13, .11, .27)'}, vec3(1.), exp(-away));
       #include <opaque_fragment>`,
     );
   };
@@ -92,15 +96,15 @@ function floor() {
         vec2 g = vGround.xz;
         vec2 a = abs(g);
         float wx = max(fwidth(g.x), 1e-4), wz = max(fwidth(g.y), 1e-4);
-        vec3 court = vec3(.030, .335, .190);
-        vec3 apron = vec3(.016, .195, .125);
-        vec3 hall = vec3(.034, .028, .085);
+        vec3 court = ${POP ? GROUND.court : 'vec3(.030, .335, .190)'};
+        vec3 apron = ${POP ? GROUND.apron : 'vec3(.016, .195, .125)'};
+        vec3 hall = ${POP ? GROUND.hall : 'vec3(.034, .028, .085)'};
         float e = roundBox(g, vec2(4.35, 8.3), .12);
         float we = max(fwidth(e), 1e-4);
         vec3 c = mix(apron, court, band(a.x, -1., 3.05, wx) * band(a.y, -1., 6.7, wz));
         // 外圈一道墨线、一道奶白边，像贴纸的边
-        c = mix(vec3(.88, .84, .76), c, clamp(.5 - (e + .07) / we, 0., 1.));
-        c = mix(vec3(.010, .008, .006), c, clamp(.5 - e / we, 0., 1.));
+${POP ? '' : `c = mix(vec3(.88, .84, .76), c, clamp(.5 - (e + .07) / we, 0., 1.));
+        c = mix(vec3(.010, .008, .006), c, clamp(.5 - e / we, 0., 1.));`}
         vec3 far = mix(hall, hall * 1.5, step(.5, fract(floor(g.x / .9) * .5 + floor(g.y / .9) * .5)) * .55);
         c = mix(far, c, clamp(.5 - (e - .055) / we, 0., 1.));
         // 场地线：全部 4 厘米宽
@@ -140,7 +144,8 @@ function floor() {
         float dz = (fract(up.y / 1.75) - .5) * 1.75;
         glow *= .55 + .45 * exp(-dz * dz / .4);
         float graze = .045 + .955 * pow(1. - toEye.y, 5.);
-        totalEmissiveRadiance += vec3(1., .96, .86) * glow * graze * 1.15 * (1. - .35 * rub);`,
+        totalEmissiveRadiance += ${POP ? 'vec3(1., .16, .70)' : 'vec3(1., .96, .86)'} * glow * graze * ${POP ? '.9' : '1.15'} * (1. - .35 * rub);
+${POP ? REFLECT : ''}`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(.36 + .16 * noise(vGround.xz * 6.) + .2 * gScuff + smoothstep(8., 11., length(vGround.xz)) * .3, .05, 1.);');
   };
@@ -198,7 +203,7 @@ export class Net {
       band.castShadow = z > 0;
       group.add(band);
     }
-    const post = new THREE.MeshStandardMaterial({ color: PALETTE.lime, roughness: 0.35 });
+    const post = new THREE.MeshStandardMaterial({ color: POP ? NEON.lime : PALETTE.lime, roughness: 0.35, emissive: NEON.lime, emissiveIntensity: POP ? 0.35 : 0 });
     const base = new THREE.MeshStandardMaterial({ color: PALETTE.ink, roughness: 0.5 });
     for (const s of [-1, 1]) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 1.56, 16), post);
@@ -275,6 +280,14 @@ function boards(accent: string) {
     };
   };
   // 从球员背后看过去：边裁挡住 ±2.4 到 3，裁判椅挡住左边 −4 附近，发球裁判挡住右边 −2 附近，字都让开
+  if (POP) {
+    const words: [string, number][] = [['badie', 0], ['badie.rsvp', -4.52], ['badie.rsvp', 4.52]];
+    strip(12.1, NEON.panel, '#c58cff', words, 0, -9.7, 0);
+    strip(12.1, NEON.panel, '#c58cff', words, 0, 9.7, Math.PI);
+    strip(19.3, NEON.panel, '#c58cff', [['badie.rsvp', -5], ['find your court', 0.3], ['badie.rsvp', 7]], -6.1, 0, Math.PI / 2);
+    strip(19.3, NEON.panel, '#c58cff', [['put your name down', -5.35], ['badie.rsvp', 0.35], ['put your name down', 5.35]], 6.1, 0, -Math.PI / 2);
+    return { group, wear: () => {}, lit };
+  }
   const wear = strip(12.1, PALETTE.ink, accent, [['badie', 0], ['badie.rsvp', -4.52], ['badie.rsvp', 4.3]], 0, -9.7, 0);
   strip(12.1, PALETTE.ink, PALETTE.lime, [['badie', 0], ['badie.rsvp', -4.52], ['badie.rsvp', 4.52]], 0, 9.7, Math.PI);
   strip(19.3, PALETTE.lavender, PALETTE.ink, [['badie.rsvp', -5], ['find your court', 0.3], ['badie.rsvp', 7]], -6.1, 0, Math.PI / 2);
@@ -298,11 +311,11 @@ export class Stands {
   lit: THREE.MeshStandardMaterial[] = [];
 
   constructor(fan: THREE.BufferGeometry, detail: number, accent: string) {
-    const rows = 9;
+    const rows = ROWS;
     const step = { up: 0.42, back: 0.82 };
-    const concrete = pooled(new THREE.MeshStandardMaterial({ color: '#3a3266', roughness: 0.95 }));
+    const concrete = pooled(new THREE.MeshStandardMaterial({ color: POP ? '#3a1c78' : '#3a3266', roughness: 0.95 }));
     // 每排台阶一道浅边，看台的形状一眼就清楚
-    const nose = pooled(new THREE.MeshStandardMaterial({ color: '#a99fe0', roughness: 0.8 }));
+    const nose = pooled(new THREE.MeshStandardMaterial({ color: POP ? '#6a3cc0' : '#a99fe0', roughness: 0.8 }));
     const rail = pooled(new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.6 }), 2);
     const seatG = new THREE.BoxGeometry(0.46, 0.07, 0.42);
     const backG = new THREE.BoxGeometry(0.46, 0.42, 0.06);
@@ -354,7 +367,7 @@ export class Stands {
       seats.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + 0.4, p.z), q, one));
       backs.setMatrixAt(i, m.compose(new THREE.Vector3(p.x - fx * 0.22, p.y + 0.66, p.z - fz * 0.22), q, one));
       // 座椅两种蓝紫，远看是一片，不抢球
-      color.set((Math.floor(i / 7) + Math.floor(p.y * 2)) % 5 === 0 ? '#6d62c9' : '#4b4391');
+      color.set((Math.floor(i / 7) + Math.floor(p.y * 2)) % 5 === 0 ? (POP ? '#4c2a9c' : '#6d62c9') : POP ? '#371d7c' : '#4b4391');
       seats.setColorAt(i, color);
       backs.setColorAt(i, color);
     });
@@ -488,9 +501,10 @@ export class Stands {
 
   /** 换对手：对面那头的球迷换成他的颜色 */
   wear(accent: string) {
-    const lime = new THREE.Color(PALETTE.lime);
-    const theirs = new THREE.Color(accent);
-    for (let i = 0; i < this.all; i++) if (this.side[i]) this.fans.setColorAt(i, this.side[i] === 1 ? lime : theirs);
+    const lime = new THREE.Color(POP ? NEON.pink : PALETTE.lime);
+    const theirs = new THREE.Color(POP ? NEON.cyan : accent);
+    const shirts = POP ? [new THREE.Color(NEON.ours), new THREE.Color(NEON.theirs)] : [lime, theirs];
+    for (let i = 0; i < this.all; i++) if (this.side[i]) this.fans.setColorAt(i, shirts[this.side[i] - 1]);
     this.holders.forEach((who, k) => {
       for (const s of [0, 1]) this.sticks.setColorAt(k * 2 + s, this.side[who] === 1 ? lime : theirs);
     });
@@ -552,7 +566,7 @@ function roof() {
   const q = new THREE.Quaternion();
   bars.forEach(([x, y, z, sx, sy, sz, r], i) => beams.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(new THREE.Euler(0, 0, r)), new THREE.Vector3(sx, sy, sz))));
   group.add(beams);
-  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.05, 2.8), toneMapped: true });
+  const lamp = new THREE.MeshBasicMaterial({ color: POP ? new THREE.Color(2.1, 0.55, 2.4) : new THREE.Color(3.2, 3.05, 2.8), toneMapped: true });
   const frame = new THREE.MeshBasicMaterial({ color: '#0a0812' });
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.04, 0.95), lamp, 28);
   const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1.12, 0.12, 1.12), frame, 28);
@@ -582,7 +596,7 @@ function haze() {
         float lamps = .72 + .28 * cos((vUv.x * 14. - .5) * 6.2832);
         float down = pow(vUv.y, 1.9);
         float facing = abs(dot(normalize(vN), normalize(vView)));
-        gl_FragColor = vec4(vec3(1., .95, .84) * ends * mix(1., lamps, vUv.y) * down * facing * .13, 1.);
+        gl_FragColor = vec4(${POP ? 'vec3(.62, .20, .95)' : 'vec3(1., .95, .84)'} * ends * mix(1., lamps, vUv.y) * down * facing * .13, 1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -813,7 +827,7 @@ function judges(fan: THREE.BufferGeometry) {
   g.deleteAttribute('skinWeight');
   const kind = g.getAttribute('color');
   const tint = new Float32Array(kind.count * 3);
-  const wear = ['#1d1a33', '#ff9a52', '#d39a6a', '#1f1713'].map((c) => new THREE.Color(c));
+  const wear = (POP ? ['#1d1145', '#7b4fd6', '#c98a8f', '#1c0b38'] : ['#1d1a33', '#ff9a52', '#d39a6a', '#1f1713']).map((c) => new THREE.Color(c));
   for (let i = 0; i < kind.count; i++) wear[Math.round(kind.getX(i) * 3)].toArray(tint, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
   const body = pooled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), 2.4);
@@ -957,6 +971,8 @@ export function buildArena(renderer: THREE.WebGLRenderer, fan: THREE.BufferGeome
     around.wear(color);
     bags.wear(color);
   };
+  if (POP) group.add(windows({ x: 8.1 + ROWS * 0.82 + 0.5, z: 11.6 + ROWS * 0.82 + 0.5 }, 1.15 + ROWS * 0.42 + 0.5), strips(ROWS));
+  if (POP) screen.mesh.position.set(0, 9.4, -15.1);
   group.add(officials, floor(), net.group, around.group, stands.group, lamps, haze(), walls(), screen.mesh, screen.banners.group, screen.pennants.group, umpire, bags.group);
   for (const g of [officials, lamps, umpire]) bake(g);
   void COURT;
@@ -983,7 +999,7 @@ export function reflect(renderer: THREE.WebGLRenderer) {
   const mirror = roof();
   mirror.position.y = -5;
   sky.add(mirror, walls());
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(46, 52), new THREE.MeshBasicMaterial({ color: '#1c5c42' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(46, 52), new THREE.MeshBasicMaterial({ color: POP ? '#14507c' : '#1c5c42' }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -1.6;
   sky.add(ground);

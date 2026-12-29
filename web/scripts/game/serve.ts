@@ -5,7 +5,7 @@ import { RIVALS } from '../../src/game/rivals';
 import { Match, learn } from '../../src/game/match';
 
 learn(RIVALS);
-const [asset, library] = await Promise.all([loadAthlete('/game/athlete.bin'), loadMoves('/game/moves.bin')]);
+const [asset, library] = await Promise.all([loadAthlete(new URLSearchParams(location.search).get('look') === 'pop' ? '/game/pop/athlete.bin' : '/game/athlete.bin'), loadMoves('/game/moves.bin')]);
 const off: number[] = [];
 const ball: number[] = [];
 const bad: string[] = [];

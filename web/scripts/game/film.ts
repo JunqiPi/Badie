@@ -1,0 +1,51 @@
+// 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
+import { Match, learn } from '../../src/game/match.ts';
+import { RIVALS } from '../../src/game/rivals.ts';
+import { Stage } from '../../src/game/scene/stage.ts';
+import type { View } from '../../src/game/scene/stage.ts';
+
+const q = new URLSearchParams(location.search);
+const num = (k: string, d: number) => Number(q.get(k) ?? d);
+// 固定的随机数：同一个 seed 每次都是同一局
+let s = num('seed', 1) >>> 0;
+Math.random = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const [w, h] = [num('w', 720), num('h', 1280)];
+let clock = 0;
+const hits: string[] = [];
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+canvas.style.width = `${w}px`;
+canvas.style.height = `${h}px`;
+const stage = new Stage(canvas, { calm: true, quality: 1, onEvent: (e) => { if (e.type === 'hit') hits.push(`${clock.toFixed(1)} ${e.side === 1 ? '自己' : '对面'} ${JSON.stringify(e).slice(0, 160)}`); } });
+await stage.load('/game/', '#ff5fa8');
+const [a, b] = [RIVALS[num('foe', 8)], RIVALS[num('me', 7)]];
+learn([a, b]);
+const match = new Match(a, { demo: b, target: 11 });
+stage.resize(w, h);
+stage.play(match, a, (q.get('view') ?? 'behind') as View, 'You');
+const step = 1 / num('fps', 30);
+for (let i = 0; i < num('skip', 0) / step; i++, clock += step) stage.tick(step);
+// find=smash：往后找自己这边第 nth 次这种球，记下时间
+let found = -1;
+if (q.has('find')) for (let left = num('nth', 1), i = 0; found < 0 && i < 200 / step; i++, clock += step) {
+  const was = hits.length;
+  stage.tick(step);
+  if (hits.slice(was).some((h) => h.includes('自己') && h.includes(`"stroke":"${q.get('find')}`)) && --left === 0) found = clock;
+}
+Object.assign(window, {
+  stage, match, hits, found,
+  next(n = 1) {
+    for (let i = 0; i < n; i++) stage.tick(step);
+    // near=角度：贴着自己这边的人拍，0 是正面，180 是背后
+    if (q.has('near')) {
+      const { x, y, z } = stage.me.at;
+      const a = (num('near', 180) * Math.PI) / 180;
+      stage.camera.fov = 30;
+      stage.camera.position.set(x - Math.sin(a) * num('far', 5), num('up', 1.5), z - Math.cos(a) * num('far', 5));
+      stage.camera.lookAt(x, y + 0.15, z);
+      stage.camera.updateProjectionMatrix();
+    }
+    stage.render();
+    return canvas.toDataURL('image/jpeg', 0.93);
+  },
+});
+document.title = 'ready';
