@@ -1,5 +1,5 @@
 // 球线和磅数。线决定偏哪一头，磅数决定“打准了赚多少、打偏了亏多少”：
-//   高磅：正中甜区更重、更准；打偏了又轻又飘，手上力气不够的人根本打不透
+//   高磅：正中甜区更重、更准；打偏了又轻又飘；手上力气越大赚得越多
 //   低磅：谁都打得动，打偏了也差不太多；打正了没有额外的加成
 // 24 磅的 House 就是没有任何加减，和没有球线这回事时一模一样。电脑对手都按它算。
 // 真实数据（docs/strings.md）里磅数对球速的影响比这小：这里按球员的体感放大，打偏的那一半有论文支持
@@ -71,11 +71,11 @@ const SWEET = 0.8;
 export function gain(bed: Bed, centre: number, strength: number) {
   const up = clamp((centre - SWEET) / (1 - SWEET));
   const down = clamp((SWEET - centre) / SWEET) ** 0.8;
-  // 硬邦邦的线要有力气才打得动：新手（力气 50）打准了也没有加成，力气 90 的人全拿
+  // 硬邦邦的线要有力气才打得透：打准了，新手（力气 50）只赚三分之一，力气 90 的人全拿
   const arm = clamp((strength - 0.72) / 0.28);
   const loss = 0.12 * (bed.miss - 1) * down;
   return bed.k > 0
-    ? 1 + bed.k * (0.11 * arm * up - 0.03 * (1 - arm) - 0.4 * bed.miss * down) - loss
+    ? 1 + bed.k * (0.11 * (0.35 + 0.65 * arm) * up - 0.4 * bed.miss * down) - loss
     : 1 + 0.1 * bed.k * (0.35 + 0.65 * arm) * (1 - 0.65 * down) - loss;
 }
 

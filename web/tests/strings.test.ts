@@ -62,8 +62,9 @@ test('30 磅：打准了明显更重，打偏了明显没力；26 磅两头都�
   }
 });
 
-test('没练出力气的人穿高磅占不到便宜，穿低磅不吃亏', () => {
-  assert.ok(smash(50, 1, { tension: 30 }) <= smash(50, 1, { tension: 24 }));
+test('没练出力气的人穿高磅打准了也赚，但是赚得少；穿低磅不吃亏', () => {
+  const more = (power: number) => smash(power, 1, { tension: 30 }) / smash(power, 1, { tension: 24 });
+  assert.ok(more(50) > 1.02 && more(50) < 1.04 && more(95) > 1.07, `${more(50)} ${more(95)}`);
   assert.ok(smash(50, 1, { tension: 20 }) > smash(50, 1, { tension: 24 }) * 0.96);
   assert.ok(smash(95, 1, { tension: 20 }) < smash(95, 1, { tension: 24 }) * 0.96);
 });
