@@ -18,12 +18,17 @@ concurrency:
   group: ios-game-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
-
 jobs:
-  simulator:
-    runs-on: xcode-27
+  build:
+    name: ${{ matrix.on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: simulator, file: xcode, sdk: iphonesimulator, mac: macos-latest }
+          # 上架要用 iOS 27 的 SDK，真机的包就用它编，编不过早知道
+          - { on: device, file: xcode-device, sdk: iphoneos, mac: xcode-27, xcode: /Applications/Xcode_27.1.app/Contents/Developer }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -34,17 +39,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release download ios-game-build -R "$GITHUB_REPOSITORY" -p xcode.tar.gz; then
-            tar xzf xcode.tar.gz && rm xcode.tar.gz && ls xcode && du -sh xcode
+          [ -z "${{ matrix.xcode }}" ] || echo "DEVELOPER_DIR=${{ matrix.xcode }}" >> "$GITHUB_ENV"
+          if gh release download ios-game-build -R "$GITHUB_REPOSITORY" -p ${{ matrix.file }}.tar.gz; then
+            tar xzf ${{ matrix.file }}.tar.gz && rm ${{ matrix.file }}.tar.gz && mv ${{ matrix.file }} project && du -sh project
             echo have=true >> "$GITHUB_OUTPUT"
           else
             echo "::notice::没有等着编的工程，跳过"
           fi
 
       - name: Boot iPhone
-        if: steps.get.outputs.have
+        if: steps.get.outputs.have && matrix.on == 'simulator'
         run: |
-          xcodebuild -version
           PHONE=$(python3 Badie-iOS/scripts/pick_simulator.py)
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl boot "$PHONE"
@@ -52,30 +57,42 @@ jobs:
       - name: Build
         if: steps.get.outputs.have
         timeout-minutes: 45
-        working-directory: xcode
+        working-directory: project
         run: |
           # 从 Windows 上带过来的脚本和编译工具没有执行权限
           find . -name "*.sh" -exec chmod +x {} +
           [ -d Il2CppOutputProject/IL2CPP/build ] && chmod -R +x Il2CppOutputProject/IL2CPP/build
+          xcodebuild -version
+          TO="id=$PHONE"; [ ${{ matrix.on }} = simulator ] || TO="generic/platform=iOS"
           set +e
           xcodebuild build -project Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release \
-            -destination "id=$PHONE" -derivedDataPath ../build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > ../build.log 2>&1
+            -destination "$TO" -derivedDataPath ../build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > ../build.log 2>&1
           STATUS=$?
           echo "----- errors -----"
           grep -E "error:|Undefined symbols|referenced from|ld: " ../build.log | sort -u | head -80
           tail -8 ../build.log
           exit $STATUS
 
-      - name: Install
+      - name: What is in the app
         if: steps.get.outputs.have
         run: |
-          APP=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
-          echo "模拟器包：$(du -sh "$APP" | cut -f1)"; du -sh "$APP"/* "$APP"/Frameworks/*/* | sort -h | tail -12
+          APP=$(find build/Build/Products/Release-${{ matrix.sdk }} -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -qry app.zip Payload
+          echo "包：装好 $(du -sm "$APP" | cut -f1) MB，压缩后 $(du -sm app.zip | cut -f1) MB"
+          du -sh "$APP"/* "$APP"/Frameworks/*/* | sort -h | tail -12
+          # 用到的系统框架、要的权限：不该有广告、统计、定位、推送
+          find "$APP" -name UnityFramework -type f -exec otool -L {} + | grep -o "[A-Za-z]*\.framework" | sort -u | tr '\n' ' '; echo
+          plutil -p "$APP/Info.plist" | grep -E "UsageDescription|MinimumOS|MinimumFrame|DTXcode|DTSDKName" || true
+
+      - name: Install
+        if: steps.get.outputs.have && matrix.on == 'simulator'
+        run: |
           xcrun simctl bootstatus "$PHONE" -b | tail -1
           xcrun simctl install "$PHONE" "$APP"
 
       - name: Play
-        if: steps.get.outputs.have
+        if: steps.get.outputs.have && matrix.on == 'simulator'
         timeout-minutes: 25
         run: |
           # 模拟器用的是 Mac 的显卡，帧数不代表真机
@@ -89,7 +106,7 @@ jobs:
           [ ! -e bad ] || { echo "有问题的：$(tr '\n' ' ' < bad)"; exit 1; }
 
       - name: System log
-        if: always() && steps.get.outputs.have
+        if: always() && steps.get.outputs.have && matrix.on == 'simulator'
         run: |
           xcrun simctl spawn "$PHONE" log show --last 25m --style compact --predicate 'senderImagePath CONTAINS "UnityFramework" OR (processImagePath CONTAINS "Containers/Bundle" AND (messageType == error OR messageType == fault))' > out/system.log 2>&1 || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
@@ -98,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.get.outputs.have
         with:
-          name: iphone-game
+          name: iphone-game-${{ matrix.on }}
           path: |
             out
             build.log
