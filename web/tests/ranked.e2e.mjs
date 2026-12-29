@@ -1,6 +1,7 @@
 // 排位端到端：真的网页、真的数据库。登录后找得到小游戏 → 等 8 秒 → 和分数相近的玩家的克隆体开打（写明是克隆体）→
 // 中途走了算输 → 刚按取消就配上的不算 → 附近没有玩家就和电脑对手打 → 拦不到人也不会一直等。
-// 两个真人：配上 → 说一句 → 一个人刷新网页接着打 → 一个人走了，另一个赢 → 上了周榜、看得到名片和战绩 → 和名片上的人的克隆体打着玩，不算排位
+// 两个真人：配上 → 说一句 → 一个人刷新网页接着打 → 一个人走了，另一个赢 → 上了周榜、看得到名片和战绩 → 和名片上的人的克隆体打着玩，不算排位。
+// 普通对战：两个真人配上，一个人走了算另一个赢，分数都不动
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -46,10 +47,10 @@ async function visit(who, wire) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && /Content Security Policy/i.test(m.text()) && errors.push(m.text()));
   await page.goto(`${base}/arena/?ranked`);
-  await page.getByRole('heading', { name: 'Ranked' }).waitFor({ timeout: SLOW });
+  await page.getByRole('heading', { name: 'Online' }).waitFor({ timeout: SLOW });
   return { page, context };
 }
-const find = (page) => page.getByRole('button', { name: 'Find an opponent' });
+const find = (page, way = 'Ranked') => page.locator('.game-rank').getByRole('button', { name: way, exact: true });
 const leave = async (page) => {
   await page.getByRole('button', { name: /^(Pause|Menu)$/ }).click();
   await page.getByRole('button', { name: 'Change players' }).click();
@@ -213,6 +214,28 @@ try {
     await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Cat' }).waitFor({ timeout: SLOW });
     assert.equal(await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Dan' }).count(), 0);
     await Promise.all([c.context.close(), d.context.close()]);
+  }
+
+  // 普通对战：不算分
+  {
+    const eve = await person('Rank Eve', BASE + 30_000, { outfit: FACE });
+    const fay = await person('Rank Fay', BASE + 30_010, { outfit: FACE });
+    const wire = relay();
+    const [e, f] = [await visit(eve, wire), await visit(fay, wire)];
+    await Promise.all([e, f].map(({ page }) => find(page, 'Quick match').click()));
+    await Promise.all([e, f].map(({ page }) => page.getByRole('button', { name: /^(Pause|Menu)$/ }).waitFor({ timeout: SLOW })));
+    await Promise.all([e, f].map(({ page }) => page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => {})));
+    await e.page.locator('.game-board').getByText('Rank Fay').waitFor();
+    sql(`update public.game_duels set created_at = created_at - interval '1 minute' where '${eve.id}' in (a, b)`);
+    await leave(f.page);
+    await e.page.getByText('Quick matches don’t change your level.').waitFor({ timeout: SLOW });
+    await e.page.getByRole('button', { name: 'Find the next opponent' }).waitFor();
+    const both = () => JSON.parse(sql(`select to_jsonb(d) from public.game_duels d where '${eve.id}' in (a, b)`));
+    for (let i = 0; i < 40 && !both().settled_at; i++) await new Promise((r) => setTimeout(r, 250));
+    const { casual, bot, winner, a_change, b_change } = both();
+    assert.deepEqual([casual, bot, winner, a_change, b_change], [true, false, eve.id, 0, 0]);
+    assert.equal(sql(`select string_agg(rating || '/' || wins || '/' || losses, ' ' order by rating) from public.game_ladder where user_id in ('${eve.id}', '${fay.id}')`), `${BASE + 30_000}/0/0 ${BASE + 30_010}/0/0`);
+    await Promise.all([e.context.close(), f.context.close()]);
   }
 
   assert.deepEqual(errors, []);

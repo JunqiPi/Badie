@@ -30,7 +30,7 @@ const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', l
 export const owns = (save: GameSave | null, kind: Kind, id: string) =>
   LISTS[kind].find((x) => x.id === id)?.price === 0 || Boolean(save?.owned.includes(itemId(kind, id)));
 
-export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, first, onStrings, onFace, onFriend, onRanked, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
+export function Locker({ outfit, trying, target, save, points, signedIn, onLook, onTry, onWear, onTarget, onBuy, onTrain, shop, richest, onPlay, first, onStrings, onFace, onOnline, onTraining, onCup, standing, onClose, rival, beaten, onRival }: {
   /** 真正穿着的 */
   outfit: Outfit;
   /** 正在看的那一身（可能还没买） */
@@ -56,8 +56,8 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
   /** 去换线 */
   onStrings: () => void;
   onFace: () => void;
-  onFriend: () => void;
-  onRanked: () => void;
+  /** 普通对战、排位、和朋友打 */
+  onOnline: () => void;
   onTraining: () => void;
   onCup: () => void;
   standing: Standing | null;
@@ -291,10 +291,9 @@ export function Locker({ outfit, trying, target, save, points, signedIn, onLook,
         </div>
         <button type="button" onClick={onTraining} className="button button-quiet min-w-0 px-3! max-lg:flex-1 lg:px-5!"><Icon name="challenge" className="size-5 shrink-0" /><span className="truncate">{t('Training')}</span></button>
         <button type="button" data-icon onClick={onCup} aria-label={t('Tournament')} className="button button-quiet px-3! lg:px-5!"><Icon name="trophy" className="size-5 shrink-0" /><span className="max-lg:hidden">{t('Tournament')}</span></button>
-        <button type="button" data-icon onClick={onFriend} aria-label={t('Play a friend')} className="button button-quiet px-3! lg:px-5!"><Icon name="users" className="size-5 shrink-0" /><span className="max-lg:hidden">{t('Play a friend')}</span></button>
       </div>
       <div className="flex gap-2 lg:contents">
-        <button type="button" onClick={onRanked} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="trophy" className="size-5 shrink-0" />}{t('Ranked')}</button>
+        <button type="button" onClick={onOnline} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="globe" className="size-5 shrink-0" />}{t('Online')}</button>
         <button type="button" autoFocus onClick={() => onPlay(rival)} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Play {name}', { name: personName(rival.name) })}</span></button>
       </div>
     </div>

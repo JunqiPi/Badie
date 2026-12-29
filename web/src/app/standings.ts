@@ -1,4 +1,4 @@
-// 排位：我的分数、找对手、报比分、排行榜。规则都在数据库（supabase/migrations/…_game_ladder.sql），这里只负责问
+// 普通对战和排位：我的分数、找对手、报比分、排行榜。规则都在数据库（supabase/migrations/…_game_ladder.sql、…_game_casual.sql），这里只负责问
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Habit } from '../game/clone';
@@ -16,6 +16,8 @@ export interface Standing {
   /** 第几名；还没有分数是空 */
   rank: number | null;
 }
+/** 和生人打：casual 普通对战，不算分；ranked 排位。分开配对 */
+export type Way = 'casual' | 'ranked';
 /** 配上的真人：两边进同一个房间 */
 export interface Duel {
   duel: string;
@@ -23,9 +25,11 @@ export interface Duel {
   host: boolean;
   name: string;
   theirs: Standing;
+  /** 普通对战 */
+  casual?: boolean;
 }
 /** 没有真人：别的玩家的克隆体，或者球馆里的电脑对手（house 是几级，1–15） */
-export type Stand = { duel: string; house: number } | { duel: string; name: string; theirs: Standing; clone: { outfit: Partial<Outfit>; trained: Trained; habit: Partial<Habit> } };
+export type Stand = { duel: string; house: number; casual?: boolean } | { duel: string; casual?: boolean; name: string; theirs: Standing; clone: { outfit: Partial<Outfit>; trained: Trained; habit: Partial<Habit> } };
 export type BoardKind = 'week' | 'all' | 'friends';
 export interface Row {
   rank: number;
@@ -155,7 +159,7 @@ export function useLadder(signedIn: boolean) {
     void supabase?.rpc('game_unseek').then(() => {});
   }, []);
   /** 每 2 秒问一次有没有人，满 8 秒就给一个克隆体或电脑对手。找到了就回调一次；出错返回错误文字 */
-  const seek = useCallback((found: (d: Duel | Stand) => void, wrong: (text: string) => void) => {
+  const seek = useCallback((way: Way, found: (d: Duel | Stand) => void, wrong: (text: string) => void) => {
     if (!supabase) return wrong(problem({ message: '' }));
     const client = supabase;
     const mine = (ask.current = performance.now());
@@ -164,7 +168,7 @@ export function useLadder(signedIn: boolean) {
     let missed = 0;
     const next = async () => {
       if (ask.current !== mine) return;
-      const { data, error } = await client.rpc('game_seek', { p_bot: true });
+      const { data, error } = await client.rpc('game_seek', way === 'casual' ? { p_bot: true, p_casual: true } : { p_bot: true });
       if (ask.current !== mine) {
         // 刚按了取消就配上了：马上退掉，不算输赢，也不让对方干等
         if (data?.duel) void client.rpc('game_duel_end', { p_duel: data.duel, p_how: 'i_left', p_mine: 0, p_theirs: 0 }).then(() => {});

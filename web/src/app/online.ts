@@ -73,8 +73,8 @@ export interface Seat {
   id: string;
   /** 最后一次还在的时候 */
   at: number;
-  /** 排位的那一场 */
-  duel?: { duel: string; name: string; level: number };
+  /** 排位、普通对战的那一场 */
+  duel?: { duel: string; name: string; level: number; casual?: boolean };
 }
 const SEAT = 'badie-seat';
 const sit = (s: Seat | null) => {

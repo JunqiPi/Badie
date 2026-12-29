@@ -1,4 +1,4 @@
-// 排位那一页：我几级、找对手、三张榜（这周、总榜、球友）。点榜上的人看名片，还能和他的克隆体打一局
+// 联机那一页：普通对战、排位、和朋友打三个入口，下面三张榜（这周、总榜、球友）。点榜上的人看名片，还能和他的克隆体打一局
 
 import { useEffect, useState } from 'react';
 import type { Habit } from '../game/clone';
@@ -9,7 +9,7 @@ import { HudButton, personName } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 import { signInFirst } from './Shell';
-import { type Board, type BoardKind, type Card, loadBoard, loadCard, loadHistory, type Past, type Prize, type Row, type Standing, STEP, toNext } from './standings';
+import { type Board, type BoardKind, type Card, loadBoard, loadCard, loadHistory, type Past, type Prize, type Row, type Standing, STEP, toNext, type Way } from './standings';
 
 /** 一到九级的颜色：越往上越亮，九级是墨底荧光字 */
 const TINT = ['#ffffff', '#9fe8c3', '#a8d8ff', '#c8beff', '#ffb3cf', '#ffc98f', '#ffe36e', '#d4f33f', '#17140f'];
@@ -42,9 +42,11 @@ const Medal = ({ place, className = 'size-6' }: { place: number; className?: str
   <span aria-label={t('#{n} last week', { n: place })} title={t('#{n} last week', { n: place })} className={`grid shrink-0 place-items-center rounded-full border-2 border-stroke text-[0.6875rem] font-black text-on-accent tabular-nums ${className}`} style={{ background: METAL[place - 1] }}>{place}</span>
 );
 
-export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize, onSeek, onStop, onClose, onLook, onClone }: {
+export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, prize, onSeek, onFriend, onStop, onClose, onLook, onClone }: {
   standing: Standing | null;
   signedIn: boolean;
+  /** 正在找的是哪一种 */
+  way: Way;
   /** 找了几秒了；null = 没在找 */
   seeking: number | null;
   /** 配上的人的名字：正在等两边连上 */
@@ -54,7 +56,8 @@ export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize,
   wrong: string;
   /** 上周得了奖 */
   prize: Prize | null;
-  onSeek: () => void;
+  onSeek: (way: Way) => void;
+  onFriend: () => void;
   onStop: () => void;
   onClose: () => void;
   /** 看谁的名片，画面里就站着谁；null = 换回自己 */
@@ -99,6 +102,7 @@ export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize,
       </button>
     </li>
   );
+  const friend = <button type="button" onClick={onFriend} className="button button-quiet min-w-0 px-2!"><Icon name="users" className="size-5 shrink-0" /><span className="leading-tight">{t('Play a friend')}</span></button>;
   const days = board ? Math.max(1, Math.ceil((Date.parse(board.ends) - Date.now()) / 86_400_000)) : 0;
   const mine = board && [...board.rows, ...board.near].find((r) => r.me);
 
@@ -109,13 +113,13 @@ export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize,
         {who ? <PlayerCard card={who} onClone={() => onClone(who)} /> : (
           <>
             <div className="game-rank-me grid gap-3">
-              <h2 id="ladder" className="text-title3">{t('Ranked')}</h2>
+              <h2 id="ladder" className="text-title3">{busy ? t(way === 'casual' ? 'Quick match' : 'Ranked') : t('Online')}</h2>
               {prize && !busy && (
                 <p role="status" className="flex items-center gap-2.5 rounded-2xl border-2 border-stroke bg-butter px-3 py-2 text-subhead font-bold text-on-accent">
                   <Medal place={prize.place} className="size-8 text-subhead" /><span className="flex-1">{t('You finished #{n} last week.', { n: prize.place })}</span><span className="chip gap-1 bg-surface tabular-nums"><Icon name="coins" className="size-4" />+{prize.points}</span>
                 </p>
               )}
-              {signedIn && standing && <Climb s={standing} />}
+              {signedIn && standing && !(busy && way === 'casual') && <Climb s={standing} />}
               {found !== null ? (
                 <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-lime px-3.5 py-3 font-bold text-on-accent"><Spin />{back ? t('Getting you back to {name}…', { name: found }) : t('Found {name}. Connecting…', { name: found })}</p>
               ) : seeking !== null ? (
@@ -127,11 +131,18 @@ export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize,
               ) : signedIn ? (
                 <div className="grid gap-2">
                   {wrong && <p role="alert" className="text-footnote font-bold text-danger">{wrong}</p>}
-                  <button type="button" autoFocus onClick={onSeek} className="button button-lg w-full"><Icon name="bolt" className="size-5" />{t('Find an opponent')}</button>
-                  <p className="text-footnote text-ink-secondary">{t('First to 11. Both players are evened out to the same overall.')}</p>
+                  <button type="button" autoFocus onClick={() => onSeek('casual')} className="button button-lg w-full"><Icon name="bolt" className="size-5" />{t('Quick match')}</button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => onSeek('ranked')} className="button min-w-0 bg-butter! px-2! text-on-accent!"><Icon name="trophy" className="size-5 shrink-0" /><span className="leading-tight">{t('Ranked')}</span></button>
+                    {friend}
+                  </div>
+                  <p className="text-footnote text-ink-secondary">{t('First to 11, evened out to the same overall. Quick matches don’t change your level.')}</p>
                 </div>
               ) : (
-                <a href={signInFirst('/arena/?ranked')} className="button button-lg w-full">{t('Sign in to play ranked')}</a>
+                <div className="grid gap-2">
+                  <a href={signInFirst('/arena/?online')} className="button button-lg w-full">{t('Sign in to play online')}</a>
+                  {friend}
+                </div>
               )}
             </div>
             {!busy && (
@@ -152,7 +163,7 @@ export function Ladder({ standing, signedIn, seeking, found, back, wrong, prize,
                     {board.near.map(line)}
                   </ol>
                 ) : kind === 'friends' && !signedIn ? (
-                  <a href={signInFirst('/arena/?ranked')} className="link min-h-11 self-start justify-self-center pt-3 text-footnote">{t('Sign in to see your friends')}</a>
+                  <a href={signInFirst('/arena/?online')} className="link min-h-11 self-start justify-self-center pt-3 text-footnote">{t('Sign in to see your friends')}</a>
                 ) : board && (
                   <p className="self-start rounded-2xl border-2 border-dashed border-divider px-3.5 py-4 text-center text-footnote text-ink-secondary">
                     {kind === 'week' ? t('Nobody has won this week. The top three get 600, 400 and 200 points.') : kind === 'all' ? t('Nobody is on the board yet. Win one and you’re first.') : t('None of your friends have played yet.')}

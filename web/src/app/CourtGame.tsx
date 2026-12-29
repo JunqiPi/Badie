@@ -26,7 +26,7 @@ import { counts } from './counts';
 import { CupCard, CupPage } from './Cup';
 import { type Kind, useGameSave } from './gameSave';
 import { Badge, Climb, Ladder } from './Ladder';
-import { type Card, type Duel, duelAgain, type Stand, type Standing, useLadder } from './standings';
+import { type Card, type Duel, duelAgain, type Stand, type Standing, useLadder, type Way } from './standings';
 import { Chatter, LINES } from './Chatter';
 import { FaceEditor } from './FaceEditor';
 import { cordOf, pitchOf, pounds } from '../game/strings';
@@ -142,7 +142,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (shop.seen) sound.current?.coins();
   }, [shop.seen]);
   /** 正在打的这一场排位；ended = 已经报过了 */
-  const ranked = useRef<{ duel: string; name: string; ended: boolean } | null>(null);
+  const ranked = useRef<{ duel: string; name: string; ended: boolean; way: Way } | null>(null);
+  /** 正在找、或者上一次找的是哪一种 */
+  const [way, setWay] = useState<Way>('casual');
   /** 正在打的这一场是哪一站锦标赛的；null = 不是 */
   const inCup = useRef<CupId | null>(null);
   /** 上一次看的那一站 */
@@ -601,12 +603,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (!('room' in d)) {
       // 没有真人：和克隆体、电脑对手打，马上开始
       const foe = 'clone' in d ? cloneOf({ name: d.name, level: d.theirs.level, rating: d.theirs.rating, ...d.clone, outfit: { ...OUTFIT, ...d.clone.outfit } }) : OPPONENTS[d.house - 1];
-      ranked.current = { duel: d.duel, name: foe.name, ended: false };
+      ranked.current = { duel: d.duel, name: foe.name, ended: false, way: d.casual ? 'casual' : 'ranked' };
       return start(foe, saved, undefined, true);
     }
     setMode('rank');
     setDuel({ found: d.name, wrong: '', back: Boolean(seat) });
-    const me = { duel: d.duel, name: d.name, ended: false };
+    const me = { duel: d.duel, name: d.name, ended: false, way: d.casual ? 'casual' as const : 'ranked' as const };
+    setWay(me.way);
     ranked.current = me;
     const live = () => ranked.current === me;
     const go = (f: Friend, now?: Going) => {
@@ -622,7 +625,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       r.quit();
       ranked.current = null;
       drop(d.duel, seat ? 'i_left' : 'they_left');
-      if (!seat) return search.current();
+      if (!seat) return search.current(me.way);
       setDuel({ found: null, wrong: t('{name} is no longer in the match.', { name: d.name }) });
     }, seat ? 9000 : 12000);
     const r: Room = new Room(d.room, d.host, { name: '', outfit: saved.outfit, target: 11 }, {
@@ -643,7 +646,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       },
       again: () => live() && setOnline((o) => o && { ...o, again: o.again === 'me' ? 'me' : 'them' }),
       full: () => {}, failed: () => {},
-    }, { seat, duel: { duel: d.duel, name: d.name, level: d.theirs.level } });
+    }, { seat, duel: { duel: d.duel, name: d.name, level: d.theirs.level, casual: d.casual } });
     room.current = r;
   }, [start, drop, ladder.end, hears]);
   /** 排位打完，和同一个人再来一场：两边都点了，服务器开新的一场 */
@@ -668,18 +671,20 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   };
   /** 和榜上那个人的克隆体打着玩：两边一样强，不动排位分 */
   const spar = (c: Card) => start(cloneOf({ name: c.name, level: c.level, rating: c.rating, habit: c.habit, trained: c.trained, outfit: { ...OUTFIT, ...c.outfit } }), loadProgress(), undefined, true);
-  const search = useRef(() => {});
-  search.current = () => {
+  const search = useRef<(which: Way) => void>(() => {});
+  search.current = (which) => {
+    setWay(which);
     setDuel({ found: null, wrong: '' });
     setMode('rank');
-    ladder.seek(duelWith, (wrong) => setDuel({ found: null, wrong }));
+    ladder.seek(which, duelWith, (wrong) => setDuel({ found: null, wrong }));
   };
-  const openRank = useCallback((now = false) => {
+  /** 联机那一页。now：一进去就接着找这一种的对手 */
+  const openRank = useCallback((now?: Way) => {
     lock();
     setDuel({ found: null, wrong: '' });
     setMode('rank');
     void ladder.refresh();
-    if (now) search.current();
+    if (now) search.current(now);
   }, [lock, ladder.refresh]);
 
   /** 训练：挑一项 */
@@ -796,10 +801,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     leaveSeat();
     if (seat?.duel) {
       lock();
-      duelWith({ duel: seat.duel.duel, room: seat.code, host: seat.host, name: seat.duel.name, theirs: { rating: 0, level: seat.duel.level, peak: 0, wins: 0, losses: 0, rank: null } }, seat);
+      duelWith({ duel: seat.duel.duel, room: seat.code, host: seat.host, name: seat.duel.name, casual: seat.duel.casual, theirs: { rating: 0, level: seat.duel.level, peak: 0, wins: 0, losses: 0, rank: null } }, seat);
     } else if (seat) void meet(seat.code, seat);
     else if (invited.current) void meet(invited.current);
-    else if (new URLSearchParams(location.search).has('ranked')) openRank();
+    else if (['online', 'ranked'].some((k) => new URLSearchParams(location.search).has(k))) openRank();
     else if (new URLSearchParams(location.search).has('training')) gym();
     else if (new URLSearchParams(location.search).has('tournament')) cups();
     else enter();
@@ -1538,7 +1543,7 @@ richest={richest}
             stage.current?.wear(o);
             if (stage.current?.detail === 'win') void stage.current.audition(o.win);
           }} onWear={wear} onTarget={(target) => keep({ ...progress, target })}
-          onBuy={buy} onTrain={account.train} shop={shop} first={strung ? 'racket' : undefined} onStrings={() => { setTrying(progress.outfit); setMode('string'); }} onFace={() => sculpt(false)} onRanked={() => openRank()} onTraining={gym} onCup={cups} standing={ladder.standing} onFriend={() => void meet(null)} onPlay={(r) => begin(r, progress)} onClose={quit}
+          onBuy={buy} onTrain={account.train} shop={shop} first={strung ? 'racket' : undefined} onStrings={() => { setTrying(progress.outfit); setMode('string'); }} onFace={() => sculpt(false)} onOnline={() => openRank()} onTraining={gym} onCup={cups} standing={ladder.standing} onPlay={(r) => begin(r, progress)} onClose={quit}
         />
       )}
       {mode === 'string' && (
@@ -1550,9 +1555,9 @@ richest={richest}
       )}
       {mode === 'rank' && (
         <Ladder
-          standing={ladder.standing} signedIn={account.signedIn} seeking={ladder.seeking} found={duel.found} back={Boolean(duel.back)} wrong={duel.wrong} prize={ladder.prize}
+          standing={ladder.standing} signedIn={account.signedIn} way={way} seeking={ladder.seeking} found={duel.found} back={Boolean(duel.back)} wrong={duel.wrong} prize={ladder.prize}
           onLook={show} onClone={spar}
-          onSeek={() => search.current()} onStop={ladder.stop}
+          onSeek={(which) => search.current(which)} onFriend={() => void meet(null)} onStop={ladder.stop}
           onClose={lock}
         />
       )}
@@ -1594,8 +1599,8 @@ richest={richest}
           ) : <Result
             rival={rival} next={next} victory={victory} score={score} best={best} progress={progress}
             onPlay={(r) => start(r, progress, undefined, Boolean(r.clone))} onLocker={lock} total={account.points}
-            online={online} onAgain={ranked.current ? () => openRank(true) : again} onMore={() => void onceMore()} onBoard={() => openRank()} onRose={() => sound.current?.rise()}
-            ranked={Boolean(ranked.current)} bot={!online} standing={ladder.standing} change={ladder.change} rose={ladder.rose}
+            online={online} onAgain={ranked.current ? () => openRank(ranked.current?.way ?? way) : again} onMore={() => void onceMore()} onBoard={() => openRank()} onRose={() => sound.current?.rise()}
+            ranked={Boolean(ranked.current)} casual={ranked.current?.way === 'casual'} bot={!online} standing={ladder.standing} change={ladder.change} rose={ladder.rose}
           />}
         </div>
       )}
@@ -1700,7 +1705,7 @@ async function tell(text: string) {
   }
 }
 
-function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain, onMore, onBoard, onRose, ranked, bot, standing, change, rose }: {
+function Result({ rival, next, victory, score, best, progress, onPlay, onLocker, total, online, onAgain, onMore, onBoard, onRose, ranked, casual, bot, standing, change, rose }: {
   rival: Rival;
   next: Rival;
   victory: boolean;
@@ -1712,13 +1717,16 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
   total: number;
   online: RoomState | null;
   onAgain: () => void;
-  /** 排位：和刚才的真人再来一场 */
+  /** 排位、普通对战：和刚才的真人再来一场 */
   onMore: () => void;
   /** 看排行榜 */
   onBoard: () => void;
   /** 升了一级：响一声 */
   onRose: () => void;
+  /** 服务器配的对手：排位，或者普通对战 */
   ranked: boolean;
+  /** 普通对战：不算分 */
+  casual: boolean;
   /** 对面是电脑：不用等对方报比分 */
   bot: boolean;
   standing: Standing | null;
@@ -1751,7 +1759,8 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
           </div>
           <p className="text-title font-black tabular-nums">{score[0]}–{score[1]}</p>
         </div>
-        {standing && (ranked || standing.rating > 0) && (ranked || (change ?? 0) > 0) && (
+        {casual && <p className="text-subhead font-bold text-ink-secondary">{t('Quick matches don’t change your level.')}</p>}
+        {!casual && standing && (ranked || standing.rating > 0) && (ranked || (change ?? 0) > 0) && (
           <div className="grid gap-2">
             <Climb s={standing} change={change} rose={rose} />
             {ranked && !bot && change === null && <p className="text-footnote text-ink-secondary">{alone ? t('If they don’t come back within a minute, the win is yours.') : t('Waiting for {name}’s result', { name: nameOf(rival) })}</p>}

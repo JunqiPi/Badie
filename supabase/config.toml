@@ -454,3 +454,7 @@ verify_jwt = false
 # 小游戏卖点数：买的人在函数里核对登录，Stripe 的通知核对签名（见 functions/game-points）
 [functions.game-points]
 verify_jwt = false
+
+# iPhone 游戏的内购：交易和通知都核对苹果的签名，点数加给交易里写着的人（见 functions/game-apple）
+[functions.game-apple]
+verify_jwt = false
