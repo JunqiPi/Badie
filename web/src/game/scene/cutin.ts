@@ -16,7 +16,7 @@ export const CUT = { smash: 0.85, save: 0.75, finish: 1.4 } as const satisfies R
 /** 色带往里斜多少（弧度）；界面上的字也按这个斜 */
 const TILT = 0.14;
 /** 摆在哪：中心离屏幕中线多高、半个带子多宽（都按屏幕高算）、从屏幕边往里伸多少（按屏幕宽算）。改了要一起改 global.css 的 .game-cut */
-export const PLACE = { wide: { up: 0.19, half: 0.098, long: 0.25 }, tall: { up: 0.272, half: 0.054, long: 0.54 }, flat: { up: 0.085, half: 0.1, long: 0.22 } };
+export const PLACE = { wide: { up: 0.19, half: 0.098, long: 0.28 }, tall: { up: 0.272, half: 0.054, long: 0.62 }, flat: { up: 0.085, half: 0.1, long: 0.26 } };
 
 const vertexShader = /* glsl */ `
 varying vec2 at;
