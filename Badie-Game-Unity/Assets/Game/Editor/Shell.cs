@@ -117,6 +117,7 @@ namespace Badie.Editor
             int frame;
             readonly Robot robot = new();
             Camera eye;
+            Reel reel;
 
             void Awake()
             {
@@ -133,6 +134,7 @@ namespace Badie.Editor
             {
                 frame++;
                 if (frame < 3 || Fit.Busy) return;
+                reel?.Step();
                 if (lesson is { } to)
                 {
                     // 新手关：走到这一步、画面停住，再等卡片滑到位
@@ -192,6 +194,10 @@ namespace Badie.Editor
                     case "marks":
                         (marks, left, auto) = (int.Parse(rest), 60, true);
                         break;
+                    // 录像：roll 名字 开始，cut 停；第一次 roll 之前先 sound，声音才有得录
+                    case "sound": reel ??= new Reel(); break;
+                    case "roll": (reel ??= new Reel()).Start($"{Arg("-out", "drive")}-{rest}", Arg("-ffmpeg", "ffmpeg")); break;
+                    case "cut": reel?.Stop(); break;
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
                     case "tap":
                         if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);

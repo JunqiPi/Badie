@@ -14,6 +14,7 @@ namespace Badie.App
         int finger = 1, hits;
         uint luck = 99;
         float since;
+        static bool Bold;
 
         static VisualElement Root => App.One.Hud.parent;
 
@@ -245,13 +246,19 @@ namespace Badie.App
                 since = 0;
                 Swipe(mid, Luck() < 0.5f ? mid : mid - new Vector2(0, 60));
             }
+            if (Bold && m.CanJump && held != m.HitAt)
+            {
+                held = m.HitAt;
+                var leap = app.Hud.Leap.worldBound.center;
+                Swipe(leap, leap);
+            }
             if (m.Phase != Phase.Rally || m.Hitter != -1 || m.Due is not { } due || m.Me.Contact is not { } c || since < 0.3f) return;
-            if (due > 0.03 + Luck() * 0.05) return;
+            if (due > (Bold ? 0.025 : 0.03 + Luck() * 0.05)) return;
             since = 0;
             hits++;
             var pad = app.Hud.Pad.worldBound;
             if (hits % 2 == 0 && app.Hud.Pad.Shown() && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(Luck() < 0.5f ? 0.15f : 0.85f, Luck()), pad.center);
-            var high = c.P.Y > 2 && Luck() < 0.8f;
+            var high = c.P.Y > 2 && (Bold || Luck() < 0.8f);
             Swipe(mid, high ? mid + new Vector2(Luck() * 30 - 15, 70) : Luck() < 0.3f ? mid : mid + new Vector2(Luck() * 40 - 20, -70));
         }
 
@@ -272,6 +279,9 @@ namespace Badie.App
                 var wear = face.Split('/');
                 (save.Outfit.Face, save.Outfit.Shirt, save.Outfit.Shoes) = (wear[0], wear.Length > 1 ? wear[1] : save.Outfit.Shirt, wear.Length > 2 ? wear[2] : save.Outfit.Shoes);
                 save.Trained = new Ratings { Power = 26, Speed = 18, Stamina = 14, Touch = 16, Defence = 12, Craft = 14, Jump = 34 };
+                // 录宣传片：加点加满的人，能跳就跳
+                Bold = wear.Length > 3 && wear[3] == "full";
+                if (Bold) save.Trained = new Ratings { Power = 40, Speed = 38, Stamina = 38, Touch = 40, Defence = 40, Craft = 46, Jump = 46 };
             }
             save.Keep();
         }
