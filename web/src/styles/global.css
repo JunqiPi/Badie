@@ -825,3 +825,12 @@ html[data-playing] {
 @keyframes wipe { from { transform: translateX(-125%) skewX(-14deg); } 42%, 56% { transform: translateX(0) skewX(-14deg); } to { transform: translateX(125%) skewX(-14deg); } }
 @keyframes wipe-hold { to { visibility: visible; } }
 @media (prefers-reduced-motion: reduce) { .wipe i { animation: wipe-fade 400ms linear both; } @keyframes wipe-fade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } } }
+
+/* 按钮：黄面橙边、奶油面紫边，厚度画在黑框里面（写在图层外面，才盖得过 .button 自己的影子）；按下去边就没了 */
+.game-shell[data-pop] { --color-lime: #ffd322; --color-pink: #ff5a9d; --game-hot: #ff5a9d; }
+.game-shell[data-pop] .button { --lip: #ff8000; padding-bottom: var(--depth); box-shadow: inset 0 calc(-1 * var(--depth)) 0 var(--lip); }
+.game-shell[data-pop] .button-quiet { --lip: #a236d5; }
+.game-shell[data-pop] .button-inverse { --lip: #4a2a78; }
+.game-shell[data-pop] .button-danger { --lip: #8d1620; }
+.game-shell[data-pop] .button:active, .game-shell[data-pop] .button:disabled, .game-shell[data-pop] .button[aria-disabled='true'] { padding-bottom: 0; box-shadow: none; }
+@media (prefers-color-scheme: light) { .game-shell[data-pop] { --color-surface: #fff9ef; } }

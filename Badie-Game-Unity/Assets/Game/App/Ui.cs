@@ -7,14 +7,23 @@ using UnityEngine.UIElements;
 
 namespace Badie.App
 {
-    /// <summary>界面用的颜色：和网页版一样</summary>
+    /// <summary>界面用的颜色：和网页版一样。新画风里主色（Lime）是黄、对手（Coral）是粉、白是奶油色</summary>
     public static class Tone
     {
-        public static readonly Color Ink = Of("#17140f"), Cream = Of("#fffbf2"), Paper = Of("#f5efe2"), White = Color.white, Lime = Of("#d4f33f"), Coral = Of("#ff7d6b"), Butter = Of("#ffe36e"), Sky = Of("#a8d8ff"),
+        public static readonly Color Ink = Of("#17140f"), Cream = Of("#fffbf2"), Paper = Of("#f5efe2"), White = Of(Rules.Style.Pop ? "#fff6e8" : "#ffffff"), Lime = Of(Rules.Style.Pop ? "#ffd322" : "#d4f33f"), Coral = Of(Rules.Style.Pop ? "#ff5a9d" : "#ff7d6b"), Butter = Of("#ffe36e"), Sky = Of("#a8d8ff"),
             Peach = Of("#ffc98f"), Mint = Of("#8fe3b0"), Pink = Of("#ff9ac4"), Lavender = Of("#cdbcff"), Soft = Of("#5b554b"), Pale = Of("#ede6d8");
         /// <summary>小球场的底色：霓虹场馆是蓝场，原来的是绿场</summary>
         public static Color Court => Of(Rules.Style.Pop ? "#0b86b8" : "#1fa97b");
         public static Color Of(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
+        /// <summary>色块下面那条边：黄配橙，奶油配紫，别的压暗一点；原来那一套是墨色</summary>
+        public static Color Lip(Color c)
+        {
+            if (!Rules.Style.Pop) return Ink;
+            Color.RGBToHSV(c, out var h, out var v, out var b);
+            if (v < 0.25f && b > 0.8f) return Of("#a236d5");
+            if (h > 0.1f && h < 0.17f) return Of("#ff8000");
+            return Color.HSVToRGB(h, Mathf.Min(1, v * 1.25f), b * 0.62f);
+        }
         /// <summary>纯黑的球衣提亮一点，墨线才看得见</summary>
         public static Color Cloth(string hex) => Of(hex == "#17140f" ? "#2b2733" : hex);
     }
@@ -86,7 +95,7 @@ namespace Badie.App
         {
             this.fill = fill;
             Border = border;
-            Drop = new Vector2(drop * 0.8f, drop);
+            Drop = Rules.Style.Pop ? new Vector2(drop * 0.3f, drop * 1.15f) : new Vector2(drop * 0.8f, drop);
             generateVisualContent += Paint;
             style.alignItems = Align.Center;
             style.justifyContent = Justify.Center;
@@ -150,9 +159,17 @@ namespace Badie.App
             }
             if (Drop != default)
             {
+                // 下面露出来的一条边：同一块色块的厚度，颜色跟着面上走
                 var o = down ? Drop * 0.3f : Drop;
-                Quad(o);
-                p.fillColor = Line;
+                p.BeginPath();
+                p.MoveTo(new Vector2(Left ? lean : 0, 0));
+                p.LineTo(new Vector2(w, 0));
+                p.LineTo(o + new Vector2(w, 0));
+                p.LineTo(o + new Vector2(Right ? w - lean : w, h));
+                p.LineTo(o + new Vector2(0, h));
+                p.LineTo(new Vector2(0, h));
+                p.ClosePath();
+                p.fillColor = Line == Tone.Ink ? Tone.Lip(fill) : Line;
                 p.Fill();
                 Edge(p, Line);
             }

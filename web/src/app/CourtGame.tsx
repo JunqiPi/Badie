@@ -1412,7 +1412,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       {mode === 'play' && (
         <div className="pointer-events-none absolute inset-0">
           <span hidden ref={(el) => { tags.current.stand = el; }} className="game-tag bg-butter!" />
-          <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[#ff7d6b]!" />
+          <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[var(--game-hot,#ff7d6b)]!" />
           <span hidden role="status" ref={(el) => { tags.current.theirs = el; }} className="game-tag game-says" />
           <span hidden ref={(el) => { tags.current.mine = el; }} className="game-tag game-says bg-lime!" />
           <button type="button" hidden ref={(el) => { tags.current.jump = el; }} className="game-jump">{t('Jump')}</button>

@@ -457,6 +457,7 @@
 - 场上的人缩到 `SIZE = 0.86`，球拍不缩；`LOOK=pop node scripts/game/motion.mjs` 量够不够得到球、脚滑不滑。
 - 观众和裁判在 `scene/seated.ts`；特写、奖杯、穿线机、头像（`icons/faces.webp`）、入口封面（`pop/poster*.webp`）都换了。
 - 头像和小图：`node scripts/game/styles.mjs pop`；封面：`scripts/game/film.mjs`，参数见 `film.ts` 的注释。
+- 新画风里的按钮：主色黄（#ffd322）配橙边，次要的奶油色配紫边，对手用粉（#ff5a9d）。网页在 `global.css` 最后一段（要写在图层外面才生效），手机版在 `App/Ui.cs` 的 `Tone`。旧画风还是荧光绿。
 - 19 个球员和教练都照目标图做了模型（头发、衣服、体型、表情），手机版（Unity）一样，默认就是新画风。做法和容易做坏的地方见 `docs/character-art.md`。
 - 没做：真手机上量帧数。
 

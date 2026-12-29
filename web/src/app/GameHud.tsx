@@ -194,7 +194,7 @@ export interface Call {
   big?: boolean;
   key: number;
 }
-const TONE: Record<Call['tone'], string> = { lime: 'bg-lime', surface: 'bg-white', peach: 'bg-peach', hot: 'bg-[#ff7d6b]' };
+const TONE: Record<Call['tone'], string> = { lime: 'bg-lime', surface: 'bg-white', peach: 'bg-peach', hot: 'bg-[var(--game-hot,#ff7d6b)]' };
 
 export const Callout = ({ call }: { call: Call }) => (
   <div key={call.key} className={`game-call ${call.big ? 'game-call-big' : ''}`}>
