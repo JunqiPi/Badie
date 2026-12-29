@@ -3,6 +3,7 @@ name: iPhone game
 # 单独的 iPhone 游戏（Badie-Game-Unity）：编译 Unity 导出的 Xcode 工程，装进模拟器自己点、自己打，截图。
 # CI 上没有 Unity 的许可证，工程要先在本机导出（Ios.Build），打包传到一个草稿 release：
 #   gh release create ios-game-build --draft --title "iPhone game build" ; gh release upload ios-game-build xcode.tar.gz
+# 最近一次：2026-12-29，新画风。
 # 模拟器的叫 xcode.tar.gz，真机的叫 xcode-device.tar.gz（有才编）。没有草稿 release 就跳过。跑完把草稿删掉。
 on:
   workflow_dispatch:
