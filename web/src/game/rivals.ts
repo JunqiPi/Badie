@@ -70,6 +70,10 @@ export interface Look {
   back?: string;
   /** 挑染的颜色；前面带 tip: 是只染发梢 */
   streak?: string;
+  /** 潮玩人物穿哪一款上衣、下装（scene/popwear.ts），长不长睫毛 */
+  top?: string;
+  bottom?: string;
+  lash?: boolean;
   /** 捏出来的脸；没有就是原来画的那种 */
   face?: Drawn;
 }

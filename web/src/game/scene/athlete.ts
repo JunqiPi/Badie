@@ -7,9 +7,10 @@ import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
 import { type Block, Hair, HairStore } from './hair.ts';
-import { palette, plum, pop } from './pop.ts';
+import { palette, PLUM, plum, pop } from './pop.ts';
 import { PopFace } from './popface.ts';
-import { Shapes, type Skull, STANDARD } from './shape.ts';
+import { Closet, PopShapes } from './popwear.ts';
+import { type Body, Shapes, type Skull, STANDARD } from './shape.ts';
 import { inked, toon, type Toon } from './toon.ts';
 
 export const MOVING = [
@@ -20,7 +21,7 @@ export const MOVING = [
 export type Bone = (typeof MOVING)[number];
 export const B = Object.fromEntries(MOVING.map((n, i) => [n, i])) as Record<Bone, number>;
 
-interface Header {
+export interface Header {
   bones: { name: string; parent: number; at: [number, number, number] }[];
   moving: number;
   lo: [number, number, number];
@@ -45,7 +46,9 @@ export interface AthleteAsset {
   /** 头发另外放，用到才下载 */
   hair?: HairStore;
   /** 体型数据；没有就人人一个身材 */
-  shapes?: Shapes;
+  shapes?: Shapes | PopShapes;
+  /** 潮玩人物的衣服 */
+  closet?: Closet;
 }
 
 /** 一列一列存的差值，加回来 */
@@ -84,7 +87,10 @@ export async function unzip(url: string): Promise<ArrayBuffer> {
 /** shape：体型文件的地址；观众用不着 */
 export async function loadAthlete(url: string, shape?: string): Promise<AthleteAsset> {
   const [buffer, form] = await Promise.all([unzip(url), shape ? unzip(shape) : null]);
-  return { ...decode(buffer), shapes: form ? new Shapes(form) : undefined, hair: new HairStore(url.replace(/[^/]*$/, 'hair/')) };
+  const asset = decode(buffer);
+  const hair = new HairStore(url.replace(/[^/]*$/, 'hair/'));
+  if (!asset.head.pop) return { ...asset, shapes: form ? new Shapes(form) : undefined, hair };
+  return { ...asset, shapes: new PopShapes(asset.head), hair, closet: new Closet(new HairStore(url.replace(/[^/]*$/, 'wear/')), asset.parts.get('wear')!, asset.lite.get('wear'), asset.parts.get('shoulders')) };
 }
 
 /** 解开的文件 → 一块一块的模型 */
@@ -147,7 +153,7 @@ export function decode(buffer: ArrayBuffer): AthleteAsset {
 }
 
 /** 跟着体型变的零件，每个人各有一份点和法线。头发、发带只跟着头放大，不在这儿 */
-const SHAPED = ['skin', 'head', 'shirt', 'trim', 'hem', 'shorts', 'shortsTrim', 'sock', 'upper', 'sole', 'lace'];
+const SHAPED = ['skin', 'head', 'wear', 'legs', 'shirt', 'trim', 'hem', 'shorts', 'shortsTrim', 'sock', 'upper', 'sole', 'lace'];
 /** 权重、三角形、标准站姿的坐标（still）大家共用 */
 function ownCopy(g: THREE.BufferGeometry) {
   const out = new THREE.BufferGeometry();
@@ -243,6 +249,10 @@ export class Athlete {
   /** 自己这副身材的零件，和省面数的那一档 */
   shaped = new Map<string, THREE.BufferGeometry>();
   private slim = new Map<string, THREE.BufferGeometry>();
+  /** 潮玩人物现在穿的那一身（没变体型的），和到齐了没有 */
+  private worn = new Map<string, THREE.BufferGeometry>();
+  private outfit = '';
+  clothed: Promise<void> = Promise.resolve();
   private skeleton: THREE.Skeleton;
   private form = '';
   /** 头放大、挪了多少：头发、发带照这个套 */
@@ -316,7 +326,7 @@ export class Athlete {
     const cloth = '#8f86b4';
     const make: Record<string, () => Toon> = this.pop ? {
       skin: () => pop('#fff', 'skin'), head: () => pop('#fff', 'skin', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! } }),
-      wear: () => pop('#fff', 'cloth', { wear: head.colours!.length }), hair: () => pop('#fff', 'hair', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! }, over: true }), tip: () => pop('#fff', 'cloth'), tie: () => pop('#fff', 'cloth'), clip: () => pop('#fff', 'cloth'), band: () => pop('#fff', 'cloth'),
+      legs: () => this.materials.skin, wear: () => pop('#fff', 'cloth', { wear: head.colours!.length, plate: this.plate.map }), hair: () => pop('#fff', 'hair', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! }, over: true }), tip: () => pop('#fff', 'cloth'), under: () => pop('#fff', 'hair'), tie: () => pop('#fff', 'cloth'), clip: () => pop('#fff', 'cloth'), band: () => pop('#fff', 'cloth'),
     } : {
       skin: () => toon('#fff', { shade: skin, paint: 1, lined: true }), head: () => {
         const m = toon('#fff', { shade: skin, face: this.face.map, paint: 1 });
@@ -351,12 +361,12 @@ export class Athlete {
       });
       this.cutFor = this.form;
     };
-    for (const [name, common] of asset.parts) {
+    for (const [name, common] of this.pop ? [...[...asset.parts].filter(([k]) => k !== 'shoulders'), ['legs', asset.parts.get('wear')!] as const] : asset.parts) {
       const geometry = this.shaped.get(name) ?? common;
       const material = (this.materials[name] ??= make[name]());
       const mesh = new THREE.SkinnedMesh(geometry, material);
       // 鞋带、滚边这些小件的影子落在大件的影子里，不用再画一遍
-      mesh.castShadow = ['skin', 'head', 'shirt', 'shorts', 'upper'].includes(name);
+      mesh.castShadow = ['skin', 'head', 'wear', 'legs', 'shirt', 'shorts', 'upper'].includes(name);
       // 身上不接影子：平涂的明暗只看朝向，干净
       mesh.frustumCulled = false;
       this.root.add(mesh);
@@ -374,7 +384,7 @@ export class Athlete {
     }
     this.materials.hair = make.hair();
     this.materials.wrist = make.band();
-    if (this.pop) for (const name of ['tip', 'tie', 'clip']) this.materials[name] = make[name]();
+    if (this.pop) for (const name of ['tip', 'tie', 'clip', 'under']) this.materials[name] = make[name]();
     const line = ink();
     this.lines.push(line);
     this.loosen(line, 'hair');
@@ -445,7 +455,15 @@ export class Athlete {
       set('tip', look.streak?.replace('tip:', '') ?? look.hair);
       set('tie', look.trim);
       set('clip', colours.patch);
+      // 推短的两边：发色往深紫里压
+      this.materials.under.uniforms.color.value.set(look.hair).lerp(v2.set('#33163f'), 0.95);
       set('wrist', look.trim);
+      const u = this.materials.wear.uniforms;
+      u.print.value = look.dye ? PRINTS.indexOf(look.print ?? 'plain') : 0;
+      u.dye.value.set(look.dye || look.shirt);
+      u.plateColor.value.set(contrast(look.shirt) === '#ffffff' ? '#fff1e2' : PLUM);
+      this.plate.draw(look.name ?? '', look.number ?? '');
+      this.put(look);
       this.hair.wear(look);
       this.face.draw('calm', 1, 0);
       this.show();
@@ -497,13 +515,42 @@ export class Athlete {
     this.root.scale.setScalar(look.height / STANDARD);
   }
 
+  /** 潮玩人物换衣服：没下载完之前还穿着旧的（刚开始是只有鞋） */
+  private put(look: Look) {
+    const closet = this.asset.closet!;
+    const key = Closet.key(look);
+    if (key === this.outfit) return;
+    this.outfit = key;
+    const wear = (o: NonNullable<ReturnType<Closet['now']>>) => {
+      for (const [name, full, few] of [['wear', o.wear, o.wearLite], ['legs', o.legs, o.legsLite]] as const) {
+        this.shaped.get(name)?.dispose();
+        this.slim.get(name)?.dispose();
+        if (full) {
+          const mine = ownCopy(full);
+          const lite = new THREE.BufferGeometry();
+          for (const k in mine.attributes) lite.setAttribute(k, mine.attributes[k]);
+          this.shaped.set(name, mine);
+          this.slim.set(name, lite.setIndex(few!.index));
+          this.worn.set(name, full);
+          for (const m of this.meshes[name]) m.geometry = this.saving ? lite : mine;
+        } else this.worn.delete(name);
+      }
+      this.form = '';
+      this.reshape(this.look);
+      this.show();
+    };
+    const here = closet.now(key);
+    if (here) return wear(here);
+    this.clothed = closet.get(key).then((o) => { if (this.outfit === key) wear(o); }).catch(() => { if (this.outfit === key) this.outfit = ''; });
+  }
+
   /** 换体型：自己那份点、法线、骨架重算一遍，原地写，不另占内存。和上次一样就不算 */
   private reshape(look: Look) {
     const { shapes, head, parts } = this.asset;
     const form = JSON.stringify([look.height, look.shape ?? 0]);
     if (!shapes || form === this.form) return;
     this.form = form;
-    const body = shapes.body(look);
+    const body = shapes.body(look) as Body;
     this.skull = body.skull;
     this.thick = body.thick;
     this.rest.forEach((r, i) => r.fromArray(body.rest, i * 3).add(this.base[i]));
@@ -512,10 +559,12 @@ export class Athlete {
       this.skeleton.boneInverses[i].makeTranslation(-at.x, -at.y, -at.z);
     });
     for (const [name, g] of this.shaped) {
+      if (name === 'legs' && !this.worn.has(name)) continue;
       const { position, normal, still } = g.attributes;
       const from = still.array as Float32Array;
       const to = position.array as Float32Array;
-      if (shapes.has(name, still.count)) shapes.carve(name, body, from, parts.get(name)!.attributes.normal.array as Int8Array, to, normal.array as Int8Array);
+      const source = this.worn.get(name) ?? parts.get(name)!;
+      if (shapes.has(name, still.count)) shapes.carve(name, body, from, source.attributes.normal.array as Int8Array, to, normal.array as Int8Array, g);
       else if (name === 'upper' || name === 'sole' || name === 'lace') {
         // 鞋不变形，整只跟着脚踝挪
         const k = B.LeftFoot * 3;
@@ -530,7 +579,7 @@ export class Athlete {
     // 发带是一整块，跟着头放大；头发在 hair.ts 里自己套
     const { scale, x, y, z } = this.skull;
     m4.makeScale(scale, scale, scale).setPosition(x, y, z);
-    for (const name in this.meshes) if (!this.shaped.has(name)) for (const m of this.meshes[name]) m.bindMatrix.copy(m4);
+    for (const name in this.meshes) if (!this.shaped.has(name) && !this.pop) for (const m of this.meshes[name]) m.bindMatrix.copy(m4);
     this.materials.head.uniforms.skull.value.set(scale, x, y);
     this.hair.fit();
     if (this.arms.length && this.hidden) this.cut();
@@ -666,7 +715,7 @@ export class Athlete {
 
   private show() {
     for (const name in this.meshes) {
-      const worn = name !== 'band' || this.look.cut === 'band';
+      const worn = name === 'legs' ? this.worn.has(name) : name !== 'band' || this.look.cut === 'band';
       const off = this.hidden;
       const [mesh, ink] = this.meshes[name];
       mesh.visible = worn;

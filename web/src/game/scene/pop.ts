@@ -3,9 +3,11 @@
 
 import * as THREE from 'three';
 import type { Look } from '../rivals.ts';
-import { inked, SUN, type Toon } from './toon.ts';
+import { inked, PATTERN, SUN, type Toon } from './toon.ts';
 
 export const PLUM = '#2a1238';
+/** 外圈的描边 */
+export const BLACK = '#0d0612';
 /** 边缘的光：左边品红、右边紫，换场馆时改这两个 */
 export const RIM = [new THREE.Color('#ff4fd8'), new THREE.Color('#9a5bff')];
 
@@ -21,21 +23,36 @@ varying vec3 vView;
 #ifdef WEAR
 uniform vec3 colours[WEAR];
 varying vec3 vBase;
+attribute vec3 still;
+varying vec3 vRest;
+varying float vKind;
 #endif
 #if defined(FACE) || defined(OVER)
 uniform vec2 eye;
+uniform vec3 skull;
 varying vec2 vFace;
 #endif
 #ifdef OVER
 varying float vFront;
 #endif
+#ifdef WEAR
+varying float flip;
+#endif
 void main() {
   vPaint = paint;
   #ifdef WEAR
+  // 左手的人整个左右镜像，字要再翻回来
+  flip = determinant(mat3(modelMatrix)) < 0.0 ? -1.0 : 1.0;
+  #endif
+  #ifdef WEAR
   vBase = colours[int(paint.w * 255.0 + 0.5)];
+  vKind = floor(paint.w * 255.0 + 0.5);
+  // 花纹和号码照标准体型的坐标画，换算成 toon.ts 那件球衣的尺寸
+  vRest = vec3(still.x * 1.35, (still.y - 1.05) * 1.45 + 0.93, still.z);
   #endif
   #if defined(FACE) || defined(OVER)
-  vFace = 0.5 + vec2(position.x, position.y - eye.x) / eye.y;
+  vec2 on = (position.xy - skull.yz) / skull.x;
+  vFace = 0.5 + vec2(on.x, on.y - eye.x) / eye.y;
   #endif
   #ifdef OVER
   vFront = position.z;
@@ -74,6 +91,14 @@ varying vec3 vSee;
 varying vec3 vView;
 #ifdef WEAR
 varying vec3 vBase;
+varying vec3 vRest;
+varying float vKind;
+varying float flip;
+uniform sampler2D plate;
+uniform vec3 plateColor;
+uniform vec3 dye;
+uniform int print;
+${PATTERN}
 #endif
 #if defined(FACE) || defined(OVER)
 uniform sampler2D face;
@@ -86,6 +111,11 @@ void main() {
   vec3 n = normalize(vN), s = normalize(vSee), v = normalize(vView);
   #ifdef WEAR
   vec3 base = vBase;
+  if (vKind < 0.5) {
+    base = mix(base, dye, pattern(vRest));
+    vec2 pq = vec2(0.25 - flip * vRest.x / 0.76, (vRest.y - 1.0) / 0.38);
+    if (vRest.z < -0.05 && abs(vRest.x) < 0.185 && pq.y > 0.0 && pq.y < 1.0) base = mix(base, plateColor, texture2D(plate, pq).r);
+  }
   #else
   vec3 base = color;
   #endif
@@ -128,7 +158,7 @@ void main() {
 
 const SHADE = { skin: '#f7cdc6', cloth: '#cfa3c4', hair: '#b9709c' };
 
-export function pop(color: string, kind: keyof typeof SHADE, { face, over = false, wear = 0, gloss = 0 }: { face?: { map: THREE.Texture; eye: number; span: number }; over?: boolean; wear?: number; gloss?: number } = {}): Toon {
+export function pop(color: string, kind: keyof typeof SHADE, { face, over = false, wear = 0, gloss = 0, plate }: { face?: { map: THREE.Texture; eye: number; span: number }; over?: boolean; wear?: number; gloss?: number; plate?: THREE.Texture } = {}): Toon {
   const m = new THREE.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
@@ -137,14 +167,16 @@ export function pop(color: string, kind: keyof typeof SHADE, { face, over = fals
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: new THREE.Color(color) }, shade: { value: new THREE.Color(SHADE[kind]) }, gloss: { value: gloss } }]),
   });
   Object.assign(m.uniforms, { sun: { value: SUN }, rimLeft: { value: RIM[0] }, rimRight: { value: RIM[1] } });
-  if (wear) m.uniforms.colours = { value: Array.from({ length: wear }, () => new THREE.Color('#fff')) };
-  if (face) Object.assign(m.uniforms, { face: { value: face.map }, eye: { value: new THREE.Vector2(face.eye, face.span) } });
+  if (wear) Object.assign(m.uniforms, { colours: { value: Array.from({ length: wear }, () => new THREE.Color('#fff')) }, plate: { value: plate }, plateColor: { value: new THREE.Color('#fff') }, dye: { value: new THREE.Color('#fff') }, print: { value: 0 } });
+  if (face) Object.assign(m.uniforms, { face: { value: face.map }, eye: { value: new THREE.Vector2(face.eye, face.span) }, skull: { value: new THREE.Vector3(1, 0, 0) } });
   return m as unknown as Toon;
 }
 
-export const plum = (width = 4.0) => {
+export const plum = (width = 6.4) => {
   const m = inked(width);
-  m.uniforms.color.value.set(PLUM);
+  m.uniforms.color.value.set(BLACK);
+  // 远了也不细下去：比赛里人只有一百多像素高，黑边要看得见
+  m.uniforms.least.value = 0.5;
   return m;
 };
 
@@ -154,14 +186,17 @@ export function palette(look: Look): Record<string, string> {
   const accent = look.accent ?? look.dye ?? '#fc4f90';
   return {
     shirt: look.shirt, collar: look.trim, shorts: look.shorts, stripe: accent, pad: look.trim || dark, sock: '#fee3d0',
-    upper: look.shoes, tongue: '#fee7d6', sole: '#fee3d0', tread: look.gum ?? accent, patch: '#fde134', ink: '#6b2f5e',
+    upper: look.shoes, tongue: '#fee7d6', sole: '#fee3d0', tread: look.gum ?? accent, patch: '#fde134', ink: '#54244f', heel: accent,
   };
 }
 
-/** 现在只有一个人：自己是粉的，对面先用同一个人换个颜色站着 */
+/** 定下画风的两个人：新玩家还没捏自己的时候是左边这位 */
 const GIRL: Look = {
-  skin: '#fdc0a5', hair: '#fd5f91', streak: 'tip:#fed9b8', cut: 'short', front: 'doll', back: 'horns', eye: '#eb3f6c',
+  skin: '#fdc0a5', hair: '#fd5f91', streak: 'tip:#fed9b8', cut: 'short', front: 'doll', back: 'horns', eye: '#eb3f6c', top: 'tee', bottom: 'bubble', lash: true,
   shirt: '#782973', trim: '#5c225c', shorts: '#fee7d3', shoes: '#fc4f90', accent: '#fc4f90', height: 1.775,
 };
-const MINT: Look = { ...GIRL, skin: '#e9a37c', hair: '#7fe3cf', streak: 'tip:#fff3d6', eye: '#2fa89a', shirt: '#fff0dc', trim: '#3b2a78', shorts: '#4a3596', shoes: '#35c9b4', accent: '#35c9b4' };
-export const cast = (foe: boolean): Look => (foe ? MINT : GIRL);
+const BOY: Look = {
+  skin: '#fdb68c', hair: '#d6e6dc', cut: 'short', front: 'curls', back: 'curls', eye: '#2fa89a', top: 'zip', bottom: 'pants',
+  shirt: '#a6deb0', trim: '#5c225c', shorts: '#5c225c', shoes: '#fee7d6', accent: '#a0dca8', height: 1.8,
+};
+export const CAST = { girl: GIRL, boy: BOY };

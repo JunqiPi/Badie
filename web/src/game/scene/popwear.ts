@@ -1,0 +1,206 @@
+// 潮玩人物的衣橱和体型。
+// 衣橱：上衣一件、下装一件，用到才下载，和鞋子拼成一块网格（画一次）。模型是 scripts/game/popwear.py 做的。
+// 体型：不用数据文件。每根骨头挪到哪、变粗多少直接算，模型上的点按自己跟哪几根骨头走来变。
+
+import * as THREE from 'three';
+import type { Look } from '../rivals.ts';
+import type { Header } from './athlete.ts';
+import type { HairPiece, HairStore } from './hair.ts';
+import { type Body, STANDARD } from './shape.ts';
+
+export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey'] as const;
+export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt'] as const;
+
+export interface Outfitted { wear: THREE.BufferGeometry; wearLite: THREE.BufferGeometry; legs: THREE.BufferGeometry | null; legsLite: THREE.BufferGeometry | null }
+
+const NAMES = ['position', 'normal', 'line', 'paint', 'skinIndex', 'skinWeight'];
+/** 几块拼成一块：点挨着放，三角形的编号往后挪 */
+function join(list: THREE.BufferGeometry[], index: (THREE.BufferAttribute | null)[]) {
+  const g = new THREE.BufferGeometry();
+  for (const k of NAMES) {
+    const all = list.map((x) => x.getAttribute(k) as THREE.BufferAttribute);
+    const { array, itemSize, normalized } = all[0];
+    const out = new (array.constructor as new (n: number) => Float32Array)(all.reduce((n, a) => n + a.array.length, 0));
+    let at = 0;
+    for (const a of all) {
+      out.set(a.array as Float32Array, at);
+      at += a.array.length;
+    }
+    g.setAttribute(k, new THREE.BufferAttribute(out, itemSize, normalized));
+  }
+  const tris = new Uint16Array(index.reduce((n, i) => n + (i?.count ?? 0), 0));
+  let at = 0;
+  let first = 0;
+  index.forEach((i, k) => {
+    for (let n = 0; n < (i?.count ?? 0); n++) tris[at++] = i!.array[n] + first;
+    first += list[k].getAttribute('position').count;
+  });
+  return g.setIndex(new THREE.BufferAttribute(tris, 1));
+}
+const sharing = (g: THREE.BufferGeometry, index: THREE.BufferAttribute) => {
+  const out = new THREE.BufferGeometry();
+  for (const k in g.attributes) out.setAttribute(k, g.attributes[k]);
+  return out.setIndex(index);
+};
+
+export class Closet {
+  private store: HairStore;
+  private shoes: THREE.BufferGeometry;
+  private few: THREE.BufferGeometry | undefined;
+  private shoulders: THREE.BufferGeometry | undefined;
+  private made = new Map<string, Outfitted>();
+  constructor(store: HairStore, shoes: THREE.BufferGeometry, few?: THREE.BufferGeometry, shoulders?: THREE.BufferGeometry) {
+    this.store = store;
+    this.shoes = shoes;
+    this.few = few;
+    this.shoulders = shoulders;
+  }
+  static key = (look: Look) => `${look.top ?? 'zip'}/${look.bottom ?? 'wide'}`;
+  now = (key: string) => this.made.get(key);
+  async get(key: string): Promise<Outfitted> {
+    const [top, bottom] = key.split('/');
+    const got = await Promise.all([this.store.get(`top-${top}`), this.store.get(`bottom-${bottom}`)]);
+    return this.made.get(key) ?? this.make(key, got);
+  }
+  private make(key: string, pieces: HairPiece[]) {
+    const full = [this.shoes, ...pieces.map((p) => p.parts.get('wear')!)];
+    const lite = [this.few ?? this.shoes, ...pieces.map((p) => p.lite.get('wear') ?? p.parts.get('wear')!)];
+    const wear = join(full, full.map((g) => g.index));
+    // 露在外面的皮肤：下装带着腿，没袖子的上衣再加肩膀
+    const bare = [key.startsWith('tank') ? this.shoulders : undefined, pieces[1].parts.get('legs')].filter((g) => g !== undefined);
+    const few = [bare.includes(this.shoulders!) ? this.shoulders : undefined, pieces[1].lite.get('legs') ?? pieces[1].parts.get('legs')].filter((g) => g !== undefined);
+    const legs = bare.length ? join(bare, bare.map((g) => g.index)) : null;
+    const out = { wear, wearLite: sharing(wear, join(full, lite.map((g) => g.index)).index!), legs, legsLite: legs && sharing(legs, join(bare, few.map((g) => g.index)).index!) };
+    this.made.set(key, out);
+    return out;
+  }
+}
+
+const clamp = (x: number) => (x > 1 ? 1 : x < -1 ? -1 : x);
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
+
+interface PopBody extends Body { /** 每根骨头九个数：原来在哪、现在在哪、朝哪；再加沿着骨头拉长多少、变粗多少 */ way: Float64Array; face: number; jaw: number; chin: number }
+const W = 11;
+
+/** 和 shape.ts 的 Shapes 一样用：body() 算体型，carve() 把一个零件变过去 */
+export class PopShapes {
+  readonly bones: string[];
+  private at: THREE.Vector3[];
+  private parent: number[];
+  private pivot: number[];
+  constructor(head: Header) {
+    this.bones = head.bones.map((b) => b.name);
+    this.at = head.bones.map((b) => new THREE.Vector3(...b.at));
+    this.parent = head.bones.map((b, i) => (i < head.moving ? i : b.parent));
+    this.pivot = [0, 1.448, -0.01];
+  }
+
+  body(look: Pick<Look, 'height' | 'shape'>): PopBody {
+    const s = Object.fromEntries(Object.entries(look.shape ?? {}).map(([k, v]) => [k, clamp(v ?? 0)])) as Partial<Record<string, number>>;
+    const v = (k: string) => s[k] ?? 0;
+    const tall = clamp((look.height - STANDARD) / 0.225);
+    const [fat, big] = [v('weight'), v('muscle')];
+    const leg = 1 + 0.09 * v('legs') + 0.055 * tall;
+    const arm = 1 + 0.08 * v('reach') + 0.03 * tall;
+    const trunk = 1 - 0.06 * v('legs');
+    const at = (n: string) => this.at[this.bones.indexOf(n)];
+    const now = this.at.map((p) => p.clone());
+    const up = (leg - 1) * (at('LeftLeg').y - at('LeftFoot').y);
+    const set = (n: string, p: THREE.Vector3) => now[this.bones.indexOf(n)].copy(p);
+    const get = (n: string) => now[this.bones.indexOf(n)];
+    const hips = at('Hips');
+    for (const n of ['Hips', 'Spine1', 'Spine2', 'Chest', 'Neck1', 'Neck2', 'Head', 'LeftShoulder', 'RightShoulder']) set(n, at(n).clone().setY(hips.y + up + (at(n).y - hips.y) * trunk));
+    const wide = 0.032 * v('shoulders') + 0.018 * big + 0.012 * fat;
+    const hipWide = 0.014 * v('hips') + 0.012 * fat;
+    for (const [side, x] of [['Left', 1], ['Right', -1]] as const) {
+      const go = (a: string, b: string, k: number, dx = 0) => set(side + b, get(side + a).clone().add(at(side + b).clone().sub(at(side + a)).multiplyScalar(k)).add(new THREE.Vector3(x * dx, 0, 0)));
+      go('Shoulder', 'Arm', 1, wide);
+      go('Arm', 'ForeArm', arm);
+      go('ForeArm', 'Hand', arm);
+      set(`${side}Leg`, at(`${side}Leg`).clone().add(new THREE.Vector3(x * hipWide, up, 0)));
+      go('Leg', 'Shin', leg);
+      go('Shin', 'Foot', leg);
+      go('Foot', 'ToeBase', 1);
+    }
+    const girth: Record<string, number> = {
+      Hips: 1 + 0.22 * fat + 0.05 * big + 0.12 * v('hips'), Spine1: 1 + 0.36 * fat + 0.02 * big + 0.18 * v('waist'), Spine2: 1 + 0.34 * fat + 0.08 * big + 0.16 * v('waist'), Chest: 1 + 0.24 * fat + 0.20 * big + 0.13 * v('chest') + 0.07 * v('shoulders'),
+      Neck1: 1 + 0.10 * fat + 0.13 * big + 0.16 * v('neck'), Neck2: 1 + 0.10 * fat + 0.13 * big + 0.16 * v('neck'), Shoulder: 1 + 0.08 * fat + 0.10 * big,
+      Arm: 1 + 0.20 * fat + 0.28 * big + 0.20 * v('arms'), ForeArm: 1 + 0.15 * fat + 0.22 * big + 0.17 * v('forearms'), Hand: 1 + 0.04 * fat + 0.03 * big,
+      Leg: 1 + 0.18 * fat + 0.13 * big + 0.14 * v('thighs'), Shin: 1 + 0.13 * fat + 0.15 * big + 0.16 * v('calves'),
+    };
+    const next: Record<string, string> = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' };
+    const long: Record<string, number> = { Arm: arm, ForeArm: arm, Leg: leg, Shin: leg, Hips: trunk, Spine1: trunk, Spine2: trunk, Chest: trunk };
+    const way = new Float64Array(this.bones.length * W);
+    this.bones.forEach((_, i) => {
+      const p = this.parent[i];
+      const name = this.bones[p];
+      const side = name.startsWith('Left') ? 'Left' : name.startsWith('Right') ? 'Right' : '';
+      const kind = name.slice(side.length);
+      const axis = next[kind] ? at(side + next[kind]).clone().sub(at(name)).normalize() : new THREE.Vector3(0, 1, 0);
+      way.set([...this.at[p].toArray(), ...now[p].toArray(), ...axis.toArray(), long[kind] ?? 1, girth[kind] ?? 1], i * W);
+    });
+    // 转子骨头跟着自己那一节
+    const rest = new Float32Array(this.bones.length * 3);
+    this.bones.forEach((_, i) => {
+      const p = this.parent[i];
+      rest.set([now[p].x - this.at[p].x, now[p].y - this.at[p].y, now[p].z - this.at[p].z], i * 3);
+    });
+    const scale = 1 + 0.07 * v('head') - 0.035 * tall;
+    const [px, py, pz] = this.pivot;
+    const h = this.bones.indexOf('Head') * 3;
+    const g = girth;
+    return {
+      rest, way, face: v('face'), jaw: v('jaw'), chin: v('chin'), move: [], turn: [],
+      skull: { scale, x: px * (1 - scale) + rest[h], y: py * (1 - scale) + rest[h + 1], z: pz * (1 - scale) + rest[h + 2] },
+      thick: [0.12 * (g.Spine1 - 1), 0.1 * (g.Spine1 - 1), 0.1 * (g.Spine1 - 1), 0.07 * (g.Leg - 1), 0.05 * (g.Shin - 1), 0.04 * (g.Arm - 1)],
+    };
+  }
+
+  has = () => true;
+
+  carve(part: string, body: Body, still: Float32Array, facing: Int8Array, spots: Float32Array, normals: Int8Array, g?: THREE.BufferGeometry) {
+    const { way, skull, face, jaw, chin } = body as PopBody;
+    if (part === 'head') {
+      for (let p = 0, n = 0; p < still.length; p += 3, n += 4) {
+        const y = still[p + 1];
+        // 脸宽管太阳穴往下，下颌管下巴两边，下巴管最底下那一截
+        const x = still[p] * (1 + 0.06 * face * smooth((1.78 - y) / 0.16) + 0.085 * jaw * smooth((1.60 - y) / 0.1));
+        const low = y - 0.016 * chin * smooth((1.56 - y) / 0.1);
+        spots[p] = x * skull.scale + skull.x;
+        spots[p + 1] = low * skull.scale + skull.y;
+        spots[p + 2] = still[p + 2] * skull.scale + skull.z;
+        for (let k = 0; k < 3; k++) normals[n + k] = facing[n + k];
+      }
+      return;
+    }
+    const bone = g!.getAttribute('skinIndex').array;
+    const weight = g!.getAttribute('skinWeight').array;
+    for (let p = 0, n = 0; p < still.length; p += 3, n += 4) {
+      let x = 0, y = 0, z = 0, a = 0, b = 0, c = 0, sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = weight[n + k];
+        if (!w) continue;
+        const o = bone[n + k] * W;
+        const dx = still[p] - way[o], dy = still[p + 1] - way[o + 1], dz = still[p + 2] - way[o + 2];
+        const ax = way[o + 6], ay = way[o + 7], az = way[o + 8];
+        const long = way[o + 9], thick = way[o + 10];
+        const t = (dx * ax + dy * ay + dz * az) * (long - thick);
+        x += w * (way[o + 3] + dx * thick + ax * t);
+        y += w * (way[o + 4] + dy * thick + ay * t);
+        z += w * (way[o + 5] + dz * thick + az * t);
+        const u = (facing[n] * ax + facing[n + 1] * ay + facing[n + 2] * az) * (1 / long - 1 / thick);
+        a += w * (facing[n] / thick + ax * u);
+        b += w * (facing[n + 1] / thick + ay * u);
+        c += w * (facing[n + 2] / thick + az * u);
+        sum += w;
+      }
+      spots[p] = x / sum;
+      spots[p + 1] = y / sum;
+      spots[p + 2] = z / sum;
+      const l = 127 / Math.max(1e-6, Math.hypot(a, b, c));
+      normals[n] = Math.round(a * l);
+      normals[n + 1] = Math.round(b * l);
+      normals[n + 2] = Math.round(c * l);
+    }
+  }
+}

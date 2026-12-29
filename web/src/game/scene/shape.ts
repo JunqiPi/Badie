@@ -158,7 +158,7 @@ export class Shapes {
   }
 
   /** 把一个零件变成这个体型。still、facing 是标准体型的点和法线，结果写进 spots、normals（法线 −127…127，四个一组） */
-  carve(part: string, body: Body, still: Float32Array, facing: Int8Array, spots: Float32Array, normals: Int8Array) {
+  carve(part: string, body: Body, still: Float32Array, facing: Int8Array, spots: Float32Array, normals: Int8Array, _g?: unknown) {
     const bound = this.parts.get(part)!;
     const { tris, points } = this.cages[bound.cage];
     const { tri } = bound;

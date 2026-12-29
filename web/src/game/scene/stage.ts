@@ -24,7 +24,8 @@ import { Practice } from './practice.ts';
 import { Prize } from './prize.ts';
 import { Stringer } from './stringer.ts';
 import { Reel } from './replay.ts';
-import { cast } from './pop.ts';
+import { toy } from './crew.ts';
+import { CAST } from './pop.ts';
 import { SUN, screen as paper } from './toon.ts';
 import { POP } from '../style.ts';
 
@@ -188,7 +189,7 @@ export class Stage {
     sun.shadow.radius = 5;
     scene.add(sun, sun.target);
     const player = (side: 1 | -1) => {
-      const figure = new Athlete(body, POP ? cast(side === -1) : lookOf(OUTFIT));
+      const figure = new Athlete(body, POP ? CAST[side === 1 ? 'girl' : 'boy'] : lookOf(OUTFIT));
       const racket = makeRacket(colorsOf(OUTFIT.racket));
       figure.racket.add(racket.group);
       scene.add(figure.root);
@@ -205,13 +206,14 @@ export class Stage {
   /** 换一场 */
   play(match: Match, rival: Rival, view: View, you: string, outfit: Outfit = OUTFIT) {
     this.match = match;
-    this.foe.figure.dress(POP ? cast(true) : { name: rival.name, number: `${rival.level}`, ...rival.look });
+    const theirs = { name: rival.name, number: `${rival.level}`, ...rival.look };
+    this.foe.figure.dress(POP ? toy(theirs) : theirs);
     this.foe.style = rival.style ?? null;
     // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
     const { shirt, trim, dye } = rival.look;
     this.rackets[1].paint(rival.racket ? colorsOf(rival.racket, rival.string) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
     if (match.demo) {
-      this.me.figure.dress(POP ? cast(false) : match.demo.look);
+      this.me.figure.dress(POP ? toy({ name: match.demo.name, number: `${match.demo.level}`, ...match.demo.look }) : match.demo.look);
       this.me.style = match.demo.style ?? null;
     } else this.wear(outfit);
     this.target.set(null);
@@ -511,7 +513,7 @@ export class Stage {
 
   /** 换上选的球员、球衣、球鞋和球拍 */
   wear(outfit: Outfit) {
-    this.me.figure.dress(POP ? cast(false) : lookOf(outfit));
+    this.me.figure.dress(POP ? toy(lookOf(outfit), { shirt: outfit.shirt !== 'own', shoes: outfit.shoes !== 'court' }) : lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
     this.rackets[0].paint(colorsOf(outfit.racket, outfit.string));
   }

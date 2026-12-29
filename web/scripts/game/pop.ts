@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Look } from '../../src/game/rivals.ts';
 import { Athlete, B, loadAthlete } from '../../src/game/scene/athlete.ts';
 import { makeRacket } from '../../src/game/scene/gear.ts';
+import { CAST } from '../../src/game/scene/pop.ts';
 import { screen, SUN } from '../../src/game/scene/toon.ts';
 
 const HIGH = 1100;
@@ -10,12 +11,13 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 renderer.setClearColor('#b3bafd');
 const scene = new THREE.Scene();
 const asset = await loadAthlete('/game/pop/athlete.bin');
-export const GIRL: Look = { skin: '#fdc0a5', hair: '#fd5f91', streak: 'tip:#fed9b8', cut: 'short', front: 'doll', back: 'horns', eye: '#eb3f6c', shirt: '#782973', trim: '#5c225c', shorts: '#fee7d3', shoes: '#fc4f90', accent: '#fc4f90', height: 1.775 };
 SUN.set(-2.2, 6.5, 7).normalize();
-const man = new Athlete(asset, GIRL);
+const q = new URLSearchParams(location.search);
+const look: Look = { ...CAST[(q.get('who') ?? 'girl') as keyof typeof CAST], ...JSON.parse(q.get('look') ?? '{}') };
+const man = new Athlete(asset, look);
 scene.add(man.root);
 man.racket.add(makeRacket({ frame: '#5c225c', accent: '#fc4f90', strings: '#ffffff', grip: '#5c225c' }).group);
-await man.hair.ready;
+await Promise.all([man.hair.ready.catch(() => {}), man.clothed]);
 
 function pose(bend: number) {
   for (const q of man.rot) q.identity();

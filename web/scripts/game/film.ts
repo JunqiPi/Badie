@@ -1,6 +1,7 @@
 // 拍一段两个电脑对打，一帧一帧算，不看真实时间。用 film.mjs 跑
 import { Match, learn } from '../../src/game/match.ts';
 import { RIVALS } from '../../src/game/rivals.ts';
+import { OPPONENTS } from '../../src/game/roster.ts';
 import { Stage } from '../../src/game/scene/stage.ts';
 import type { View } from '../../src/game/scene/stage.ts';
 
@@ -17,11 +18,14 @@ canvas.style.width = `${w}px`;
 canvas.style.height = `${h}px`;
 const stage = new Stage(canvas, { calm: true, quality: 1, onEvent: (e) => { if (e.type === 'hit') hits.push(`${clock.toFixed(1)} ${e.side === 1 ? '自己' : '对面'} ${JSON.stringify(e).slice(0, 160)}`); } });
 await stage.load('/game/', '#ff5fa8');
-const [a, b] = [RIVALS[num('foe', 8)], RIVALS[num('me', 7)]];
+const who = (k: string, d: number) => OPPONENTS.find((r) => r.name.toLowerCase() === q.get(k)) ?? RIVALS[num(k, d)] ?? RIVALS[d];
+const [a, b] = [who('foe', 8), who('me', 7)];
 learn([a, b]);
 const match = new Match(a, { demo: b, target: 11 });
 stage.resize(w, h);
 stage.play(match, a, (q.get('view') ?? 'behind') as View, 'You');
+// 发型和衣服到齐了再拍
+await Promise.all([stage.me, stage.foe].flatMap((m) => [m.figure.hair.ready, m.figure.clothed]));
 const step = 1 / num('fps', 30);
 for (let i = 0; i < num('skip', 0) / step; i++, clock += step) stage.tick(step);
 // find=smash：往后找自己这边第 nth 次这种球，记下时间

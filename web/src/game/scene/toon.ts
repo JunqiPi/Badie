@@ -109,6 +109,33 @@ void main() {
   vView = -mvPosition.xyz;
 }`;
 
+/** 球衣上的花纹，两种画法共用。要先有 uniform int print */
+export const PATTERN = /* glsl */ `float edge(float d) { float w = fwidth(d) + 1e-4; return smoothstep(-w, w, d); }
+float band(float v, float half_) { return edge(half_ - abs(v)); }
+float tri(float v) { return abs(fract(v) - 0.5) * 2.0; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float pattern(vec3 r) {
+  float k = 0.0;
+  // 球衣。y：下摆 0.9，胸口 1.3，领口 1.5；x 是左右，袖子在 0.19 以外
+  float ax = abs(r.x);
+  if (print == 1) { // 网点从下往上越来越小
+    vec2 g = mat2(0.707, -0.707, 0.707, 0.707) * vec2(r.x + (r.z > -0.05 ? 0.0 : 0.013), r.y) / 0.026;
+    float big = 1.06 * clamp((1.36 - r.y) / 0.40, 0.0, 1.0);
+    k = max(edge(big * 0.72 - length(fract(g) - 0.5)), edge(0.965 - r.y));
+  } else if (print == 2) k = band((r.x * (r.z > -0.05 ? 1.0 : -1.0)) * 0.78 + (r.y - 1.2) * 0.63, 0.046) * step(ax, 0.215);
+  else if (print == 3) { float v = r.y - 1.20 - ax * 0.55; k = max(max(band(v, 0.016), band(v - 0.062, 0.016)), band(v + 0.062, 0.016)); }
+  else if (print == 4) k = edge(r.x);
+  else if (print == 5) k = edge(0.5 - tri(r.x / 0.082 + 0.25));
+  else if (print == 6) { float v = r.y - 1.19 - tri(r.x / 0.125) * 0.055; k = max(band(v, 0.017), band(v + 0.062, 0.009)); }
+  else if (print == 7) k = edge(0.5 - tri(r.y / 0.112 + 0.1)) * step(r.y, 1.33);
+  else if (print == 8) k = edge(ax - 0.118 - 0.05 * smoothstep(1.0, 1.4, r.y) + 0.03 * smoothstep(1.1, 0.95, r.y));
+  else if (print == 9) { float v = r.y / 0.058 + noise(vec2(r.x * 14.0, r.y * 9.0)) * 1.5; k = edge(0.40 - tri(v) - 0.55 * smoothstep(0.13, 0.0, ax + 0.03 * noise(r.xy * 30.0))) ; }
+  else if (print == 10) k = edge(noise(r.xy * vec2(9.0, 8.0) + (r.z > -0.05 ? 3.7 : 11.0)) - 0.60);
+  else if (print == 11) { vec2 g = r.xy / 0.05 + (r.z > -0.05 ? 0.0 : 7.0); vec2 c = floor(g); vec2 q = fract(g) - 0.5 - (vec2(hash(c), hash(c + 9.0)) - 0.5) * 0.45; float s = hash(c + 3.0); k = edge(0.05 + 0.13 * s * s - (abs(q.x) + abs(q.y)) * 0.62) * step(0.35, s); }
+  return k;
+}`;
+
 const fragment = /* glsl */ `
 #include <common>
 #include <packing>
@@ -185,11 +212,7 @@ uniform vec3 plateColor;
 uniform vec3 dye;
 uniform int print;
 // 花纹都按站姿的坐标画，跟着布走；边缘按屏幕像素抹平，远看不闪
-float edge(float d) { float w = fwidth(d) + 1e-4; return smoothstep(-w, w, d); }
-float band(float v, float half_) { return edge(half_ - abs(v)); }
-float tri(float v) { return abs(fract(v) - 0.5) * 2.0; }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+${PATTERN}
 #endif
 varying vec3 vN;
 varying vec3 vView;
@@ -205,22 +228,7 @@ void main() {
   vec3 r = vRest;
   float k = 0.0;
   #if DYED == 1
-  // 球衣。y：下摆 0.9，胸口 1.3，领口 1.5；x 是左右，袖子在 0.19 以外
-  float ax = abs(r.x);
-  if (print == 1) { // 网点从下往上越来越小
-    vec2 g = mat2(0.707, -0.707, 0.707, 0.707) * vec2(r.x + (r.z > -0.05 ? 0.0 : 0.013), r.y) / 0.026;
-    float big = 1.06 * clamp((1.36 - r.y) / 0.40, 0.0, 1.0);
-    k = max(edge(big * 0.72 - length(fract(g) - 0.5)), edge(0.965 - r.y));
-  } else if (print == 2) k = band((r.x * (r.z > -0.05 ? 1.0 : -1.0)) * 0.78 + (r.y - 1.2) * 0.63, 0.046) * step(ax, 0.215);
-  else if (print == 3) { float v = r.y - 1.20 - ax * 0.55; k = max(max(band(v, 0.016), band(v - 0.062, 0.016)), band(v + 0.062, 0.016)); }
-  else if (print == 4) k = edge(r.x);
-  else if (print == 5) k = edge(0.5 - tri(r.x / 0.082 + 0.25));
-  else if (print == 6) { float v = r.y - 1.19 - tri(r.x / 0.125) * 0.055; k = max(band(v, 0.017), band(v + 0.062, 0.009)); }
-  else if (print == 7) k = edge(0.5 - tri(r.y / 0.112 + 0.1)) * step(r.y, 1.33);
-  else if (print == 8) k = edge(ax - 0.118 - 0.05 * smoothstep(1.0, 1.4, r.y) + 0.03 * smoothstep(1.1, 0.95, r.y));
-  else if (print == 9) { float v = r.y / 0.058 + noise(vec2(r.x * 14.0, r.y * 9.0)) * 1.5; k = edge(0.40 - tri(v) - 0.55 * smoothstep(0.13, 0.0, ax + 0.03 * noise(r.xy * 30.0))) ; }
-  else if (print == 10) k = edge(noise(r.xy * vec2(9.0, 8.0) + (r.z > -0.05 ? 3.7 : 11.0)) - 0.60);
-  else if (print == 11) { vec2 g = r.xy / 0.05 + (r.z > -0.05 ? 0.0 : 7.0); vec2 c = floor(g); vec2 q = fract(g) - 0.5 - (vec2(hash(c), hash(c + 9.0)) - 0.5) * 0.45; float s = hash(c + 3.0); k = edge(0.05 + 0.13 * s * s - (abs(q.x) + abs(q.y)) * 0.62) * step(0.35, s); }
+  k = pattern(r);
   #else
   // 球鞋：先换成顺着脚的坐标，f 从后跟 0 到鞋尖 1，y 离地
   float f = (r.z + 0.171) / 0.312;
@@ -372,6 +380,7 @@ const lineVertex = /* glsl */ `
 #include <fog_pars_vertex>
 attribute float line;
 uniform float width;
+uniform float least;
 uniform vec2 screen;
 #ifdef SWAY
 attribute vec4 paint;
@@ -390,7 +399,7 @@ void main() {
   #include <project_vertex>
   #include <fog_vertex>
   // 画背面时 three 会把法线翻过来，这里翻回去往外推。粗细按屏幕像素算，近了略粗、远了略细，永远看得清轮廓
-  float px = width * line * clamp(3.2 / gl_Position.w, 0.42, 1.7);
+  float px = width * line * clamp(3.2 / gl_Position.w, least, 1.7);
   vec2 dir = normalize((projectionMatrix * vec4(-normalize(transformedNormal), 0.0)).xy * screen + 1e-6);
   gl_Position.xy += dir * px * 2.0 / screen * gl_Position.w;
   gl_Position.z += 0.0004 * gl_Position.w;
@@ -415,7 +424,7 @@ export const outline = (width = 2.6) =>
     fragmentShader: lineFragment,
     side: THREE.BackSide,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: new THREE.Color(INK) }, width: { value: width } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: new THREE.Color(INK) }, width: { value: width }, least: { value: 0.42 } }]),
   });
 
 /** merge 会复制一份，屏幕尺寸要在外面挂回同一个 */
