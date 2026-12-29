@@ -9,16 +9,16 @@ const here = dirname(fileURLToPath(import.meta.url)), web = join(here, "../../we
 const { chromium } = createRequire(web)("playwright");
 const [from, to, only] = process.argv.slice(2).map((p, i) => (i < 2 ? resolve(p) : p));
 const words = JSON.parse(readFileSync(join(here, "listing.json"), "utf8"));
-const INK = "#17140f", LIME = "#d4f33f", CORAL = "#ff7d6b", VIOLET = "#6b4dff", BUTTER = "#ffe36e", COURT = "#1fa97b", SKY = "#8fcdf7", WHITE = "#fff";
-// 底色、斜着的那一块、标题的字、色块、色块里的字
+const INK = "#17140f", YELLOW = "#ffd322", PINK = "#ff5a9d", NIGHT = "#3d1c8f", COURT = "#0b86b8", MINT = "#7ff0c0", VIOLET = "#a236d5", CREAM = "#fff6e8";
+// 底色、斜着的那一块、标题的字、色块、色块里的字：和新画风的按钮、球馆是一套颜色
 const looks = [
-  [COURT, LIME, WHITE, INK, LIME],
-  [CORAL, BUTTER, INK, INK, WHITE],
-  [LIME, CORAL, INK, INK, LIME],
-  [VIOLET, SKY, WHITE, LIME, INK],
-  [BUTTER, COURT, INK, VIOLET, WHITE],
-  [SKY, VIOLET, INK, INK, BUTTER],
-  [INK, CORAL, WHITE, LIME, INK],
+  [NIGHT, PINK, CREAM, YELLOW, INK],
+  [YELLOW, PINK, INK, INK, YELLOW],
+  [PINK, YELLOW, INK, INK, CREAM],
+  [COURT, NIGHT, CREAM, YELLOW, INK],
+  [MINT, VIOLET, INK, PINK, INK],
+  [VIOLET, YELLOW, CREAM, INK, YELLOW],
+  [NIGHT, YELLOW, CREAM, PINK, INK],
 ];
 const sizes = { iphone: [1320, 2868, 1], ipad: [2064, 2752, 1.35] };
 const url = (p) => pathToFileURL(p).href;
@@ -27,7 +27,7 @@ const noto = { "zh-Hans": ["noto-sans-sc", "chinese-simplified"], "zh-Hant": ["n
 
 function page(size, lang, i, picture) {
   const [w, h, k] = sizes[size], [ground, slash, ink, slab, on] = looks[i], tall = ["th", "hi"].includes(lang);
-  const rim = ground === INK ? LIME : INK;
+  const rim = ground === INK ? YELLOW : INK;
   const caption = words[lang].captions[i];
   // *…* 是色块；色块里换行就拆成两块
   let inside = false;
