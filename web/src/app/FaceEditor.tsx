@@ -8,9 +8,9 @@ import { HudButton } from './GameHud';
 import { t } from './i18n';
 import { Icon } from './icons';
 
-const SHAPES = [['eyes', 'Eyes'], ['brows', 'Eyebrows'], ['mouth', 'Mouth'], ['extra', 'Extras']] as const;
+const SHAPES = [['eyes', 'Eyes'], ['brows', 'Eyebrows'], ['mouth', 'Mouth'], ['extra', 'Accessories']] as const;
 
-const ALL_PAGES = [['face', 'Face', 'face'], ['hair', 'Hair', 'hair'], ['wear', 'Clothes', 'player'], ['body', 'Body', 'player']] as const;
+const ALL_PAGES = [['face', 'Face', 'face'], ['hair', 'Hair', 'hair'], ['wear', 'Outfit', 'player'], ['body', 'Body', 'player']] as const;
 const PAGES = ALL_PAGES.filter(([id]) => POP || id !== 'wear');
 
 type View = (typeof BODY_GROUPS)[number][1] | 'hair' | 'back';
@@ -40,10 +40,10 @@ export function FaceEditor({ face, onChange, onView, onDone, done, onClose }: {
       </header>
       <section aria-labelledby="face" className="game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] lg:my-auto max-lg:max-h-[min(56svh,25rem)]">
         <div className="flex items-center gap-3">
-          <h2 id="face" className="min-w-0 flex-1 text-title3">{t('Make your player')}</h2>
-          <button type="button" onClick={() => onChange(random[page]())} className="button button-quiet min-h-10! px-3.5!"><Icon name="dice" className="size-5" />{t('Random')}</button>
+          <h2 id="face" className="min-w-0 flex-1 text-title3">{t('Create player')}</h2>
+          <button type="button" onClick={() => onChange(random[page]())} className="button button-quiet min-h-10! px-3.5!"><Icon name="dice" className="size-5" />{t('Randomize')}</button>
         </div>
-        <div role="tablist" aria-label={t('Make your player')} className={`grid gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1 ${POP ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        <div role="tablist" aria-label={t('Create player')} className={`grid gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1 ${POP ? 'grid-cols-4' : 'grid-cols-3'}`}>
           {PAGES.map(([id, name, view]) => (
             <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => { setPage(id); onView(view); }}
                     className={`press min-h-9 truncate rounded-full px-1.5 text-footnote font-bold ${page === id ? 'bg-ink text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
@@ -102,14 +102,14 @@ function HairPage({ face, onChange, onView }: { face: Features; onChange: (f: Fe
   const paint = (i: number, ends = tips) => onChange({ ...face, streak: i < 0 ? 0 : 1 + i + (ends ? count : 0) });
   return (
     <div className="-mx-1 grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1 lg:gap-4">
-      <Styles name={t('Fringe')} sheet="fronts" names={FRONTS.slice(0, SHOWN.front).map((k) => t(FRONT_NAMES[k]))} value={front} onChange={(i) => { onChange(withHair(face, 'front', i)); onView('hair'); }} />
-      <Styles name={t('Back and sides')} sheet="backs" names={BACKS.slice(0, SHOWN.back).map((k) => t(BACK_NAMES[k]))} value={back} onChange={(i) => { onChange(withHair(face, 'back', i)); onView('back'); }} />
-      <Swatches name={t('Hair colour')} list={HAIRS.slice(0, SHOWN.hair)} value={face.hair} onChange={(hair) => onChange({ ...face, hair })} />
+      <Styles name={t('Bangs')} sheet="fronts" names={FRONTS.slice(0, SHOWN.front).map((k) => t(FRONT_NAMES[k]))} value={front} onChange={(i) => { onChange(withHair(face, 'front', i)); onView('hair'); }} />
+      <Styles name={t('Back hair')} sheet="backs" names={BACKS.slice(0, SHOWN.back).map((k) => t(BACK_NAMES[k]))} value={back} onChange={(i) => { onChange(withHair(face, 'back', i)); onView('back'); }} />
+      <Swatches name={t('Hair color')} list={HAIRS.slice(0, SHOWN.hair)} value={face.hair} onChange={(hair) => onChange({ ...face, hair })} />
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <span id="dye" className="text-footnote font-bold text-ink-secondary">{t('Dye')}</span>
           <div role="group" aria-labelledby="dye" className="flex gap-1">
-            {[[false, t('Streaks')], [true, t('Ends')]].map(([ends, name]) => (
+            {[[false, t('Hair highlights')], [true, t('Hair tips')]].map(([ends, name]) => (
               <button key={String(ends)} type="button" aria-pressed={tips === ends} onClick={() => { setTips(ends as boolean); if (face.streak) paint(dye, ends as boolean); }}
                       className={`press min-h-10 rounded-full border-2 px-3.5 text-footnote font-bold ${tips === ends ? 'border-stroke bg-ink text-surface' : 'border-divider text-ink-secondary'}`}>{name}</button>
             ))}

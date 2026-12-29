@@ -679,7 +679,7 @@ const problems: Record<string, string> = {
   invalid_cashapp: 'That Cash App $cashtag doesn’t look right.',
   invalid_paypal: 'That PayPal.me username doesn’t look right.',
   invalid_zelle: 'Enter an email or phone number for Zelle.',
-  not_enough_points: 'You don’t have enough points for that.',
+  not_enough_points: 'Not enough points',
   // 买点数
   price_changed: 'The price has changed. Check it and try again.',
   too_many_purchases: 'That’s 5 purchases in a day, the most we allow. Try again tomorrow.',

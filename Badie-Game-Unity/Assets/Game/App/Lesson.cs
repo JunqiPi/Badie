@@ -22,10 +22,10 @@ namespace Badie.App
 
         public string Title => Move switch
         {
-            Move.Up => Say("Slide up"), Move.Down => Say("Slide down"), Move.Tap => Say("Tap"),
-            Move.Left => Say("Slide up and left"), Move.Right => Say("Slide up and right"),
-            Move.Spot => Say("Pick a spot, then slide"), Move.Hold => Say("Press and hold"),
-            Move.Jump => Say("Tap Take off, then slide down"), Move.Stand => Say("Slide up again"), _ => "",
+            Move.Up => Say("Swipe up"), Move.Down => Say("Swipe down"), Move.Tap => Say("Tap"),
+            Move.Left => Say("Swipe up and left"), Move.Right => Say("Swipe up and right"),
+            Move.Spot => Say("Aim, then swipe"), Move.Hold => Say("Press and hold"),
+            Move.Jump => Say("Tap Jump, then swipe down"), Move.Stand => Say("Swipe up again"), _ => "",
         } + (Step is Step.Deep or Step.Soft or Step.Attack ? " · " + Say(WordsRules.StrokeName(Stroke)) : "");
 
         public string Why => Step switch
@@ -33,12 +33,12 @@ namespace Badie.App
             Step.Deep => Say(WordsRules.Lesson(Intent.Deep)),
             Step.Soft => Say(WordsRules.Lesson(Intent.Soft)),
             Step.Attack => Say(WordsRules.Lesson(Intent.Attack)),
-            Step.Side => Say("It goes the way you slide."),
-            Step.Spot => Say("Left thumb picks the spot. Right thumb hits."),
-            Step.Hold => Move == Move.Hold ? Say("They move first. Then you hit.") : Held ? Say("They’re stuck. Hit it now.") : Say("No time to hold this one. Send it back."),
-            Step.Block => Move == Move.Tap ? Say("Just meet it. It drops over the net.") : Say("Send it high and let them smash."),
-            Step.Stand => Move == Move.Stand ? Say("Your shot is still in the air. Step in and take the net.") : Move == Move.Tap ? Say("You’re already there. Drop it short.") : Say("Send it back first."),
-            Step.Jump => Move == Move.Jump ? Leaps ? Say("You meet it higher, so it comes down steeper.") : Say("Try it here. In a match you need Jump at {n}.", ("n", (int)RatingsRules.JumpFrom)) : Move == Move.Down ? Say(WordsRules.Lesson(Intent.Attack)) : Say("Too low to jump for. Send it back."),
+            Step.Side => Say("Swipe left or right to aim"),
+            Step.Spot => Say("Left thumb aims, right thumb hits"),
+            Step.Hold => Move == Move.Hold ? Say("Wait for them to move") : Held ? Say("Now hit") : Say("Too fast to hold"),
+            Step.Block => Move == Move.Tap ? Say("Block it over the net") : Say("Lift it high"),
+            Step.Stand => Move == Move.Stand ? Say("Swipe up to rush the net") : Move == Move.Tap ? Say("Tap for a net shot") : Say("Return it first"),
+            Step.Jump => Move == Move.Jump ? Leaps ? Say("Higher contact, steeper smash") : Say("In matches, unlocks at Vertical {n}", ("n", (int)RatingsRules.JumpFrom)) : Move == Move.Down ? Say(WordsRules.Lesson(Intent.Attack)) : Say("Too low to jump"),
             _ => "",
         };
     }
@@ -228,7 +228,7 @@ namespace Badie.App
         {
             if (at == d.At && row.childCount == d.Total - 1) return;
             at = d.At;
-            name.text = Say("How to play");
+            name.text = Say("Tutorial");
             row.Clear();
             for (var i = 0; i < d.Total - 1; i++)
             {
@@ -243,7 +243,7 @@ namespace Badie.App
     /// <summary>选落点的三种选法，暂停菜单和新手关共用</summary>
     public static class Steers
     {
-        public static readonly (Steer Way, string Name)[] All = { (Steer.Slide, "Slide"), (Steer.Pad, "Small court"), (Steer.Both, "Both") };
+        public static readonly (Steer Way, string Name)[] All = { (Steer.Slide, "Swipe"), (Steer.Pad, "Minimap"), (Steer.Both, "Both") };
 
         /// <summary>两种都试过了：选一种</summary>
         public static VisualElement Pick(float wide, Action<Steer> on)
@@ -257,18 +257,18 @@ namespace Badie.App
                 l.style.unityTextAlign = TextAnchor.UpperCenter;
                 return s.With(new Motion(move, 62), Ui.Word(name, 17).Gap(top: 6), l.Gap(top: 2)).Grow();
             }
-            var ways = Ui.Row(Way(Steer.Slide, Move.Left, Say("Slide"), Say("Slide toward the side you want.")), Way(Steer.Pad, Move.Spot, Say("Small court"), Say("Your left thumb picks the spot.")).Gap(6)).Gap(top: 10);
+            var ways = Ui.Row(Way(Steer.Slide, Move.Left, Say("Swipe"), Say("Swipe left or right to aim")), Way(Steer.Pad, Move.Spot, Say("Minimap"), Say("Left thumb aims")).Gap(6)).Gap(top: 10);
             ways.style.alignItems = Align.Stretch;
-            var note = Ui.Text(Say("You can change this in the menu."), 13, Tone.Soft);
+            var note = Ui.Text(Say("Change it anytime in Settings"), 13, Tone.Soft);
             note.style.unityTextAlign = TextAnchor.MiddleCenter;
-            return Sheet(wide, Ui.Text(Say("Which way do you like to aim?"), 20, null, true), ways, new Slab(Tone.White, 2, 3).Size(null, 44).Gap(top: 10).With(Ui.Word(Say("Keep both"), 16)).Press(() => on(Steer.Both)), note.Gap(top: 8));
+            return Sheet(wide, Ui.Text(Say("Choose how to aim"), 20, null, true), ways, new Slab(Tone.White, 2, 3).Size(null, 44).Gap(top: 10).With(Ui.Word(Say("Both"), 16)).Press(() => on(Steer.Both)), note.Gap(top: 8));
         }
 
         /// <summary>都做过一遍了</summary>
         public static VisualElement End(float wide, string name, Action play, Action again) => Sheet(wide,
-            Ui.Text(Say("That’s every shot."), 20, null, true), Ui.Text(Say(WordsRules.Tips[4].Second), 15, Tone.Soft).Gap(top: 3),
-            new Slab(Tone.Lime, 3, 5).Size(null, 58).Gap(top: 12).With(new Icon("play", 20).Gap(right: 8), Ui.Word(Say("Play {name}", ("name", name)), 21)).Press(play),
-            new Slab(Tone.White, 2, 3).Size(null, 44).Gap(top: 11).With(Ui.Word(Say("Go through it again"), 16)).Press(again));
+            Ui.Text(Say("Tutorial complete"), 20, null, true), Ui.Text(Say(WordsRules.Tips[4].Second), 15, Tone.Soft).Gap(top: 3),
+            new Slab(Tone.Lime, 3, 5).Size(null, 58).Gap(top: 12).With(new Icon("play", 20).Gap(right: 8), Ui.Word(Say("Start match"), 21)).Press(play),
+            new Slab(Tone.White, 2, 3).Size(null, 44).Gap(top: 11).With(Ui.Word(Say("Replay tutorial"), 16)).Press(again));
 
         static VisualElement Sheet(float wide, params VisualElement[] all)
         {

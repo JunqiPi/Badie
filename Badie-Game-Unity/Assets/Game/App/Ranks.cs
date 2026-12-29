@@ -607,7 +607,7 @@ namespace Badie.App
             var a = await Cloud.Rpc("game_climb", ("p_level", level), ("p_mine", mine), ("p_theirs", theirs), ("p_target", target));
             if (!a.Ok || !a.Data.Has("rating")) return;
             Mine = Standing.Read(a.Data);
-            if (Mine.Level > was) app.Tell(Say("Up to level {n}", ("n", Mine.Level)));
+            if (Mine.Level > was) app.Tell(Say("Level up: {n}", ("n", Mine.Level)));
         }
         public async void Refresh() => await Ask();
         async Task Ask()
@@ -642,7 +642,7 @@ namespace Badie.App
             public int Days = 7;
             public float At;
         }
-        public static readonly (string Kind, string Name)[] Kinds = { ("week", "This week"), ("all", "All time"), ("friends", "Friends") };
+        public static readonly (string Kind, string Name)[] Kinds = { ("week", "Weekly"), ("all", "All-time"), ("friends", "Friends") };
         readonly Dictionary<string, Board> boards = new();
         /// <summary>正看着哪张榜</summary>
         public string Kind = "week";
@@ -736,7 +736,7 @@ namespace Badie.App
     public sealed class Aside : VisualElement
     {
         /// <summary>顺序不能改：传过去的是第几句，和网页一样</summary>
-        public static readonly string[] Lines = { "Nice shot", "Good game", "Wow", "That was close", "My bad", "One more?" };
+        public static readonly string[] Lines = { "Nice shot", "Good game", "Wow", "Close one", "My bad", "One more?" };
         readonly Online net;
         readonly Slab talk;
         readonly VisualElement menu = new(), said = Ui.Column();
@@ -823,7 +823,7 @@ namespace Badie.App
                     net.Speak(n);
                 }));
             }
-            var quiet = net.Deaf ? Say("Hear {name} again", ("name", foe)) : Say("Mute {name}", ("name", foe));
+            var quiet = net.Deaf ? Say("Unmute {name}", ("name", foe)) : Say("Mute {name}", ("name", foe));
             grid.Add(new Slab(Tone.Pale, 2).Size(300, 44).With(Ui.Word(quiet, Ui.Fit(quiet, 14, 260))).Press(() =>
             {
                 net.Deaf = !net.Deaf;
@@ -895,7 +895,7 @@ namespace Badie.App
             if (key == "") return;
             waiting.text = gone ? net.State == Online.Link.Away ? Say("You were away for too long.") : Say("Your friend has left.") : Say("Waiting for {name}…", ("name", foe)) + " " + net.Quiet;
             stop.Show(gone || net.Quiet >= Room.Enough);
-            ((Label)stop[0]).text = gone ? Say("Back") : Say("Stop waiting");
+            ((Label)stop[0]).text = gone ? Say("Back") : Say("Cancel");
             if (first) wait.Slide(0, -16, 0.2f);
         }
 
@@ -938,7 +938,7 @@ namespace Badie.App
             else u = 1;
             var badge = Badge(s.Level, 40);
             if (rose) badge.Pop(2.2f, 0.4f);
-            var text = rose ? Say("Up to level {n}", ("n", s.Level)) : Say("Level {n}", ("n", s.Level));
+            var text = rose ? Say("Level up: {n}", ("n", s.Level)) : Say("Level {n}", ("n", s.Level));
             return new Slab(rose ? Tone.Lime : Tone.Cream, 2, 3).Size(null, 58).Pad(16, 0).With(badge.Gap(right: 12), Ui.Column(
                 Ui.Row(Ui.Word(text, 17).Grow(), change is { } n && n != 0 ? new Slab(n > 0 ? Tone.Lime : Tone.Peach, 1.5f).Pad(9, 0).Gap(right: 7).With(Ui.Word(n > 0 ? "+" + n : "−" + -n, 14)) : null, Ui.Word(s.Level >= 9 ? s.Rating.ToString() : s.Rating % 100 + "/100", 13, Tone.Soft)),
                 bar.Gap(top: 5)).Grow());
@@ -998,17 +998,17 @@ namespace Badie.App
             Add(new Big(34, Color.white) { Text = busy ? Say(Net.Way == Way.Casual ? "Quick match" : "Ranked") : Say("Online") }.Pin(64, 0));
 
             var top = Ui.Column();
-            if (Net.Prize is { } won && !busy) top.Add(new Slab(Tone.Butter, 2, 3).Size(null, 50).Pad(16, 0).Gap(bottom: 8, right: 3).With(Medal(won.Place, 28).Gap(right: 10), Ui.Word(Say("You finished #{n} last week.", ("n", won.Place)), 15).Grow(), new Icon("coins", 16).Gap(right: 4), Ui.Word("+" + won.Points, 16)));
+            if (Net.Prize is { } won && !busy) top.Add(new Slab(Tone.Butter, 2, 3).Size(null, 50).Pad(16, 0).Gap(bottom: 8, right: 3).With(Medal(won.Place, 28).Gap(right: 10), Ui.Word(Say("Last week: {n}", ("n", won.Place)), 15).Grow(), new Icon("coins", 16).Gap(right: 4), Ui.Word("+" + won.Points, 16)));
             if (Cloud.In && Net.Mine != null && !(busy && Net.Way == Way.Casual)) top.Add(Climb(Net.Mine).Gap(bottom: 8, right: 3));
-            if (Net.Found != "") top.Add(Notice(Net.Returning ? Say("Getting you back to {name}…", ("name", Net.Found)) : Say("Found {name}. Connecting…", ("name", Net.Found)), true, Tone.Lime).Gap(right: 3));
+            if (Net.Found != "") top.Add(Notice(Net.Returning ? Say("Reconnecting…", ("name", Net.Found)) : Say("Found {name}. Connecting…", ("name", Net.Found)), true, Tone.Lime).Gap(right: 3));
             else if (Net.Seeking)
             {
                 var clock = Ui.Word("", 16);
                 void Show() => clock.text = Net.Sought / 60 + ":" + (Net.Sought % 60).ToString("00");
                 Show();
                 clock.schedule.Execute(Show).Every(200);
-                top.Add(Notice(Say("Looking for a player"), true).Gap(right: 3).With(clock));
-                top.Add(Small(Say("If nobody is free, you’ll play a clone of another player, run by the computer.")).Gap(4, 10, 4, 10));
+                top.Add(Notice(Say("Searching for opponent"), true).Gap(right: 3).With(clock));
+                top.Add(Small(Say("If no one is online, you’ll play a ghost (AI).")).Gap(4, 10, 4, 10));
                 top.Add(Plain(Say("Cancel"), Net.Stop).Gap(right: 3));
             }
             else
@@ -1023,7 +1023,7 @@ namespace Badie.App
                     var ranked = Half(Say("Ranked"), () => Account.Ask(app, () => Net.Seek(Way.Ranked), true)).Grow();
                     ranked.Fill = Tone.Butter;
                     top.Add(Ui.Row(ranked, friend.Gap(4)).Gap(top: 10, right: 3));
-                    top.Add(Small(Say("First to 11, evened out to the same overall. Quick matches don’t change your level.")).Gap(4, 8, 4));
+                    top.Add(Small(Say("First to 11. Not ranked.")).Gap(4, 8, 4));
                 }
                 else
                 {
@@ -1069,14 +1069,14 @@ namespace Badie.App
             }
             box.Add(tabs);
             var me = b?.Rows.Find(r => r.Me) ?? b?.Near.Find(r => r.Me);
-            box.Add(Ui.Row(Small(Net.Kind == "week" ? Say("New board in {n} day|New board in {n} days", ("n", b?.Days ?? 7)) : "").Grow(), me == null ? null : Ui.Word(Say("You are #{n}", ("n", me.Rank)), 14, Color.white)).Gap(4, 7, 4, 5));
+            box.Add(Ui.Row(Small(Net.Kind == "week" ? Say("Resets in {n} day|Resets in {n} days", ("n", b?.Days ?? 7)) : "").Grow(), me == null ? null : Ui.Word(Say("Your rank: {n}", ("n", me.Rank)), 14, Color.white)).Gap(4, 7, 4, 5));
             if (b == null) return box;
             if (b.Rows.Count == 0)
             {
                 if (Net.Kind == "friends" && !Cloud.In) box.Add(Plain(Say("Sign in to see your friends"), () => Account.Ask(App, () => App.Go(new Arena(App)))));
                 else
                 {
-                    var l = Ui.Text(Net.Kind == "week" ? Say("Nobody has won this week. The top three get 600, 400 and 200 points.") : Net.Kind == "all" ? Say("Nobody is on the board yet. Win one and you’re first.") : Say("None of your friends have played yet."), 15, Tone.Ink);
+                    var l = Ui.Text(Net.Kind == "week" ? Say("Top 3 win 600, 400 and 200 points") : Net.Kind == "all" ? Say("No one on the board yet") : Say("None of your friends have played yet."), 15, Tone.Ink);
                     box.Add(new Slab(Tone.Cream, 2).Pad(26, 14).With(l.Grow()));
                 }
                 return box;
@@ -1149,9 +1149,9 @@ namespace Badie.App
             sheet.Add(chips);
             if (!card.Me)
             {
-                var play = Say("Play their clone");
+                var play = Say("Play ghost");
                 sheet.Add(Main(play, "bolt", () => app.Face(new Versus { Foe = card.Clone() }), Ui.Fit(play, 24, 240)).Size(null, Lying ? 58 : 66).Gap(top: 6, right: 5));
-                sheet.Add(Small(Say("The computer plays the way they play. Your level doesn’t change.")).Gap(4, 10, 4));
+                sheet.Add(Small(Say("AI opponent. Not ranked.")).Gap(4, 10, 4));
             }
             else if (Net.History is { } all) sheet.Add(Past(all));
             if (Lying) Add(sheet.Size(Mathf.Min(400, app.Size.x * 0.48f)).Pin(right: 0, bottom: 2));
@@ -1168,7 +1168,7 @@ namespace Badie.App
             list.style.maxHeight = Lying ? 130 : 232;
             foreach (var p in all)
             {
-                var name = Ui.Word(p.Name + (p.Clone ? " · " + Say("Clone") : ""), 15);
+                var name = Ui.Word(p.Name + (p.Clone ? " · " + Say("Ghost") : ""), 15);
                 Clip(name);
                 var change = Ui.Word(p.Change > 0 ? "+" + p.Change : p.Change < 0 ? "−" + -p.Change : "0", 14, p.Change < 0 ? Tone.Soft : Tone.Ink).Size(38);
                 change.style.unityTextAlign = TextAnchor.MiddleRight;
@@ -1197,22 +1197,22 @@ namespace Badie.App
             {
                 case Online.Link.Waiting:
                 {
-                    sheet.Add(new Slab(Tone.Cream, 2, 3).Pad(24, 12).Gap(right: 3).With(Ui.Text(Say("Send this link. The match starts when your friend opens it."), 16, null, true).Grow()));
-                    var send = Say("Send the link");
+                    sheet.Add(new Slab(Tone.Cream, 2, 3).Pad(24, 12).Gap(right: 3).With(Ui.Text(Say("Waiting for your friend to join"), 16, null, true).Grow()));
+                    var send = Say("Invite friends");
                     sheet.Add(Main(send, "share", () => Sharing.Send(Say("Play badminton with me"), Online.LinkOf(Net.Code)), Ui.Fit(send, 26, 230)).Gap(top: 8, right: 5));
-                    var row = Ui.Row(Spin(16), Ui.Word(Say("Waiting for your friend"), 15).Gap(9));
+                    var row = Ui.Row(Spin(16), Ui.Word(Say("Waiting for your friend to join"), 15).Gap(9));
                     sheet.Add(new Slab(Tone.White, 2).Size(null, 44).Gap(top: 10, right: 3).With(row));
                     break;
                 }
                 case Online.Link.Joining:
-                    sheet.Add(Notice(Say("Looking for your friend’s match"), true).Gap(right: 3));
+                    sheet.Add(Notice(Say("Joining match"), true).Gap(right: 3));
                     break;
                 default:
                     sheet.Add(Notice(Net.State == Online.Link.Full ? Say("Two people are already playing here.") : Net.State == Online.Link.Failed ? Say("Couldn’t connect. Check your network and try again.") : Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("Your friend has left."), false, Tone.Peach).Gap(right: 3));
                     sheet.Add(Plain(Say("Back"), Back).Gap(top: 8, right: 3));
                     break;
             }
-            var small = Small(Say("Both players are evened out to the same overall."));
+            var small = Small(Say("Same overall for both players"));
             sheet.Add(small.Gap(4, 10, 4));
             if (Lying) Add(sheet.Size(Mathf.Min(380, app.Size.x * 0.46f)).Pin(right: 4, bottom: 6));
             else Add(sheet.Pin(0, null, 4, 8));
@@ -1239,7 +1239,7 @@ namespace Badie.App
             if (broken) this.Shade();
             var wide = Lying ? Mathf.Min(400, app.Size.x * 0.48f) : app.Size.x - 32;
             var (box, gap) = Lying ? (new Vector2(70, 54), 7) : (new Vector2(92, 74), 10);
-            var says = broken ? Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("{name} left the match", ("name", foe)) : bout.Won ? Say("You beat {name}", ("name", foe)) : Say("{name} won this one", ("name", foe));
+            var says = broken ? Net.State == Online.Link.Away ? Say("You were away for too long.") : Say("{name} left the match", ("name", foe)) : bout.Won ? Say("You beat {name}", ("name", foe)) : Say("{name} wins", ("name", foe));
             var title = new Big(Ui.Fit(says, Lying ? 28 : 38, wide - (Lying ? box.x * 2 + 10 : 0)), bout.Won || broken ? Tone.Lime : Color.white) { Text = says };
             var font = Lying ? 34 : 46;
             var score = Ui.Row(new Slab(Tone.Lime, 3, 5).Size(box.x, box.y).With(Ui.Word(bout.Match.Score(1).ToString(), font)), new Slab(Tone.Coral, 3, 5).Size(box.x, box.y).Gap(-6).With(Ui.Word(bout.Match.Score(-1).ToString(), font)));
@@ -1251,12 +1251,12 @@ namespace Badie.App
                 sheet.Add(Climb(Net.Mine, Net.Change, Net.Rose).Gap(top: gap, right: 4));
                 if (v.Live && Net.Change == null) sheet.Add(Small(broken ? Say("If they don’t come back within a minute, the win is yours.") : Say("Waiting for {name}’s result", ("name", foe))).Gap(4, 5, 4));
             }
-            else if (v.Way == Way.Casual) sheet.Add(Small(Say("Quick matches don’t change your level.")).Gap(4, gap, 4));
+            else if (v.Way == Way.Casual) sheet.Add(Small(Say("Not ranked")).Gap(4, gap, 4));
 
             if (!broken)
             {
                 VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2).Size(null, Lying ? 50 : 56).Pad(16, 0).Grow().Gap(right: 2).With(
-                    Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record && !Lying ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New best"), 11)) : null), Ui.Word(value, 18)).Grow());
+                    Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record && !Lying ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New record"), 11)) : null), Ui.Word(value, 18)).Grow());
                 sheet.Add(Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally), Lying ? new Slab(Tone.Butter, 2).Size(null, 50).Pad(14, 0).With(new Icon("coins", 16).Gap(right: 5), Ui.Word("+" + bout.Earned, 17)) : null).Gap(top: gap));
                 // 横着拿矮：点数和上面两个放一行
                 if (!Lying) sheet.Add(new Slab(Tone.Butter, 2, 3).Size(null, 44).Pad(18, 0).Gap(top: 6, right: 4).With(new Icon("coins", 20).Gap(right: 8), Ui.Word("+" + bout.Earned, 20).Grow(), Ui.Word(Say("{n} points", ("n", Count(Save.Points))), 14, Tone.Soft)));
@@ -1268,7 +1268,7 @@ namespace Badie.App
                 app.Go(new Home(app));
             }
             Slab Go(string text, string icon, Action on) => Main(text, icon, on, Ui.Fit(text, 23, wide - (icon == "" ? 70 : 110))).Size(null, Lying ? 56 : 68).Gap(top: gap, right: 5);
-            var next = Say("Find the next opponent");
+            var next = Say("Find match");
             Slab side = null;
             // 真人还在，可以再来一场
             if (here)

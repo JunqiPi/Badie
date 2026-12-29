@@ -118,12 +118,12 @@ export function Training({ bests, save, signedIn, first, onStart, onClose }: {
                 <button key={i} type="button" role="radio" aria-checked={on} disabled={shut} onClick={() => setLevel(i + 1)}
                         className={`press grid min-h-13 justify-items-center gap-0.5 rounded-2xl border-2 py-1 disabled:text-ink-tertiary ${on ? 'border-stroke bg-ink text-surface' : 'border-divider bg-surface'}`}>
                   <span className="text-footnote font-bold">{t('Stage {n}', { n: i + 1 })}</span>
-                  {shut ? <Icon name="lock" className="size-4" /> : n > 0 ? <b className="text-subhead leading-none tabular-nums">{n}/{REPS}</b> : <span className="text-footnote">{t('Not tried')}</span>}
+                  {shut ? <Icon name="lock" className="size-4" /> : n > 0 ? <b className="text-subhead leading-none tabular-nums">{n}/{REPS}</b> : <span className="text-footnote">{t('Not started')}</span>}
                 </button>
               );
             })}
           </div>
-          {signedIn ? <Growth k={k} save={save} /> : <a href={signInFirst('/arena/?training')} className="link justify-self-start text-footnote">{t('Sign in and your player gets better as you train.')}</a>}
+          {signedIn ? <Growth k={k} save={save} /> : <a href={signInFirst('/arena/?training')} className="link justify-self-start text-footnote">{t('Sign in to upgrade your player')}</a>}
           <button type="button" autoFocus onClick={() => onStart(id, level)} className="button button-lg w-full"><Icon name="play" className="size-5" />{t('Start')}</button>
         </div>
       </section>
@@ -182,21 +182,21 @@ export function DrillCard({ id, level, hits, before, save, busy, signedIn, recor
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <h2 id="drilled" className="text-title3">{t(drillName[id])} <span className="text-footnote font-bold text-ink-secondary">{t('Stage {n}', { n: level })}</span></h2>
-          <p className="flex items-center gap-2"><Stars n={starsOf(hits)} className="size-6" />{record && <span className="chip bg-butter px-2! py-0! text-footnote! text-on-accent">{t('New best')}</span>}</p>
+          <p className="flex items-center gap-2"><Stars n={starsOf(hits)} className="size-6" />{record && <span className="chip bg-butter px-2! py-0! text-footnote! text-on-accent">{t('New record')}</span>}</p>
         </div>
         <p className="text-[2.75rem] leading-none font-black tabular-nums">{hits}<span className="text-title3 text-ink-secondary">/{REPS}</span></p>
       </div>
-      {!passed && level < TOP && <p className="text-subhead text-ink-secondary">{t('Land {n} to open stage {stage}.', { n: PASS, stage: level + 1 })}</p>}
+      {!passed && level < TOP && <p className="text-subhead text-ink-secondary">{t('{n} to unlock stage {stage}', { n: PASS, stage: level + 1 })}</p>}
       {signedIn ? <div aria-busy={busy || undefined}><Growth k={k} save={save} was={busy ? undefined : before} /></div>
-        : hits > 0 && <a href={signInFirst('/arena/?training')} className="link text-footnote">{t('Sign in and your player gets better as you train.')}</a>}
+        : hits > 0 && <a href={signInFirst('/arena/?training')} className="link text-footnote">{t('Sign in to upgrade your player')}</a>}
       <div className="grid grid-cols-2 gap-2">
         {onNext && passed ? (
           <>
             <button type="button" autoFocus onClick={onNext} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Stage {n}', { n: level + 1 })}</button>
-            <button type="button" onClick={onAgain} className="button button-quiet px-2!">{t('Go again')}</button>
+            <button type="button" onClick={onAgain} className="button button-quiet px-2!">{t('Retry')}</button>
           </>
-        ) : <button type="button" autoFocus onClick={onAgain} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Go again')}</button>}
-        <button type="button" onClick={onList} className={`button button-quiet px-2! ${onNext && passed ? '' : 'col-span-2'}`}>{t('Other drills')}</button>
+        ) : <button type="button" autoFocus onClick={onAgain} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Retry')}</button>}
+        <button type="button" onClick={onList} className={`button button-quiet px-2! ${onNext && passed ? '' : 'col-span-2'}`}>{t('Drills')}</button>
       </div>
     </div>
   );

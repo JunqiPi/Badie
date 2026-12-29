@@ -79,9 +79,9 @@ try {
   const { runs } = await local(page);
   assert.equal(runs.city.results.length, 1, 'one round is played');
   assert.equal(runs.city.results[0].length, 4, 'the other matches have results too');
-  const won = await page.getByRole('heading', { name: 'You’re in the semifinal' }).isVisible();
+  const won = await page.getByRole('heading', { name: 'Through to the semifinal' }).isVisible();
   if (!won) {
-    await page.getByRole('heading', { name: 'Out in the quarterfinal' }).waitFor();
+    await page.getByRole('heading', { name: 'Quarterfinalist' }).waitFor();
     for (let i = 0; i < 40 && !saved().at; i++) await page.waitForTimeout(250);
     assert.deepEqual(saved().cups, { city: { best: 8, wins: 0 } }, 'the place is on the account');
   } else assert.deepEqual(saved().cups, {}, 'nothing is recorded until the run is over');

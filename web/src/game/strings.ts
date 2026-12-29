@@ -22,11 +22,11 @@ export interface Cord {
 }
 
 export const STRINGS: Cord[] = [
-  { id: 'house', name: 'House', line: 'Does everything well enough.', price: 0, gauge: 0.7, color: '#fbfaf4', smash: 1, pace: 1, spread: 1, miss: 1 },
-  { id: 'snap', name: 'Snap', line: 'Thin and lively. Everything comes off faster, mishits cost more.', price: 200, gauge: 0.63, color: '#ffe36e', smash: 1.02, pace: 1.06, spread: 1.08, miss: 1.25 },
-  { id: 'boom', name: 'Boom', line: 'Hard and loud. Made for the smash, clumsy at the net.', price: 200, gauge: 0.66, color: '#ff7d6b', smash: 1.05, pace: 0.98, spread: 1.12, miss: 1.1 },
-  { id: 'sandy', name: 'Sandy', line: 'Rough to the touch. Lands where you aim, a little slower.', price: 200, gauge: 0.68, color: '#9fe8c3', smash: 0.97, pace: 0.97, spread: 0.84, miss: 1 },
-  { id: 'rope', name: 'Rope', line: 'Thick and patient. Mishits still go over, nothing flies.', price: 200, gauge: 0.72, color: '#a8d8ff', smash: 0.96, pace: 0.97, spread: 0.98, miss: 0.55 },
+  { id: 'house', name: 'Basic', line: 'All-round', price: 0, gauge: 0.7, color: '#fbfaf4', smash: 1, pace: 1, spread: 1, miss: 1 },
+  { id: 'snap', name: 'Snap', line: 'Thin. More power, smaller sweet spot.', price: 200, gauge: 0.63, color: '#ffe36e', smash: 1.02, pace: 1.06, spread: 1.08, miss: 1.25 },
+  { id: 'boom', name: 'Boom', line: 'Hard. More smash power, less touch.', price: 200, gauge: 0.66, color: '#ff7d6b', smash: 1.05, pace: 0.98, spread: 1.12, miss: 1.1 },
+  { id: 'sandy', name: 'Sandy', line: 'Textured. More control, less speed.', price: 200, gauge: 0.68, color: '#9fe8c3', smash: 0.97, pace: 0.97, spread: 0.84, miss: 1 },
+  { id: 'rope', name: 'Rope', line: 'Thick. Larger sweet spot, less power.', price: 200, gauge: 0.72, color: '#a8d8ff', smash: 0.96, pace: 0.97, spread: 0.98, miss: 0.55 },
 ];
 export const cordOf = (id: string | undefined) => STRINGS.find((x) => x.id === id) ?? STRINGS[0];
 

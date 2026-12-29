@@ -26,12 +26,12 @@ export interface Drill {
 }
 
 const title = (move: Move, touch: boolean) => ({
-  serve: '', up: t('Slide up'), down: t('Slide down'), tap: touch ? t('Tap') : t('Click'),
-  left: t('Slide up and left'), right: t('Slide up and right'),
-  spot: touch ? t('Pick a spot, then slide') : t('Hold A or D, then slide'),
+  serve: '', up: t('Swipe up'), down: t('Swipe down'), tap: touch ? t('Tap') : t('Click'),
+  left: t('Swipe up and left'), right: t('Swipe up and right'),
+  spot: touch ? t('Aim, then swipe') : t('Hold A or D, then slide'),
   hold: touch ? t('Press and hold') : t('Press Space'),
-  jump: touch ? t('Tap Take off, then slide down') : t('Hold the right button, then slide down'),
-  stand: t('Slide up again'),
+  jump: touch ? t('Tap Jump, then swipe down') : t('Hold the right button, then slide down'),
+  stand: t('Swipe up again'),
 }[move]);
 
 function why({ step, move, held, leaps }: Drill, touch: boolean): string {
@@ -41,18 +41,18 @@ function why({ step, move, held, leaps }: Drill, touch: boolean): string {
     case 'attack':
       return t(lessons[step]);
     case 'side':
-      return t('It goes the way you slide.');
+      return t('Swipe left or right to aim');
     case 'spot':
-      return touch ? t('Left thumb picks the spot. Right thumb hits.') : t('A left, D right, W deep, S short.');
+      return touch ? t('Left thumb aims, right thumb hits') : t('A left, D right, W deep, S short.');
     case 'hold':
-      return move === 'hold' ? t('They move first. Then you hit.') : held ? t('They’re stuck. Hit it now.') : t('No time to hold this one. Send it back.');
+      return move === 'hold' ? t('Wait for them to move') : held ? t('Now hit') : t('Too fast to hold');
     case 'block':
-      return move === 'tap' ? t('Just meet it. It drops over the net.') : t('Send it high and let them smash.');
+      return move === 'tap' ? t('Block it over the net') : t('Lift it high');
     case 'stand':
-      return move === 'stand' ? t('Your shot is still in the air. Step in and take the net.') : move === 'tap' ? t('You’re already there. Drop it short.') : t('Send it back first.');
+      return move === 'stand' ? t('Swipe up to rush the net') : move === 'tap' ? t('Tap for a net shot') : t('Return it first');
     case 'jump':
-      return move === 'jump' ? (leaps ? t('You meet it higher, so it comes down steeper.') : t('Try it here. In a match you need Jump at {n}.', { n: JUMP_FROM }))
-        : move === 'down' ? t(lessons.attack) : t('Too low to jump for. Send it back.');
+      return move === 'jump' ? (leaps ? t('Higher contact, steeper smash') : t('In matches, unlocks at Vertical {n}', { n: JUMP_FROM }))
+        : move === 'down' ? t(lessons.attack) : t('Too low to jump');
     default:
       return '';
   }
@@ -105,20 +105,20 @@ export function CourseCard({ drill, touch, nudge }: { drill: Drill; touch: boole
 export function CourseBar({ drill }: { drill: Drill }) {
   const n = drill.total - 1;
   return (
-    <div role="progressbar" aria-label={t('How to play')} aria-valuemin={0} aria-valuemax={n} aria-valuenow={Math.min(n, drill.at)} className="game-course">
-      <b>{t('How to play')}</b>
+    <div role="progressbar" aria-label={t('Tutorial')} aria-valuemin={0} aria-valuemax={n} aria-valuenow={Math.min(n, drill.at)} className="game-course">
+      <b>{t('Tutorial')}</b>
       <span>{Array.from({ length: n }, (_, i) => <i key={i} data-on={i < drill.at || undefined} data-now={i === drill.at || undefined} />)}</span>
     </div>
   );
 }
 
-const WAYS = [['slide', 'Slide', 'Slide toward the side you want.'], ['pad', 'Small court', 'Your left thumb picks the spot.']] as const;
+const WAYS = [['slide', 'Swipe', 'Swipe left or right to aim'], ['pad', 'Minimap', 'Left thumb aims']] as const;
 
 /** 两种都试过了：选一种 */
 export function PickCard({ onPick }: { onPick: (steer: Steer) => void }) {
   return (
     <div role="dialog" aria-labelledby="steer" className="sticker animate-sheet pointer-events-auto grid w-full max-w-md gap-3 p-4">
-      <h2 id="steer" className="text-title3">{t('Which way do you like to aim?')}</h2>
+      <h2 id="steer" className="text-title3">{t('Choose how to aim')}</h2>
       <div className="grid grid-cols-2 gap-2.5">
         {WAYS.map(([id, name, line]) => (
           <button key={id} type="button" onClick={() => onPick(id)} className="press grid justify-items-center gap-1.5 rounded-2xl border-2 border-stroke bg-surface p-3 text-center">
@@ -128,8 +128,8 @@ export function PickCard({ onPick }: { onPick: (steer: Steer) => void }) {
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => onPick('both')} className="button button-quiet">{t('Keep both')}</button>
-      <p className="text-center text-footnote text-ink-secondary">{t('You can change this in the menu.')}</p>
+      <button type="button" onClick={() => onPick('both')} className="button button-quiet">{t('Both')}</button>
+      <p className="text-center text-footnote text-ink-secondary">{t('Change it anytime in Settings')}</p>
     </div>
   );
 }
@@ -138,10 +138,10 @@ export function PickCard({ onPick }: { onPick: (steer: Steer) => void }) {
 export function EndCard({ name, onPlay, onAgain }: { name: string; onPlay: () => void; onAgain: () => void }) {
   return (
     <div role="dialog" aria-labelledby="learned" className="sticker animate-sheet pointer-events-auto grid w-full max-w-md gap-3 p-4">
-      <h2 id="learned" className="text-title3">{t('That’s every shot.')}</h2>
+      <h2 id="learned" className="text-title3">{t('Tutorial complete')}</h2>
       <p className="text-subhead text-ink-secondary">{t(tips[4][0])}</p>
-      <button type="button" autoFocus onClick={onPlay} className="button button-lg"><Icon name="play" className="size-5" />{t('Play {name}', { name })}</button>
-      <button type="button" onClick={onAgain} className="button button-quiet">{t('Go through it again')}</button>
+      <button type="button" autoFocus onClick={onPlay} className="button button-lg"><Icon name="play" className="size-5" />{t('Start match')}</button>
+      <button type="button" onClick={onAgain} className="button button-quiet">{t('Replay tutorial')}</button>
     </div>
   );
 }

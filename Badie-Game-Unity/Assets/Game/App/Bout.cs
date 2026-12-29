@@ -27,6 +27,8 @@ namespace Badie.App
         public readonly Rival Rival;
         readonly Stage stage;
         readonly Hud hud;
+        /// <summary>刚得完分，还没重新发球。测试用</summary>
+        public bool Between => Match.Phase == Phase.Dead;
         readonly Save save;
         /// <summary>打完了：谁赢、挣了多少</summary>
         readonly Action<Bout> over;
@@ -181,7 +183,7 @@ namespace Badie.App
                     var played = m.Score(1) + m.Score(-1);
                     var at = -1;
                     for (var i = save.Tips; i < WordsRules.Tips.Length && at < 0; i++) if (i is not (2 or 3) || RatingsRules.CanLeap(m.Me.Skill)) at = i;
-                    var more = save.Taught && at >= 0 && played % 2 == 1;
+                    var more = save.Hints && save.Taught && at >= 0 && played % 2 == 1;
                     tip = !more ? "" : at == 0 && save.Steer == Rules.Steer.Slide ? WordsRules.SlideTip : WordsRules.Tips[at].Second;
                     if (more)
                     {
@@ -197,21 +199,20 @@ namespace Badie.App
                     Mine(e);
                     break;
                 case EventKind.Tape when e.Cord:
-                    hud.Call(Say("Over the tape"), "", e.Side == 1 ? Tone.Lime : Tone.Peach, e.Side == 1);
+                    Call(Say("Net cord"), "", e.Side == 1 ? Tone.Lime : Tone.Peach, e.Side == 1);
                     break;
                 case EventKind.Bet when !m.Me.Dive:
-                    hud.Call(e.Right ? Say("Read it") : Say("Wrong side"), "", e.Right ? Tone.Lime : Tone.Peach, false);
+                    Call(e.Right ? Say("Good read") : Say("Wrong way"), "", e.Right ? Tone.Lime : Tone.Peach, false);
                     break;
                 case EventKind.Swing when e.Side == 1 && e.Why != Miss.None:
-                    hud.Call(e.Why == Miss.Early ? Say("Too early") : Say("Too late"), "", Tone.Peach, e.Why == Miss.Late);
+                    Call(e.Why == Miss.Early ? Say("Too early") : Say("Too late"), "", Tone.Peach, e.Why == Miss.Late);
                     break;
                 case EventKind.Point:
                     hud.Score(m.Score(1), m.Score(-1), m.Server);
                     hud.Quiet();
                     lesson = Intent.None;
                     Rally = Math.Max(Rally, e.Shots.Count);
-                    var why = WordsRules.Because(e.Reason);
-                    (recap, recapMine, recapText) = (true, e.Side == 1, e.Side == 1 ? why.First : why.Second);
+                    (recap, recapMine, recapText) = (save.Hints, e.Side == 1, WordsRules.Because(e.Reason));
                     Buzz.Point(recapMine);
                     stage.Sound?.Tick(recapMine);
                     if (Math.Max(m.Score(1), m.Score(-1)) >= m.Target - 2) stage.Overture(Cheer(Won));
@@ -220,6 +221,12 @@ namespace Badie.App
                     Finish(e.Side == 1);
                     break;
             }
+        }
+
+        /// <summary>打完一拍蹦出来的字。设置里能关；训练和教学里一直有</summary>
+        void Call(string text, string more, Color tone, bool big)
+        {
+            if (save.Feedback || Practice != null || Course != null) hud.Call(text, more, tone, big);
         }
 
         void Mine(in GameEvent e)
@@ -234,7 +241,7 @@ namespace Badie.App
             if (stroke is Stroke.Smash or Stroke.JumpSmash) Smash = Math.Max(Smash, e.Kmh);
             var times = m.Streak > 1 ? "×" + m.Streak : "";
             // 停顿、换方向，对方真的跑错了：大字下面带一句，没有大字就晚一点单独说
-            var fooled = e.Held && m.Foe.Fooled ? Say("They went the wrong way.") : "";
+            var fooled = e.Held && m.Foe.Fooled ? Say("Deception") : "";
             var clean = heavy && perfect && !e.Dive && !e.Late;
             var big = e.Cut || clean;
             if (hud.Cutting && hud.CutMine)
@@ -242,19 +249,19 @@ namespace Badie.App
                 // 边上的特写已经写着打法了，只把时速补上去，不再出大字
                 if (heavy) hud.CutSpeed(speed);
             }
-            else if (e.Cut) hud.Call(Say("Intercepted"), speed, Tone.Coral, true);
+            else if (e.Cut) Call(Say("Intercepted"), speed, Tone.Coral, true);
             else if (clean)
             {
                 var what = stroke == Stroke.JumpSmash ? Say("Perfect jump smash") : stroke == Stroke.Kill ? Say("Perfect net kill") : Say("Perfect smash");
                 var tail = fooled != "" ? fooled : times;
-                hud.Call(speed, tail == "" ? what : what + " " + tail, Tone.Coral, true);
+                Call(speed, tail == "" ? what : what + " " + tail, Tone.Coral, true);
             }
-            else if (e.Hard > 0.7 && e.Clean != Clean.Rough) hud.Call(Say("Saved it"), e.Dive ? Say("Dive") : times, Tone.Lime, true);
-            else if (e.Dive) hud.Call(Say("Dive"), off != "" ? off : name, off != "" ? Tone.Peach : Tone.Lime, false);
-            else if (off != "") hud.Call(name + " · " + off, "", Tone.Peach, false);
-            else if (e.Late) hud.Call(name + " · " + Say("Out of position"), speed, Tone.Peach, false);
-            else if (perfect) hud.Call(name + " · " + Say("Perfect"), times, Tone.Lime, false);
-            else hud.Call(heavy ? name + " · " + speed : name, "", Tone.White, false);
+            else if (e.Hard > 0.7 && e.Clean != Clean.Rough) Call(Say("Great save"), e.Dive ? Say("Dive") : times, Tone.Lime, true);
+            else if (e.Dive) Call(Say("Dive"), off != "" ? off : name, off != "" ? Tone.Peach : Tone.Lime, false);
+            else if (off != "") Call(name + " · " + off, "", Tone.Peach, false);
+            else if (e.Late) Call(name, speed, Tone.Peach, false);
+            else if (perfect) Call(name + " · " + Say("Perfect"), times, Tone.Lime, false);
+            else Call(heavy ? name + " · " + speed : name, "", Tone.White, false);
             Buzz.Mine(stroke, e.Quality, e.Kmh);
             if (fooled != "" && !big) (fooledLine, fooledIn) = (fooled, 0.42f);
         }
@@ -262,7 +269,7 @@ namespace Badie.App
         void OnCut(Cut c)
         {
             hud.Quiet();
-            hud.Cut(c.Kind == CutKind.Save ? Say("Saved it") : Say(WordsRules.StrokeName(c.Stroke)), c.Mine ? MyName(save.Outfit) : NameOf(Rival.Name), c.Kmh > 0 ? Say("{n} km/h", ("n", c.Kmh)) : "", c.Mine, c.Shape, c.Long);
+            hud.Cut(c.Kind == CutKind.Save ? Say("Great save") : Say(WordsRules.StrokeName(c.Stroke)), c.Mine ? MyName(save.Outfit) : NameOf(Rival.Name), c.Kmh > 0 ? Say("{n} km/h", ("n", c.Kmh)) : "", c.Mine, c.Shape, c.Long);
         }
 
         void Finish(bool won)
@@ -362,7 +369,7 @@ namespace Badie.App
         {
             if (Paused || !Match.CanPause || (Course != null && Course.Step != Step.Hold)) return;
             if (!Match.Pause(At(Intent.Deep).aim)) return;
-            hud.Call(Say("Hold"), "", Tone.White, false);
+            Call(Say("Hold"), "", Tone.White, false);
             Buzz.Tick(0.4f);
         }
         public void Leap()
@@ -371,10 +378,10 @@ namespace Badie.App
             if (Paused || stage.Replaying || learned.Count < 3 || (Course != null && Course.Step != Step.Jump)) return;
             if (m.Jump())
             {
-                hud.Call(Say("Take off"), "", Tone.Peach, false);
+                Call(Say("Jump"), "", Tone.Peach, false);
                 Buzz.Tick(0.6f);
             }
-            else if (m.Phase == Phase.Rally && m.Hitter == -1 && m.Me.Body.Legs <= 0.3 && m.Me.Contact is { } c && c.P.Y > 2.05) hud.Call(Say("Too tired to jump"), "", Tone.Peach, false);
+            else if (m.Phase == Phase.Rally && m.Hitter == -1 && m.Me.Body.Legs <= 0.3 && m.Me.Contact is { } c && c.P.Y > 2.05) Call(Say("Low stamina"), "", Tone.Peach, false);
         }
         /// <summary>u、v：按在小球场的哪儿，左上角是 0,0</summary>
         public void Aim(double u, double v)
@@ -494,10 +501,10 @@ namespace Badie.App
             else stage.Target.Set(null);
 
             // 时机圈旁边：这一拍难在哪
-            var word = !live || !stage.RingOn || m.Me.Contact is not { } c ? "" : c.Cut ? Say("Intercept") : m.Me.Dive ? Say("Dive") : m.Me.Fooled ? Say("Wrong side") : m.Me.Hard > 0.66 ? Say("Hard to reach") : "";
+            var word = !live || !stage.RingOn || m.Me.Contact is not { } c ? "" : c.Cut ? Say("Intercept") : m.Me.Dive ? Say("Dive") : m.Me.Fooled ? Say("Wrong way") : m.Me.Hard > 0.66 ? Say("Hard to reach") : "";
             hud.Ring(word, word == "" ? default : toPanel(World.Of(m.ShuttleP)) - new Vector2(0, 52));
             var wish = live && m.Phase == Phase.Rally && m.Hitter == 1 ? m.Me.Wish : null;
-            if (wish is { } w) hud.Stand(w.D < 2.75 ? Say("Take the net") : w.D > 4.4 ? Say("Drop back") : w.R > 0.3 ? Say("Guess right") : w.R < -0.3 ? Say("Guess left") : Say("Middle"), toPanel(World.Of(BodyRules.ToWorld(1, w))) + new Vector2(0, 26));
+            if (wish is { } w) hud.Stand(w.D < 2.75 ? Say("Rush net") : w.D > 4.4 ? Say("Drop back") : w.R > 0.3 ? Say("Right") : w.R < -0.3 ? Say("Left") : Say("Middle"), toPanel(World.Of(BodyRules.ToWorld(1, w))) + new Vector2(0, 26));
             else hud.Stand("", default);
             var skilled = learned.Count > 2;
             var lane = Practice?.Lit();
@@ -514,7 +521,7 @@ namespace Badie.App
             }
             if (fooledLine != null && (fooledIn -= real) <= 0)
             {
-                if (m.Phase == Phase.Rally) hud.Call(fooledLine, "", Tone.Lime, false);
+                if (m.Phase == Phase.Rally) Call(fooledLine, "", Tone.Lime, false);
                 fooledLine = null;
             }
             if (rerun || entering || Paused) hud.Nothing();
@@ -523,7 +530,7 @@ namespace Badie.App
             else if (lesson != Intent.None) hud.Teach(lesson, lessonStroke);
             else if (recap) hud.Recap(recapMine, Say(recapText));
             else if (tip != "") hud.Hint(Say(tip));
-            else if (serve && m.Wait <= 0 && m.Serving == null) hud.Serving();
+            else if (serve && m.Wait <= 0 && m.Serving == null) hud.Serving(!save.Hints);
             else hud.Nothing();
         }
     }

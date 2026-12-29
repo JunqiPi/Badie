@@ -6,7 +6,7 @@ import { t } from './i18n';
 import { Icon } from './icons';
 
 /** 顺序不能改：传过去的是第几句 */
-export const LINES = ['Nice shot', 'Good game', 'Wow', 'That was close', 'My bad', 'One more?'];
+export const LINES = ['Nice shot', 'Good game', 'Wow', 'Close one', 'My bad', 'One more?'];
 
 export function Chatter({ name, deaf, onSay, onDeaf }: { name: string; deaf: boolean; onSay: (n: number) => void; onDeaf: () => void }) {
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export function Chatter({ name, deaf, onSay, onDeaf }: { name: string; deaf: boo
             <button key={line} type="button" role="menuitem" onClick={() => { onSay(n); setOpen(false); }} className="press min-h-10 rounded-xl px-3 text-left text-subhead font-bold hover:bg-surface-muted">{t(line)}</button>
           ))}
           <button type="button" role="menuitemcheckbox" aria-checked={deaf} onClick={() => { onDeaf(); setOpen(false); }} className="press flex min-h-10 items-center gap-2 rounded-xl border-t-2 border-divider px-3 text-left text-footnote font-bold text-ink-secondary">
-            <Icon name={deaf ? 'bell' : 'bellSlash'} className="size-4 shrink-0" /><span className="truncate">{deaf ? t('Hear {name} again', { name }) : t('Mute {name}', { name })}</span>
+            <Icon name={deaf ? 'bell' : 'bellSlash'} className="size-4 shrink-0" /><span className="truncate">{deaf ? t('Unmute {name}', { name }) : t('Mute {name}', { name })}</span>
           </button>
         </div>
       )}

@@ -142,7 +142,7 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
           {step === 'pull' ? (
             <>
               <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 text-headline" role="status">{touched ? (crossing ? t('Crosses') : t('Mains')) : t('Hold the screen to pull the strings')}</p>
+                <p className="min-w-0 flex-1 text-headline" role="status">{touched ? (crossing ? t('Crosses') : t('Mains')) : t('Press and hold to string')}</p>
                 <button type="button" onClick={() => bench()?.finish()} className="button button-quiet min-h-10! px-4!">{t('Skip')}</button>
               </div>
               <div role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={PULLS} aria-valuenow={pulled} className="flex gap-0.5">
@@ -153,7 +153,7 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-headline" role="status">{name}</p>
-                <p className="text-footnote text-ink-secondary">{t('Run a finger across the strings.')}</p>
+                <p className="text-footnote text-ink-secondary">{t('Tap the strings to hear them')}</p>
               </div>
               <button type="button" autoFocus onClick={onClose} className="button px-6!">{t('Done')}</button>
             </div>
@@ -170,7 +170,7 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
   const pace = (o: Outfit) => cordOf(o.string).pace;
   const rows: [string, readonly [number, number], (n: number) => string, (n: number) => number][] = [
     [t('Clean smash'), speed(1), (n) => t('{n} km/h', { n }), (n) => (n - 160) / 380],
-    [t('Mishit smash'), speed(MISHIT), (n) => t('{n} km/h', { n }), (n) => (n - 160) / 380],
+    [t('Off-center smash'), speed(MISHIT), (n) => t('{n} km/h', { n }), (n) => (n - 160) / 380],
     [t('Placement'), [calm(next), calm(outfit)], (n) => `${Math.round(n * 100)}`, (n) => (n - 0.6) / 0.9],
     [t('Other shots'), [pace(next), pace(outfit)], (n) => `${Math.round(n * 100)}`, (n) => (n - 0.9) / 0.2],
   ];
@@ -206,7 +206,7 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
               <label htmlFor="tension" className="flex items-baseline justify-between gap-2 text-footnote font-bold text-ink-secondary">{t('Tension')}<b className="text-title3 font-black tabular-nums text-ink">{t('{n} lb', { n: tension })}</b></label>
               <input id="tension" type="range" min={TENSION.min} max={TENSION.max} step={1} value={tension} aria-valuetext={t('{n} lb', { n: tension })} className="game-range"
                      onChange={(e) => { const lb = pounds(e.target.value); if (lb !== tension) sound()?.pluck(pitchOf({ string, tension: lb }), 1, 0.7); setTension(lb); }} />
-              <p className="flex justify-between gap-3 text-[0.6875rem] font-bold text-ink-secondary"><span>{t('Forgives a mishit')}</span><span className="text-right">{t('Rewards a clean hit')}</span></p>
+              <p className="flex justify-between gap-3 text-[0.6875rem] font-bold text-ink-secondary"><span>{t('Larger sweet spot')}</span><span className="text-right">{t('More power on clean hits')}</span></p>
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-footnote font-bold lg:grid-cols-1 lg:gap-y-1.5">
@@ -228,8 +228,8 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
       </section>
       <div className="game-bar relative max-lg:mt-2 max-lg:grid">
         {!mine && !signedIn ? <a href={signInFirst('/arena/?locker')} className="button button-lg lg:min-w-80">{t('Sign in to buy players and gear')}</a>
-          : need > 0 ? <Button type="button" disabled className="button-lg lg:min-w-80">{t('{n} more points to go', { n: count(need) })}</Button>
-            : <Button type="button" autoFocus busy={busy} onClick={start} className="button-lg lg:min-w-80">{mine ? t('String it') : t('Buy for {n} points', { n: count(cord.price) })}</Button>}
+          : need > 0 ? <Button type="button" disabled className="button-lg lg:min-w-80">{t('{n} more points needed', { n: count(need) })}</Button>
+            : <Button type="button" autoFocus busy={busy} onClick={start} className="button-lg lg:min-w-80">{mine ? t('String') : t('Buy for {n} points', { n: count(cord.price) })}</Button>}
       </div>
     </>
   );

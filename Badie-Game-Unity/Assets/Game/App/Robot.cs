@@ -146,8 +146,8 @@ namespace Badie.App
                 // 停一会儿，看得清
                 if (!stopped || since < 2.5f) return;
                 since = 0;
-                if (c.Step == Step.Pick) Tap("Keep both");
-                else Tap("Play {name}");
+                if (c.Step == Step.Pick) Tap("Both");
+                else Tap("Start match");
                 return;
             }
             if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null)

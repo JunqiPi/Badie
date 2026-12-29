@@ -154,7 +154,7 @@ namespace Badie.Rules
             skill.Bed = own.Bed;
             return new Rival
             {
-                Level = t.Level, Name = t.Name, City = "", Country = "", Path = "", Hand = p.Hand, Line = "A clone of another player. The computer is playing.",
+                Level = t.Level, Name = t.Name, City = "", Country = "", Path = "", Hand = p.Hand, Line = "Ghost · AI",
                 Skill = skill, Taste = TasteOf(t.Habit), Look = LookOf(t.Outfit), Style = p.Style, Racket = t.Outfit.Racket, String = t.Outfit.String, Tension = t.Outfit.Tension, Win = t.Outfit.Win, Clone = true,
             };
         }

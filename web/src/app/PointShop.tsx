@@ -112,8 +112,8 @@ export function BuyPoints({ name, cost, points, owed, shop, wins, rival, orders,
         <button type="button" onClick={onPlay} className="press flex min-h-16 items-center gap-3 rounded-2xl border-2 border-stroke bg-sky px-3.5 py-2 text-left text-on-accent">
           <Icon name="play" className="size-5 shrink-0" />
           <span className="min-w-0 flex-1">
-            <b className="block text-headline">{t('Keep playing')}</b>
-            <span className="block text-footnote font-bold">{t('About {n} more win against {name}|About {n} more wins against {name}', { n: wins, name: rival })}</span>
+            <b className="block text-headline">{t('Play to earn points')}</b>
+            <span className="block text-footnote font-bold">{t('About {n} more win to level up|About {n} more wins to level up', { n: wins, name: rival })}</span>
           </span>
           <b className="text-title3">{t('Free')}</b>
         </button>
@@ -124,7 +124,7 @@ export function BuyPoints({ name, cost, points, owed, shop, wins, rival, orders,
               <input type="radio" name="points" checked={i === picked} onChange={() => setPicked(i)} className="sr-only" />
               <span className="min-w-0 flex-1">
                 <b className="block text-subhead tabular-nums">{t('+{n} points', { n: count(x.points) })}</b>
-                <span className={`block text-footnote ${i === picked ? 'font-bold' : 'text-ink-secondary'}`}>{x.left > 0 ? t('{n} left over', { n: count(x.left) }) : x.left < 0 ? t('{n} still to go', { n: count(-x.left) }) : t('Exactly enough')}</span>
+                <span className={`block text-footnote ${i === picked ? 'font-bold' : 'text-ink-secondary'}`}>{x.left > 0 ? t('Balance: {n}', { n: count(x.left) }) : x.left < 0 ? t('{n} more points needed', { n: count(-x.left) }) : t('Balance: 0')}</span>
               </span>
               <b className="text-title3 font-black tabular-nums">{money(x.price, shop.currency)}</b>
             </label>

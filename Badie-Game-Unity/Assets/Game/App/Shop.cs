@@ -270,9 +270,9 @@ namespace Badie.App
 
             var wide = Cups.Room(app);
             var sheet = Cups.Sheet(14, Lying ? 8 : 14).Size(wide);
-            var title = need > 0 ? Say("{n} more points to go", ("n", Count(need))) : Say("Buy points");
+            var title = need > 0 ? Say("{n} more points needed", ("n", Count(need))) : Say("Buy points");
             sheet.Add(Ui.Word(title, Ui.Fit(title, Lying ? 20 : 24, wide - 34)));
-            sheet.Add(Ui.Text(Say("For players, gear and training. Online, both sides play at the same strength."), 13, Tone.Soft).Gap(top: 2, bottom: Lying ? 4 : 8));
+            sheet.Add(Ui.Text(Say("For players, gear and upgrades"), 13, Tone.Soft).Gap(top: 2, bottom: Lying ? 4 : 8));
 
             // 还差多少的时候：再打几局也够，和花钱并排放
             var high = Lying ? 46 : 60;
@@ -280,17 +280,17 @@ namespace Badie.App
             {
                 var each = Mathf.Max(1, KitRules.Earned(Save.Target, true, app.Rival.Level, Save.Target));
                 var wins = Mathf.CeilToInt(need / (float)each);
-                var says = Say("About {n} more win against {name}|About {n} more wins against {name}", ("n", wins), ("name", Bout.NameOf(app.Rival.Name)));
+                var says = Say("About {n} more win to level up|About {n} more wins to level up", ("n", wins), ("name", Bout.NameOf(app.Rival.Name)));
                 var free = Say("Free");
                 sheet.Add(new Slab(Tone.Sky, 2, 3) { Tilt = 0.1f }.Size(null, high).Pad(16, 0).Gap(top: 4, right: 4, bottom: 3).With(new Icon("play", 20).Gap(right: 10),
-                    Ui.Column(Ui.Word(Say("Keep playing"), 17), Ui.Word(says, Ui.Fit(says, 12, wide - 120 - Ui.Width(free) * 18), Tone.Ink, false)).Grow(), Ui.Word(free, 18)).Press(app.Play));
+                    Ui.Column(Ui.Word(Say("Play to earn points"), 17), Ui.Word(says, Ui.Fit(says, 12, wide - 120 - Ui.Width(free) * 18), Tone.Ink, false)).Grow(), Ui.Word(free, 18)).Press(app.Play));
             }
             var busy = Shop.Now is Shop.Step.Buying or Shop.Step.Checking;
             foreach (var pack in Shop.Packs)
             {
                 var p = pack;
                 var left = p.Points - need;
-                var under = need <= 0 ? "" : left > 0 ? Say("{n} left over", ("n", Count(left))) : left < 0 ? Say("{n} still to go", ("n", Count(-left))) : Say("Exactly enough");
+                var under = need <= 0 ? "" : left > 0 ? Say("Balance: {n}", ("n", Count(left))) : left < 0 ? Say("{n} more points needed", ("n", Count(-left))) : Say("Balance: 0");
                 var price = new Slab(Tone.Lime, 2) { Tilt = 0.1f }.Size(null, high - 18).Pad(14, 0).With(Ui.Word(p.Price, Mathf.Min(18, 96 / Mathf.Max(1, Ui.Width(p.Price)))));
                 var row = new Slab(Tone.White, 2, 3) { Tilt = 0.1f }.Size(null, high).Pad(16, 0).Gap(top: 4, right: 4, bottom: 3).With(new Icon("coins", 24).Gap(right: 10),
                     Ui.Column(Ui.Word(Say("+{n} points", ("n", Count(p.Points))), 18), under == "" ? null : Ui.Word(under, 12, Tone.Soft, false)).Grow(), price).Press(() => Shop.Buy(app, p));

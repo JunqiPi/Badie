@@ -57,7 +57,7 @@ namespace Badie.App
                 var face = on ? Tone.Cream : shut ? Tone.Soft : Tone.Ink;
                 var s = new Slab(on ? Tone.Ink : shut ? Tone.Pale : Tone.White, 2).Size(null, 50).Grow().Gap(i == 0 ? 0 : -3);
                 s.style.flexDirection = FlexDirection.Column;
-                s.With(Ui.Word(Say("Stage {n}", ("n", n)), 14, face), shut ? new Icon("lock", 13, face).Gap(top: 2) : best[i] > 0 ? Ui.Word(best[i] + "/" + DrillRules.Reps, 15, on ? Tone.Lime : face) : Ui.Word(Say("Not tried"), 12, on ? Tone.Lime : Tone.Soft, false));
+                s.With(Ui.Word(Say("Stage {n}", ("n", n)), 14, face), shut ? new Icon("lock", 13, face).Gap(top: 2) : best[i] > 0 ? Ui.Word(best[i] + "/" + DrillRules.Reps, 15, on ? Tone.Lime : face) : Ui.Word(Say("Not started"), 12, on ? Tone.Lime : Tone.Soft, false));
                 if (!shut) s.Press(() => app.Go(new Gym(app, id, n), false));
                 stages.Add(s);
             }
@@ -107,22 +107,22 @@ namespace Badie.App
                     star.style.opacity = Mathf.Min(1, t * 4);
                 });
             }
-            if (record) stars.Add(new Slab(Tone.Butter, 2).Pad(12, 2).Gap(5).With(Ui.Word(Say("New best"), 13)));
+            if (record) stars.Add(new Slab(Tone.Butter, 2).Pad(12, 2).Gap(5).With(Ui.Word(Say("New record"), 13)));
             var name = Ui.Column(Ui.Text(Say(WordsRules.DrillName[(int)id]), 23, null, true), Ui.Word(Say("Stage {n}", ("n", level)), 14, Tone.Soft), stars).Grow();
             var score = Ui.Row(Ui.Word(hits.ToString(), 58), Ui.Word("/" + DrillRules.Reps, 21, Tone.Soft).Gap(top: 22));
             var sheet = new Slab(Tone.Cream, 3, 5) { Tilt = 0 }.Pad(20, 16).Gap(right: 4, bottom: 5);
             sheet.style.flexDirection = FlexDirection.Column;
             sheet.style.alignItems = Align.Stretch;
             sheet.With(Ui.Row(name, score));
-            if (!passed && level < DrillRules.Top) sheet.Add(Ui.Text(Say("Land {n} to open stage {stage}.", ("n", DrillRules.Pass), ("stage", level + 1)), 15, Tone.Soft).Gap(top: 6));
+            if (!passed && level < DrillRules.Top) sheet.Add(Ui.Text(Say("{n} to unlock stage {stage}", ("n", DrillRules.Pass), ("stage", level + 1)), 15, Tone.Soft).Gap(top: 6));
             // 没登录只记最好成绩，能力不涨
-            if (Save.Guest) sheet.Add(new Slab(Tone.White, 2) { Tilt = 0.1f }.Pad(16, 8).Gap(top: 12).With(Ui.Text(Say("Sign in and your player gets better as you train."), 14).Grow(), new Icon("chevronRight", 14).Gap(8)).Press(() => Account.Ask(app, () => { })));
+            if (Save.Guest) sheet.Add(new Slab(Tone.White, 2) { Tilt = 0.1f }.Pad(16, 8).Gap(top: 12).With(Ui.Text(Say("Sign in to upgrade your player"), 14).Grow(), new Icon("chevronRight", 14).Gap(8)).Press(() => Account.Ask(app, () => { })));
             else sheet.Add(new Growth(k, Save, slide ? was : null).Gap(top: 12));
             var again = passed && level < DrillRules.Top;
             var next = again ? level + 1 : level;
-            sheet.Add(Main(again ? Say("Stage {n}", ("n", next)) : Say("Go again"), "play", () => app.Practise(id, next), 23).Size(null, Lying ? 54 : 62).Gap(top: 14, right: 5));
-            var list = Half(Say("Other drills"), Up = app.Train).Grow();
-            sheet.Add(Ui.Row(again ? Half(Say("Go again"), () => app.Practise(id, level)).Grow().Gap(right: 6) : null, list).Gap(top: 11, right: 4));
+            sheet.Add(Main(again ? Say("Stage {n}", ("n", next)) : Say("Retry"), "play", () => app.Practise(id, next), 23).Size(null, Lying ? 54 : 62).Gap(top: 14, right: 5));
+            var list = Half(Say("Drills"), Up = app.Train).Grow();
+            sheet.Add(Ui.Row(again ? Half(Say("Retry"), () => app.Practise(id, level)).Grow().Gap(right: 6) : null, list).Gap(top: 11, right: 4));
             if (Lying) Add(sheet.Size(Mathf.Min(400, app.Size.x * 0.5f)).Pin(right: 0, bottom: 0));
             else Add(sheet.Pin(0, null, 0, 0));
             if (slide) sheet.Slide(0, 80, 0.34f);

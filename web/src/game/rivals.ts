@@ -115,7 +115,7 @@ const skill = (agility: number, stamina: number, reaction: number, spread: numbe
 export const RIVALS: Rival[] = [
   {
     level: 1, name: 'Aino', city: 'Helsinki', at: [60.17, 24.94], country: 'FI', path: '/courts/fi/helsinki-uusimaa/', hand: 1,
-    line: 'First month on court. Puts everything back down the middle.',
+    line: 'First month on court',
     skill: skill(0.56, 0.8, 0.36, 1.5, 0.64, [64, 0.64, 0], 0.05, 0.1, 0.0, 0, 0),
     taste: { clear: 1.6, lift: 1.6, smash: 0.15, drop: 0.4, net: 0.5, cross: 0.3, body: 2.2 },
     look: { who: 'aino', skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', front: 'airy', back: 'braids', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7,
@@ -123,7 +123,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 2, name: 'Tom', city: 'London', at: [51.5, -0.1], country: 'GB', path: '/courts/gb/london-southwark/', hand: 1,
-    line: 'Lifts everything high and waits for you to miss.',
+    line: 'Lifts high, waits for errors',
     skill: skill(0.64, 0.95, 0.31, 1.22, 0.74, [67, 0.74, 0], 0.2, 0.25, 0.18, 0, 0),
     taste: { clear: 2.4, lift: 2.2, smash: 0.2, drop: 0.5, drive: 0.4, net: 0.5, cross: 0.7 },
     look: { who: 'tom', skin: '#e8b48f', hair: '#7a4b2a', cut: 'curly', front: 'curls', back: 'curls', shirt: '#ffc98f', trim: '#17140f', shorts: '#3a4a6b', shoes: '#ffffff', height: 1.82,
@@ -131,7 +131,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 3, name: 'Nok', city: 'Bangkok', at: [13.75, 100.52], country: 'TH', path: '/courts/th/', hand: 1,
-    line: 'Soft hands. Drops it short the moment you step back.',
+    line: 'Loves the drop shot',
     skill: skill(0.70, 0.95, 0.28, 0.9, 0.79, [71, 0.76, 0.08], 0.3, 0.45, 0.38, 0.1, 0.05),
     taste: { drop: 2.6, net: 1.6, block: 1.6, clear: 1.0, smash: 0.35, cross: 1.2 },
     look: { who: 'nok', skin: '#c98f63', hair: '#1c1512', cut: 'bun', front: 'airy', back: 'buns', streak: 'tip:#ff9ac4', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65,
@@ -139,7 +139,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 4, name: 'Min-jun', city: 'Seoul', at: [37.55, 126.98], country: 'KR', path: '/courts/kr/seoul/', hand: 1,
-    line: 'Plays doubles all week. Everything comes back flat and fast.',
+    line: 'Doubles player. Flat and fast.',
     style: 1,
     skill: skill(0.78, 1.0, 0.25, 0.94, 0.83, [79, 0.83, 0.16], 0.45, 0.7, 0.45, 0.2, 0),
     taste: { drive: 2.6, push: 2.4, smash: 1.5, clear: 0.6, lift: 0.6, net: 0.7, body: 2.0 },
@@ -148,7 +148,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 5, name: 'Priya', city: 'Bangalore', at: [12.97, 77.59], country: 'IN', path: '/courts/in/bangalore-karnataka/', hand: -1,
-    line: 'Left-handed. Your usual corner is her best one.',
+    line: 'Left-handed',
     skill: skill(0.84, 1.05, 0.24, 0.86, 0.845, [84, 0.86, 0.2], 0.5, 0.65, 0.6, 0.3, 0.1),
     taste: { smash: 1.2, drop: 1.3, cross: 1.5 },
     look: { who: 'priya', skin: '#a86a43', hair: '#17110e', cut: 'tail', front: 'side', back: 'braid', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72,
@@ -156,7 +156,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 6, name: 'Wei', city: 'Kuala Lumpur', at: [3.14, 101.69], country: 'MY', path: '/courts/my/kuala-lumpur/', hand: 1,
-    line: 'Owns the net. Make him lift and you have a chance.',
+    line: 'Owns the net',
     skill: skill(0.91, 1.05, 0.22, 0.79, 0.85, [89, 0.88, 0.22], 0.58, 0.75, 0.64, 0.4, 0.15),
     taste: { net: 2.0, drop: 1.4, block: 1.4, kill: 1.6, lift: 0.7, repeat: 1.3 },
     look: { who: 'wei', skin: '#d8a273', hair: '#17110e', cut: 'crop', front: 'crop', back: 'buzz', shirt: '#ffe36e', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76,
@@ -164,7 +164,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 7, name: 'Freja', city: 'Copenhagen', at: [55.68, 12.57], country: 'DK', path: '/courts/dk/', hand: 1,
-    line: 'Jumps on anything short. Keep it deep.',
+    line: 'Punishes short lifts',
     style: 1,
     skill: skill(0.95, 1.1, 0.21, 0.77, 0.86, [100, 0.94, 0.34], 0.58, 0.75, 0.66, 0.45, 0.12),
     taste: { smash: 1.9, 'jump-smash': 1.9, clear: 0.9, drop: 1.0, net: 1.2 },
@@ -173,7 +173,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 8, name: 'Rafi', city: 'Jakarta', at: [-6.2, 106.83], country: 'ID', path: '/courts/id/dki-jakarta-jakarta-raya/', hand: 1,
-    line: 'Holds the racket still, then sends it where you just left.',
+    line: 'Master of the hold',
     skill: skill(0.98, 1.12, 0.2, 0.71, 0.875, [95, 0.92, 0.28], 0.68, 0.8, 0.7, 0.55, 0.3),
     taste: { repeat: 1.8, net: 1.4, push: 1.3, drop: 1.3 },
     look: { who: 'rafi', skin: '#b57a4e', hair: '#17110e', cut: 'short', front: 'curls', back: 'fade', shirt: '#17140f', trim: '#d4f33f', shorts: '#17140f', shoes: '#d4f33f', height: 1.74,
@@ -181,7 +181,7 @@ export const RIVALS: Rival[] = [
   },
   {
     level: 9, name: 'Haruka', city: 'Tokyo', at: [35.68, 139.7], country: 'JP', path: '/courts/jp/', hand: 1,
-    line: 'Gets everything back. You have to win it twice.',
+    line: 'Gets everything back',
     style: 0,
     skill: skill(1.03, 1.25, 0.19, 0.65, 0.89, [97, 0.94, 0.28], 0.8, 0.85, 0.76, 0.65, 0.2),
     taste: {},

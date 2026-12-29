@@ -38,11 +38,11 @@ namespace Badie.Rules
     {
         public static readonly Cord[] Cords =
         {
-            new Cord { Id = "house", Name = "House", Line = "Does everything well enough.", Price = 0, Gauge = 0.7, Color = "#fbfaf4", Smash = 1, Pace = 1, Spread = 1, Miss = 1 },
-            new Cord { Id = "snap", Name = "Snap", Line = "Thin and lively. Everything comes off faster, mishits cost more.", Price = 200, Gauge = 0.63, Color = "#ffe36e", Smash = 1.02, Pace = 1.06, Spread = 1.08, Miss = 1.25 },
-            new Cord { Id = "boom", Name = "Boom", Line = "Hard and loud. Made for the smash, clumsy at the net.", Price = 200, Gauge = 0.66, Color = "#ff7d6b", Smash = 1.05, Pace = 0.98, Spread = 1.12, Miss = 1.1 },
-            new Cord { Id = "sandy", Name = "Sandy", Line = "Rough to the touch. Lands where you aim, a little slower.", Price = 200, Gauge = 0.68, Color = "#9fe8c3", Smash = 0.97, Pace = 0.97, Spread = 0.84, Miss = 1 },
-            new Cord { Id = "rope", Name = "Rope", Line = "Thick and patient. Mishits still go over, nothing flies.", Price = 200, Gauge = 0.72, Color = "#a8d8ff", Smash = 0.96, Pace = 0.97, Spread = 0.98, Miss = 0.55 },
+            new Cord { Id = "house", Name = "Basic", Line = "All-round", Price = 0, Gauge = 0.7, Color = "#fbfaf4", Smash = 1, Pace = 1, Spread = 1, Miss = 1 },
+            new Cord { Id = "snap", Name = "Snap", Line = "Thin. More power, smaller sweet spot.", Price = 200, Gauge = 0.63, Color = "#ffe36e", Smash = 1.02, Pace = 1.06, Spread = 1.08, Miss = 1.25 },
+            new Cord { Id = "boom", Name = "Boom", Line = "Hard. More smash power, less touch.", Price = 200, Gauge = 0.66, Color = "#ff7d6b", Smash = 1.05, Pace = 0.98, Spread = 1.12, Miss = 1.1 },
+            new Cord { Id = "sandy", Name = "Sandy", Line = "Textured. More control, less speed.", Price = 200, Gauge = 0.68, Color = "#9fe8c3", Smash = 0.97, Pace = 0.97, Spread = 0.84, Miss = 1 },
+            new Cord { Id = "rope", Name = "Rope", Line = "Thick. Larger sweet spot, less power.", Price = 200, Gauge = 0.72, Color = "#a8d8ff", Smash = 0.96, Pace = 0.97, Spread = 0.98, Miss = 0.55 },
         };
 
         public static Cord CordOf(string id)

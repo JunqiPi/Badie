@@ -167,7 +167,7 @@ try {
     assert.equal(await page.getByText(/US?\$|Purchases|Purchase terms|buy points/i).count(), 0);
     // 电脑上：退出没被两边的面板盖住，一步回到发现页
     await page.getByText('Points: 400', { exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Leave the game' }).click();
+    await page.getByRole('button', { name: 'Quit' }).click();
     await page.getByRole('heading', { name: 'Discover' }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/');
     await context.unrouteAll({ behavior: 'ignoreErrors' });
@@ -402,7 +402,7 @@ try {
     const plus = page.getByRole('button', { name: 'Add to Speed' });
     for (let i = 0; i < 3; i++) await plus.click();
     await near(page).locator('[data-page=points]').click();
-    await page.getByRole('heading', { name: 'Train your player' }).waitFor();
+    await page.getByRole('heading', { name: 'Upgrade your player' }).waitFor();
     await page.waitForTimeout(450);
     await page.getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('button', { name: 'Pay' }).click();

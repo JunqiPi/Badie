@@ -205,7 +205,7 @@ namespace Badie.App
             Slab mailBox, wordBox;
             (mailBox, email) = Input(Say("Email"), mail, TouchScreenKeyboardType.EmailAddress, false, () => password.Focus());
             (wordBox, password) = Input(Say("Password"), word, TouchScreenKeyboardType.Default, true, Mail);
-            var first = new List<VisualElement> { Title(Say("Sign in")), Ui.Text(Say("Keep your points, players and training on every device. Already use Badie? Sign in the same way."), 15, Color.white).Gap(top: 4, bottom: 8) };
+            var first = new List<VisualElement> { Title(Say("Sign in")), Ui.Text(Say("Save your progress on every device. Badie accounts work here too."), 15, Color.white).Gap(top: 4, bottom: 8) };
             if (Native.Apple) first.Add(Lock(Button(Logo(), Say("Continue with Apple"), Color.white, Color.black, Apple)));
             if (Account.Google) first.Add(Lock(Button(Colours(), Say("Continue with Google"), Color.white, Tone.Ink, Google)));
             first.Add(Legal().Gap(top: 4));
@@ -306,7 +306,7 @@ namespace Badie.App
             this.done = done;
             Slab box;
             (box, nick) = Input(Say("Nickname"), Account.Long(name) is >= 2 and <= 12 && Account.Clean(name) ? name : "", TouchScreenKeyboardType.Default, false, Keep);
-            var first = new[] { Title(Say("Nickname")), Ui.Text(Say("This is the name others see on the boards and in online matches."), 15, Color.white).Gap(top: 4, bottom: 8) };
+            var first = new[] { Title(Say("Nickname")), Ui.Text(Say("Shown on leaderboards and online"), 15, Color.white).Gap(top: 4, bottom: 8) };
             var ok = Lock(Main(Say("Done"), "", Keep, 21).Size(null, Lying ? 50 : 56).Gap(top: 8, right: 5));
             Lay(first, new VisualElement[] { box, Ui.Text(Say("2–12 characters. No phone numbers or links."), 13, new Color(1, 1, 1, 0.8f)).Gap(4, 6), ok, Half(Say("Not now"), Up = () => done(false)).Gap(top: 12, right: 4) });
         }

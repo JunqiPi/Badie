@@ -144,7 +144,7 @@ namespace Badie.App
             else
             {
                 var before = Array.IndexOf(CupRules.Cups, cup) - 1;
-                body.Add(Ui.Text(shut ? Say("Reach the final of the {cup} to open this one.", ("cup", Say(CupRules.Cups[before].Name))) : Say("Eight players, three matches. Lose one and you’re out."), 16, null, true));
+                body.Add(Ui.Text(shut ? Say("Reach the {cup} final to unlock", ("cup", Say(CupRules.Cups[before].Name))) : Say("8 players, knockout"), 16, null, true));
                 // 名次能拿多少点数
                 var purse = Ui.Row().Gap(top: 12);
                 foreach (var (at, name) in new[] { (1, "Champion"), (2, "Runner-up"), (4, "Semifinal") })
@@ -158,7 +158,7 @@ namespace Badie.App
             }
             if (foe == null && !shut)
             {
-                var row = Ui.Row(Ui.Word(Say("Play to"), 16).Grow()).Gap(top: Lying ? 6 : 12);
+                var row = Ui.Row(Ui.Word(Say("First to"), 16).Grow()).Gap(top: Lying ? 6 : 12);
                 foreach (var n in ProgressRules.Targets)
                     row.Add(new Slab(Save.Target == n ? Tone.Lime : Tone.White, 2).Size(58, 40).Gap(right: 1).With(Ui.Word(n.ToString(), 18)).Press(() =>
                     {
@@ -196,8 +196,8 @@ namespace Badie.App
             var (at, foe, cup) = (CupRules.Place(run), CupRules.Foe(run), Say(CupRules.CupOf(run.Cup).Name));
             var says = at switch
             {
-                1 => Say("You won the {cup}", ("cup", cup)), 2 => Say("Runner-up of the {cup}", ("cup", cup)), 4 => Say("Out in the semifinal"), 8 => Say("Out in the quarterfinal"),
-                _ => run.Rounds == 2 ? Say("You’re in the final") : Say("You’re in the semifinal"),
+                1 => Say("You won the {cup}", ("cup", cup)), 2 => Say("Runner-up of the {cup}", ("cup", cup)), 4 => Say("Semifinalist"), 8 => Say("Quarterfinalist"),
+                _ => run.Rounds == 2 ? Say("Through to the final") : Say("Through to the semifinal"),
             };
             var wide = Cups.Room(app);
             var title = new Big(Ui.Fit(says, Lying ? 28 : 38, wide - (Lying ? 120 : 6)), at is 0 or 1 ? Tone.Lime : Color.white) { Text = says };

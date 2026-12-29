@@ -17,8 +17,8 @@ export const SHOWN = { front: FRONTS.length - (POP ? 0 : 1), back: BACKS.length 
 const CLASSIC: Record<string, string> = POP ? {} : { doll: 'blunt', horns: 'twin' };
 /** 小图没画出来、读屏的时候念的名字（英文原文 = 翻译的 key） */
 export const FRONT_NAMES: Record<(typeof FRONTS)[number], string> = {
-  none: 'No fringe', crumb: 'Choppy fringe', airy: 'Wispy fringe', blunt: 'Straight fringe', mshape: 'Split fringe', wings: 'Curtain bangs', curtain: 'Centre part', comma: 'Comma hair',
-  side: 'Side part', sweep: 'Long side fringe', tendrils: 'Face-framing strands', curls: 'Curly fringe', crop: 'Short crop', spiky: 'Spikes', pomp: 'Quiff', slick: 'Slicked back', doll: 'Rounded fringe',
+  none: 'No bangs', crumb: 'Choppy bangs', airy: 'Wispy bangs', blunt: 'Straight bangs', mshape: 'Split bangs', wings: 'Curtain bangs', curtain: 'Center part', comma: 'Comma hair',
+  side: 'Side part', sweep: 'Long side bangs', tendrils: 'Face-framing strands', curls: 'Curly bangs', crop: 'Short crop', spiky: 'Spikes', pomp: 'Quiff', slick: 'Slicked back', doll: 'Rounded bangs',
 };
 export const BACK_NAMES: Record<(typeof BACKS)[number], string> = {
   none: 'Bald', buzz: 'Buzz cut', fade: 'Fade', block: 'Undercut', flat: 'Flat top', short: 'Short hair', wolf: 'Wolf cut', mohawk: 'Mohawk', curls: 'Short curls', afro: 'Afro', dreads: 'Locs',
@@ -131,7 +131,7 @@ export const withFace = (look: Look, f: Features): Look => ({
 
 /** 一键体型：和标准身材差几格。脸型那三项不管，留着自己调的 */
 export const BUILDS: [name: string, Partial<Record<BodyPart, number>>][] = [
-  ['Lean', { height: 5, weight: -7, shoulders: 1, arms: -2, legs: 4, reach: 3, neck: -2 }],
+  ['Slim', { height: 5, weight: -7, shoulders: 1, arms: -2, legs: 4, reach: 3, neck: -2 }],
   ['Standard', {}],
   ['Sturdy', { weight: 1, muscle: 5, shoulders: 2, thighs: 3, calves: 3, legs: -3, neck: 2 }],
   ['Strong', { height: 4, muscle: 10, shoulders: 5, chest: 4, waist: -3, arms: 3, neck: 4 }],
@@ -141,8 +141,8 @@ export const BUILDS: [name: string, Partial<Record<BodyPart, number>>][] = [
 /** 细调：分四组，每组镜头看哪儿 */
 export const BODY_GROUPS: [name: string, view: 'player' | 'shirt' | 'legs' | 'face', sliders: [BodyPart, string][]][] = [
   ['Overall', 'player', [['height', 'Height'], ['weight', 'Weight'], ['muscle', 'Muscle']]],
-  ['Upper', 'shirt', [['shoulders', 'Shoulders'], ['chest', 'Chest'], ['waist', 'Waist'], ['arms', 'Upper arms'], ['forearms', 'Forearms'], ['reach', 'Arm length'], ['neck', 'Neck']]],
-  ['Legs', 'legs', [['hips', 'Hips'], ['thighs', 'Thighs'], ['calves', 'Calves'], ['legs', 'Leg length']]],
+  ['Upper body', 'shirt', [['shoulders', 'Shoulders'], ['chest', 'Chest'], ['waist', 'Waist'], ['arms', 'Upper arms'], ['forearms', 'Forearms'], ['reach', 'Arm length'], ['neck', 'Neck']]],
+  ['Lower body', 'legs', [['hips', 'Hips'], ['thighs', 'Thighs'], ['calves', 'Calves'], ['legs', 'Leg length']]],
   ['Head', 'face', [['head', 'Head size'], ['face', 'Face width'], ['jaw', 'Jaw'], ['chin', 'Chin']]],
 ];
 

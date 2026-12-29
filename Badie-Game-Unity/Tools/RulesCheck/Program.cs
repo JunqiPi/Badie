@@ -546,12 +546,7 @@ static class Units
                 break;
             }
             case "stroke": r.Add(WordsRules.StrokeName(a[0].Stroke())); break;
-            case "because":
-            {
-                var x = WordsRules.Because(a[0].Reason());
-                r.AddRange(new object[] { x.First, x.Second });
-                break;
-            }
+            case "because": r.Add(WordsRules.Because(a[0].Reason())); break;
             case "skill":
             {
                 var x = a.RatingsRow();

@@ -6,7 +6,7 @@ import type { Look, Rival } from '../game/rivals';
 import { POP, PORTRAITS } from '../game/style';
 import type { Intent, Stroke } from '../game/strokes';
 import type { Steer } from '../game/course';
-import { controls, lessons, strokeName, tips } from '../game/words';
+import { controls, strokeName } from '../game/words';
 import { t } from './i18n';
 import { Icon, type IconName } from './icons';
 
@@ -15,13 +15,13 @@ const TRANSLATED = new Set(['You', 'Li', 'Cheng']);
 export const personName = (name: string) => (TRANSLATED.has(name) ? t(name) : name);
 
 /** 1–9 级是球馆里的人，后面是世界巡回赛 */
-export const levelText = (r: Rival) => r.clone ? `${t('Level {n}', { n: r.level })} · ${t('Clone')}` : !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
+export const levelText = (r: Rival) => r.clone ? `${t('Level {n}', { n: r.level })} · ${t('Ghost')}` : !r.city ? t('Online') : (r.level > 9 ? t('World Tour') : `${t('Level {n}', { n: r.level })} · ${t(r.city)}`);
 
 type Way = 'up' | 'down' | 'tap' | 'jump';
 const WAY: Record<Intent, Way> = { deep: 'up', attack: 'down', soft: 'tap' };
 /** 三种打法的颜色，和场上球的尾巴一样 */
 const TINT: Record<Way, string> = { up: 'bg-sky', down: 'bg-butter', tap: 'bg-lime', jump: 'bg-peach' };
-const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Slide up') : way === 'down' ? t('Slide down') : way === 'jump' ? (touch ? t('Take off') : t('Right button, slide down')) : touch ? t('Tap') : t('Click'));
+const wayText = (way: Way, touch: boolean) => (way === 'up' ? t('Swipe up') : way === 'down' ? t('Swipe down') : way === 'jump' ? (touch ? t('Jump') : t('Right button, slide down')) : touch ? t('Tap') : t('Click'));
 
 /** 手势：鼠标按着左键往上、往下、点一下；手机上是一根手指 */
 export function Gesture({ way, touch, className = 'size-9' }: { way: Way; touch: boolean; className?: string }) {
@@ -93,7 +93,7 @@ export function AimPad({ pad, teach, onAim, onLift }: { pad: Ref<HTMLDivElement>
       <u />
       <i data-dot="foe" />
       <i data-dot="aim" />
-      {teach && <b>{t('Touch where it should land')}</b>}
+      {teach && <b>{t('Tap to aim')}</b>}
     </div>
   );
 }
@@ -184,6 +184,8 @@ export function Board({ rows }: { rows: { name: string; score: number; serving: 
 }
 
 export interface Call {
+  /** 关了击球反馈也要出来：对方回来了这种 */
+  always?: boolean;
   text: string;
   /** 小一号的第二行：时速、连着几拍 */
   more?: string;
@@ -228,19 +230,18 @@ export function Teach({ lesson, stroke, device }: { lesson: Intent; stroke: Stro
       <Gesture way={WAY[lesson]} touch={touch} className="size-14" />
       <div>
         <p className="text-title3">{wayText(WAY[lesson], touch)} · {t(strokeName[stroke])}</p>
-        <p className="text-subhead text-ink-secondary">{t(lessons[lesson])}</p>
       </div>
     </div>
   );
 }
 
-/** 轮到你发球 */
-export function Serve({ device }: { device: Device }) {
+/** 轮到你发球。short＝提示关了，只写这一句 */
+export function Serve({ device, short = false }: { device: Device; short?: boolean }) {
   const touch = device === 'touch';
   return (
     <div className="sticker animate-pop flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 px-4 py-2.5 font-bold">
       <b>{t('Your serve')}</b>
-      {([['tap', 'Short serve'], ['up', 'High serve']] as const).map(([way, name]) => (
+      {!short && ([['tap', 'Low serve'], ['up', 'High serve']] as const).map(([way, name]) => (
         <span key={way} className="flex items-center gap-2"><Gesture way={way} touch={touch} className="size-8" />{t(name)}</span>
       ))}
     </div>
@@ -248,13 +249,17 @@ export function Serve({ device }: { device: Device }) {
 }
 
 /** 按 Esc 出来的菜单 */
-export function PauseMenu({ online, touch, steer, first, onResume, onChange, onLeave, onView, onFull, onSteer, onLearn, away }: {
+export function PauseMenu({ online, touch, steer, first, onResume, onChange, onLeave, onView, onFull, onSteer, hints, onHints, feedback, onFeedback, onLearn, away }: {
   online: boolean;
   /** 离开这一场去哪：换人、练别的、回对阵图 */
   away: string;
   touch: boolean;
   steer: Steer;
   onSteer: (steer: Steer) => void;
+  hints: boolean;
+  onHints: (on: boolean) => void;
+  feedback: boolean;
+  onFeedback: (on: boolean) => void;
   /** 再走一遍新手关；联机、排位里没有 */
   onLearn?: () => void;
   /** 现在是自己的视角 */
@@ -277,25 +282,39 @@ export function PauseMenu({ online, touch, steer, first, onResume, onChange, onL
         <h2 id="paused" className="text-title2">{online ? t('Menu') : t('Paused')}</h2>
         <Controls touch={touch} />
         {touch && <SteerChoice steer={steer} onSteer={onSteer} />}
+        <div className="grid gap-1">
+          <Toggle name={t('Shot feedback')} on={feedback} onChange={onFeedback} />
+          <Toggle name={t('Hints')} on={hints} onChange={onHints} />
+        </div>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" autoFocus onClick={onResume} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Keep playing')}</button>
-          <button type="button" onClick={onView} className="button button-quiet px-2!">{first ? t('See the whole court') : t('See through your own eyes')}</button>
+          <button type="button" autoFocus onClick={onResume} className="button button-lg col-span-2"><Icon name="play" className="size-5" />{t('Resume')}</button>
+          <button type="button" onClick={onView} className="button button-quiet px-2!">{first ? t('Full court view') : t('First person')}</button>
           <button type="button" onClick={onFull} className="button button-quiet px-2!">{t('Full screen')}</button>
-          {onLearn && <button type="button" onClick={onLearn} className="button button-quiet col-span-2">{t('How to play')}</button>}
+          {onLearn && <button type="button" onClick={onLearn} className="button button-quiet col-span-2">{t('Tutorial')}</button>}
           <button type="button" onClick={onChange} className="button button-quiet px-2!">{away}</button>
-          <button type="button" onClick={onLeave} className="button button-quiet px-2!">{t('Leave the game')}</button>
+          <button type="button" onClick={onLeave} className="button button-quiet px-2!">{t('Quit')}</button>
         </div>
       </div>
     </dialog>
   );
 }
 
+/** 暂停菜单里的开关 */
+function Toggle({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-subhead font-bold">
+      {name}
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border-2 border-stroke bg-surface-muted transition-colors duration-[var(--dur-1)] before:absolute before:top-0.5 before:left-0.5 before:size-5 before:rounded-full before:border-2 before:border-stroke before:bg-white before:transition-transform before:duration-[var(--dur-2)] checked:bg-lime checked:before:translate-x-5" />
+    </label>
+  );
+}
+
 /** 暂停菜单里：手机上怎么选落点 */
 function SteerChoice({ steer, onSteer }: { steer: Steer; onSteer: (steer: Steer) => void }) {
   return (
-    <div role="radiogroup" aria-label={t('Aim with')} className="flex flex-wrap items-center gap-2">
-      <span className="mr-auto text-subhead font-bold">{t('Aim with')}</span>
-      {([['slide', 'Slide'], ['pad', 'Small court'], ['both', 'Both']] as const).map(([id, name]) => (
+    <div role="radiogroup" aria-label={t('Aim')} className="flex flex-wrap items-center gap-2">
+      <span className="mr-auto text-subhead font-bold">{t('Aim')}</span>
+      {([['slide', 'Swipe'], ['pad', 'Minimap'], ['both', 'Both']] as const).map(([id, name]) => (
         <button key={id} type="button" role="radio" aria-checked={steer === id} onClick={() => onSteer(id)} className={`press min-h-11 rounded-full border-2 border-stroke px-3.5 text-subhead font-bold ${steer === id ? 'bg-lime text-on-accent' : 'bg-surface'}`}>{t(name)}</button>
       ))}
     </div>
@@ -314,7 +333,6 @@ function Controls({ touch }: { touch: boolean }) {
           <dd className="text-footnote font-bold">{t(text)}</dd>
         </div>
       ))}
-      <p className="text-footnote text-ink-secondary">{t(tips[tips.length - 1][touch ? 1 : 0])}</p>
     </dl>
   );
 }

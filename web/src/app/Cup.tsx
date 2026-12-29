@@ -100,14 +100,14 @@ export function CupPage({ runs, shelf, target, mine, first, onTarget, onEnter, o
         </div>
         {run ? <Bracket run={run} mine={mine} /> : (
           <div className="game-cup-info grid content-center gap-3">
-            <p className="text-subhead font-bold text-balance">{shut ? t('Reach the final of the {cup} to open this one.', { cup: t(cupName[before.id]) }) : t('Eight players, three matches. Lose one and you’re out.')}</p>
+            <p className="text-subhead font-bold text-balance">{shut ? t('Reach the {cup} final to unlock', { cup: t(cupName[before.id]) }) : t('8 players, knockout')}</p>
             <Purse cup={id} target={target} />
           </div>
         )}
         <div className="game-cup-go grid gap-2.5">
           {!next && !shut && (
-            <div role="radiogroup" aria-label={t('Play to')} className="flex items-center gap-2">
-              <span className="flex-1 text-subhead font-bold">{t('Play to')}</span>
+            <div role="radiogroup" aria-label={t('First to')} className="flex items-center gap-2">
+              <span className="flex-1 text-subhead font-bold">{t('First to')}</span>
               {TARGETS.map((n) => (
                 <button key={n} type="button" role="radio" aria-checked={target === n} onClick={() => onTarget(n)}
                         className={`press h-11 min-w-11 rounded-full border-2 border-stroke text-subhead font-black tabular-nums ${target === n ? 'bg-lime text-on-accent' : 'bg-surface'}`}>{n}</button>
@@ -143,7 +143,7 @@ export function CupCard({ run, rival, mine, score, points, purse, onNext, onAgai
   const at = place(run);
   const next = foe(run);
   const cup = t(cupName[run.cup]);
-  const title = at === 1 ? t('You won the {cup}', { cup }) : at === 2 ? t('Runner-up of the {cup}', { cup }) : at === 4 ? t('Out in the semifinal') : at === 8 ? t('Out in the quarterfinal') : run.results.length === 2 ? t('You’re in the final') : t('You’re in the semifinal');
+  const title = at === 1 ? t('You won the {cup}', { cup }) : at === 2 ? t('Runner-up of the {cup}', { cup }) : at === 4 ? t('Semifinalist') : at === 8 ? t('Quarterfinalist') : run.results.length === 2 ? t('Through to the final') : t('Through to the semifinal');
   return (
     <div className="grid gap-4 pb-2">
       <div className="sticker animate-sheet grid gap-4 p-5" data-cup-place={at ?? undefined}>

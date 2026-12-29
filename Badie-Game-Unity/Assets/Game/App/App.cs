@@ -464,7 +464,7 @@ namespace Badie.App
                 return;
             }
             var (o, foe) = (Save.Outfit, Bout.Rival);
-            if (n == 0 && versus != null && foe.City == "") Hud.Plate(foe.Name, versus.Way == Way.Friend ? "" : Say("Level {n}", ("n", foe.Level)), foe.Clone ? Say("Clone") : Say(KitRules.RacketOf(foe.Racket).Name) + " · " + Say(StringRules.CordOf(foe.String).Name), Tone.Of(Bout.Shown.Look.Shirt), false);
+            if (n == 0 && versus != null && foe.City == "") Hud.Plate(foe.Name, versus.Way == Way.Friend ? "" : Say("Level {n}", ("n", foe.Level)), foe.Clone ? Say("Ghost") : Say(KitRules.RacketOf(foe.Racket).Name) + " · " + Say(StringRules.CordOf(foe.String).Name), Tone.Of(Bout.Shown.Look.Shirt), false);
             else if (n == 0) Hud.Plate(Bout.NameOf(foe.Name), foe.Level <= 9 ? Say("Level {n}", ("n", foe.Level)) : "", cup != null ? Say(CupRules.CupOf(cup.Cup).Name) + " · " + Cups.RoundOf(cup) : foe.Level > 9 ? Say("World Tour") : Say(foe.City), Tone.Of(Bout.Shown.Look.Shirt), false);
             else Hud.Plate(Bout.MyName(o), "", Say("Overall {n}", ("n", (int)RatingsRules.Overall(versus?.Mine(Save) ?? RosterRules.RatingsOf(o, Save.Trained)))), Tone.Of(RosterRules.LookOf(o).Shirt), true);
         }

@@ -47,6 +47,10 @@ export interface Progress {
   /** 没登录时攒的点数：登录后并到账号里 */
   points: number;
   muted: boolean;
+  /** 得分后那一条、打球中间的提示。菜单里能关 */
+  hints: boolean;
+  /** 打完一拍蹦出来的字：完美、太早、太晚。菜单里能关 */
+  feedback: boolean;
 }
 
 /** 打到几分。21 分是正式比赛，11 分是平时球馆里常打的 */
@@ -56,7 +60,7 @@ export const LAST = 15;
 
 const GUIDE = 3;
 const key = 'badie-game';
-const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', drills: {}, runs: {}, cups: {}, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false };
+const fresh: Progress = { open: 1, beaten: [], smash: 0, rally: 0, wins: 0, losses: 0, days: 0, last: '', taught: false, tips: 0, aimed: 0, drilled: false, steer: 'both', drills: {}, runs: {}, cups: {}, guide: GUIDE, view: 'behind', target: 11, outfit: OUTFIT, points: 0, muted: false, hints: true, feedback: true };
 
 export function loadProgress(): Progress {
   try {

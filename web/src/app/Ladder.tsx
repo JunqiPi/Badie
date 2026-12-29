@@ -25,7 +25,7 @@ export function Climb({ s, change, rose = false }: { s: Standing; change?: numbe
       <span key={rose ? 'up' : 'same'} className={rose ? 'animate-pop' : ''}><Badge level={s.level} big /></span>
       <div className="grid min-w-0 flex-1 gap-1.5">
         <p className="flex items-baseline gap-2">
-          <b className="flex-1 truncate text-headline">{rose ? t('Up to level {n}', { n: s.level }) : t('Level {n}', { n: s.level })}</b>
+          <b className="flex-1 truncate text-headline">{rose ? t('Level up: {n}', { n: s.level }) : t('Level {n}', { n: s.level })}</b>
           {typeof change === 'number' && change !== 0 && <span className={`chip animate-pop px-2! py-0! tabular-nums ${change > 0 ? 'bg-lime' : 'bg-peach'}`}>{change > 0 ? `+${change}` : `−${-change}`}</span>}
           <span className="text-footnote font-bold text-ink-secondary tabular-nums">{s.level >= 9 ? s.rating : `${s.rating % STEP}/${STEP}`}</span>
         </p>
@@ -35,7 +35,7 @@ export function Climb({ s, change, rose = false }: { s: Standing; change?: numbe
   );
 }
 
-const TABS: [BoardKind, string][] = [['week', 'This week'], ['all', 'All time'], ['friends', 'Friends']];
+const TABS: [BoardKind, string][] = [['week', 'Weekly'], ['all', 'All-time'], ['friends', 'Friends']];
 /** 上周前三名的奖牌：金、银、铜 */
 const METAL = ['#ffd34d', '#dfe3ea', '#f0a56b'];
 const Medal = ({ place, className = 'size-6' }: { place: number; className?: string }) => (
@@ -116,16 +116,16 @@ export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, p
               <h2 id="ladder" className="text-title3">{busy ? t(way === 'casual' ? 'Quick match' : 'Ranked') : t('Online')}</h2>
               {prize && !busy && (
                 <p role="status" className="flex items-center gap-2.5 rounded-2xl border-2 border-stroke bg-butter px-3 py-2 text-subhead font-bold text-on-accent">
-                  <Medal place={prize.place} className="size-8 text-subhead" /><span className="flex-1">{t('You finished #{n} last week.', { n: prize.place })}</span><span className="chip gap-1 bg-surface tabular-nums"><Icon name="coins" className="size-4" />+{prize.points}</span>
+                  <Medal place={prize.place} className="size-8 text-subhead" /><span className="flex-1">{t('Last week: {n}', { n: prize.place })}</span><span className="chip gap-1 bg-surface tabular-nums"><Icon name="coins" className="size-4" />+{prize.points}</span>
                 </p>
               )}
               {signedIn && standing && !(busy && way === 'casual') && <Climb s={standing} />}
               {found !== null ? (
-                <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-lime px-3.5 py-3 font-bold text-on-accent"><Spin />{back ? t('Getting you back to {name}…', { name: found }) : t('Found {name}. Connecting…', { name: found })}</p>
+                <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-lime px-3.5 py-3 font-bold text-on-accent"><Spin />{back ? t('Reconnecting…', { name: found }) : t('Found {name}. Connecting…', { name: found })}</p>
               ) : seeking !== null ? (
                 <div className="grid gap-2">
-                  <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-surface-muted px-3.5 py-3 font-bold"><Spin /><span className="flex-1">{t('Looking for a player')}</span><span className="tabular-nums">{clock}</span></p>
-                  <p className="text-footnote text-ink-secondary">{t('If nobody is free, you’ll play a clone of another player, run by the computer.')}</p>
+                  <p role="status" className="flex items-center gap-2 rounded-2xl border-2 border-stroke bg-surface-muted px-3.5 py-3 font-bold"><Spin /><span className="flex-1">{t('Searching for opponent')}</span><span className="tabular-nums">{clock}</span></p>
+                  <p className="text-footnote text-ink-secondary">{t('If no one is online, you’ll play a ghost (AI).')}</p>
                   <button type="button" onClick={onStop} className="link min-h-11 justify-self-center text-footnote">{t('Cancel')}</button>
                 </div>
               ) : signedIn ? (
@@ -136,7 +136,7 @@ export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, p
                     <button type="button" onClick={() => onSeek('ranked')} className="button min-w-0 bg-butter! px-2! text-on-accent!"><Icon name="trophy" className="size-5 shrink-0" /><span className="leading-tight">{t('Ranked')}</span></button>
                     {friend}
                   </div>
-                  <p className="text-footnote text-ink-secondary">{t('First to 11, evened out to the same overall. Quick matches don’t change your level.')}</p>
+                  <p className="text-footnote text-ink-secondary">{t('First to 11. Not ranked.')}</p>
                 </div>
               ) : (
                 <div className="grid gap-2">
@@ -153,8 +153,8 @@ export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, p
                   ))}
                 </div>
                 <p className="flex items-baseline justify-between gap-3 text-footnote text-ink-secondary">
-                  <span>{kind === 'week' ? t('New board in {n} day|New board in {n} days', { n: days || 7 }) : ''}</span>
-                  {mine && <b className="shrink-0">{t('You are #{n}', { n: mine.rank })}</b>}
+                  <span>{kind === 'week' ? t('Resets in {n} day|Resets in {n} days', { n: days || 7 }) : ''}</span>
+                  {mine && <b className="shrink-0">{t('Your rank: {n}', { n: mine.rank })}</b>}
                 </p>
                 {board?.rows.length ? (
                   <ol className="-mx-1 grid content-start gap-1.5 overflow-y-auto overscroll-contain px-1 pb-1">
@@ -166,7 +166,7 @@ export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, p
                   <a href={signInFirst('/arena/?online')} className="link min-h-11 self-start justify-self-center pt-3 text-footnote">{t('Sign in to see your friends')}</a>
                 ) : board && (
                   <p className="self-start rounded-2xl border-2 border-dashed border-divider px-3.5 py-4 text-center text-footnote text-ink-secondary">
-                    {kind === 'week' ? t('Nobody has won this week. The top three get 600, 400 and 200 points.') : kind === 'all' ? t('Nobody is on the board yet. Win one and you’re first.') : t('None of your friends have played yet.')}
+                    {kind === 'week' ? t('Top 3 win 600, 400 and 200 points') : kind === 'all' ? t('No one on the board yet') : t('None of your friends have played yet.')}
                   </p>
                 )}
               </div>
@@ -213,8 +213,8 @@ function PlayerCard({ card, onClone }: { card: Card; onClone: () => void }) {
       </p>
       {card.me ? <History /> : (
         <div className="grid gap-2">
-          <button type="button" autoFocus onClick={onClone} className="button button-lg w-full"><Icon name="bolt" className="size-5" />{t('Play their clone')}</button>
-          <p className="text-footnote text-ink-secondary">{t('The computer plays the way they play. Your level doesn’t change.')}</p>
+          <button type="button" autoFocus onClick={onClone} className="button button-lg w-full"><Icon name="bolt" className="size-5" />{t('Play ghost')}</button>
+          <p className="text-footnote text-ink-secondary">{t('AI opponent. Not ranked.')}</p>
         </div>
       )}
     </>
@@ -239,7 +239,7 @@ function History() {
         {all.map((p) => (
           <li key={p.at} className="flex items-center gap-2.5 rounded-2xl border-2 border-divider bg-surface px-2.5 py-2">
             <i aria-label={p.won ? t('Won') : t('Lost')} className={`size-3.5 shrink-0 rounded-full border-2 border-stroke ${p.won ? 'bg-lime' : 'bg-surface-muted'}`} />
-            <b className="min-w-0 flex-1 truncate text-subhead">{p.house ? personName(OPPONENTS[p.house - 1].name) : p.name ?? '–'}{p.clone && <span className="font-medium text-ink-secondary"> · {t('Clone')}</span>}</b>
+            <b className="min-w-0 flex-1 truncate text-subhead">{p.house ? personName(OPPONENTS[p.house - 1].name) : p.name ?? '–'}{p.clone && <span className="font-medium text-ink-secondary"> · {t('Ghost')}</span>}</b>
             {p.mine !== null && p.theirs !== null && <span className="text-footnote font-bold tabular-nums">{p.mine}–{p.theirs}</span>}
             <span className={`w-9 text-right text-footnote font-black tabular-nums ${p.change < 0 ? 'text-ink-secondary' : ''}`}>{p.change > 0 ? `+${p.change}` : p.change < 0 ? `−${-p.change}` : '0'}</span>
           </li>

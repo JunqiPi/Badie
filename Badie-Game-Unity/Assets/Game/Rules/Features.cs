@@ -154,8 +154,8 @@ namespace Badie.Rules
         /// <summary>读屏的时候念的名字（英文原文 = 翻译的 key），次序和上面两行一样</summary>
         public static readonly string[] FrontNames =
         {
-            "No fringe", "Choppy fringe", "Wispy fringe", "Straight fringe", "Split fringe", "Curtain bangs", "Centre part", "Comma hair",
-            "Side part", "Long side fringe", "Face-framing strands", "Curly fringe", "Short crop", "Spikes", "Quiff", "Slicked back", "Rounded fringe",
+            "No bangs", "Choppy bangs", "Wispy bangs", "Straight bangs", "Split bangs", "Curtain bangs", "Center part", "Comma hair",
+            "Side part", "Long side bangs", "Face-framing strands", "Curly bangs", "Short crop", "Spikes", "Quiff", "Slicked back", "Rounded bangs",
         };
         public static readonly string[] BackNames =
         {
@@ -285,7 +285,7 @@ namespace Badie.Rules
         /// <summary>一键体型。脸型那三项不管，留着自己调的</summary>
         public static readonly Build[] Builds =
         {
-            new Build { Name = "Lean", Parts = new[] { (BodyPart.Height, 5), (BodyPart.Weight, -7), (BodyPart.Shoulders, 1), (BodyPart.Arms, -2), (BodyPart.Legs, 4), (BodyPart.Reach, 3), (BodyPart.Neck, -2) } },
+            new Build { Name = "Slim", Parts = new[] { (BodyPart.Height, 5), (BodyPart.Weight, -7), (BodyPart.Shoulders, 1), (BodyPart.Arms, -2), (BodyPart.Legs, 4), (BodyPart.Reach, 3), (BodyPart.Neck, -2) } },
             new Build { Name = "Standard", Parts = new (BodyPart, int)[0] },
             new Build { Name = "Sturdy", Parts = new[] { (BodyPart.Weight, 1), (BodyPart.Muscle, 5), (BodyPart.Shoulders, 2), (BodyPart.Thighs, 3), (BodyPart.Calves, 3), (BodyPart.Legs, -3), (BodyPart.Neck, 2) } },
             new Build { Name = "Strong", Parts = new[] { (BodyPart.Height, 4), (BodyPart.Muscle, 10), (BodyPart.Shoulders, 5), (BodyPart.Chest, 4), (BodyPart.Waist, -3), (BodyPart.Arms, 3), (BodyPart.Neck, 4) } },
@@ -296,8 +296,8 @@ namespace Badie.Rules
         public static readonly BodyGroup[] BodyGroups =
         {
             new BodyGroup { Name = "Overall", View = "player", Sliders = new[] { (BodyPart.Height, "Height"), (BodyPart.Weight, "Weight"), (BodyPart.Muscle, "Muscle") } },
-            new BodyGroup { Name = "Upper", View = "shirt", Sliders = new[] { (BodyPart.Shoulders, "Shoulders"), (BodyPart.Chest, "Chest"), (BodyPart.Waist, "Waist"), (BodyPart.Arms, "Upper arms"), (BodyPart.Forearms, "Forearms"), (BodyPart.Reach, "Arm length"), (BodyPart.Neck, "Neck") } },
-            new BodyGroup { Name = "Legs", View = "legs", Sliders = new[] { (BodyPart.Hips, "Hips"), (BodyPart.Thighs, "Thighs"), (BodyPart.Calves, "Calves"), (BodyPart.Legs, "Leg length") } },
+            new BodyGroup { Name = "Upper body", View = "shirt", Sliders = new[] { (BodyPart.Shoulders, "Shoulders"), (BodyPart.Chest, "Chest"), (BodyPart.Waist, "Waist"), (BodyPart.Arms, "Upper arms"), (BodyPart.Forearms, "Forearms"), (BodyPart.Reach, "Arm length"), (BodyPart.Neck, "Neck") } },
+            new BodyGroup { Name = "Lower body", View = "legs", Sliders = new[] { (BodyPart.Hips, "Hips"), (BodyPart.Thighs, "Thighs"), (BodyPart.Calves, "Calves"), (BodyPart.Legs, "Leg length") } },
             new BodyGroup { Name = "Head", View = "face", Sliders = new[] { (BodyPart.Head, "Head size"), (BodyPart.Face, "Face width"), (BodyPart.Jaw, "Jaw"), (BodyPart.Chin, "Chin") } },
         };
 

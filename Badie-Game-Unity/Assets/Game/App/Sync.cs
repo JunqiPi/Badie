@@ -276,7 +276,7 @@ namespace Badie.App
         public static string Problem(Answer a) => a.Offline ? Say("Couldn’t connect. Check your network and try again.") : a.Code switch
         {
             // 手机上看着够、服务器说不够：有几场还没报上去
-            "not_enough_points" => Save.Queue.Exists(x => x.Points > 0) ? Say("Something went wrong. Try again in a moment.") : Say("You don’t have enough points for that."),
+            "not_enough_points" => Save.Queue.Exists(x => x.Points > 0) ? Say("Something went wrong. Try again in a moment.") : Say("Not enough points"),
             "invalid_credentials" => Say("Wrong email or password. If you used to sign in with an email code, tap “Forgot password?” to set one."),
             "email_not_confirmed" => Say("This email isn’t confirmed yet. Finish signing up at badie.rsvp, then come back."),
             "admin_account" => Say("Admin accounts can’t be deleted here. Ask another admin to remove your access first."),

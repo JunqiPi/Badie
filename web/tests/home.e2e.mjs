@@ -59,14 +59,14 @@ await game.getByRole('button', { name: 'Turn sound off' }).click();
 assert.equal(await page.evaluate(() => navigator.audioSession.type), 'auto');
 
 // 第一次玩先进新手关；跳过就直接打第一场，以后不再出来
-await game.getByRole('progressbar', { name: 'How to play' }).waitFor();
+await game.getByRole('progressbar', { name: 'Tutorial' }).waitFor();
 await game.getByRole('button', { name: 'Skip' }).click();
 await game.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => {});
 await game.locator('.game-board').waitFor({ timeout: 30_000 });
 assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('badie-game')).drilled), true);
 
 await game.getByRole('button', { name: 'Menu' }).click();
-await game.getByRole('button', { name: 'Leave the game' }).click();
+await game.getByRole('button', { name: 'Quit' }).click();
 await page.locator('[data-game=idle]').waitFor();
 await page.getByRole('button', { name: 'Play the game' }).waitFor();
 

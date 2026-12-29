@@ -91,10 +91,10 @@ namespace Badie.App
             var card = new Slab(Tone.Coral, 2, 0).Size(null, 58).Pad(14, 0).Grow().With(Pictures.Who(foe.Look, 42, foe.Level.ToString()).Gap(right: 8), text.Grow(), Save.Progress.Beaten.Contains(foe.Level) ? new Icon("check", 20) : null).Press(() => app.Go(new Ladder(app)));
             var row = Ui.Row(Turn("chevronLeft", -1), card.Gap(-3, 0, -3), Turn("chevronRight", 1));
             row.Slide(60, 0, 0.36f, 0.1f);
-            var go = Main(Say("Play {name}", ("name", Bout.NameOf(foe.Name))), "play", () =>
+            var go = Main(Say("Start match"), "play", () =>
             {
                 // 第一次打球：先捏一个自己
-                if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("Play {name}", ("name", Bout.NameOf(foe.Name))), app.Play));
+                if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("Start match"), app.Play));
                 else app.Play();
             }).Gap(top: 10);
             go.Slide(0, 60, 0.36f, 0.15f);
@@ -145,7 +145,7 @@ namespace Badie.App
             list.Pin(0, 56, 0, 58);
             Add(list);
             // 打到几分
-            var row2 = Ui.Row(White(Say("Play to"), 17).Gap(right: 10));
+            var row2 = Ui.Row(White(Say("First to"), 17).Gap(right: 10));
             foreach (var n in ProgressRules.Targets)
                 row2.Add(new Slab(Save.Target == n ? Tone.Lime : Tone.White, 2, 0).Size(64, 44).Gap(right: 2).With(Ui.Word(n.ToString(), 20)).Press(() =>
                 {
@@ -235,24 +235,24 @@ namespace Badie.App
             {
                 var cord = StringRules.CordOf(Save.Outfit.String);
                 cords = new Slab(Tone.White, 2, 3) { Tilt = 0.1f }.Size(null, Lying ? 42 : 52).Pad(14, 0).Gap(top: Lying ? 6 : 10, right: 4, bottom: 3).With(Strings.Reel(cord, Lying ? 28 : 34).Gap(right: 9),
-                    Ui.Column(Ui.Word(Say(cord.Name) + " · " + Say("{n} lb", ("n", Save.Outfit.Tension)), 16), Lying ? null : Ui.Word(Say("Change strings and tension"), 12, Tone.Soft, false)).Grow(), new Icon("chevronRight", 16)).Press(() => app.Go(new Strings(app)));
+                    Ui.Column(Ui.Word(Say(cord.Name) + " · " + Say("{n} lb", ("n", Save.Outfit.Tension)), 16), Lying ? null : Ui.Word(Say("Restring"), 12, Tone.Soft, false)).Grow(), new Icon("chevronRight", 16)).Press(() => app.Go(new Strings(app)));
             }
             var words = Ui.Column(Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(id)) : Say(s.Title(id)), 21), line == "" || training ? null : Ui.Text(Say(line), 13, Tone.Soft)).Grow();
-            var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit face"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
+            var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit look"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
             body.Add(Ui.Row(words, edit, s.Key == "win" ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
             if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 32));
             if (cords != null && have) body.Add(cords);
             // 没登录：点数先在手机上攒着，要花得有个账号
             if (Save.Guest && (!have || training))
             {
-                var ask = training ? Say("Sign in to train your player") : Say("Sign in to buy players and gear");
+                var ask = training ? Say("Sign in to upgrade your player") : Say("Sign in to buy players and gear");
                 body.Add(Main(ask, "", () => Account.Ask(app, () => { }), Ui.Fit(ask, 20, (Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 100)).Size(null, Lying ? 46 : 54).Gap(top: Lying ? 6 : 12, right: 5, bottom: 5));
             }
             else if (!have)
             {
                 var need = s.Price(id) - Save.Points;
                 Slab buy = null;
-                buy = Main(need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points to go", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), "", async () =>
+                buy = Main(need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points needed", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), "", async () =>
                 {
                     if (need > 0)
                     {
@@ -376,7 +376,7 @@ namespace Badie.App
             var title = new Big(Lying ? Ui.Fit(says, 34, wide - box.x * 2 - 10) : 42, won ? Tone.Lime : Color.white) { Text = says };
             var score = Ui.Row(new Slab(Tone.Lime, 3, 5).Size(box.x, box.y).With(Ui.Word(mine.ToString(), Lying ? 38 : 46)), new Slab(Tone.Coral, 3, 5).Size(box.x, box.y).Gap(-6).With(Ui.Word(theirs.ToString(), Lying ? 38 : 46)));
             VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2, 0).Size(null, Lying ? 54 : 58).Pad(16, 0).Grow().Gap(right: 2).With(
-                Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New best"), 11)) : null), Ui.Word(value, 19)).Grow());
+                Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New record"), 11)) : null), Ui.Word(value, 19)).Grow());
             var stats = Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally)).Gap(top: gap);
             // 挣的点数：一下一下加上去
             var coins = Ui.Word("+0", 24);
@@ -395,14 +395,14 @@ namespace Badie.App
                 total.text = Say("{n} points", ("n", Count(Save.Points - bout.Earned + n)));
             });
             var streak = Ui.Row().Gap(top: 8);
-            if (p.Wins > 1) streak.Add(new Slab(Tone.Lime, 2).Pad(14, 3).Gap(right: 4).With(Ui.Word(Say("{n} wins in a row", ("n", p.Wins)), 14)));
-            if (Save.Guest) streak.Add(new Slab(Tone.White, 2).Pad(14, 3).With(Ui.Word(Say("Sign in to keep your points"), 14), new Icon("chevronRight", 12).Gap(5)).Press(() => Account.Ask(app, () => { })));
-            else if (p.Days > 1) streak.Add(new Slab(Tone.Peach, 2).Pad(14, 3).With(Ui.Word(Say("{n} days in a row", ("n", p.Days)), 14)));
+            if (p.Wins > 1) streak.Add(new Slab(Tone.Lime, 2).Pad(14, 3).Gap(right: 4).With(Ui.Word(Say("{n}-win streak", ("n", p.Wins)), 14)));
+            if (Save.Guest) streak.Add(new Slab(Tone.White, 2).Pad(14, 3).With(Ui.Word(Say("Sign in to save your points"), 14), new Icon("chevronRight", 12).Gap(5)).Press(() => Account.Ask(app, () => { })));
+            else if (p.Days > 1) streak.Add(new Slab(Tone.Peach, 2).Pad(14, 3).With(Ui.Word(Say("{n}-day streak", ("n", p.Days)), 14)));
 
             // 赢了接着打下一个，输了再来
             var last = foe.Level >= ProgressRules.Last;
             var next = won && !last ? RosterRules.Opponents[Math.Max(Math.Min(foe.Level + 1, ProgressRules.Last), Math.Min(p.Open, foe.Level + 2)) - 1] : foe;
-            var go = Main(won && !last ? Say("Next: {name}", ("name", Bout.NameOf(next.Name))) : Say("Play again"), "play", () =>
+            var go = Main(won && !last ? Say("Next match") : Say("Play again"), "play", () =>
             {
                 app.Rival = next;
                 app.Play();
@@ -457,11 +457,11 @@ namespace Badie.App
                 playing ? null : Account.Row(app),
                 Switch(Say("Sound"), !Save.Muted, () => Save.Muted = !Save.Muted),
                 Switch(Say("Vibration"), !Save.Still, () => Save.Still = !Save.Still),
-                Switch(Say("See through your own eyes"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
+                Switch(Say("First person"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
             // 怎么选落点：三选一
-            var steer = new Slab(Tone.White, 2, 0).Size(null, 50).Pad(20, 0).Gap(top: 4).With(Ui.Word(Say("Aim with"), 17).Grow());
+            var steer = new Slab(Tone.White, 2, 0).Size(null, 50).Pad(20, 0).Gap(top: 4).With(Ui.Word(Say("Aim"), 17).Grow());
             var ways = Ui.Row();
-            var room = Ui.Width(Say("Aim with")) * 17;
+            var room = Ui.Width(Say("Aim")) * 17;
             foreach (var (_, name) in Steers.All) room += Ui.Width(Say(name)) * 14 + 24;
             if (room > (Lying ? 270 : Mathf.Min(360, app.Size.x - 40) - 50))
             {
@@ -484,32 +484,30 @@ namespace Badie.App
                     app.Go(new Options(app, playing), false);
                 }));
             switches.Add(steer);
-            // 怎么打
-            var how = new Slab(Tone.Cream, 2, 0).Pad(24, 10).Gap(top: 4);
-            how.style.flexDirection = FlexDirection.Column;
-            how.style.alignItems = Align.Stretch;
-            foreach (var (way, text) in new[] { (Intent.Deep, "Clear or lift"), (Intent.Attack, "Smash, push or net kill"), (Intent.Soft, "Drop, net shot or block") })
-                how.Add(Ui.Row(new Gesture(way, 30).Gap(0, 3, 10, 3), Ui.Word(Gesture.Say(way), 14).Size(86), Ui.Text(Say(text), 14, Tone.Soft).Grow()));
-            var on_ = playing ? Main(Say("Keep playing"), "play", () => app.Pause(false), 24) : null;
+            var words = Ui.Column(
+                Switch(Say("Shot feedback"), Save.Feedback, () => Save.Feedback = !Save.Feedback),
+                Switch(Say("Hints"), Save.Hints, () => Save.Hints = !Save.Hints));
+            var on_ = playing ? Main(Say("Resume"), "play", () => app.Pause(false), 24) : null;
             // 打着的时候，返回键是接着打
             Up = () =>
             {
                 if (playing) app.Pause(false);
                 else app.Go(new Home(app));
             };
-            var off = Half(playing ? Say("Leave the game") : Say("Back"), playing ? app.Leave : Up).Grow();
+            var off = Half(playing ? Say("Quit") : Say("Back"), playing ? app.Leave : Up).Grow();
             // 练着的时候：换一项练
             var gym = playing && app.Bout?.Practice != null;
             var draw = playing && app.Bout?.Cup != null;
-            var foot = playing && app.Bout?.Versus != null ? Ui.Row(off).Gap(top: 12, right: 4) : Ui.Row(off, Half(gym ? Say("Other drills") : draw ? Say("Back to the draw") : Say("How to play"), gym ? app.Train : draw ? app.Draw : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
+            var foot = playing && app.Bout?.Versus != null ? Ui.Row(off).Gap(top: 12, right: 4) : Ui.Row(off, Half(gym ? Say("Drills") : draw ? Say("Bracket") : Say("Tutorial"), gym ? app.Train : draw ? app.Draw : app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {
-                // 横着拿：左边开关，右边怎么打和按钮
-                box = Ui.Row(Ui.Column(title, switches.Gap(top: 6)).Size(320), Ui.Column(on_?.Gap(bottom: 8, right: 5), how, foot).Size(340).Gap(left: 16));
+                // 横着拿：开关分两边，按钮在右边
+                var half = Mathf.Min(330, (app.Size.x - 48) / 2);
+                box = Ui.Row(Ui.Column(title, switches.Gap(top: 6)).Size(half), Ui.Column(on_?.Gap(bottom: 8, right: 5), words, foot).Size(half).Gap(left: 16));
                 box.style.alignItems = Align.FlexEnd;
             }
-            else box = Ui.Column(title, on_?.Gap(top: 10, right: 5), switches.Gap(top: 10), how, foot).Size(Mathf.Min(360, app.Size.x - 40));
+            else box = Ui.Column(title, on_?.Gap(top: 10, right: 5), switches.Gap(top: 10), words, foot).Size(Mathf.Min(360, app.Size.x - 40));
             Add(box);
             var i = 0;
             foreach (var e in box.Children()) e.Slide(i % 2 == 0 ? -70 : 70, 0, 0.3f, 0.03f * i++);

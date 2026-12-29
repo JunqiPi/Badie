@@ -117,11 +117,11 @@ namespace Badie.App
         /// <summary>换了语言</summary>
         public void Words()
         {
-            ((Label)teachPad[0]).text = Say("Touch where it should land");
+            ((Label)teachPad[0]).text = Say("Tap to aim");
             ((Label)rerun[0]).text = Say("Replay");
             ((Label)skip[0]).text = ((Label)Leave[0]).text = Say("Skip");
             Leap.Clear();
-            Leap.Add(Ui.Word(Say("Take off"), 17));
+            Leap.Add(Ui.Word(Say("Jump"), 17));
         }
 
         public void Resize(Vector2 size, Rect safe, bool lying)
@@ -397,21 +397,19 @@ namespace Badie.App
         });
         public void Recap(bool won, string text) => Note("recap " + won + text, () =>
         {
-            var l = Ui.Text(text, 16, null, true);
-            l.style.maxWidth = lying ? 300 : 200;
-            var s = new Slab(Tone.Cream, 2, 5).With(new Slab(won ? Tone.Lime : Tone.Coral) { }.Pad(18, 12).With(Ui.Word(won ? Say("Your point") : Say("Their point"), 17)), l.Gap(12, 6, 24, 6));
-            s.style.alignItems = Align.Stretch;
-            l.style.alignSelf = Align.Center;
-            return s;
+            // 绿的是我得分，红的是对方得分；比分在上面，不再写一遍
+            return new Slab(won ? Tone.Lime : Tone.Coral, 2, 4).Pad(24, 9).With(Ui.Word(text, 19));
         });
         public void Teach(Intent lesson, Stroke stroke) => Note("teach " + lesson + stroke, () => new Slab(Tone.Cream, 2, 5).Pad(24, 11).With(
             new Gesture(lesson, 56).Gap(right: 13),
-            Ui.Column(Ui.Word(Gesture.Say(lesson) + " · " + Say(WordsRules.StrokeName(stroke)), 21), Ui.Word(Say(WordsRules.Lesson(lesson)), 15, Tone.Soft, false).Gap(top: 2))));
-        public void Serving() => Note("serve", () =>
+            Ui.Word(Gesture.Say(lesson) + " · " + Say(WordsRules.StrokeName(stroke)), 21)));
+        /// <summary>轮到你发球。brief＝提示关了，只写这一句</summary>
+        public void Serving(bool brief = false) => Note(brief ? "serve brief" : "serve", () =>
         {
             var row = new Slab(Tone.Cream, 2, 5).Pad(22, 9);
+            if (brief) return row.With(Ui.Word(Say("Your serve"), 17));
             row.With(Ui.Word(Say("Your serve"), 17).Gap(right: 14));
-            foreach (var (way, name) in new[] { (Intent.Soft, "Short serve"), (Intent.Deep, "High serve") }) row.With(new Gesture(way, 32), Ui.Word(Say(name), 15).Gap(6, 0, 10));
+            foreach (var (way, name) in new[] { (Intent.Soft, "Low serve"), (Intent.Deep, "High serve") }) row.With(new Gesture(way, 32), Ui.Word(Say(name), 15).Gap(6, 0, 10));
             return row;
         });
 
@@ -634,7 +632,7 @@ namespace Badie.App
     /// <summary>手势：一根手指往上、往下、点一下。颜色和场上球的尾巴一样</summary>
     public sealed class Gesture : VisualElement
     {
-        public static string Say(Intent i) => T.Say(i == Intent.Deep ? "Slide up" : i == Intent.Attack ? "Slide down" : "Tap");
+        public static string Say(Intent i) => T.Say(i == Intent.Deep ? "Swipe up" : i == Intent.Attack ? "Swipe down" : "Tap");
         public static Color Tint(Intent i) => i == Intent.Deep ? Tone.Sky : i == Intent.Attack ? Tone.Butter : Tone.Lime;
 
         public Gesture(Intent way, float size)

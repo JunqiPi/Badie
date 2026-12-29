@@ -65,7 +65,7 @@ type Point = { mine: boolean; line: string; key: number };
 /** 这个对手的名字怎么写：朋友自己起的名字不翻译 */
 const nameOf = (r: Rival) => (r.city ? personName(r.name) : r.name);
 /** 名字旁边写什么：克隆体要写明，不冒充真人 */
-const placeOf = (r: Rival) => (r.clone ? t('Clone') : r.city ? t(r.city) : t('Online'));
+const placeOf = (r: Rival) => (r.clone ? t('Ghost') : r.city ? t(r.city) : t('Online'));
 const wide = () => innerWidth >= 1024;
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -592,7 +592,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setServer(m.server);
       setPoint(null);
       setQuiet(0);
-      setCall({ text: t('{name} is back', { name: nameOf(m.rival) }), tone: 'lime', key: m.clock });
+      setCall({ text: t('{name} is back', { name: nameOf(m.rival) }), always: true, tone: 'lime', key: m.clock });
       return { score: [m.score[1], m.score[-1]], mine: m.server === 1, n: round.current.n };
     },
   }), []);
@@ -920,7 +920,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const played = m.score[1] + m.score[-1];
       // 还不会跳杀的，先不教跳杀，等练会了再教
       const at = tips.findIndex((x, i) => i >= progress.tips && (canLeap(m.me.skill) || !jumpTips.includes(x)));
-      const more = progress.taught && at >= 0 && played % 2 === 1;
+      const more = progress.hints && progress.taught && at >= 0 && played % 2 === 1;
       const touch = control.current.device === 'touch';
       setTip(!more ? '' : touch && at === 0 && progress.steer === 'slide' ? slideTip : tips[at][touch ? 1 : 0]);
       if (more) keep({ ...progress, tips: at + 1 });
@@ -928,8 +928,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (e.type === 'hit' && e.side === -1) {
       setTip('');
     }
-    if (e.type === 'tape' && e.cord) setCall({ text: t('Over the tape'), tone: e.side === 1 ? 'lime' : 'peach', big: e.side === 1, key: m.clock });
-    if (e.type === 'bet' && !m.me.dive) setCall({ text: e.right ? t('Read it') : t('Wrong side'), tone: e.right ? 'lime' : 'peach', key: m.clock });
+    if (e.type === 'tape' && e.cord) setCall({ text: t('Net cord'), tone: e.side === 1 ? 'lime' : 'peach', big: e.side === 1, key: m.clock });
+    if (e.type === 'bet' && !m.me.dive) setCall({ text: e.right ? t('Good read') : t('Wrong way'), tone: e.right ? 'lime' : 'peach', key: m.clock });
     if (e.type === 'swing' && e.side === 1 && e.why) setCall({ text: e.why === 'early' ? t('Too early') : t('Too late'), tone: 'peach', big: e.why === 'late', key: m.clock });
     if (e.type === 'hit' && e.side === 1) {
       const { stroke } = e.shot;
@@ -943,7 +943,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const times = m.streak > 1 ? `×${m.streak}` : '';
       const key = m.clock;
       // 停顿、换方向，对方真的跑错了：大字下面带一句，没有大字就晚一点单独说
-      const fooled = e.held && m.foe.fooled ? t('They went the wrong way.') : '';
+      const fooled = e.held && m.foe.fooled ? t('Deception') : '';
       const big = e.cut || (heavy && perfect && !e.dive && !e.late);
       // 边上的特写已经写着打法了，只把时速补上去，不再出大字
       if (cutNow.current?.mine) {
@@ -951,10 +951,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       }
       else if (e.cut) setCall({ text: t('Intercepted'), more: speed, tone: 'hot', big: true, key });
       else if (heavy && perfect && !e.dive && !e.late) setCall({ text: speed, more: [stroke === 'jump-smash' ? t('Perfect jump smash') : stroke === 'kill' ? t('Perfect net kill') : t('Perfect smash'), fooled || times].filter(Boolean).join('  '), tone: 'hot', big: true, key });
-      else if (e.hard > 0.7 && e.clean !== 'rough') setCall({ text: t('Saved it'), more: e.dive ? t('Dive') : times, tone: 'lime', big: true, key });
+      else if (e.hard > 0.7 && e.clean !== 'rough') setCall({ text: t('Great save'), more: e.dive ? t('Dive') : times, tone: 'lime', big: true, key });
       else if (e.dive) setCall({ text: t('Dive'), more: off || name, tone: off ? 'peach' : 'lime', key });
       else if (off) setCall({ text: `${name} · ${off}`, tone: 'peach', key });
-      else if (e.late) setCall({ text: `${name} · ${t('Out of position')}`, more: speed, tone: 'peach', key });
+      else if (e.late) setCall({ text: name, more: speed, tone: 'peach', key });
       else if (perfect) setCall({ text: `${name} · ${t('Perfect')}`, more: times, tone: 'lime', key });
       else setCall({ text: heavy ? `${name} · ${speed}` : name, tone: 'surface', key });
       if (navigator.vibrate && heavy && perfect) navigator.vibrate(18);
@@ -967,7 +967,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setLesson(null);
       lessonNow.current = null;
       setBest((b) => ({ ...b, rally: Math.max(b.rally, e.shots.length) }));
-      setPoint({ mine: e.to === 1, line: because[e.reason][e.to === 1 ? 0 : 1], key: m.clock });
+      setPoint({ mine: e.to === 1, line: because[e.reason], key: m.clock });
       sound.current?.tick(e.to === 1);
       // 快打完了：领先的人的音乐先合成好
       const lead = m.score[1] >= m.score[-1] ? 1 : -1;
@@ -1061,7 +1061,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (aiming && strokes && m.phase === 'rally') m.show('attack', d.x);
     // 时机圈旁边：这一拍难在哪
     const c = m.me.contact;
-    const word = !live || !s.ring.on || !c ? '' : c.cut ? t('Intercept') : m.me.dive ? t('Dive') : m.me.fooled ? t('Wrong side') : m.me.hard > 0.66 ? t('Hard to reach') : '';
+    const word = !live || !s.ring.on || !c ? '' : c.cut ? t('Intercept') : m.me.dive ? t('Dive') : m.me.fooled ? t('Wrong way') : m.me.hard > 0.66 ? t('Hard to reach') : '';
     const ring = tags.current.ring;
     if (ring && word && ring.textContent !== word) ring.textContent = word;
     const ball = word ? s.project(m.shuttle.p) : null;
@@ -1085,7 +1085,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const stand = tags.current.stand;
     const waiting = live && wish && m.phase === 'rally' && m.hitter === 1;
     if (stand && waiting) {
-      const name = wish.d < 2.75 ? t('Take the net') : wish.d > 4.4 ? t('Drop back') : wish.r > 0.3 ? t('Guess right') : wish.r < -0.3 ? t('Guess left') : t('Middle');
+      const name = wish.d < 2.75 ? t('Rush net') : wish.d > 4.4 ? t('Drop back') : wish.r > 0.3 ? t('Right') : wish.r < -0.3 ? t('Left') : t('Middle');
       if (stand.textContent !== name) stand.textContent = name;
     }
     // 高球来了，跳不跳自己定
@@ -1177,8 +1177,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (!m || m.demo || paused.current || stage.current?.replaying || learned.current.size < 3 || (course.current && course.current.step !== 'jump')) return;
     if (m.jump()) {
       jumps.current += 1;
-      setCall({ text: t('Take off'), tone: 'peach', key: m.clock });
-    } else if (m.phase === 'rally' && m.hitter === -1 && m.me.body.legs <= 0.3 && (m.me.contact?.p.y ?? 0) > 2.05) setCall({ text: t('Too tired to jump'), tone: 'peach', key: m.clock });
+      setCall({ text: t('Jump'), tone: 'peach', key: m.clock });
+    } else if (m.phase === 'rally' && m.hitter === -1 && m.me.body.legs <= 0.3 && (m.me.contact?.p.y ?? 0) > 2.05) setCall({ text: t('Low stamina'), tone: 'peach', key: m.clock });
   };
   const aimAt = (u: number, v: number) => {
     const c = control.current;
@@ -1218,7 +1218,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     const name = c.mine ? (progress.outfit.player === 'you' ? t('You') : personName(playerOf(progress.outfit.player).name)) : nameOf(rival);
     const key = performance.now();
     setCall(null);
-    setCut({ title: c.kind === 'save' ? t('Saved it') : t(strokeName[c.stroke]), name, more: c.kmh ? t('{n} km/h', { n: Math.round(c.kmh) }) : '', mine: c.mine, shape: c.shape, long: c.long, key });
+    setCut({ title: c.kind === 'save' ? t('Great save') : t(strokeName[c.stroke]), name, more: c.kmh ? t('{n} km/h', { n: Math.round(c.kmh) }) : '', mine: c.mine, shape: c.shape, long: c.long, key });
     window.setTimeout(() => setCut((x) => (x?.key === key ? null : x)), c.long * 1000);
   };
   onFrame.current = (s) => {
@@ -1415,12 +1415,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
           <span hidden ref={(el) => { tags.current.ring = el; }} className="game-tag bg-[#ff7d6b]!" />
           <span hidden role="status" ref={(el) => { tags.current.theirs = el; }} className="game-tag game-says" />
           <span hidden ref={(el) => { tags.current.mine = el; }} className="game-tag game-says bg-lime!" />
-          <button type="button" hidden ref={(el) => { tags.current.jump = el; }} className="game-jump">{t('Take off')}</button>
+          <button type="button" hidden ref={(el) => { tags.current.jump = el; }} className="game-jump">{t('Jump')}</button>
           <AimPad pad={pad} teach={progress.aimed < 3} onAim={aimAt} onLift={() => { control.current.held = false; }} />
           {wipe > 0 && <span key={wipe} aria-hidden="true" className="wipe" onAnimationEnd={(e) => e.target === e.currentTarget && setWipe(0)}><i /></span>}
           {rerun && <p className="chip absolute bottom-4 left-4 bg-lime px-3! py-1! text-subhead!">{t('Replay')}</p>}
           {cut && !rerun && <CutLine cut={cut} />}
-          {call && !coaching && !rerun && <Callout call={call} />}
+          {call && !coaching && !rerun && (progress.feedback || call.always || workout.current || drill) && <Callout call={call} />}
           <div className="game-note">
             {rerun ? null
               : drill && course.current ? (drill.step === 'pick' ? drill.card && <PickCard onPick={pick} /> : drill.step === 'end' ? drill.card && <EndCard name={personName(rival.name)} onPlay={() => drillOver(true)} onAgain={learn} />
@@ -1430,18 +1430,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
                   onAgain={() => drillOn(practised.id, practised.level)} onNext={practised.level < TOP ? () => drillOn(practised.id, practised.level + 1) : undefined} onList={gym} />
               ) : workout.current ? marks < 2 && !call && <DrillHint id={workout.current.id} touch={device === 'touch'} />
               : coaching && lesson ? <Teach lesson={lesson.way} stroke={lesson.stroke} device={device} />
-              : point ? <Recap key={point.key} point={point} />
+              : point ? progress.hints && <Recap key={point.key} point={point} />
               : online?.status === 'left' || online?.status === 'away' ? (
                 <Hint>{goneText(online)}<button type="button" onClick={lock} className="link pointer-events-auto ml-3 min-h-11 text-subhead">{t('Locker')}</button></Hint>
               )
               : quiet > 0 ? (
                 <Hint>
                   <span role="timer">{t('Waiting for {name}…', { name: nameOf(rival) })} {quiet}</span>
-                  {quiet >= ENOUGH && <button type="button" onClick={() => room.current?.giveUp()} className="link pointer-events-auto ml-3 min-h-11 text-subhead">{t('Stop waiting')}</button>}
+                  {quiet >= ENOUGH && <button type="button" onClick={() => room.current?.giveUp()} className="link pointer-events-auto ml-3 min-h-11 text-subhead">{t('Cancel')}</button>}
                 </Hint>
               )
               : entry !== null ? null
-              : <>{tip ? <Hint>{t(tip)}</Hint> : intro ? <Intro rival={rival} /> : null}{serving && <Serve device={device} />}</>}
+              : <>{tip ? <Hint>{t(tip)}</Hint> : intro ? <Intro rival={rival} /> : null}{serving && <Serve device={device} short={!progress.hints} />}</>}
           </div>
           <p className="sr-only" role="status">{point ? `${score[0]}–${score[1]}. ${t(point.line)}` : ''}</p>
         </div>
@@ -1484,7 +1484,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
                 sound.current?.mute(!progress.muted);
               }}
             />
-            {mode === 'play' ? <HudButton icon="list" label={t('Menu')} onClick={() => openMenu(true)} /> : <HudButton icon="x" label={t('Leave the game')} onClick={quit} />}
+            {mode === 'play' ? <HudButton icon="list" label={t('Menu')} onClick={() => openMenu(true)} /> : <HudButton icon="x" label={t('Quit')} onClick={quit} />}
           </div>
         </header>
       )}
@@ -1519,7 +1519,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
 
       {mode === 'face' && face && (
         <FaceEditor
-          face={face.now} done={face.first ? t('Play {name}', { name: personName(rival.name) }) : t('Done')} onClose={face.first ? quit : lock}
+          face={face.now} done={face.first ? t('Start match') : t('Done')} onClose={face.first ? quit : lock}
           onView={(part) => { if (stage.current) stage.current.detail = part; }}
           onChange={(now) => {
             setFace({ ...face, now });
@@ -1580,7 +1580,7 @@ richest={richest}
       {mode === 'play' && <Keys dir={dir} used={used} />}
       {mode === 'play' && menu && (
         <PauseMenu
-          online={Boolean(online)} touch={device === 'touch'} steer={progress.steer} onSteer={(steer) => keep({ ...progress, steer })} onLearn={online || ranked.current || workout.current || cupRun ? undefined : learn} away={workout.current ? t('Other drills') : cupRun ? t('Back to the draw') : t('Change players')} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={workout.current ? gym : cupRun ? cups : lock} onLeave={quit} onFull={full}
+          online={Boolean(online)} touch={device === 'touch'} steer={progress.steer} onSteer={(steer) => keep({ ...progress, steer })} hints={progress.hints} onHints={(hints) => { keep({ ...progress, hints }); setTip(''); }} feedback={progress.feedback} onFeedback={(feedback) => keep({ ...progress, feedback })} onLearn={online || ranked.current || workout.current || cupRun ? undefined : learn} away={workout.current ? t('Drills') : cupRun ? t('Bracket') : t('Change opponent')} first={progress.view === 'first'} onResume={() => openMenu(false)} onChange={workout.current ? gym : cupRun ? cups : lock} onLeave={quit} onFull={full}
           onView={() => {
             const view = progress.view === 'first' ? 'behind' : 'first';
             keep({ ...progress, view });
@@ -1638,20 +1638,20 @@ function Lobby({ state, onClose, onBack }: { state: RoomState; onClose: () => vo
       </div>
       {waiting ? (
         <>
-          <p className="text-subhead text-ink-secondary">{t('Send this link. The match starts when your friend opens it.')}</p>
+          <p className="text-subhead text-ink-secondary">{t('Waiting for your friend to join')}</p>
           <input readOnly value={url} aria-label={t('Copy link')} onFocus={(e) => e.target.select()} className="field text-subhead!" />
-          <button type="button" autoFocus onClick={send} className="button button-lg w-full"><Icon name="share" className="size-5" />{t('Send the link')}</button>
-          <p role="status" className="flex items-center justify-center gap-2 text-footnote font-bold text-ink-secondary"><Spinner />{t('Waiting for your friend')}</p>
+          <button type="button" autoFocus onClick={send} className="button button-lg w-full"><Icon name="share" className="size-5" />{t('Invite friends')}</button>
+          <p role="status" className="flex items-center justify-center gap-2 text-footnote font-bold text-ink-secondary"><Spinner />{t('Waiting for your friend to join')}</p>
         </>
       ) : state.status === 'joining' ? (
-        <p role="status" className="flex items-center gap-2 py-3 font-bold"><Spinner />{t('Looking for your friend’s match')}</p>
+        <p role="status" className="flex items-center gap-2 py-3 font-bold"><Spinner />{t('Joining match')}</p>
       ) : (
         <>
           <p role="status" className="py-1 font-bold">{state.status === 'full' ? t('Two people are already playing here.') : state.status === 'left' || state.status === 'away' ? goneText(state) : t('Couldn’t connect. Check your network and try again.')}</p>
           <button type="button" onClick={onBack} className="button w-full">{t('Locker')}</button>
         </>
       )}
-      <p className="text-footnote text-ink-secondary">{t('Both players are evened out to the same overall.')}</p>
+      <p className="text-footnote text-ink-secondary">{t('Same overall for both players')}</p>
     </section>
   );
 }
@@ -1688,14 +1688,9 @@ function Intro({ rival }: { rival: Rival }) {
   );
 }
 
-/** 一分结束：为什么赢、为什么输，一句话 */
+/** 一分结束：谁得分、怎么得的，一个词。菜单里能关 */
 function Recap({ point }: { point: Point }) {
-  return (
-    <p className="game-recap animate-sheet" data-mine={point.mine || undefined}>
-      <span>{point.mine ? t('Your point') : t('Their point')}</span>
-      <b>{t(point.line)}</b>
-    </p>
-  );
+  return <p className="game-recap animate-sheet" data-mine={point.mine || undefined}><b>{t(point.line)}</b></p>;
 }
 
 /** 发给别人看 */
@@ -1761,12 +1756,12 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         <div className="flex items-center gap-3">
           <Shirt look={rival.look} n={rival.level} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-title2 text-balance">{away ? t('You were away for too long.') : alone ? t('{name} left the match', { name: nameOf(rival) }) : victory ? t('You beat {name}', { name: nameOf(rival) }) : t('{name} won this one', { name: nameOf(rival) })}</h2>
+            <h2 className="text-title2 text-balance">{away ? t('You were away for too long.') : alone ? t('{name} left the match', { name: nameOf(rival) }) : victory ? t('You beat {name}', { name: nameOf(rival) }) : t('{name} wins', { name: nameOf(rival) })}</h2>
             <p className="text-footnote font-bold text-ink-secondary">{levelText(rival)}</p>
           </div>
           <p className="text-title font-black tabular-nums">{score[0]}–{score[1]}</p>
         </div>
-        {casual && <p className="text-subhead font-bold text-ink-secondary">{t('Quick matches don’t change your level.')}</p>}
+        {casual && <p className="text-subhead font-bold text-ink-secondary">{t('Not ranked')}</p>}
         {!casual && standing && (ranked || standing.rating > 0) && (ranked || (change ?? 0) > 0) && (
           <div className="grid gap-2">
             <Climb s={standing} change={change} rose={rose} />
@@ -1775,8 +1770,8 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         )}
         {!ranked && (progress.wins > 1 || progress.days > 1) && (
           <p className="flex flex-wrap gap-1.5">
-            {progress.wins > 1 && <span className="chip bg-lime">{t('{n} wins in a row', { n: progress.wins })}</span>}
-            {progress.days > 1 && <span className="chip bg-peach">{t('{n} days in a row', { n: progress.days })}</span>}
+            {progress.wins > 1 && <span className="chip bg-lime">{t('{n}-win streak', { n: progress.wins })}</span>}
+            {progress.days > 1 && <span className="chip bg-peach">{t('{n}-day streak', { n: progress.days })}</span>}
           </p>
         )}
         <dl className="grid grid-cols-2 gap-2">
@@ -1785,7 +1780,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
         </dl>
         <button type="button" onClick={onLocker} className="press flex items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-3.5 py-2.5 text-left">
           <span className="chip animate-pop gap-1 bg-butter text-on-accent tabular-nums"><Icon name="coins" className="size-4" />+{best.points}</span>
-          <span className="min-w-0 flex-1 text-subhead font-bold">{progress.outfit.player === 'you' ? t('Train your player') : t('Players, rackets, shoes')}</span>
+          <span className="min-w-0 flex-1 text-subhead font-bold">{progress.outfit.player === 'you' ? t('Upgrade your player') : t('Players, rackets, shoes')}</span>
           <span className="text-footnote font-bold text-ink-secondary tabular-nums">{t('{n} points', { n: total })}</span>
           <Icon name="chevronRight" className="size-4 shrink-0" />
         </button>
@@ -1795,7 +1790,7 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
               {online.again === 'me' ? t('Waiting for {name}…', { name: nameOf(rival) }) : online.again === 'them' ? t('{name} wants to play again', { name: nameOf(rival) }) : t('Play again')}
             </Button>
           ) : ranked ? (
-            <button type="button" autoFocus onClick={onAgain} className="button button-lg"><Icon name="bolt" className="size-5" />{t('Find the next opponent')}</button>
+            <button type="button" autoFocus onClick={onAgain} className="button button-lg"><Icon name="bolt" className="size-5" />{t('Find match')}</button>
           ) : rival.clone ? (
             <button type="button" autoFocus onClick={() => onPlay(rival)} className="button button-lg">{t('Play again')}</button>
           ) : online ? (
@@ -1804,12 +1799,12 @@ function Result({ rival, next, victory, score, best, progress, onPlay, onLocker,
             </Button>
           ) : (
           <button type="button" autoFocus onClick={() => onPlay(forward)} className="button button-lg">
-            {victory && !last ? (forward.level > 9 ? t('Next: {name}', { name: nameOf(forward) }) : t('Next: {name}, {city}', { name: nameOf(forward), city: t(forward.city) })) : t('Play again')}
+            {victory && !last ? t('Next match') : t('Play again')}
           </button>
           )}
           <button type="button" onClick={share} aria-label={t('Share')} className="button button-lg button-quiet aspect-square p-0!"><Icon name="share" className="size-5" /></button>
         </div>
-        {more && <button type="button" onClick={onAgain} className="link min-h-11 justify-self-center text-subhead">{t('Find the next opponent')}</button>}
+        {more && <button type="button" onClick={onAgain} className="link min-h-11 justify-self-center text-subhead">{t('Find match')}</button>}
         {!more && (ranked || rival.clone) && <button type="button" onClick={onBoard} className="link min-h-11 justify-self-center text-subhead">{t('Leaderboard')}</button>}
         {!online && !ranked && !rival.clone && <ul className="grid grid-cols-9 gap-1" aria-label={t('Opponents')}>
           {OPPONENTS.map((r) => {
@@ -1836,6 +1831,6 @@ const Stat = ({ label, value, tint, record }: { label: string; value: string; ti
   <div className={`tile relative grid gap-0.5 rounded-2xl! px-3.5 py-2.5 text-on-accent ${tint}`}>
     <dt className="text-footnote font-bold">{label}</dt>
     <dd className="text-title3 font-black tabular-nums">{value}</dd>
-    {record && <dd className="chip animate-pop absolute -top-4 right-2 bg-lime">{t('New best')}</dd>}
+    {record && <dd className="chip animate-pop absolute -top-4 right-2 bg-lime">{t('New record')}</dd>}
   </div>
 );

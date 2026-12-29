@@ -111,7 +111,7 @@ namespace Badie.Editor
         {
             readonly Queue<string> steps = new();
             float left;
-            bool auto, untilOver, untilPage;
+            bool auto, untilOver, untilPage, scored;
             Step? lesson;
             int marks;
             int frame;
@@ -144,6 +144,7 @@ namespace Badie.Editor
                     }
                 }
                 if (marks > 0 && App.App.One.Bout?.Practice is { } p && p.Marks.Count >= marks) (marks, auto, left) = (0, false, 0.12f);
+                if (scored && App.App.One.Bout is { Between: true }) (scored, auto, left) = (false, false, 0.5f);
                 if (auto) robot.Play(App.App.Step);
                 robot.Point(App.App.Step);
                 if (left > 0)
@@ -172,6 +173,8 @@ namespace Badie.Editor
                 {
                     case "wait": left = F(rest); break;
                     case "auto": (left, auto) = (F(rest), true); break;
+                    // 打到下一次得分，停半秒
+                    case "point": (left, auto, scored) = (60, true, true); break;
                     case "until":
                         (left, auto, untilOver, untilPage) = (600, true, true, rest == "page");
                         // 等打完的时候不用画，快几倍

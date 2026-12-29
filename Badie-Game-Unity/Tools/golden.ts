@@ -421,7 +421,7 @@ export function units(small: boolean) {
   for (const x of SHOES) add('shoes', [x.id], [x.name, x.line, x.color, x.accent, x.gum, x.price, ...RATINGS.map((k) => x.add[k] ?? 0)]);
   for (const x of SHIRTS) add('shirt', [x.id], [x.name, x.shirt, x.dye, x.print, x.trim, x.shorts, x.price]);
   for (const k of Object.keys(strokeName) as Stroke[]) add('stroke', [k], [strokeName[k]]);
-  for (const k of Object.keys(because) as (keyof typeof because)[]) add('because', [k], [...because[k]]);
+  for (const k of Object.keys(because) as (keyof typeof because)[]) add('because', [k], [because[k]]);
   add('features', [], [...FRONTS, ...FRONTS.map((k) => FRONT_NAMES[k]), ...BACKS, ...BACKS.map((k) => BACK_NAMES[k]), ...STREAKS, ...BODY, ...BUILDS.map((b) => b[0]), ...BODY_GROUPS.flatMap(([name, view, sliders]) => [name, view, ...sliders.flat()])]);
   for (let i = 0; i < many; i++) {
     const x = ratings();

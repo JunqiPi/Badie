@@ -23,7 +23,7 @@ import { signInFirst } from './Shell';
 import { Reel } from './Stringer';
 import { Button, toast } from './ui';
 
-const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt'], ['win', 'Dance']];
+const TABS: [Kind, string][] = [['player', 'Athlete'], ['racket', 'Racket'], ['shoes', 'Shoes'], ['shirt', 'Shirt'], ['win', 'Emotes']];
 const LISTS = { player: ROSTER, racket: RACKETS, string: STRINGS, shoes: SHOES, shirt: SHIRTS, win: CHEERS };
 const tierName: Record<Tier, string> = { club: 'Club', national: 'National', legend: 'Legend' };
 const tierTint: Record<Tier, string> = { club: 'bg-white', national: 'bg-sky', legend: 'bg-butter' };
@@ -98,7 +98,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
   const need = wants ? wants - points + owed : 0;
   // 付过一笔还没到：先等它，免得又付一次
   const selling = shop.pending ? null : shop.shop;
-  const label = training ? t('Train your player') : tab === 'player' ? personName(item.name) : t(item.name);
+  const label = training ? t('Upgrade your player') : tab === 'player' ? personName(item.name) : t(item.name);
   const want = { kind: tab, id: item.id, ...(training && { add }) };
 
   // 从那两页回来，焦点回到刚才的按钮；点数够了（别的窗口里买了、刚到账），买点数那一页就没用了
@@ -158,9 +158,9 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
   return (
     <>
     <header className="game-top pointer-events-none flex items-center justify-between gap-2">
-      <button type="button" onClick={onClose} aria-label={t('Leave the game')} title={t('Leave the game')}
+      <button type="button" onClick={onClose} aria-label={t('Quit')} title={t('Quit')}
               className="button button-quiet pointer-events-auto size-11 min-h-0! rounded-full! p-0! whitespace-nowrap xl:w-auto xl:px-4!">
-        <Icon name="x" className="size-5" /><span className="max-xl:hidden">{t('Leave the game')}</span>
+        <Icon name="x" className="size-5" /><span className="max-xl:hidden">{t('Quit')}</span>
       </button>
       <Points n={shop.shown} />
     </header>
@@ -208,7 +208,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
                 {tab === 'player' && <span className={`chip px-2! py-0! text-footnote! text-on-accent ${tierTint[player.tier]}`}>{t(tierName[player.tier])}</span>}
               </p>
               {'line' in item && !training && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
-              {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit face')}</button>}
+              {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit look')}</button>}
             </div>
             {tab !== 'win' && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
           </div>
@@ -219,12 +219,12 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
               <Reel color={cordOf(outfit.string).color} gauge={cordOf(outfit.string).gauge} className="size-9 shrink-0" />
               <span className="min-w-0 flex-1">
                 <b className="block truncate text-subhead">{t(cordOf(outfit.string).name)} · {t('{n} lb', { n: outfit.tension })}</b>
-                <span className="block truncate text-footnote text-ink-secondary">{t('Change strings and tension')}</span>
+                <span className="block truncate text-footnote text-ink-secondary">{t('Restring')}</span>
               </span>
               <Icon name="chevronRight" className="size-5 shrink-0" />
             </button>
           )}
-          {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Get Jump to {n} to unlock the jump smash.', { n: JUMP_FROM })}</p>}
+          {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Vertical {n} unlocks the jump smash', { n: JUMP_FROM })}</p>}
           {shop.orders.length > 0 && <button type="button" data-page="orders" onClick={turn('orders')} className="link min-h-11 justify-self-start text-footnote">{t('Purchases')}</button>}
         </div>
       </div>
@@ -236,8 +236,8 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
           ) : (
             <div className={training ? 'grid grid-cols-[1fr_auto] items-center gap-3' : ''}>
               {need > 0 && selling ? <button type="button" data-page="points" onClick={turn('points')} className="button w-full">{t('Get {n} more points', { n: count(need) })}</button>
-                : need > 0 ? <Button type="button" disabled className="w-full">{t('{n} more points to go', { n: count(need) })}</Button>
-                  : training ? <Button type="button" busy={busy} onClick={train} className="w-full">{t('Train for {n} points', { n: count(cost) })}</Button>
+                : need > 0 ? <Button type="button" disabled className="w-full">{t('{n} more points needed', { n: count(need) })}</Button>
+                  : training ? <Button type="button" busy={busy} onClick={train} className="w-full">{t('Upgrade for {n} points', { n: count(cost) })}</Button>
                     : <Button type="button" busy={busy} onClick={buy} className="w-full">{t('Buy for {n} points', { n: count(wants) })}</Button>}
               {training && <button type="button" onClick={() => setAdd({})} className="link min-h-11 px-1 text-footnote">{t('Undo')}</button>}
             </div>
@@ -245,7 +245,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
           {selling && <p className="text-footnote text-ink-secondary tabular-nums">{t('{n} points, about {price}', { n: count(wants), price: money(priceOf(wants, selling.packs), selling.currency) })}</p>}
         </div>
       )}
-      {!signedIn && mine && (training || points > 0) && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{training ? t('Sign in to train your player') : t('Sign in to keep your points')}</a>}
+      {!signedIn && mine && (training || points > 0) && <a href={signInFirst('/arena/?locker')} className="link justify-self-center text-footnote">{training ? t('Sign in to upgrade your player') : t('Sign in to save your points')}</a>}
       {!signedIn && shop.pending && <p role="status" className="text-footnote font-bold">{t('Sign in with the account that paid to see your points.')}</p>}
     </section>
     )}
@@ -285,8 +285,8 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
         ))}
       </div>
       <div className="flex items-center gap-2 lg:contents">
-        <div role="radiogroup" aria-label={t('Play to')} className="flex items-center gap-2">
-          <span className="text-subhead font-bold max-lg:sr-only">{t('Play to')}</span>
+        <div role="radiogroup" aria-label={t('First to')} className="flex items-center gap-2">
+          <span className="text-subhead font-bold max-lg:sr-only">{t('First to')}</span>
           {TARGETS.map((n) => (
             <button key={n} type="button" role="radio" aria-checked={target === n} onClick={() => onTarget(n)}
                     className={`press h-11 min-w-11 rounded-full border-2 text-subhead font-black tabular-nums lg:min-w-14 ${target === n ? 'border-stroke bg-lime text-on-accent' : 'border-stroke bg-surface'}`}>{n}</button>
@@ -297,7 +297,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
       </div>
       <div className="flex gap-2 lg:contents">
         <button type="button" onClick={onOnline} className="button button-lg shrink-0 bg-butter! px-4! text-on-accent!">{standing ? <Badge level={standing.level} /> : <Icon name="globe" className="size-5 shrink-0" />}{t('Online')}</button>
-        <button type="button" autoFocus onClick={() => onPlay(rival)} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Play {name}', { name: personName(rival.name) })}</span></button>
+        <button type="button" autoFocus onClick={() => onPlay(rival)} className="button button-lg min-w-0 flex-1 px-3! lg:min-w-64 lg:flex-none"><Icon name="play" className="size-5 shrink-0" /><span className="truncate">{t('Start match')}</span></button>
       </div>
     </div>
     </>

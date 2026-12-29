@@ -21,7 +21,7 @@ namespace Badie.Rules
         {
             switch (stroke)
             {
-                case Stroke.ServeLow: return "Short serve";
+                case Stroke.ServeLow: return "Low serve";
                 case Stroke.ServeHigh: return "High serve";
                 case Stroke.Clear: return "High clear";
                 case Stroke.Smash: return "Smash";
@@ -32,24 +32,24 @@ namespace Badie.Rules
                 case Stroke.Kill: return "Net kill";
                 case Stroke.Lift: return "Lift";
                 case Stroke.Net: return "Net shot";
-                case Stroke.Block: return "Soft block";
+                case Stroke.Block: return "Block shot";
                 default: return "";
             }
         }
 
         /// <summary>训练的八项，照 DrillId 的先后</summary>
-        public static readonly string[] DrillName = { "Smash", "Net shot", "Drop and clear", "Smash return", "Six corners", "Long rally", "Hold and switch", "Jump smash" };
+        public static readonly string[] DrillName = { "Smash", "Net shot", "Drop and clear", "Smash defense", "Footwork", "Rally", "Hold", "Jump smash" };
         public static readonly string[] DrillLine =
         {
-            "Smash into the lit lane.", "Drop it into the box, tight to the net.", "Drop it short or clear it deep. The box shows which.", "Meet the smash and drop it into the box.",
-            "Get to every corner and send it back in.", "Keep one shuttle going for twenty shots.", "Hold the shuttle first, then hit it into the box.", "Jump first, then smash into the lit lane.",
+            "Smash into the lane", "Net shot into the box", "Drop short, clear deep", "Block the smash into the box",
+            "Reach all six corners", "20 shots without a miss", "Hold, then hit the box", "Jump, then smash",
         };
         /// <summary>没进：差在哪</summary>
         public static string FaultLine(Fault f)
         {
             switch (f)
             {
-                case Fault.Miss: return "Missed it";
+                case Fault.Miss: return "Miss";
                 case Fault.Net: return "Into the net";
                 case Fault.Out: return "Out";
                 case Fault.Side: return "Other side";
@@ -58,57 +58,57 @@ namespace Badie.Rules
                 case Fault.Deep: return "Deeper";
                 case Fault.Jump: return "Jump first";
                 case Fault.Hold: return "Hold it first";
-                case Fault.Smash: return "Slide down to smash";
+                case Fault.Smash: return "Swipe down to smash";
                 default: return "";
             }
         }
 
         /// <summary>和 Ratings 里七项的先后一样</summary>
-        public static readonly string[] RatingName = { "Smash", "Speed", "Stamina", "Control", "Reaction", "Deception", "Jump" };
+        public static readonly string[] RatingName = { "Smash", "Speed", "Stamina", "Control", "Reflexes", "Deception", "Vertical" };
 
         /// <summary>三种打法都会了以后，每隔几分教一样：键盘和鼠标的说法、手指的说法。第三、四条讲跳杀，弹跳没练够的人先不教</summary>
         /// <summary>选了“斜着滑”的人，第一条换成这个</summary>
-        public const string SlideTip = "Slide toward a side and the shuttle goes there.";
+        public const string SlideTip = "Swipe left or right to aim";
 
         public static readonly Pair[] Tips =
         {
-            new Pair("Hold A or D to send it to a side. W goes deep, S goes short.", "Left thumb on the small court picks the spot. Right thumb hits."),
-            new Pair("Press Space to hold the shuttle. They move first, then you hit.", "Press and hold to keep the shuttle. They move first, then you hit."),
-            new Pair("On a high ball, hold the right button to jump, then slide down for a jump smash.", "On a high ball, tap Take off, then slide down for a jump smash."),
-            new Pair("A jump smash costs energy and you land late. If it comes back short, you may not get there.", "A jump smash costs energy and you land late. If it comes back short, you may not get there."),
-            new Pair("The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.", "The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside."),
-            new Pair("Your shot is in the air: slide up to take the net, down to drop back.", "Your shot is in the air: slide up to take the net, down to drop back."),
+            new Pair("A and D aim left and right. W deep, S short.", "Left thumb aims, right thumb hits"),
+            new Pair("Press Space to hold your shot", "Press and hold to delay your shot"),
+            new Pair("Right-click to jump, then drag down to smash", "Tap Jump, then swipe down to smash"),
+            new Pair("Jump smashes cost more stamina", "Jump smashes cost more stamina"),
+            new Pair("The arc under your feet is your stamina", "The arc under your feet is your stamina"),
+            new Pair("After you hit, swipe up for the net or down to drop back", "After you hit, swipe up for the net or down to drop back"),
         };
 
         /// <summary>教学：三种球各会怎样</summary>
         public static string Lesson(Intent intent) =>
-            intent == Intent.Deep ? "Sends it to the back of the court" : intent == Intent.Attack ? "Hits it down hard" : "Drops it short over the net";
+            intent == Intent.Deep ? "Deep to the back" : intent == Intent.Attack ? "Steep and fast" : "Just over the net";
 
-        /// <summary>我赢了这一分、我输了这一分</summary>
-        public static Pair Because(Reason reason)
+        /// <summary>这一分怎么结束的：一个词。谁得分看颜色和前面那格，这里不解释、不教</summary>
+        public static string Because(Reason reason)
         {
             switch (reason)
             {
-                case Reason.Ace: return new Pair("They never reached the serve.", "The serve got past you.");
-                case Reason.WrongFoot: return new Pair("They were already running back to the middle.", "You were already running back to the middle.");
-                case Reason.LongRun: return new Pair("Front corner, then back corner. Too far to run.", "Front corner, then back corner. Too far to run.");
-                case Reason.Tired: return new Pair("Their legs were gone. All that running paid off.", "Your legs were gone. A high clear buys time to recover.");
-                case Reason.Smash: return new Pair("A clean smash. No time to get a racket on it.", "That smash was too quick. Keep the shuttle low and they can’t smash.");
-                case Reason.JumpSmash: return new Pair("You took it in the air. The angle did the rest.", "You gave them height to jump. Drop it short instead.");
-                case Reason.Kill: return new Pair("Loose at the net, and you were there first.", "Too high over the net. They were waiting for it.");
-                case Reason.Drop: return new Pair("They were waiting deep. You played it short.", "You were waiting deep. They played it short.");
-                case Reason.Body: return new Pair("Straight at the body. No room to swing.", "Straight at the body. No room to swing.");
-                case Reason.Winner: return new Pair("They couldn’t get there.", "You couldn’t get there.");
-                case Reason.IntoNet: return new Pair("They hit it into the net.", "Into the net. Swing when the ring closes.");
-                case Reason.Out: return new Pair("They hit it out.", "Out. Aim a little inside the line.");
-                case Reason.Spent: return new Pair("Worn out. Their shot drifted out.", "Worn out, and it drifted out. Aim further inside the line.");
-                case Reason.Landing: return new Pair("They jumped to smash, and landed too late to reach the net.", "You jumped to smash, and landed too late to reach the net. Keep your feet down and you get there.");
-                case Reason.Whiff: return new Pair("They missed it.", "You didn’t swing in time.");
-                case Reason.ShortClear: return new Pair("Their clear came up short. That’s the one to smash.", "Your clear came up short, and they smashed it.");
-                case Reason.Cut: return new Pair("They lifted it flat, and you cut it off.", "You lifted it flat, and they cut it off. Go higher.");
-                case Reason.Fooled: return new Pair("They went the wrong way.", "You went the wrong way.");
-                case Reason.Stretched: return new Pair("You had them at full stretch, and they missed.", "You were at full stretch. A high lift buys time.");
-                default: return default;
+                case Reason.Ace: return "Ace";
+                case Reason.Smash: return "Smash";
+                case Reason.JumpSmash: return "Jump smash";
+                case Reason.Kill: return "Net kill";
+                case Reason.Cut: return "Intercepted";
+                case Reason.Drop: return "Net play";
+                case Reason.Body: return "Body shot";
+                case Reason.Fooled: return "Deception";
+                case Reason.WrongFoot: return "Wrong-footed";
+                case Reason.LongRun: return "Open court";
+                case Reason.Winner: return "Winner";
+                case Reason.ShortClear: return "Short clear";
+                case Reason.IntoNet: return "Into the net";
+                case Reason.Out: return "Out";
+                case Reason.Whiff: return "Miss";
+                case Reason.Stretched: return "Forced error";
+                case Reason.Tired: return "Low stamina";
+                case Reason.Spent: return "Low stamina";
+                case Reason.Landing: return "Block shot";
+                default: return "";
             }
         }
     }

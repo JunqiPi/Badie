@@ -1,4 +1,4 @@
-// 每一分结束后的一句话：为什么赢、为什么输，顺便教一点真羽毛球。英文原文就是译文的 key
+// 游戏里的字。英文原文就是译文的 key。得分以后只写一个词，提示能在菜单里关（Progress.hints）
 
 import type { CupId } from './cup.ts';
 import type { DrillId, Fault } from './drills.ts';
@@ -7,53 +7,53 @@ import type { Ratings } from './ratings.ts';
 import type { Intent, Stroke } from './strokes.ts';
 
 export const strokeName: Record<Stroke, string> = {
-  'serve-low': 'Short serve', 'serve-high': 'High serve', clear: 'High clear', smash: 'Smash', 'jump-smash': 'Jump smash', drop: 'Drop',
-  drive: 'Drive', push: 'Push', kill: 'Net kill', lift: 'Lift', net: 'Net shot', block: 'Soft block',
+  'serve-low': 'Low serve', 'serve-high': 'High serve', clear: 'High clear', smash: 'Smash', 'jump-smash': 'Jump smash', drop: 'Drop',
+  drive: 'Drive', push: 'Push', kill: 'Net kill', lift: 'Lift', net: 'Net shot', block: 'Block shot',
 };
 
 export const ratingName: Record<keyof Ratings, string> = {
-  power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Control', defence: 'Reaction', craft: 'Deception', jump: 'Jump',
+  power: 'Smash', speed: 'Speed', stamina: 'Stamina', touch: 'Control', defence: 'Reflexes', craft: 'Deception', jump: 'Vertical',
 };
 
 /** 训练：叫什么、怎么算进 */
 export const drillName: Record<DrillId, string> = {
-  smash: 'Smash', net: 'Net shot', drop: 'Drop and clear', block: 'Smash return', corners: 'Six corners', rally: 'Long rally', hold: 'Hold and switch', leap: 'Jump smash',
+  smash: 'Smash', net: 'Net shot', drop: 'Drop and clear', block: 'Smash defense', corners: 'Footwork', rally: 'Rally', hold: 'Hold', leap: 'Jump smash',
 };
 export const drillLine: Record<DrillId, string> = {
-  smash: 'Smash into the lit lane.',
-  net: 'Drop it into the box, tight to the net.',
-  drop: 'Drop it short or clear it deep. The box shows which.',
-  block: 'Meet the smash and drop it into the box.',
-  corners: 'Get to every corner and send it back in.',
-  rally: 'Keep one shuttle going for twenty shots.',
-  hold: 'Hold the shuttle first, then hit it into the box.',
-  leap: 'Jump first, then smash into the lit lane.',
+  smash: 'Smash into the lane',
+  net: 'Net shot into the box',
+  drop: 'Drop short, clear deep',
+  block: 'Block the smash into the box',
+  corners: 'Reach all six corners',
+  rally: '20 shots without a miss',
+  hold: 'Hold, then hit the box',
+  leap: 'Jump, then smash',
 };
 /** 没进：差在哪 */
 export const faultLine: Record<Fault, string> = {
-  miss: 'Missed it', net: 'Into the net', out: 'Out', side: 'Other side', line: 'Closer to the line', short: 'Shorter', deep: 'Deeper', jump: 'Jump first', hold: 'Hold it first', smash: 'Slide down to smash',
+  miss: 'Miss', net: 'Into the net', out: 'Out', side: 'Other side', line: 'Closer to the line', short: 'Shorter', deep: 'Deeper', jump: 'Jump first', hold: 'Hold it first', smash: 'Swipe down to smash',
 };
 
 /** 三种打法都会了以后，每隔几分教一样：[键盘和鼠标, 手指] */
 export const tips: [string, string][] = [
-  ['Hold A or D to send it to a side. W goes deep, S goes short.', 'Left thumb on the small court picks the spot. Right thumb hits.'],
-  ['Press Space to hold the shuttle. They move first, then you hit.', 'Press and hold to keep the shuttle. They move first, then you hit.'],
-  ['On a high ball, hold the right button to jump, then slide down for a jump smash.', 'On a high ball, tap Take off, then slide down for a jump smash.'],
-  ['A jump smash costs energy and you land late. If it comes back short, you may not get there.', 'A jump smash costs energy and you land late. If it comes back short, you may not get there.'],
-  ['The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.', 'The arc under your feet is your energy. When it runs low, shots drift out, so aim further inside.'],
-  ['Your shot is in the air: slide up to take the net, down to drop back.', 'Your shot is in the air: slide up to take the net, down to drop back.'],
+  ['A and D aim left and right. W deep, S short.', 'Left thumb aims, right thumb hits'],
+  ['Press Space to hold your shot', 'Press and hold to delay your shot'],
+  ['Right-click to jump, then drag down to smash', 'Tap Jump, then swipe down to smash'],
+  ['Jump smashes cost more stamina', 'Jump smashes cost more stamina'],
+  ['The arc under your feet is your stamina', 'The arc under your feet is your stamina'],
+  ['After you hit, swipe up for the net or down to drop back', 'After you hit, swipe up for the net or down to drop back'],
 ];
 /** 其中讲跳杀的两条：弹跳没练够的人先不教 */
 export const jumpTips = tips.slice(2, 4);
 
 /** 手机上选了“斜着滑”的人，第一条换成这个 */
-export const slideTip = 'Slide toward a side and the shuttle goes there.';
+export const slideTip = 'Swipe left or right to aim';
 
 /** 教学：三种球各会怎样 */
 export const lessons: Record<Intent, string> = {
-  deep: 'Sends it to the back of the court',
-  attack: 'Hits it down hard',
-  soft: 'Drops it short over the net',
+  deep: 'Deep to the back',
+  attack: 'Steep and fast',
+  soft: 'Just over the net',
 };
 
 /** 菜单里的说明。键的位置写手势的，画成手势 */
@@ -61,33 +61,17 @@ export const controls: [('up' | 'down' | 'tap' | 'jump') | string[], string][] =
   ['up', 'Clear or lift'],
   ['down', 'Smash, push or net kill'],
   ['tap', 'Drop, net shot or block'],
-  ['jump', 'Hold to jump on a high ball, then slide down: jump smash'],
-  [['W', 'A', 'S', 'D'], 'Where it lands: A left, D right, W deep, S short'],
-  [['Space'], 'Hold the shuttle a moment'],
-  [['E'], 'Jump, if you have no right button'],
+  ['jump', 'Hold to jump, then swipe down: jump smash'],
+  [['W', 'A', 'S', 'D'], 'Aim: left, right, deep, short'],
+  [['Space'], 'Hold your shot'],
+  [['E'], 'Jump (same as right button)'],
 ];
 
-/** [我赢了这一分, 我输了这一分] */
-export const because: Record<Reason, [string, string]> = {
-  ace: ['They never reached the serve.', 'The serve got past you.'],
-  'wrong-foot': ['They were already running back to the middle.', 'You were already running back to the middle.'],
-  'long-run': ['Front corner, then back corner. Too far to run.', 'Front corner, then back corner. Too far to run.'],
-  tired: ['Their legs were gone. All that running paid off.', 'Your legs were gone. A high clear buys time to recover.'],
-  smash: ['A clean smash. No time to get a racket on it.', 'That smash was too quick. Keep the shuttle low and they can’t smash.'],
-  'jump-smash': ['You took it in the air. The angle did the rest.', 'You gave them height to jump. Drop it short instead.'],
-  kill: ['Loose at the net, and you were there first.', 'Too high over the net. They were waiting for it.'],
-  drop: ['They were waiting deep. You played it short.', 'You were waiting deep. They played it short.'],
-  body: ['Straight at the body. No room to swing.', 'Straight at the body. No room to swing.'],
-  winner: ['They couldn’t get there.', 'You couldn’t get there.'],
-  'into-net': ['They hit it into the net.', 'Into the net. Swing when the ring closes.'],
-  out: ['They hit it out.', 'Out. Aim a little inside the line.'],
-  spent: ['Worn out. Their shot drifted out.', 'Worn out, and it drifted out. Aim further inside the line.'],
-  landing: ['They jumped to smash, and landed too late to reach the net.', 'You jumped to smash, and landed too late to reach the net. Keep your feet down and you get there.'],
-  whiff: ['They missed it.', 'You didn’t swing in time.'],
-  'short-clear': ['Their clear came up short. That’s the one to smash.', 'Your clear came up short, and they smashed it.'],
-  cut: ['They lifted it flat, and you cut it off.', 'You lifted it flat, and they cut it off. Go higher.'],
-  fooled: ['They went the wrong way.', 'You went the wrong way.'],
-  stretched: ['You had them at full stretch, and they missed.', 'You were at full stretch. A high lift buys time.'],
+/** 这一分怎么结束的：一个词。谁得分看颜色和前面那格，这里不解释、不教 */
+export const because: Record<Reason, string> = {
+  ace: 'Ace', smash: 'Smash', 'jump-smash': 'Jump smash', kill: 'Net kill', cut: 'Intercepted', drop: 'Net play', body: 'Body shot',
+  fooled: 'Deception', 'wrong-foot': 'Wrong-footed', 'long-run': 'Open court', winner: 'Winner', 'short-clear': 'Short clear',
+  'into-net': 'Into the net', out: 'Out', whiff: 'Miss', stretched: 'Forced error', tired: 'Low stamina', spent: 'Low stamina', landing: 'Block shot',
 };
 
 export const cupName: Record<CupId, string> = { city: 'City Cup', national: 'National Cup', masters: 'Masters Cup' };

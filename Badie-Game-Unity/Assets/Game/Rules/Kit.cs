@@ -66,25 +66,25 @@ namespace Badie.Rules
         /// <summary>三档：起步的一项不加；500 的有一头强、一头弱，加起来多 7；2500 的样样不弱，加起来多 22（七项一共）。手感差得多的是线和磅数（Strings.cs）。头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力</summary>
         public static readonly Racket[] Rackets =
         {
-            new Racket { Id = "even", Name = "Even", Line = "Balanced. No strong side, no weak side.", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Grip = "#ffffff", Price = 0 },
-            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. Bigger smash, slower defence.", Add = new Ratings { Power = 10, Defence = -3 }, Frame = "#e5383b", Accent = "#ffe36e", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Quick in defence, less behind the smash.", Add = new Ratings { Defence = 10, Power = -3 }, Frame = "#8fcdf7", Accent = "#ffffff", Grip = "#ffffff", Price = 500 },
-            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. Precise, but you do all the work.", Add = new Ratings { Touch = 10, Stamina = -3 }, Frame = "#7b5cff", Accent = "#ff9ac4", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "whip", Name = "Whip", Line = "Soft shaft. Easy length, less control.", Add = new Ratings { Power = 5, Stamina = 6, Touch = -4 }, Frame = "#ff8a3d", Accent = "#17324d", Grip = "#ffc98f", Price = 500 },
-            new Racket { Id = "anvil", Name = "Anvil", Line = "Head-heavy without the slow defence. A smash you can hear outside.", Add = new Ratings { Power = 13, Jump = 5, Touch = 3, Defence = 1 }, Frame = "#2b2733", Accent = "#ff7d6b", Grip = "#ff7d6b", Price = 2500 },
-            new Racket { Id = "dart", Name = "Dart", Line = "So light you forget it’s there. First to every shuttle.", Add = new Ratings { Defence = 10, Speed = 6, Touch = 3, Craft = 3 }, Frame = "#ffffff", Accent = "#7b5cff", Grip = "#8fcdf7", Price = 2500 },
-            new Racket { Id = "quill", Name = "Quill", Line = "Writes the shuttle onto the line.", Add = new Ratings { Touch = 12, Craft = 7, Stamina = 3 }, Frame = "#1f8f88", Accent = "#ffe36e", Grip = "#ffffff", Price = 2500 },
-            new Racket { Id = "gold", Name = "Goldie", Line = "Plays like the Even. Looks like a trophy.", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Grip = "#17140f", Price = 800 },
-            new Racket { Id = "candy", Name = "Candy", Line = "Plays like the Even. Pink all the way down.", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#9fe8c3", Grip = "#ff5f8f", Price = 800 },
+            new Racket { Id = "even", Name = "Balance", Line = "All-round", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Grip = "#ffffff", Price = 0 },
+            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. More power, slower defense.", Add = new Ratings { Power = 10, Defence = -3 }, Frame = "#e5383b", Accent = "#ffe36e", Grip = "#17140f", Price = 500 },
+            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Faster defense, less power.", Add = new Ratings { Defence = 10, Power = -3 }, Frame = "#8fcdf7", Accent = "#ffffff", Grip = "#ffffff", Price = 500 },
+            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. More control, less power.", Add = new Ratings { Touch = 10, Stamina = -3 }, Frame = "#7b5cff", Accent = "#ff9ac4", Grip = "#17140f", Price = 500 },
+            new Racket { Id = "whip", Name = "Whip", Line = "Flexible shaft. Easy depth, less control.", Add = new Ratings { Power = 5, Stamina = 6, Touch = -4 }, Frame = "#ff8a3d", Accent = "#17324d", Grip = "#ffc98f", Price = 500 },
+            new Racket { Id = "anvil", Name = "Anvil", Line = "Head-heavy. Big power, quick defense.", Add = new Ratings { Power = 13, Jump = 5, Touch = 3, Defence = 1 }, Frame = "#2b2733", Accent = "#ff7d6b", Grip = "#ff7d6b", Price = 2500 },
+            new Racket { Id = "dart", Name = "Dart", Line = "Super light. Fastest defense.", Add = new Ratings { Defence = 10, Speed = 6, Touch = 3, Craft = 3 }, Frame = "#ffffff", Accent = "#7b5cff", Grip = "#8fcdf7", Price = 2500 },
+            new Racket { Id = "quill", Name = "Quill", Line = "Best control", Add = new Ratings { Touch = 12, Craft = 7, Stamina = 3 }, Frame = "#1f8f88", Accent = "#ffe36e", Grip = "#ffffff", Price = 2500 },
+            new Racket { Id = "gold", Name = "Goldie", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Grip = "#17140f", Price = 800 },
+            new Racket { Id = "candy", Name = "Candy", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#9fe8c3", Grip = "#ff5f8f", Price = 800 },
         };
 
         public static readonly Shoes[] AllShoes =
         {
-            new Shoes { Id = "court", Name = "Classic", Line = "Does everything well enough.", Add = new Ratings(), Color = "#ffffff", Accent = "#17324d", Gum = "#e0a15e", Price = 0 },
-            new Shoes { Id = "grip", Name = "Sticky", Line = "Quicker first step, harder on the legs.", Add = new Ratings { Speed = 4, Stamina = -6 }, Color = "#d4f33f", Accent = "#17140f", Gum = "#ff7d6b", Price = 400 },
-            new Shoes { Id = "cushion", Name = "Cushion", Line = "Fresh legs late in the match, a touch slower.", Add = new Ratings { Stamina = 7, Speed = -3 }, Color = "#a8d8ff", Accent = "#ffffff", Gum = "#ffb3cf", Price = 400 },
-            new Shoes { Id = "spring", Name = "Spring", Line = "More height on the jump, less feel for the floor.", Add = new Ratings { Jump = 8, Defence = -3 }, Color = "#ff7d6b", Accent = "#ffe36e", Gum = "#17324d", Price = 400 },
-            new Shoes { Id = "berry", Name = "Berry", Line = "Plays like the Classic. Purple with a mint sole.", Add = new Ratings(), Color = "#7b5cff", Accent = "#ff9ac4", Gum = "#9fe8c3", Price = 600 },
+            new Shoes { Id = "court", Name = "Classic", Line = "All-round", Add = new Ratings(), Color = "#ffffff", Accent = "#17324d", Gum = "#e0a15e", Price = 0 },
+            new Shoes { Id = "grip", Name = "Sticky", Line = "Faster first step, uses more stamina", Add = new Ratings { Speed = 4, Stamina = -6 }, Color = "#d4f33f", Accent = "#17140f", Gum = "#ff7d6b", Price = 400 },
+            new Shoes { Id = "cushion", Name = "Cushion", Line = "Saves stamina, slower first step", Add = new Ratings { Stamina = 7, Speed = -3 }, Color = "#a8d8ff", Accent = "#ffffff", Gum = "#ffb3cf", Price = 400 },
+            new Shoes { Id = "spring", Name = "Spring", Line = "Higher jump, less grip", Add = new Ratings { Jump = 8, Defence = -3 }, Color = "#ff7d6b", Accent = "#ffe36e", Gum = "#17324d", Price = 400 },
+            new Shoes { Id = "berry", Name = "Berry", Line = "Same stats as Classic", Add = new Ratings(), Color = "#7b5cff", Accent = "#ff9ac4", Gum = "#9fe8c3", Price = 600 },
         };
 
         public static readonly string[] Prints = { "plain", "fade", "sash", "chevron", "halves", "stripes", "bolt", "hoops", "panel", "tiger", "koi", "stars" };
@@ -92,7 +92,7 @@ namespace Badie.Rules
         /// <summary>own = 球员自己的那一身。配色照大家公认好看的那几类来：斜襟、人字、左右两色、天蓝竖条、网点渐变</summary>
         public static readonly Shirt[] Shirts =
         {
-            new Shirt { Id = "own", Name = "Own colours", Colour = "", Dye = "", Print = "plain", Trim = "", Shorts = "", Price = 0 },
+            new Shirt { Id = "own", Name = "Own colors", Colour = "", Dye = "", Print = "plain", Trim = "", Shorts = "", Price = 0 },
             new Shirt { Id = "sash", Name = "Red sash", Colour = "#ffffff", Dye = "#e5383b", Print = "sash", Trim = "#e5383b", Shorts = "#ffffff", Price = 150 },
             new Shirt { Id = "sky", Name = "Sky stripes", Colour = "#ffffff", Dye = "#8fcdf7", Print = "stripes", Trim = "#17324d", Shorts = "#17324d", Price = 150 },
             new Shirt { Id = "orange", Name = "Orange crush", Colour = "#ff8a3d", Dye = "#ffc68c", Print = "chevron", Trim = "#ffffff", Shorts = "#ffffff", Price = 150 },
@@ -110,10 +110,10 @@ namespace Badie.Rules
 
         public static readonly Cheer[] Cheers =
         {
-            new Cheer { Id = "monkey", Name = "Monkey", Line = "Scoop left, scoop right, shake it all out.", Price = 0 },
-            new Cheer { Id = "trophy", Name = "Trophy", Line = "Knees in, racket up, hold that cup.", Price = 0 },
-            new Cheer { Id = "dino", Name = "Dino", Line = "Tiny arms. Big roar.", Price = 150 },
-            new Cheer { Id = "strut", Name = "Strut", Line = "Right up to the camera and back again.", Price = 150 },
+            new Cheer { Id = "monkey", Name = "Monkey", Line = "", Price = 0 },
+            new Cheer { Id = "trophy", Name = "Trophy", Line = "", Price = 0 },
+            new Cheer { Id = "dino", Name = "Dino", Line = "", Price = 150 },
+            new Cheer { Id = "strut", Name = "Strut", Line = "", Price = 150 },
         };
 
         // 没有的 id 一律给第一个

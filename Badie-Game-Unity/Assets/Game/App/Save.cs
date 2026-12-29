@@ -16,7 +16,7 @@ namespace Badie.App
             public string last = "", player = "you", racket = "even", cord = "house", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
             public string[] owned = { };
             public int[] trained = new int[Ratings.Count], reps = new int[Ratings.Count], drills = new int[24];
-            public bool taught, muted, still, drilled;
+            public bool taught, muted, still, drilled, plain, hushed;
             public int tension = StringRules.Usual;
             public Run[] runs = { };
             public Trophy[] trophies = { };
@@ -84,6 +84,10 @@ namespace Badie.App
         /// <summary>不要震动</summary>
         public bool Still;
         public bool FirstPerson;
+        /// <summary>得分后那一条、打球中间的提示。设置里能关</summary>
+        public bool Hints = true;
+        /// <summary>打完一拍蹦出来的字：完美、太早、太晚。设置里能关</summary>
+        public bool Feedback = true;
         /// <summary>存盘的名字。测试用别的名字，不碰真的</summary>
         readonly string slot;
 
@@ -101,7 +105,7 @@ namespace Badie.App
             foreach (var x in p.owned) Owned.Add(x);
             foreach (var r in p.runs) if (CupRules.Sound(r)) Put(r);
             foreach (var t in p.trophies) if (Array.Exists(CupRules.Cups, c => c.Id == t.Cup)) Trophies.Add(t);
-            (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first");
+            (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson, Hints, Feedback) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first", !p.plain, !p.hushed);
             (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
             foreach (var x in p.queue) Queue.Add(x);
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
@@ -118,7 +122,7 @@ namespace Badie.App
             {
                 open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
-                points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
+                points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, plain = !Hints, hushed = !Feedback, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
                 who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(),
             }));
@@ -247,7 +251,7 @@ namespace Badie.App
             new() { Key = "racket", Name = "Racket", Ids = Array.ConvertAll(KitRules.Rackets, x => x.Id), Title = id => KitRules.RacketOf(id).Name, Line = id => KitRules.RacketOf(id).Line, Price = id => KitRules.RacketOf(id).Price, Worn = o => o.Racket, Wear = (o, id) => o.Racket = id, Detail = Scene.Detail.Racket },
             new() { Key = "shoes", Name = "Shoes", Ids = Array.ConvertAll(KitRules.AllShoes, x => x.Id), Title = id => KitRules.ShoesOf(id).Name, Line = id => KitRules.ShoesOf(id).Line, Price = id => KitRules.ShoesOf(id).Price, Worn = o => o.Shoes, Wear = (o, id) => o.Shoes = id, Detail = Scene.Detail.Shoes },
             new() { Key = "shirt", Name = "Shirt", Ids = Array.ConvertAll(KitRules.Shirts, x => x.Id), Title = id => KitRules.ShirtOf(id).Name, Line = _ => "", Price = id => KitRules.ShirtOf(id).Price, Worn = o => o.Shirt, Wear = (o, id) => o.Shirt = id, Detail = Scene.Detail.Shirt },
-            new() { Key = "win", Name = "Dance", Ids = Array.ConvertAll(KitRules.Cheers, x => x.Id), Title = id => KitRules.CheerOf(id).Name, Line = id => KitRules.CheerOf(id).Line, Price = id => KitRules.CheerOf(id).Price, Worn = o => o.Win, Wear = (o, id) => o.Win = id, Detail = Scene.Detail.Win },
+            new() { Key = "win", Name = "Emotes", Ids = Array.ConvertAll(KitRules.Cheers, x => x.Id), Title = id => KitRules.CheerOf(id).Name, Line = id => KitRules.CheerOf(id).Line, Price = id => KitRules.CheerOf(id).Price, Worn = o => o.Win, Wear = (o, id) => o.Win = id, Detail = Scene.Detail.Win },
         };
         public static Outfit Copy(Outfit o) => new() { Player = o.Player, Racket = o.Racket, String = o.String, Tension = o.Tension, Shoes = o.Shoes, Shirt = o.Shirt, Win = o.Win, Face = o.Face };
     }

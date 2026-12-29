@@ -53,7 +53,7 @@ async function visit(who, wire) {
 const find = (page, way = 'Ranked') => page.locator('.game-rank').getByRole('button', { name: way, exact: true });
 const leave = async (page) => {
   await page.getByRole('button', { name: /^(Pause|Menu)$/ }).click();
-  await page.getByRole('button', { name: 'Change players' }).click();
+  await page.getByRole('button', { name: 'Change opponent' }).click();
   await page.getByRole('heading', { name: 'Your player' }).waitFor();
 };
 const last = (who) => JSON.parse(sql(`select to_jsonb(d) from public.game_duels d where a = '${who.id}' order by created_at desc limit 1`) || 'null');
@@ -87,16 +87,16 @@ try {
   await page.goto(`${base}/arena/?locker`);
   await page.getByRole('button', { name: /^Play Aino/ }).click({ timeout: SLOW });
   await page.getByRole('button', { name: 'Menu' }).click({ timeout: SLOW });
-  await page.getByRole('button', { name: 'Leave the game' }).click();
+  await page.getByRole('button', { name: 'Quit' }).click();
   await page.getByRole('heading', { name: 'Discover' }).waitFor();
   assert.equal(new URL(page.url()).pathname, '/');
   await page.goto(`${base}/arena/?ranked`);
   await find(page).click({ timeout: SLOW });
-  await page.getByText('If nobody is free, you’ll play a clone of another player, run by the computer.').waitFor();
+  await page.getByText('If no one is online, you’ll play a ghost (AI).').waitFor();
   const from = Date.now();
   await page.getByText('Rank Ben').first().waitFor({ timeout: 25_000 });
   assert.ok(Date.now() - from < 20_000, `${Date.now() - from}`);
-  await page.getByText('Clone', { exact: true }).first().waitFor();
+  await page.getByText('Ghost', { exact: true }).first().waitFor();
   let duel = last(ann);
   assert.deepEqual([duel.bot, duel.clone, duel.b, duel.settled_at], [true, ben.id, null, null]);
   // 打到一半走了：算输，对方的分数不动
@@ -196,10 +196,10 @@ try {
     await c.page.getByRole('button', { name: 'Back' }).click();
 
     // 总榜上点开对方，和他的克隆体打着玩：写明是克隆体，不记成排位
-    await c.page.getByRole('tab', { name: 'All time' }).click();
+    await c.page.getByRole('tab', { name: 'All-time' }).click();
     await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Dan' }).click();
     await c.page.getByText('0 won, 1 lost').waitFor();
-    await c.page.getByRole('button', { name: 'Play their clone' }).click();
+    await c.page.getByRole('button', { name: 'Play ghost' }).click();
     await c.page.getByRole('button', { name: /^(Pause|Menu)$/ }).waitFor({ timeout: SLOW });
     await c.page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => {});
     await board(c.page).getByText('Rank Dan').waitFor();
@@ -210,7 +210,7 @@ try {
     // 不想上榜的人，名片也打不开
     sql(`update public.profiles set show_on_boards = false where id = '${dan.id}'`);
     await c.page.goto(`${base}/arena/?ranked`);
-    await c.page.getByRole('tab', { name: 'All time' }).click();
+    await c.page.getByRole('tab', { name: 'All-time' }).click();
     await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Cat' }).waitFor({ timeout: SLOW });
     assert.equal(await c.page.locator('.game-rank ol button').filter({ hasText: 'Rank Dan' }).count(), 0);
     await Promise.all([c.context.close(), d.context.close()]);
@@ -228,8 +228,8 @@ try {
     await e.page.locator('.game-board').getByText('Rank Fay').waitFor();
     sql(`update public.game_duels set created_at = created_at - interval '1 minute' where '${eve.id}' in (a, b)`);
     await leave(f.page);
-    await e.page.getByText('Quick matches don’t change your level.').waitFor({ timeout: SLOW });
-    await e.page.getByRole('button', { name: 'Find the next opponent' }).waitFor();
+    await e.page.getByText('Not ranked').waitFor({ timeout: SLOW });
+    await e.page.getByRole('button', { name: 'Find match' }).waitFor();
     const both = () => JSON.parse(sql(`select to_jsonb(d) from public.game_duels d where '${eve.id}' in (a, b)`));
     for (let i = 0; i < 40 && !both().settled_at; i++) await new Promise((r) => setTimeout(r, 250));
     const { casual, bot, winner, a_change, b_change } = both();

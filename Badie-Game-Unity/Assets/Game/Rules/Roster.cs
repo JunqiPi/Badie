@@ -36,78 +36,78 @@ namespace Badie.Rules
         {
             new Player
             {
-                Id = "you", Name = "You", Tier = Tier.Club, Hand = 1, Style = 3, Price = 0, Line = "Starts out like everyone else. Win points and train.", Ratings = R(50, 52, 52, 50, 50, 44, 44),
+                Id = "you", Name = "You", Tier = Tier.Club, Hand = 1, Style = 3, Price = 0, Line = "Your own player", Ratings = R(50, 52, 52, 50, 50, 44, 44),
                 Look = new Look { Skin = "#e8b48f", Hair = "#2a1d16", Cut = "short", Front = "crumb", Back = "short", Shirt = "#d4f33f", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.76, Number = "7" },
             },
             new Player
             {
-                Id = "nok", Name = "Nok", Tier = Tier.Club, Hand = 1, Style = 0, Price = 400, Line = "Soft hands, light arm. Wins at the net.", Ratings = R(56, 67, 66, 78, 63, 68, 54),
+                Id = "nok", Name = "Nok", Tier = Tier.Club, Hand = 1, Style = 0, Price = 400, Line = "Soft hands, light smash", Ratings = R(56, 67, 66, 78, 63, 68, 54),
                 Look = new Look { Who = "nok", Skin = "#c98f63", Hair = "#1c1512", Cut = "bun", Front = "airy", Back = "buns", Streak = "tip:#ff9ac4", Shirt = "#ffb3cf", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.65, Number = "3",
                     Shape = new Shape { Weight = -0.45, Muscle = -0.4, Shoulders = -0.6, Waist = -0.3, Hips = 0.1, Arms = -0.4, Forearms = -0.35, Neck = -0.6, Head = 0.15, Jaw = -0.6, Chin = -0.3 } },
             },
             new Player
             {
-                Id = "min-jun", Name = "Min-jun", Tier = Tier.Club, Hand = 1, Style = 1, Price = 600, Line = "Flat and fast. Hates long rallies.", Ratings = R(74, 71, 60, 63, 74, 58, 66),
+                Id = "min-jun", Name = "Min-jun", Tier = Tier.Club, Hand = 1, Style = 1, Price = 600, Line = "Flat and fast", Ratings = R(74, 71, 60, 63, 74, 58, 66),
                 Look = new Look { Who = "min-jun", Skin = "#edc19d", Hair = "#201a17", Cut = "short", Front = "comma", Back = "block", Shirt = "#a8d8ff", Trim = "#17140f", Shorts = "#ffffff", Shoes = "#d4f33f", Height = 1.78, Number = "4",
                     Shape = new Shape { Weight = 0.15, Muscle = 0.35, Shoulders = 0.25, Thighs = 0.35, Legs = -0.4, Neck = 0.3, Face = 0.35, Jaw = 0.4, Chin = -0.3 } },
             },
             new Player
             {
-                Id = "priya", Name = "Priya", Tier = Tier.Club, Hand = -1, Style = 0, Price = 800, Line = "Left-handed. Every angle comes from the other side.", Ratings = R(70, 74, 70, 72, 69, 70, 67),
+                Id = "priya", Name = "Priya", Tier = Tier.Club, Hand = -1, Style = 0, Price = 800, Line = "Left-handed", Ratings = R(70, 74, 70, 72, 69, 70, 67),
                 Look = new Look { Who = "priya", Skin = "#a86a43", Hair = "#17110e", Cut = "tail", Front = "side", Back = "braid", Shirt = "#c8beff", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffb3cf", Height = 1.72, Number = "5",
                     Shape = new Shape { Weight = -0.2, Shoulders = -0.35, Waist = -0.4, Hips = 0.25, Arms = -0.3, Forearms = -0.3, Legs = 0.4, Reach = 0.3, Neck = -0.6, Face = -0.3, Jaw = -0.4 } },
             },
             new Player
             {
-                Id = "kai", Name = "Kai Luo", Tier = Tier.National, Hand = 1, Style = 0, Price = 2200, Line = "Trained since seven. Runs down everything.", Ratings = R(74, 90, 88, 78, 84, 74, 74),
+                Id = "kai", Name = "Kai Luo", Tier = Tier.National, Hand = 1, Style = 0, Price = 2200, Line = "Runs down everything", Ratings = R(74, 90, 88, 78, 84, 74, 74),
                 Look = new Look { Who = "kai", Skin = "#e6b48c", Hair = "#17110e", Cut = "crop", Front = "mshape", Back = "wolf", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.75, Number = "21",
                     Shape = new Shape { Weight = -0.6, Muscle = 0.05, Waist = -0.2, Arms = -0.2, Calves = 0.35, Legs = 0.35, Neck = -0.25, Face = -0.4, Chin = 0.2 } },
             },
             new Player
             {
-                Id = "miao", Name = "Miao Sun", Tier = Tier.National, Hand = 1, Style = 0, Price = 2400, Line = "Holds the racket still until you move.", Ratings = R(70, 82, 82, 90, 80, 90, 66),
+                Id = "miao", Name = "Miao Sun", Tier = Tier.National, Hand = 1, Style = 0, Price = 2400, Line = "Waits for you to move", Ratings = R(70, 82, 82, 90, 80, 90, 66),
                 Look = new Look { Who = "miao", Skin = "#f0c9a8", Hair = "#17110e", Cut = "tail", Front = "wings", Back = "low", Shirt = "#9fe8c3", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.7, Number = "12",
                     Shape = new Shape { Weight = -0.15, Shoulders = -0.4, Waist = -0.5, Hips = 0.3, Arms = -0.3, Forearms = -0.3, Thighs = 0.25, Legs = 0.15, Neck = -0.55, Face = -0.15, Jaw = -0.5, Chin = -0.2 } },
             },
             new Player
             {
-                Id = "yang", Name = "Yang Zhao", Tier = Tier.National, Hand = 1, Style = 1, Price = 2600, Line = "Lift it short and the rally is over.", Ratings = R(90, 80, 78, 76, 74, 72, 90),
+                Id = "yang", Name = "Yang Zhao", Tier = Tier.National, Hand = 1, Style = 1, Price = 2600, Line = "Punishes short lifts", Ratings = R(90, 80, 78, 76, 74, 72, 90),
                 Look = new Look { Who = "yang", Skin = "#dba67c", Hair = "#17110e", Cut = "short", Front = "pomp", Back = "fade", Streak = "#ffc98f", Shirt = "#17140f", Trim = "#ffc98f", Shorts = "#17140f", Shoes = "#ffc98f", Height = 1.86, Number = "16",
                     Shape = new Shape { Muscle = 0.4, Shoulders = 0.5, Waist = -0.35, Thighs = 0.2, Legs = 0.35, Reach = 0.35, Neck = 0.1, Jaw = 0.35, Chin = 0.25 } },
             },
             new Player
             {
-                Id = "kirito", Name = "Kirito", Tier = Tier.Legend, Hand = -1, Style = 0, Price = 6000, Line = "Left hand, no mistakes. Lets you beat yourself.", Ratings = R(82, 93, 97, 100, 97, 97, 78),
+                Id = "kirito", Name = "Kirito", Tier = Tier.Legend, Hand = -1, Style = 0, Price = 6000, Line = "Left-handed. Hardly ever misses.", Ratings = R(82, 93, 97, 100, 97, 97, 78),
                 Look = new Look { Who = "kirito", Skin = "#eec3a0", Hair = "#4a3021", Cut = "crop", Front = "curtain", Back = "short", Shirt = "#ffffff", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.75, Number = "2", Eye = "#5a3a26",
                     Shape = new Shape { Weight = -0.3, Shoulders = 0.2, Chest = -0.1, Waist = -0.4, Hips = -0.25, Arms = -0.25, Forearms = -0.1, Thighs = -0.1, Legs = -0.3, Head = 0.3, Face = -0.15, Jaw = -0.35, Chin = -0.2 } },
             },
             new Player
             {
-                Id = "cheng", Name = "Cheng", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6200, Line = "A wall with a smash. Nothing gets through.", Ratings = R(92, 88, 96, 90, 99, 88, 91),
+                Id = "cheng", Name = "Cheng", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6200, Line = "Great defense, big smash", Ratings = R(92, 88, 96, 90, 99, 88, 91),
                 Look = new Look { Who = "cheng", Skin = "#e2ad84", Hair = "#17110e", Cut = "crop", Front = "none", Back = "flat", Shirt = "#ffe36e", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.87, Number = "9",
                     Shape = new Shape { Weight = 0.25, Muscle = 0.5, Shoulders = 0.55, Chest = 0.4, Thighs = 0.3, Legs = -0.3, Neck = 0.5, Face = 0.2, Jaw = 0.65, Chin = 0.2 } },
             },
             new Player
             {
-                Id = "wayne", Name = "Wayne", Tier = Tier.Legend, Hand = 1, Style = 0, Price = 6500, Line = "Fastest feet in the game.", Ratings = R(90, 99, 94, 95, 94, 88, 92),
+                Id = "wayne", Name = "Wayne", Tier = Tier.Legend, Hand = 1, Style = 0, Price = 6500, Line = "Fastest on court", Ratings = R(90, 99, 94, 95, 94, 88, 92),
                 Look = new Look { Who = "wayne", Skin = "#d8a273", Hair = "#17110e", Cut = "short", Front = "spiky", Back = "fade", Streak = "tip:#7d9bff", Shirt = "#a8d8ff", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.72, Number = "8",
                     Shape = new Shape { Weight = -0.4, Muscle = 0.3, Shoulders = 0.1, Waist = -0.45, Arms = -0.3, Thighs = 0.45, Calves = 0.7, Legs = -0.15, Head = 0.25, Face = -0.1, Chin = 0.15 } },
             },
             new Player
             {
-                Id = "anders", Name = "Anders", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6800, Line = "Tall and steep. Smashes from the very back.", Ratings = R(97, 90, 91, 90, 93, 87, 90),
+                Id = "anders", Name = "Anders", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6800, Line = "Tall. Smashes from the back.", Ratings = R(97, 90, 91, 90, 93, 87, 90),
                 Look = new Look { Who = "anders", Skin = "#f3cdb0", Hair = "#c9a36a", Cut = "short", Front = "slick", Back = "lowbun", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#ffffff", Shoes = "#ffffff", Height = 1.94, Number = "10", Eye = "#3f7fa8",
                     Shape = new Shape { Weight = -0.35, Shoulders = 0.65, Chest = -0.25, Waist = -0.4, Hips = -0.3, Arms = -0.3, Forearms = -0.2, Thighs = -0.3, Calves = -0.25, Legs = 0.2, Reach = 0.4, Neck = 0.1, Face = -0.5, Jaw = 0.45, Chin = 0.6 } },
             },
             new Player
             {
-                Id = "zack", Name = "Zack", Tier = Tier.Legend, Hand = 1, Style = 2, Backhand = 0.84, Price = 6800, Line = "Smashes hardest, even with the backhand. Tires sooner.", Ratings = R(99, 93, 82, 87, 86, 82, 99),
+                Id = "zack", Name = "Zack", Tier = Tier.Legend, Hand = 1, Style = 2, Backhand = 0.84, Price = 6800, Line = "Hardest smash, low stamina", Ratings = R(99, 93, 82, 87, 86, 82, 99),
                 Look = new Look { Who = "zack", Skin = "#d9a57b", Hair = "#17110e", Cut = "crop", Front = "crop", Back = "mohawk", Streak = "#ffe36e", Shirt = "#17140f", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.86, Number = "11",
                     Shape = new Shape { Weight = -0.1, Muscle = 0.85, Shoulders = 0.4, Waist = -0.4, Arms = 0.35, Forearms = 0.3, Thighs = 0.45, Calves = 0.2, Legs = -0.1, Neck = 0.4, Jaw = 0.5 } },
             },
             new Player
             {
-                Id = "li", Name = "Li", Tier = Tier.Legend, Hand = -1, Style = 2, Price = 7200, Line = "Left-handed and complete. Saves the best for the big points.", Ratings = R(93, 96, 93, 94, 95, 96, 92),
+                Id = "li", Name = "Li", Tier = Tier.Legend, Hand = -1, Style = 2, Price = 7200, Line = "Left-handed all-rounder", Ratings = R(93, 96, 93, 94, 95, 96, 92),
                 Look = new Look { Who = "li", Skin = "#dca67d", Hair = "#17110e", Cut = "crop", Front = "sweep", Back = "wolf", Streak = "#ff7d6b", Shirt = "#d4f33f", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.78, Number = "1",
                     Shape = new Shape { Weight = -0.15, Muscle = 0.55, Shoulders = 0.3, Waist = -0.55, Hips = -0.1, Thighs = 0.3, Calves = 0.4, Reach = 0.15, Face = -0.2, Jaw = 0.25, Chin = 0.1 } },
             },

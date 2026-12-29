@@ -112,7 +112,7 @@ export function cloneOf(t: Twin): Rival {
   if (t.habit.hold !== undefined) skill.hold = clamp((skill.hold + t.habit.hold) / 2, 0, 0.4);
   if (t.habit.good !== undefined) skill.touch = clamp(skill.touch + (t.habit.good - 0.8) * 0.1, 0.6, 0.95);
   return {
-    level: t.level, name: t.name, city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: 'A clone of another player. The computer is playing.',
+    level: t.level, name: t.name, city: '', at: [0, 0], country: '', path: '', hand: p.hand, line: 'Ghost · AI',
     skill: { ...skill, backhand: p.backhand, bed: own.bed }, taste: tasteOf(t.habit), look: lookOf(t.outfit), style: p.style, racket: t.outfit.racket, string: t.outfit.string, tension: t.outfit.tension, win: t.outfit.win, clone: true,
   };
 }

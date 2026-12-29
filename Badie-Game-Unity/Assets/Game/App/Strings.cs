@@ -78,7 +78,7 @@ namespace Badie.App
             var tune = Ui.Column(
                 Ui.Row(Ui.Word(Say("Tension"), 14, Tone.Soft).Grow(), number),
                 Dial(),
-                Ui.Row(Ui.Text(Say("Forgives a mishit"), 11.5f, Tone.Soft).Grow(), Right(Ui.Text(Say("Rewards a clean hit"), 11.5f, Tone.Soft)).Grow())).Grow();
+                Ui.Row(Ui.Text(Say("Larger sweet spot"), 11.5f, Tone.Soft).Grow(), Right(Ui.Text(Say("More power on clean hits"), 11.5f, Tone.Soft)).Grow())).Grow();
             var face = new Face(() => StringRules.SweetSpot(StringRules.BedOf(next)), StringRules.SweetSpot(was), Tone.Of(cord.Color), Lying ? 58 : 76);
             fresh += face.MarkDirtyRepaint;
             body.Add(Ui.Row(face.Gap(right: 14), tune).Gap(top: Lying ? 2 : 6));
@@ -109,7 +109,7 @@ namespace Badie.App
             string Speed(double n) => Say("{n} km/h", ("n", (int)n));
             static double Fast(double n) => (n - 160) / 380;
             Stat(Say("Clean smash"), () => StringRules.SmashAt(Hand(next), 1), StringRules.SmashAt(before, 1), Speed, Fast);
-            Stat(Say("Mishit smash"), () => StringRules.SmashAt(Hand(next), StringRules.Mishit), StringRules.SmashAt(before, StringRules.Mishit), Speed, Fast);
+            Stat(Say("Off-center smash"), () => StringRules.SmashAt(Hand(next), StringRules.Mishit), StringRules.SmashAt(before, StringRules.Mishit), Speed, Fast);
             Stat(Say("Placement"), () => Calm(StringRules.BedOf(next)), Calm(was), n => Math.Round(n * 100).ToString(), n => (n - 0.6) / 0.9);
             Stat(Say("Other shots"), () => cord.Pace, StringRules.CordOf(Save.Outfit.String).Pace, n => Math.Round(n * 100).ToString(), n => (n - 0.9) / 0.2);
             body.Add(grid);
@@ -118,7 +118,7 @@ namespace Badie.App
             var need = mine ? 0 : cord.Price - Save.Points;
             var guest = !mine && Save.Guest;
             Slab go = null;
-            go = Main(guest ? Say("Sign in to buy players and gear") : need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points to go", ("n", Count(need))) : mine ? Say("String it") : Say("Buy for {n} points", ("n", Count(cord.Price))), "", async () =>
+            go = Main(guest ? Say("Sign in to buy players and gear") : need > 0 ? Shop.Open ? Say("Get {n} more points", ("n", Count(need))) : Say("{n} more points needed", ("n", Count(need))) : mine ? Say("String") : Say("Buy for {n} points", ("n", Count(cord.Price))), "", async () =>
             {
                 if (guest)
                 {
@@ -233,7 +233,7 @@ namespace Badie.App
             else
             {
                 var done = new Slab(Tone.Lime, 2, 3).Size(null, 46).Pad(24, 0).With(Ui.Word(Say("Done"), 18)).Press(() => App.Go(new Locker(App, 1)));
-                card.With(Ui.Row(Ui.Column(Ui.Word(name, 20), Ui.Text(Say("Run a finger across the strings."), 13, Tone.Soft)).Grow(), done.Gap(12)));
+                card.With(Ui.Row(Ui.Column(Ui.Word(name, 20), Ui.Text(Say("Tap the strings to hear them"), 13, Tone.Soft)).Grow(), done.Gap(12)));
                 var last = -1;
                 void Strum(Vector2 at)
                 {
@@ -270,7 +270,7 @@ namespace Badie.App
 
         void Pull(Badie.Scene.Bench bench, VisualElement card)
         {
-            var word = Ui.Text(Say("Hold the screen to pull the strings"), 19, null, true);
+            var word = Ui.Text(Say("Press and hold to string"), 19, null, true);
             var skip = new Slab(Tone.White, 2).Size(null, 40).Pad(18, 0).With(Ui.Word(Say("Skip"), 15)).Press(bench.Finish);
             // 一根一格：竖线、横线中间留条缝
             var bar = new Sketch(0, 14, _ => { });

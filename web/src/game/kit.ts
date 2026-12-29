@@ -21,16 +21,16 @@ export interface Racket {
  * 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力
  */
 export const RACKETS: Racket[] = [
-  { id: 'even', name: 'Even', line: 'Balanced. No strong side, no weak side.', add: {}, frame: '#d4f33f', accent: '#17140f', grip: '#ffffff', price: 0 },
-  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. Bigger smash, slower defence.', add: { power: 10, defence: -3 }, frame: '#e5383b', accent: '#ffe36e', grip: '#17140f', price: 500 },
-  { id: 'feather', name: 'Feather', line: 'Head-light. Quick in defence, less behind the smash.', add: { defence: 10, power: -3 }, frame: '#8fcdf7', accent: '#ffffff', grip: '#ffffff', price: 500 },
-  { id: 'needle', name: 'Needle', line: 'Stiff shaft. Precise, but you do all the work.', add: { touch: 10, stamina: -3 }, frame: '#7b5cff', accent: '#ff9ac4', grip: '#17140f', price: 500 },
-  { id: 'whip', name: 'Whip', line: 'Soft shaft. Easy length, less control.', add: { power: 5, stamina: 6, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', grip: '#ffc98f', price: 500 },
-  { id: 'anvil', name: 'Anvil', line: 'Head-heavy without the slow defence. A smash you can hear outside.', add: { power: 13, jump: 5, touch: 3, defence: 1 }, frame: '#2b2733', accent: '#ff7d6b', grip: '#ff7d6b', price: 2500 },
-  { id: 'dart', name: 'Dart', line: 'So light you forget it’s there. First to every shuttle.', add: { defence: 10, speed: 6, touch: 3, craft: 3 }, frame: '#ffffff', accent: '#7b5cff', grip: '#8fcdf7', price: 2500 },
-  { id: 'quill', name: 'Quill', line: 'Writes the shuttle onto the line.', add: { touch: 12, craft: 7, stamina: 3 }, frame: '#1f8f88', accent: '#ffe36e', grip: '#ffffff', price: 2500 },
-  { id: 'gold', name: 'Goldie', line: 'Plays like the Even. Looks like a trophy.', add: {}, frame: '#ffc93c', accent: '#ffffff', grip: '#17140f', price: 800 },
-  { id: 'candy', name: 'Candy', line: 'Plays like the Even. Pink all the way down.', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', grip: '#ff5f8f', price: 800 },
+  { id: 'even', name: 'Balance', line: 'All-round', add: {}, frame: '#d4f33f', accent: '#17140f', grip: '#ffffff', price: 0 },
+  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. More power, slower defense.', add: { power: 10, defence: -3 }, frame: '#e5383b', accent: '#ffe36e', grip: '#17140f', price: 500 },
+  { id: 'feather', name: 'Feather', line: 'Head-light. Faster defense, less power.', add: { defence: 10, power: -3 }, frame: '#8fcdf7', accent: '#ffffff', grip: '#ffffff', price: 500 },
+  { id: 'needle', name: 'Needle', line: 'Stiff shaft. More control, less power.', add: { touch: 10, stamina: -3 }, frame: '#7b5cff', accent: '#ff9ac4', grip: '#17140f', price: 500 },
+  { id: 'whip', name: 'Whip', line: 'Flexible shaft. Easy depth, less control.', add: { power: 5, stamina: 6, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', grip: '#ffc98f', price: 500 },
+  { id: 'anvil', name: 'Anvil', line: 'Head-heavy. Big power, quick defense.', add: { power: 13, jump: 5, touch: 3, defence: 1 }, frame: '#2b2733', accent: '#ff7d6b', grip: '#ff7d6b', price: 2500 },
+  { id: 'dart', name: 'Dart', line: 'Super light. Fastest defense.', add: { defence: 10, speed: 6, touch: 3, craft: 3 }, frame: '#ffffff', accent: '#7b5cff', grip: '#8fcdf7', price: 2500 },
+  { id: 'quill', name: 'Quill', line: 'Best control', add: { touch: 12, craft: 7, stamina: 3 }, frame: '#1f8f88', accent: '#ffe36e', grip: '#ffffff', price: 2500 },
+  { id: 'gold', name: 'Goldie', line: 'Same stats as Balance', add: {}, frame: '#ffc93c', accent: '#ffffff', grip: '#17140f', price: 800 },
+  { id: 'candy', name: 'Candy', line: 'Same stats as Balance', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', grip: '#ff5f8f', price: 800 },
 ];
 
 export interface Shoes {
@@ -47,11 +47,11 @@ export interface Shoes {
 }
 
 export const SHOES: Shoes[] = [
-  { id: 'court', name: 'Classic', line: 'Does everything well enough.', add: {}, color: '#ffffff', accent: '#17324d', gum: '#e0a15e', price: 0 },
-  { id: 'grip', name: 'Sticky', line: 'Quicker first step, harder on the legs.', add: { speed: 4, stamina: -6 }, color: '#d4f33f', accent: '#17140f', gum: '#ff7d6b', price: 400 },
-  { id: 'cushion', name: 'Cushion', line: 'Fresh legs late in the match, a touch slower.', add: { stamina: 7, speed: -3 }, color: '#a8d8ff', accent: '#ffffff', gum: '#ffb3cf', price: 400 },
-  { id: 'spring', name: 'Spring', line: 'More height on the jump, less feel for the floor.', add: { jump: 8, defence: -3 }, color: '#ff7d6b', accent: '#ffe36e', gum: '#17324d', price: 400 },
-  { id: 'berry', name: 'Berry', line: 'Plays like the Classic. Purple with a mint sole.', add: {}, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 600 },
+  { id: 'court', name: 'Classic', line: 'All-round', add: {}, color: '#ffffff', accent: '#17324d', gum: '#e0a15e', price: 0 },
+  { id: 'grip', name: 'Sticky', line: 'Faster first step, uses more stamina', add: { speed: 4, stamina: -6 }, color: '#d4f33f', accent: '#17140f', gum: '#ff7d6b', price: 400 },
+  { id: 'cushion', name: 'Cushion', line: 'Saves stamina, slower first step', add: { stamina: 7, speed: -3 }, color: '#a8d8ff', accent: '#ffffff', gum: '#ffb3cf', price: 400 },
+  { id: 'spring', name: 'Spring', line: 'Higher jump, less grip', add: { jump: 8, defence: -3 }, color: '#ff7d6b', accent: '#ffe36e', gum: '#17324d', price: 400 },
+  { id: 'berry', name: 'Berry', line: 'Same stats as Classic', add: {}, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 600 },
 ];
 
 /** 球衣上的花：fade 网点渐变，sash 斜襟，chevron 人字，halves 左右两色，stripes 竖条，bolt 折线，hoops 横条，panel 侧面拼色，tiger 虎纹，koi 锦鲤，stars 星点 */
@@ -72,7 +72,7 @@ export interface Shirt {
 
 /** 'own' = 球员自己的那一身。配色照大家公认好看的那几类来：斜襟、人字、左右两色、天蓝竖条、网点渐变 */
 export const SHIRTS: Shirt[] = [
-  { id: 'own', name: 'Own colours', shirt: '', dye: '', print: 'plain', trim: '', shorts: '', price: 0 },
+  { id: 'own', name: 'Own colors', shirt: '', dye: '', print: 'plain', trim: '', shorts: '', price: 0 },
   { id: 'sash', name: 'Red sash', shirt: '#ffffff', dye: '#e5383b', print: 'sash', trim: '#e5383b', shorts: '#ffffff', price: 150 },
   { id: 'sky', name: 'Sky stripes', shirt: '#ffffff', dye: '#8fcdf7', print: 'stripes', trim: '#17324d', shorts: '#17324d', price: 150 },
   { id: 'orange', name: 'Orange crush', shirt: '#ff8a3d', dye: '#ffc68c', print: 'chevron', trim: '#ffffff', shorts: '#ffffff', price: 150 },
@@ -96,10 +96,10 @@ export interface Cheer {
   price: number;
 }
 export const CHEERS: Cheer[] = [
-  { id: 'monkey', name: 'Monkey', line: 'Scoop left, scoop right, shake it all out.', price: 0 },
-  { id: 'trophy', name: 'Trophy', line: 'Knees in, racket up, hold that cup.', price: 0 },
-  { id: 'dino', name: 'Dino', line: 'Tiny arms. Big roar.', price: 150 },
-  { id: 'strut', name: 'Strut', line: 'Right up to the camera and back again.', price: 150 },
+  { id: 'monkey', name: 'Monkey', line: '', price: 0 },
+  { id: 'trophy', name: 'Trophy', line: '', price: 0 },
+  { id: 'dino', name: 'Dino', line: '', price: 150 },
+  { id: 'strut', name: 'Strut', line: '', price: 150 },
 ];
 
 export interface Outfit {

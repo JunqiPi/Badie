@@ -55,7 +55,7 @@ try {
     // 不花钱的那种，没登录也能穿；跳过也算穿好
     await page.locator('.game-strings').getByRole('radio', { name: /^House/ }).click();
     await page.getByLabel('Tension').fill('21');
-    await page.getByRole('button', { name: 'String it' }).click();
+    await page.getByRole('button', { name: 'String' }).click();
     await page.getByRole('button', { name: 'Skip' }).click();
     await page.getByText('House · 21 lb').waitFor();
     await page.getByRole('button', { name: 'Done' }).click();
@@ -77,7 +77,7 @@ try {
   const court = await page.locator('.game-bench').boundingBox();
   await page.mouse.move(court.x + court.width / 2, court.y + court.height * 0.4);
   await page.mouse.down();
-  await page.getByText('Run a finger across the strings.').waitFor({ timeout: SLOW * 2 });
+  await page.getByText('Tap the strings to hear them').waitFor({ timeout: SLOW * 2 });
   await page.mouse.up();
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /Snap · 28 lb/ }).waitFor();
@@ -89,7 +89,7 @@ try {
   await page.getByRole('heading', { name: 'Your player' }).waitFor({ timeout: SLOW });
   await bench(page);
   await page.getByLabel('Tension').fill('25');
-  await page.getByRole('button', { name: 'String it' }).click();
+  await page.getByRole('button', { name: 'String' }).click();
   await page.getByRole('button', { name: 'Skip' }).click();
   await page.getByRole('button', { name: 'Done' }).click();
   for (let i = 0; i < 40 && saved().tension !== 25; i++) await page.waitForTimeout(250);
