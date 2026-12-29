@@ -168,9 +168,16 @@ export const banded = (f: Features) => CUTS[f.cut] === 'band';
 export const withBand = (f: Features, on: boolean): Features => ({ ...withHair(f, 'front', hairs(f)[0]), cut: CUTS.indexOf(on ? 'band' : 'short') });
 
 /** 随便来一头头发。光头不给，发带少给 */
-export function shuffleHair(f: Features, random: () => number = Math.random): Features {
+function anyHair(f: Features, random: () => number = Math.random): Features {
   const of = (n: number) => Math.floor(random() * n);
   return { ...f, hair: random() < 0.6 ? of(6) : of(SHOWN.hair), cut: random() < 0.12 ? CUTS.indexOf('band') : 0, front: of(SHOWN.front), back: 1 + of(SHOWN.back - 1), streak: random() < 0.65 ? 0 : 1 + of(STREAKS.length - 1) };
+}
+/** 潮玩画风里有几款后面的头发只配这几种刘海好看：随机的时候照着挑，自己想怎么搭都行 */
+const PAIR: Partial<Record<(typeof BACKS)[number], (typeof FRONTS)[number][]>> = { mohawk: ['none', 'crop', 'spiky', 'pomp', 'slick'], flat: ['none', 'slick'], buzz: ['none', 'crop', 'slick'] };
+export function shuffleHair(f: Features, random: () => number = Math.random): Features {
+  const next = anyHair(f, random);
+  const fit = POP ? PAIR[BACKS[next.back]] : undefined;
+  return fit && !fit.includes(FRONTS[next.front]) ? { ...next, front: FRONTS.indexOf(fit[Math.floor(random() * fit.length)]) } : next;
 }
 /** 随便来一身 */
 export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: Math.floor(random() * BOTTOMS.length) });
