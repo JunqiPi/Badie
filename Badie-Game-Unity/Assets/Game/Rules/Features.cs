@@ -144,24 +144,37 @@ namespace Badie.Rules
         public static readonly string[] Hairs = { "#1c1512", "#4a3021", "#8a5a34", "#d9a441", "#c4482f", "#b9b4aa", "#ff9ac4", "#7d9bff", "#5fcf8a", "#d6e6dc", "#fd5f91" };
         public static readonly string[] Cuts = { "short", "crop", "tail", "bun", "curly", "band" };
         /// <summary>刘海和后发随便搭。每一样是一个模型文件（game/hair/front-….bin、back-….bin）；none = 没有这一块</summary>
-        public static readonly string[] Fronts = { "none", "crumb", "airy", "blunt", "mshape", "wings", "curtain", "comma", "side", "sweep", "tendrils", "curls", "crop", "spiky", "pomp", "slick", "doll" };
-        public static readonly string[] Backs = { "none", "buzz", "fade", "block", "flat", "short", "wolf", "mohawk", "curls", "afro", "dreads", "bob", "lob", "long", "wave", "half", "low", "pony", "sidepony", "twin", "braid", "braids", "bun", "lowbun", "buns", "horns" };
+        public static readonly string[] Fronts = { "none", "crumb", "airy", "blunt", "mshape", "wings", "curtain", "comma", "side", "sweep", "tendrils", "curls", "crop", "spiky", "pomp", "slick", "doll", "scallop", "flick", "notch", "tower" };
+        public static readonly string[] Backs = { "none", "buzz", "fade", "block", "flat", "short", "wolf", "mohawk", "curls", "afro", "dreads", "bob", "lob", "long", "wave", "half", "low", "pony", "sidepony", "twin", "braid", "braids", "bun", "lowbun", "buns", "horns", "bell", "quiff", "spiky", "tower", "knot", "sidebun", "wild", "mane" };
         /// <summary>最后那几款只有潮玩画风才有，以前的画风里换成最像的一款，也不给挑</summary>
-        public static int FrontsShown => Fronts.Length - (Style.Pop ? 0 : 1);
-        public static int BacksShown => Backs.Length - (Style.Pop ? 0 : 1);
+        public static int FrontsShown => Style.Pop ? Fronts.Length : Array.IndexOf(Fronts, "doll");
+        public static int BacksShown => Style.Pop ? Backs.Length : Array.IndexOf(Backs, "horns");
         public static int HairsShown => Hairs.Length - (Style.Pop ? 0 : 2);
-        static string Classic(string x) => x == "none" ? "" : Style.Pop ? x : x == "doll" ? "blunt" : x == "horns" ? "twin" : x;
+        static string OldFront(string x) => x == "none" ? "" : Style.Pop ? x : x switch { "doll" or "notch" => "blunt", "scallop" => "crumb", "flick" => "side", "tower" => "curls", _ => x };
+        static string OldBack(string x) => x == "none" ? "" : Style.Pop ? x : x switch
+        {
+            "horns" => "twin", "bell" => "bob", "quiff" => "flat", "spiky" => "short", "tower" => "curls", "knot" => "bun", "sidebun" => "lowbun", "wild" => "wolf", "mane" => "long", _ => x,
+        };
+        /// <summary>有几款后面的头发只配这几种刘海好看：随机的时候照着挑，自己想怎么搭都行</summary>
+        static string[] Fits(string back) => !Style.Pop ? null : back switch
+        {
+            "mohawk" => new[] { "none", "crop", "spiky", "pomp", "slick" }, "flat" or "knot" => new[] { "none", "slick" }, "buzz" => new[] { "none", "crop", "slick" },
+            "quiff" => new[] { "none", "pomp", "slick" }, "tower" => new[] { "none", "tower", "curls" }, "spiky" => new[] { "none", "crop", "spiky", "crumb" },
+            "mane" => new[] { "none", "sweep", "slick" }, "wild" => new[] { "mshape", "crumb", "spiky", "notch" }, _ => null,
+        };
         /// <summary>读屏的时候念的名字（英文原文 = 翻译的 key），次序和上面两行一样</summary>
         public static readonly string[] FrontNames =
         {
             "No bangs", "Choppy bangs", "Wispy bangs", "Straight bangs", "Split bangs", "Curtain bangs", "Center part", "Comma hair",
             "Side part", "Long side bangs", "Face-framing strands", "Curly bangs", "Short crop", "Spikes", "Quiff", "Slicked back", "Rounded bangs",
+            "Scalloped bangs", "Flipped bangs", "Notched bangs", "Curls in front",
         };
         public static readonly string[] BackNames =
         {
             "Bald", "Buzz cut", "Fade", "Undercut", "Flat top", "Short hair", "Wolf cut", "Mohawk", "Short curls", "Afro", "Locs",
             "Bob", "Shoulder length", "Long and straight", "Long waves", "Half-up bun", "Low ponytail", "High ponytail", "Side ponytail", "Pigtails",
             "Braid", "Two braids", "Top bun", "Low bun", "Space buns", "Curled pigtails",
+            "Rounded bob", "Swept-up hair", "Spiky hair", "Curly top fade", "Slicked-back knot", "Side bun", "Wild long hair", "Long spiky hair",
         };
         /// <summary>以前的整头发型拆成哪款刘海、哪款后发，次序和 Cuts 一样</summary>
         static readonly (string Front, string Back)[] old = { ("crumb", "short"), ("crop", "fade"), ("none", "pony"), ("none", "bun"), ("curls", "curls"), ("spiky", "short") };
@@ -191,10 +204,10 @@ namespace Badie.Rules
         public static readonly string[] Brows = { "plain", "thick", "worried", "mono", "none" };
         public static readonly string[] Mouths = { "plain", "grin", "teeth", "tongue", "pout", "cat", "wobble" };
         /// <summary>潮玩画风的上衣和下装，每一款是一个模型文件（game/pop/wear/top-….bin、bottom-….bin）</summary>
-        public static readonly string[] Tops = { "tee", "zip", "tank", "hood", "jersey" };
-        public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt" };
-        public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey" };
-        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt" };
+        public static readonly string[] Tops = { "tee", "zip", "tank", "hood", "jersey", "vest", "jacket" };
+        public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt", "puff", "puffpad", "pufftall", "widepad", "slacks" };
+        public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket" };
+        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Puffy shorts", "Puffy shorts, knee pads", "Puffy shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
         public static readonly string[] Extras = { "none", "glasses", "shades", "moustache", "beard", "freckles", "plaster", "blush" };
 
         /// <summary>脸上第几项有几个可以挑</summary>
@@ -211,7 +224,7 @@ namespace Badie.Rules
             var o = old[Math.Max(0, Array.IndexOf(Cuts, cut))];
             front ??= o.Front;
             back ??= o.Back;
-            return (Classic(front), Classic(back));
+            return (OldFront(front), OldBack(back));
         }
 
         /// <summary>后面那些都没动过，就还存成以前的七个数。没挑过的刘海、后发写 99</summary>
@@ -363,6 +376,7 @@ namespace Badie.Rules
             l.Front = Of(random, FrontsShown);
             l.Back = 1 + Of(random, BacksShown - 1);
             l.Streak = random() < 0.65 ? 0 : 1 + Of(random, Streaks.Length - 1);
+            if (Fits(Backs[l.Back]) is { } fit && Array.IndexOf(fit, Fronts[l.Front]) < 0) l.Front = Array.IndexOf(Fronts, fit[Of(random, fit.Length)]);
             return l;
         }
 

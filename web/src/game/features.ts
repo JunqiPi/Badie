@@ -10,20 +10,25 @@ export const SKINS = ['#f6d3b8', '#eec3a0', '#e6b48c', '#d8a273', '#c98f63', '#a
 export const HAIRS = ['#1c1512', '#4a3021', '#8a5a34', '#d9a441', '#c4482f', '#b9b4aa', '#ff9ac4', '#7d9bff', '#5fcf8a', '#d6e6dc', '#fd5f91'] as const;
 export const CUTS = ['short', 'crop', 'tail', 'bun', 'curly', 'band'] as const satisfies readonly Look['cut'][];
 /** 刘海和后发随便搭。每一样是一个模型文件，用到才下载（scripts/game/hair.py 做的）；'none' = 没有这一块 */
-export const FRONTS = ['none', 'crumb', 'airy', 'blunt', 'mshape', 'wings', 'curtain', 'comma', 'side', 'sweep', 'tendrils', 'curls', 'crop', 'spiky', 'pomp', 'slick', 'doll'] as const;
-export const BACKS = ['none', 'buzz', 'fade', 'block', 'flat', 'short', 'wolf', 'mohawk', 'curls', 'afro', 'dreads', 'bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'sidepony', 'twin', 'braid', 'braids', 'bun', 'lowbun', 'buns', 'horns'] as const;
-/** 最后那一款只有潮玩画风才有，以前的画风里换成最像的一款，也不给挑 */
-export const SHOWN = { front: FRONTS.length - (POP ? 0 : 1), back: BACKS.length - (POP ? 0 : 1), hair: HAIRS.length - (POP ? 0 : 2) };
-const CLASSIC: Record<string, string> = POP ? {} : { doll: 'blunt', horns: 'twin' };
+export const FRONTS = ['none', 'crumb', 'airy', 'blunt', 'mshape', 'wings', 'curtain', 'comma', 'side', 'sweep', 'tendrils', 'curls', 'crop', 'spiky', 'pomp', 'slick', 'doll', 'scallop', 'flick', 'notch', 'tower'] as const;
+export const BACKS = ['none', 'buzz', 'fade', 'block', 'flat', 'short', 'wolf', 'mohawk', 'curls', 'afro', 'dreads', 'bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'sidepony', 'twin', 'braid', 'braids', 'bun', 'lowbun', 'buns', 'horns', 'bell', 'quiff', 'spiky', 'tower', 'knot', 'sidebun', 'wild', 'mane'] as const;
+/** 从 doll、horns 起只有潮玩画风才有，以前的画风里换成最像的一款，也不给挑 */
+export const SHOWN = { front: POP ? FRONTS.length : FRONTS.indexOf('doll'), back: POP ? BACKS.length : BACKS.indexOf('horns'), hair: HAIRS.length - (POP ? 0 : 2) };
+const CLASSIC: Record<'front' | 'back', Record<string, string>> = POP ? { front: {}, back: {} } : {
+  front: { doll: 'blunt', scallop: 'crumb', flick: 'side', notch: 'blunt', tower: 'curls' },
+  back: { horns: 'twin', bell: 'bob', quiff: 'flat', spiky: 'short', tower: 'curls', knot: 'bun', sidebun: 'lowbun', wild: 'wolf', mane: 'long' },
+};
 /** 小图没画出来、读屏的时候念的名字（英文原文 = 翻译的 key） */
 export const FRONT_NAMES: Record<(typeof FRONTS)[number], string> = {
   none: 'No bangs', crumb: 'Choppy bangs', airy: 'Wispy bangs', blunt: 'Straight bangs', mshape: 'Split bangs', wings: 'Curtain bangs', curtain: 'Center part', comma: 'Comma hair',
   side: 'Side part', sweep: 'Long side bangs', tendrils: 'Face-framing strands', curls: 'Curly bangs', crop: 'Short crop', spiky: 'Spikes', pomp: 'Quiff', slick: 'Slicked back', doll: 'Rounded bangs',
+  scallop: 'Scalloped bangs', flick: 'Flipped bangs', notch: 'Notched bangs', tower: 'Curls in front',
 };
 export const BACK_NAMES: Record<(typeof BACKS)[number], string> = {
   none: 'Bald', buzz: 'Buzz cut', fade: 'Fade', block: 'Undercut', flat: 'Flat top', short: 'Short hair', wolf: 'Wolf cut', mohawk: 'Mohawk', curls: 'Short curls', afro: 'Afro', dreads: 'Locs',
   bob: 'Bob', lob: 'Shoulder length', long: 'Long and straight', wave: 'Long waves', half: 'Half-up bun', low: 'Low ponytail', pony: 'High ponytail', sidepony: 'Side ponytail', twin: 'Pigtails',
   braid: 'Braid', braids: 'Two braids', bun: 'Top bun', lowbun: 'Low bun', buns: 'Space buns', horns: 'Curled pigtails',
+  bell: 'Rounded bob', quiff: 'Swept-up hair', spiky: 'Spiky hair', tower: 'Curly top fade', knot: 'Slicked-back knot', sidebun: 'Side bun', wild: 'Wild long hair', mane: 'Long spiky hair',
 };
 /** 以前的整头发型拆开以后是哪两块。没单独挑过刘海、后发的人照这个来 */
 const OLD: Record<Look['cut'], [(typeof FRONTS)[number], (typeof BACKS)[number]]> = {
@@ -32,8 +37,8 @@ const OLD: Record<Look['cut'], [(typeof FRONTS)[number], (typeof BACKS)[number]]
 /** 这个人头上是哪两块；空的 = 没有 */
 export function hairOf(look: { cut: Look['cut']; front?: string; back?: string }) {
   const [front, back] = OLD[look.cut];
-  const name = (x: string) => (x === 'none' ? '' : CLASSIC[x] ?? x);
-  return { front: name(look.front ?? front), back: name(look.back ?? back) };
+  const name = (k: 'front' | 'back', x: string) => (x === 'none' ? '' : CLASSIC[k][x] ?? x);
+  return { front: name('front', look.front ?? front), back: name('back', look.back ?? back) };
 }
 /** 染的颜色 */
 export const DYES = ['#f5f0e6', '#ff7d6b', '#ff9ac4', '#c8beff', '#7d9bff', '#a8d8ff', '#5fcf8a', '#d4f33f', '#ffe36e', '#c4482f', '#17140f'] as const;
@@ -53,10 +58,10 @@ export const EYES = ['plain', 'googly', 'dots', 'sleepy', 'shiny', 'wonky', 'wid
 export const BROWS = ['plain', 'thick', 'worried', 'mono', 'none'] as const;
 export const MOUTHS = ['plain', 'grin', 'teeth', 'tongue', 'pout', 'cat', 'wobble'] as const;
 /** 潮玩画风的上衣和下装，每一款是一个模型文件（scripts/game/popwear.py 做的） */
-export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey'] as const;
-export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt'] as const;
-export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey' };
-export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt' };
+export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey', 'vest', 'jacket'] as const;
+export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt', 'puff', 'puffpad', 'pufftall', 'widepad', 'slacks'] as const;
+export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey', vest: 'Sleeveless zip top', jacket: 'Track jacket' };
+export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Puffy shorts', puffpad: 'Puffy shorts, knee pads', pufftall: 'Puffy shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers' };
 
 export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freckles', 'plaster', 'blush'] as const;
 
@@ -173,7 +178,8 @@ function anyHair(f: Features, random: () => number = Math.random): Features {
   return { ...f, hair: random() < 0.6 ? of(6) : of(SHOWN.hair), cut: random() < 0.12 ? CUTS.indexOf('band') : 0, front: of(SHOWN.front), back: 1 + of(SHOWN.back - 1), streak: random() < 0.65 ? 0 : 1 + of(STREAKS.length - 1) };
 }
 /** 潮玩画风里有几款后面的头发只配这几种刘海好看：随机的时候照着挑，自己想怎么搭都行 */
-const PAIR: Partial<Record<(typeof BACKS)[number], (typeof FRONTS)[number][]>> = { mohawk: ['none', 'crop', 'spiky', 'pomp', 'slick'], flat: ['none', 'slick'], buzz: ['none', 'crop', 'slick'] };
+const PAIR: Partial<Record<(typeof BACKS)[number], (typeof FRONTS)[number][]>> = { mohawk: ['none', 'crop', 'spiky', 'pomp', 'slick'], flat: ['none', 'slick'], buzz: ['none', 'crop', 'slick'],
+  quiff: ['none', 'pomp', 'slick'], tower: ['none', 'tower', 'curls'], knot: ['none', 'slick'], spiky: ['none', 'crop', 'spiky', 'crumb'], mane: ['none', 'sweep', 'slick'], wild: ['mshape', 'crumb', 'spiky', 'notch'] };
 export function shuffleHair(f: Features, random: () => number = Math.random): Features {
   const next = anyHair(f, random);
   const fit = POP ? PAIR[BACKS[next.back]] : undefined;
