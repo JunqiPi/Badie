@@ -300,6 +300,20 @@ namespace Badie.App
         }
         /// <summary>room 点宽放得下的字号，不超过 size</summary>
         public static float Fit(string s, float size, float room) => Mathf.Min(size, room / Mathf.Max(1, Width(s)));
+        /// <summary>一排标签一起分 room 点宽：大家同一个字号，最长的语言也放得下</summary>
+        public static float Even(string[] names, float size, float room)
+        {
+            var all = 0f;
+            foreach (var n in names) all += Width(n);
+            return Mathf.Min(size, (room - names.Length * 22) / all);
+        }
+        /// <summary>一排里的一个标签：字长的分到的宽一点，不是大家一样宽</summary>
+        public static Slab Tab(this Slab s)
+        {
+            s.Pad(5, 0).Grow();
+            s.style.flexBasis = StyleKeyword.Auto;
+            return s;
+        }
 
         public static E Pad<E>(this E e, float x, float y) where E : VisualElement
         {

@@ -170,7 +170,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
         orders={shop.orders.length > 0} onPlay={() => { shop.wanted.current = { ...want, had: points, at: 0 }; onPlay(richest.rival); }} onPay={(n) => shop.checkout(n, want)} onOrders={() => setPage('orders')} onBack={back}
       />
     ) : page === 'orders' ? <Purchases orders={shop.orders} onRefund={shop.refund} onBack={back} /> : (
-    <section ref={gear} aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
+    <section ref={gear} aria-labelledby="locker" className={`game-panel game-me game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(63svh,27rem)] ${side === 'me' ? '' : 'max-lg:hidden'}`}>
       <h2 id="locker" className="text-title3 max-lg:sr-only">{t('Your player')}</h2>
       <div role="tablist" aria-label={t('Locker')} className="grid grid-cols-[repeat(5,auto)] gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1">
         {TABS.map(([id, name]) => (
@@ -188,9 +188,9 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
             return (
               <li key={x.id} ref={trying[tab] === x.id ? worn : undefined} className="snap-start">
                 <button type="button" aria-pressed={on} onClick={() => pick(x.id)}
-                        className={`press grid h-full w-[5.5rem] lg:w-full justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
+                        className={`press grid h-full min-w-[5.5rem] lg:w-full lg:min-w-0 content-start justify-items-center gap-0.5 rounded-2xl border-2 px-2 py-1.5 text-center lg:px-0.5 lg:rounded-xl ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
                   <Swatch selfie={selfie} kind={tab} id={x.id} value={tab === 'player' ? overall(trainedRatings(x.id, trained)) : 0} />
-                  <span className="w-full truncate text-footnote font-bold">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
+                  <span className="game-item-name">{tab === 'player' ? personName(x.name) : t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
                     {outfit[tab] === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{count(x.price)}</>}
                   </span>
@@ -200,14 +200,14 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
           })}
         </ul>
 
-        <div className="grid shrink-0 gap-2.5">
+        <div className="grid shrink-0 gap-2.5 max-lg:gap-2">
           <div className="flex items-center gap-2.5">
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 text-headline">
                 <span className="truncate">{tab === 'player' ? personName(item.name) : t(item.name)}</span>
                 {tab === 'player' && <span className={`chip px-2! py-0! text-footnote! text-on-accent ${tierTint[player.tier]}`}>{t(tierName[player.tier])}</span>}
               </p>
-              {'line' in item && !training && <p className="text-footnote text-ink-secondary">{t(item.line)}</p>}
+              {'line' in item && !training && <p className="text-footnote leading-tight text-ink-secondary">{t(item.line)}</p>}
               {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit look')}</button>}
             </div>
             {tab !== 'win' && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
@@ -215,9 +215,9 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
           {tab !== 'win' && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
                 can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && (Boolean(selling) || cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points)} />}
           {tab === 'racket' && (
-            <button type="button" onClick={onStrings} className="press flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-2.5 py-1 text-left shadow-low">
-              <Reel color={cordOf(outfit.string).color} gauge={cordOf(outfit.string).gauge} className="size-9 shrink-0" />
-              <span className="min-w-0 flex-1">
+            <button type="button" onClick={onStrings} className="press flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-2.5 py-1 text-left shadow-low max-lg:order-first max-lg:min-h-11 max-lg:py-0">
+              <Reel color={cordOf(outfit.string).color} gauge={cordOf(outfit.string).gauge} className="size-9 shrink-0 max-lg:size-7" />
+              <span className="min-w-0 flex-1 max-lg:flex max-lg:items-baseline max-lg:justify-between max-lg:gap-2">
                 <b className="block truncate text-subhead">{t(cordOf(outfit.string).name)} · {t('{n} lb', { n: outfit.tension })}</b>
                 <span className="block truncate text-footnote text-ink-secondary">{t('Restring')}</span>
               </span>
@@ -250,7 +250,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
     </section>
     )}
 
-    <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(56svh,25rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
+    <section aria-labelledby="opponent" className={`game-panel game-foe game-ui grid-rows-[auto_auto_minmax(0,1fr)] max-lg:grid-rows-[auto_minmax(0,1fr)_auto] max-lg:max-h-[min(63svh,27rem)] ${side === 'foe' ? '' : 'max-lg:hidden'}`}>
       <h2 id="opponent" className="text-title3 max-lg:sr-only">{t('Opponent')}</h2>
       <div className="flex items-center gap-3 rounded-2xl border-2 border-stroke bg-lime p-3 text-on-accent">
         <Shirt look={rival.look} n={rival.level} />
@@ -312,7 +312,7 @@ function Bars({ now, was, onAdd, can }: { now: Ratings; was: Ratings; onAdd?: (k
       <ul className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
         {RATINGS.map((k) => (
           <li key={k} className="grid min-h-11 min-w-0 grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-x-2 rounded-xl border-2 border-divider pl-2.5 text-footnote font-bold lg:min-h-9">
-            <span className="truncate text-ink-secondary">{t(ratingName[k])}</span>
+            <span className="leading-tight wrap-anywhere text-ink-secondary">{t(ratingName[k])}</span>
             <span className={`tabular-nums ${now[k] > was[k] ? 'rounded-full bg-mint px-1.5 text-on-accent' : ''}`}>{now[k]}</span>
             <button type="button" disabled={!can(k)} onClick={() => onAdd(k)} aria-label={t('Add to {name}', { name: t(ratingName[k]) })}
                     className="press grid h-full place-items-center rounded-r-[0.6rem] bg-lime text-on-accent disabled:bg-surface-muted disabled:text-ink-tertiary"><Icon name="plus" className="size-4" /></button>
@@ -328,9 +328,9 @@ function Bars({ now, was, onAdd, can }: { now: Ratings; was: Ratings; onAdd?: (k
         const [a, b] = [Math.min(now[k], was[k]), Math.max(now[k], was[k])];
         const w = (n: number) => `${Math.max(4, ((n - 30) / 69) * 100)}%`;
         return (
-          <div key={k} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 md:grid-cols-[4.75rem_minmax(0,1fr)_1.5rem] md:gap-2">
-            <dt className="truncate text-ink-secondary">{t(ratingName[k])}</dt>
-            <dd aria-hidden="true" className="relative h-2.5 overflow-hidden rounded-full border-2 border-stroke bg-surface-muted max-md:order-last max-md:col-span-2">
+          <div key={k} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 md:grid-cols-[5.25rem_minmax(0,1fr)_1.5rem] md:gap-2">
+            <dt className="truncate text-ink-secondary max-md:col-span-2">{t(ratingName[k])}</dt>
+            <dd aria-hidden="true" className="relative h-2.5 overflow-hidden rounded-full border-2 border-stroke bg-surface-muted">
               {a !== b && <i className={`absolute inset-y-0 left-0 ${now[k] > was[k] ? 'bg-mint' : 'bg-pink'}`} style={{ width: w(b) }} />}
               <i className="absolute inset-y-0 left-0 bg-ink" style={{ width: w(a) }} />
             </dd>

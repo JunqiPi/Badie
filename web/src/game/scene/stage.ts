@@ -1044,7 +1044,7 @@ export class Stage {
       const h = this.me.figure.look.height * SIZE;
       const t = Math.sin(this.clock * 0.25) * 0.22 + this.orbit;
       // 多近、多高
-      const [near, high] = { string: [0.72, 0.6], player: [1, 0.72], win: [1.12, 0.62], shirt: [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
+      const [near, high] = { string: [0.72, 0.6], player: [1, 0.72], win: [1.12, 0.62], shirt: POP ? [0.74, 0.62] : [0.62, 0.8], legs: [0.62, 0.42], racket: [0.72, 0.6], shoes: [0.52, 0.34], face: [0.36, 0.8], hair: [0.4, 0.86], back: [0.48, 0.9] }[this.detail];
       // 潮玩人物的头大，看脸看头发要退远一点
       const far = (tall ? (this.detail === 'player' || this.detail === 'win' ? 6 : 5) : 3.7) * near * (POP && ['face', 'hair', 'back'].includes(this.detail) ? 1.36 : 1);
       return { eye: V(b.x + Math.sin(t) * far - 0.5 * near, h * high, b.z - Math.cos(t) * far), fov: tall ? 46 : 36 };
@@ -1091,7 +1091,7 @@ export class Stage {
     }
     if (this.view === 'locker') {
       const b = this.me.at;
-      const y = { string: 0.5, player: 0.52, win: 0.5, shirt: 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
+      const y = { string: 0.5, player: 0.52, win: 0.5, shirt: POP ? 0.55 : 0.72, legs: 0.3, racket: 0.5, shoes: 0.09, face: this.camera.aspect < 0.9 ? 0.84 : 0.9, hair: 0.91, back: 0.86 }[this.detail];
       const want = V(b.x, this.me.figure.look.height * y * SIZE, b.z);
       if (this.detail === 'hair' || this.detail === 'back' || (POP && this.detail === 'face')) {
         // 人站着会晃、会弯腰：对着头本身，长发多留一点下面

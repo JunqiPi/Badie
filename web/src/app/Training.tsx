@@ -100,7 +100,7 @@ export function Training({ bests, save, signedIn, first, onStart, onClose }: {
                   <Plan id={d.id} className="h-13 shrink-0" />
                   <span className="grid min-w-0 flex-1 gap-0.5">
                     <b className="text-subhead leading-tight text-balance">{t(drillName[d.id])}</b>
-                    <span className={`truncate text-footnote tabular-nums ${d.id === id ? '' : 'text-ink-secondary'}`}>{t(ratingName[d.trains])} {own[d.trains]}</span>
+                    <span className={`text-footnote leading-tight tabular-nums ${d.id === id ? '' : 'text-ink-secondary'}`}>{t(ratingName[d.trains])} {own[d.trains]}</span>
                     <span aria-hidden="true" className="flex gap-1">{b.map((n, i) => <i key={i} className={`size-2.5 rounded-full border-2 ${d.id === id ? 'border-stroke' : 'border-ink-tertiary'} ${n >= PASS ? (d.id === id ? 'bg-ink' : 'border-stroke! bg-lime') : ''}`} />)}</span>
                   </span>
                 </button>
@@ -118,7 +118,7 @@ export function Training({ bests, save, signedIn, first, onStart, onClose }: {
                 <button key={i} type="button" role="radio" aria-checked={on} disabled={shut} onClick={() => setLevel(i + 1)}
                         className={`press grid min-h-13 justify-items-center gap-0.5 rounded-2xl border-2 py-1 disabled:text-ink-tertiary ${on ? 'border-stroke bg-ink text-surface' : 'border-divider bg-surface'}`}>
                   <span className="text-footnote font-bold">{t('Stage {n}', { n: i + 1 })}</span>
-                  {shut ? <Icon name="lock" className="size-4" /> : n > 0 ? <b className="text-subhead leading-none tabular-nums">{n}/{REPS}</b> : <span className="text-footnote">{t('Not started')}</span>}
+                  {shut ? <Icon name="lock" className="size-4" /> : <b className="text-subhead leading-none tabular-nums">{n}/{REPS}</b>}
                 </button>
               );
             })}

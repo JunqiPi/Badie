@@ -132,7 +132,7 @@ namespace Badie.Editor
             void LateUpdate()
             {
                 frame++;
-                if (frame < 3) return;
+                if (frame < 3 || Fit.Busy) return;
                 if (lesson is { } to)
                 {
                     // 新手关：走到这一步、画面停住，再等卡片滑到位
@@ -226,6 +226,10 @@ namespace Badie.Editor
                     case "cup": Robot.Cup(rest); break;
                     case "lead": Robot.Lead(rest); break;
                     case "say": Robot.Tell(); break;
+                    // 量字：十种语言、几种屏幕，见 Fit.cs
+                    case "fit": StartCoroutine(Fit.Page(rest, eye)); break;
+                    case "fitpages": StartCoroutine(Fit.Pages(rest, eye)); break;
+                    case "fitnotes": StartCoroutine(Fit.Notes(eye)); break;
                 }
             }
 

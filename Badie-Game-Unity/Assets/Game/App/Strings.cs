@@ -62,7 +62,7 @@ namespace Badie.App
                     App.Go(new Strings(App, Step.Pick, o), false);
                 });
                 card.style.flexDirection = FlexDirection.Column;
-                row.Add(card.With(Reel(x, Lying ? 28 : 38), Ui.Word(name, Ui.Fit(name, 13, wide / 5 - 17)).Gap(top: Lying ? 0 : 2), under.Size(null, 15)));
+                row.Add(card.With(Reel(x, Lying ? 28 : 38), Ui.Word(name, Ui.Fit(name, 13, wide / 5 - 22)).Gap(top: Lying ? 0 : 2), under.Size(null, 15)));
             }
             body.Add(row);
             var line = Ui.Text(Say(cord.Line), 13, Tone.Soft);
@@ -233,7 +233,7 @@ namespace Badie.App
             else
             {
                 var done = new Slab(Tone.Lime, 2, 3).Size(null, 46).Pad(24, 0).With(Ui.Word(Say("Done"), 18)).Press(() => App.Go(new Locker(App, 1)));
-                card.With(Ui.Row(Ui.Column(Ui.Word(name, 20), Ui.Text(Say("Tap the strings to hear them"), 13, Tone.Soft)).Grow(), done.Gap(12)));
+                card.With(Ui.Row(Ui.Column(Ui.Word(name, Ui.Fit(name, 20, 205)), Ui.Text(Say("Tap the strings to hear them"), 13, Tone.Soft)).Grow(), done.Gap(12)));
                 var last = -1;
                 void Strum(Vector2 at)
                 {

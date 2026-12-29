@@ -283,7 +283,7 @@ namespace Badie.App
                 var says = Say("About {n} more win to level up|About {n} more wins to level up", ("n", wins), ("name", Bout.NameOf(app.Rival.Name)));
                 var free = Say("Free");
                 sheet.Add(new Slab(Tone.Sky, 2, 3) { Tilt = 0.1f }.Size(null, high).Pad(16, 0).Gap(top: 4, right: 4, bottom: 3).With(new Icon("play", 20).Gap(right: 10),
-                    Ui.Column(Ui.Word(Say("Play to earn points"), 17), Ui.Word(says, Ui.Fit(says, 12, wide - 120 - Ui.Width(free) * 18), Tone.Ink, false)).Grow(), Ui.Word(free, 18)).Press(app.Play));
+                    Ui.Column(Ui.Word(Say("Play to earn points"), Ui.Fit(Say("Play to earn points"), 17, wide - 110 - Ui.Width(free) * 18)), Ui.Word(says, Ui.Fit(says, 12, wide - 120 - Ui.Width(free) * 18), Tone.Ink, false)).Grow(), Ui.Word(free, 18)).Press(app.Play));
             }
             var busy = Shop.Now is Shop.Step.Buying or Shop.Step.Checking;
             foreach (var pack in Shop.Packs)

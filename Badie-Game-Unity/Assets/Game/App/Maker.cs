@@ -24,10 +24,13 @@ namespace Badie.App
         readonly List<Slab> heads = new();
         readonly System.Random luck = new();
 
+        /// <summary>转了方向：挑好的不动，停在原来那一栏</summary>
+        public readonly Func<Maker> Again;
         /// <summary>fresh：第一次来，先随便配一个；done：做完去哪</summary>
-        public Maker(App app, bool fresh, string say, Action done) : base(app)
+        public Maker(App app, bool fresh, string say, Action done, Features? made = null, int at = 0) : base(app)
         {
-            face = fresh ? FeaturesRules.Shuffle(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face);
+            Again = () => new Maker(app, fresh, say, done, face, tab);
+            face = made ?? (fresh ? FeaturesRules.Shuffle(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face));
             void Leave(Action next)
             {
                 Save.Keep();
@@ -45,10 +48,11 @@ namespace Badie.App
             Add(Lying ? dice.Pin(62, 0) : dice.Pin(right: 4, top: 0));
 
             var row = Ui.Row().Gap(bottom: -2);
+            var size = Ui.Even(Array.ConvertAll(tabs, x => Say(x.Name)), 16, Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28);
             for (var i = 0; i < tabs.Length; i++)
             {
                 var to = i;
-                var t = new Slab(Tone.White, 2).Size(null, 40).Grow().Gap(i == 0 ? 0 : -3).With(Ui.Word(Say(tabs[i].Name), 16)).Press(() => Turn(to));
+                var t = new Slab(Tone.White, 2).Size(null, 40).Tab().Gap(i == 0 ? 0 : -3).With(Ui.Word(Say(tabs[i].Name), size)).Press(() => Turn(to));
                 heads.Add(t);
                 row.Add(t);
             }
@@ -61,7 +65,7 @@ namespace Badie.App
             else Add(sheet.Pin(0, null, 0, 0));
             Cover = Lying ? new Vector2(0.5f, 0) : new Vector2(0, 0.46f);
             Set(face);
-            Turn(0);
+            Turn(at);
         }
 
         Features Only(in Features f)
@@ -308,7 +312,7 @@ namespace Badie.App
             grid.style.flexWrap = Wrap.Wrap;
             foreach (var build in FeaturesRules.Builds)
             {
-                var b = new Slab(Tone.White, 2).Size(null, 44).With(Ui.Word(Say(build.Name), 16)).Press(() =>
+                var b = new Slab(Tone.White, 2).Size(null, 44).With(Ui.Word(Say(build.Name), Ui.Fit(Say(build.Name), 16, ((Lying ? Mathf.Min(420, App.Size.x * 0.5f) : App.Size.x - 28) - 28) / FeaturesRules.Builds.Length - 26))).Press(() =>
                 {
                     Set(FeaturesRules.WithBuild(face, build));
                     See(Detail.Player);
@@ -393,7 +397,7 @@ namespace Badie.App
                 if (bar.HasPointerCapture(e.pointerId)) To(e.localPosition.x);
             });
             bar.RegisterCallback<PointerUpEvent>(e => bar.ReleasePointer(e.pointerId));
-            var word = Ui.Word(Say(name), 14);
+            var word = Ui.Word(Say(name), Ui.Fit(Say(name), 14, 88));
             word.style.width = 96;
             word.style.overflow = Overflow.Hidden;
             word.style.textOverflow = TextOverflow.Ellipsis;

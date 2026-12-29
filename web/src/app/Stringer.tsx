@@ -191,7 +191,7 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
                 <button key={x.id} type="button" role="radio" aria-checked={on} onClick={() => { setString(x.id); sound()?.pluck(pitchOf({ string: x.id, tension }), 1); }}
                         className={`press grid min-w-0 justify-items-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-center ${on ? 'border-stroke bg-lime text-on-accent shadow-low' : 'border-divider bg-surface'}`}>
                   <Reel color={x.color} gauge={x.gauge} />
-                  <span className="w-full truncate text-footnote font-bold">{t(x.name)}</span>
+                  <span className="game-item-name max-lg:whitespace-normal!">{t(x.name)}</span>
                   <span className={`flex h-4 items-center gap-1 text-[0.6875rem] font-bold tabular-nums ${on ? '' : 'text-ink-secondary'}`}>
                     {outfit.string === x.id ? <Icon name="check" className="size-3.5" /> : have ? null : <><Icon name="lock" className="size-3" />{count(x.price)}</>}
                   </span>
@@ -214,8 +214,8 @@ export function Stringer({ outfit, first, save, points, signedIn, stage, sound, 
               const w = (n: number) => `${Math.max(4, Math.min(100, part(n) * 100))}%`;
               return (
                 <div key={label} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 lg:grid-cols-[7rem_minmax(0,1fr)_5.25rem] lg:gap-2">
-                  <dt className="truncate text-ink-secondary">{label}</dt>
-                  <dd aria-hidden="true" className="relative h-2.5 overflow-hidden rounded-full border-2 border-stroke bg-surface-muted max-lg:order-last max-lg:col-span-2">
+                  <dt className="text-ink-secondary max-lg:col-span-2 lg:leading-tight">{label}</dt>
+                  <dd aria-hidden="true" className="relative h-2.5 overflow-hidden rounded-full border-2 border-stroke bg-surface-muted">
                     {a !== b && <i className={`absolute inset-y-0 left-0 ${a > b ? 'bg-mint' : 'bg-pink'}`} style={{ width: w(Math.max(a, b)) }} />}
                     <i className="absolute inset-y-0 left-0 bg-ink" style={{ width: w(Math.min(a, b)) }} />
                   </dd>

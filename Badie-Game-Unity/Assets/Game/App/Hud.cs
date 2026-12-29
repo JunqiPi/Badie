@@ -300,9 +300,11 @@ namespace Badie.App
             var body = Ui.Column();
             body.style.alignItems = Align.Center;
             var size = big ? Mathf.Clamp(this.size.x * (lying ? 0.042f : 0.085f), 28, 64) : 17;
+            // 弹出来那一下会大一成，字长的语言先收小
+            size = Ui.Fit(text, size, this.size.x * 0.88f - size * 1.6f - 20);
             var p = new Slab(tone, big ? 3 : 2, big ? 6 : 3).Pad(size * 0.8f, size * 0.16f).With(Ui.Word(text, size));
             body.Add(p);
-            if (!string.IsNullOrEmpty(more)) body.Add(new Slab(Tone.Ink, 0).Pad(16, 3).Gap(top: big ? 8 : 5).With(Ui.Word(more, big ? 20 : 15, Tone.Cream)));
+            if (!string.IsNullOrEmpty(more)) body.Add(new Slab(Tone.Ink, 0).Pad(16, 3).Gap(top: big ? 8 : 5).With(Ui.Word(more, Ui.Fit(more, big ? 20 : 15, this.size.x * 0.88f - 40), Tone.Cream)));
             if (big) body.style.rotate = new Rotate(-3);
             calls.Add(body);
             var long_ = big ? 1.15f : 0.76f;

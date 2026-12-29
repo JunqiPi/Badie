@@ -38,9 +38,9 @@ namespace Badie.App
                 var k = DrillRules.TrainsOf(d);
                 // 一行放得下就一行，太长就小一号、折成两行
                 var called = Say(WordsRules.DrillName[(int)d]);
-                var fit = Ui.Fit(called, 15, Lying ? 100 : 86);
-                var name = Ui.Text(called, fit < (slim ? 11 : 12.5f) ? (slim ? fit < 9.5f ? 10.5f : 12 : 13) : fit, null, true);
-                var words = Ui.Column(name, Ui.Word(Say(WordsRules.RatingName[k]) + " " + (int)own[k], 12, on ? Tone.Ink : Tone.Soft, false), pips).Grow();
+                var fit = Ui.Fit(called, 15, slim ? 100 : Lying ? 68 : 86);
+                var name = Ui.Text(called, fit < (slim ? 11 : 12.5f) ? (slim ? fit < 9.5f ? 10.5f : 12 : Lying ? 12 : 13) : fit, null, true);
+                var words = Ui.Column(name, Ui.Word(Say(WordsRules.RatingName[k]) + " " + (int)own[k], Ui.Fit(Say(WordsRules.RatingName[k]) + " " + (int)own[k], 12, slim ? 90 : Lying ? 62 : 80), on ? Tone.Ink : Tone.Soft, false), pips).Grow();
                 words.style.justifyContent = Justify.Center;
                 var card = new Slab(on ? Tone.Lime : Tone.White, 2, on ? 3 : 0) { Tilt = 0.1f }.Size(null, Lying ? 62 : 74).Pad(12, 0).With(slim ? null : new Plan(d, Lying ? 48 : 58).Gap(right: 9), words).Press(() => app.Go(new Gym(app, to), false));
                 var cell = new VisualElement { pickingMode = PickingMode.Ignore }.Pad(2, Lying ? 1.5f : 2.5f).With(card);
@@ -51,13 +51,14 @@ namespace Badie.App
             // 第几档，那项能力练到哪了
             var line = Ui.Text(Say(WordsRules.DrillLine[(int)id]), 15, null, true);
             var stages = Ui.Row().Gap(top: 8);
+            var stage = Ui.Fit(Say("Stage {n}", ("n", 3)), 14, (Lying ? (Mathf.Min(600, app.Size.x * (slim ? 0.74f : 0.68f)) - 38) / 2.35f : app.Size.x - 76) / DrillRules.Top - 19);
             for (var i = 0; i < DrillRules.Top; i++)
             {
                 var (n, on, shut) = (i + 1, i + 1 == level, i + 1 > open);
                 var face = on ? Tone.Cream : shut ? Tone.Soft : Tone.Ink;
                 var s = new Slab(on ? Tone.Ink : shut ? Tone.Pale : Tone.White, 2).Size(null, 50).Grow().Gap(i == 0 ? 0 : -3);
                 s.style.flexDirection = FlexDirection.Column;
-                s.With(Ui.Word(Say("Stage {n}", ("n", n)), 14, face), shut ? new Icon("lock", 13, face).Gap(top: 2) : best[i] > 0 ? Ui.Word(best[i] + "/" + DrillRules.Reps, 15, on ? Tone.Lime : face) : Ui.Word(Say("Not started"), 12, on ? Tone.Lime : Tone.Soft, false));
+                s.With(Ui.Word(Say("Stage {n}", ("n", n)), stage, face), shut ? new Icon("lock", 13, face).Gap(top: 2) : Ui.Word(best[i] + "/" + DrillRules.Reps, 15, on ? Tone.Lime : face));
                 if (!shut) s.Press(() => app.Go(new Gym(app, id, n), false));
                 stages.Add(s);
             }

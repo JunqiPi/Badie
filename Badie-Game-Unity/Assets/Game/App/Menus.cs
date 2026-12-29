@@ -39,7 +39,14 @@ namespace Badie.App
         protected static Slab Main(string text, string icon, Action on, float size = 26) => new Slab(Tone.Lime, 3, 6).Size(null, 70).Pad(26, 0).With(icon == "" ? null : new Icon(icon, size * 0.9f).Gap(right: 10), Ui.Word(text, size)).Press(on);
         protected static Slab Plain(string text, Action on, float size = 17) => new Slab(Tone.White, 2, 4).Size(null, 48).Pad(18, 0).With(Ui.Word(text, size)).Press(on);
         /// <summary>两个并排的按钮：字长的语言自己缩到放得下</summary>
-        protected Slab Half(string text, Action on) => Plain(text, on, Ui.Fit(text, 17, (Mathf.Min(App.Size.x, Lying ? 400 : 480) - 80) / 2 - 38));
+        protected Slab Half(string text, Action on) => Plain(text, on, Ui.Fit(text, 17, (Mathf.Min(App.Size.x, Lying ? 400 : 480) - 80) / 2 - 52));
+        /// <summary>打完球的一个数：最快杀球、最长回合。破了自己的纪录就亮起来，带一颗星。room 是整块多宽</summary>
+        protected Slab Stat(string label, string value, bool record, float room)
+        {
+            room -= 32;
+            return new Slab(record ? Tone.Butter : Tone.Cream, 2, 0).Size(null, Lying ? 54 : 58).Pad(16, 0).Grow().Gap(right: 2).With(
+                Ui.Column(Ui.Row(record ? new Icon("star", 13).Gap(right: 4) : null, Ui.Word(label, Ui.Fit(label, 13, room - (record ? 17 : 0)), Tone.Soft)), Ui.Word(value, Ui.Fit(value, 19, room))).Grow());
+        }
         protected static string Place(Rival r) => r.Level > 9 ? Say("World Tour") : Say("Level {n}", ("n", r.Level)) + " · " + Say(r.City);
     }
 
@@ -87,7 +94,7 @@ namespace Badie.App
                 app.Rival = RosterRules.Opponents[(i + RosterRules.Opponents.Length) % RosterRules.Opponents.Length];
                 app.Go(new Home(app), false);
             });
-            var text = Ui.Column(Ui.Word(Bout.NameOf(foe.Name), 21, Tone.Ink), Ui.Word(Place(foe), 14, Tone.Ink, false));
+            var text = Ui.Column(Ui.Word(Bout.NameOf(foe.Name), 21, Tone.Ink), Ui.Word(Place(foe), Ui.Fit(Place(foe), 14, (Lying ? Mathf.Min(380, app.Size.x * 0.44f) : app.Size.x - 34) - 82 - 28 - 58 - 26), Tone.Ink, false));
             var card = new Slab(Tone.Coral, 2, 0).Size(null, 58).Pad(14, 0).Grow().With(Pictures.Who(foe.Look, 42, foe.Level.ToString()).Gap(right: 8), text.Grow(), Save.Progress.Beaten.Contains(foe.Level) ? new Icon("check", 20) : null).Press(() => app.Go(new Ladder(app)));
             var row = Ui.Row(Turn("chevronLeft", -1), card.Gap(-3, 0, -3), Turn("chevronRight", 1));
             row.Slide(60, 0, 0.36f, 0.1f);
@@ -96,7 +103,7 @@ namespace Badie.App
                 // 第一次打球：先捏一个自己
                 if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("Start match"), app.Play));
                 else app.Play();
-            }).Gap(top: 10);
+            }, Ui.Fit(Say("Start match"), 26, (Lying ? Mathf.Min(380, app.Size.x * 0.44f) : app.Size.x - 34) - 108)).Gap(top: 10);
             go.Slide(0, 60, 0.36f, 0.15f);
             var bottom = Ui.Column(row, go);
             if (Lying)
@@ -183,10 +190,11 @@ namespace Badie.App
             var sheet = new VisualElement();
             // 五类
             var tabs = Ui.Row().Gap(bottom: -2);
+            var tabSize = Ui.Even(Array.ConvertAll(Shelf.All, x => Say(x.Name)), 15, Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28);
             for (var i = 0; i < Shelf.All.Length; i++)
             {
                 var to = i;
-                tabs.Add(new Slab(i == shelf ? Tone.Ink : Tone.White, 2).Size(null, 40).Grow().Gap(i == 0 ? 0 : -3).With(Ui.Word(Say(Shelf.All[i].Name), 15, i == shelf ? Tone.Lime : Tone.Ink)).Press(() => app.Go(new Locker(app, to), false)));
+                tabs.Add(new Slab(i == shelf ? Tone.Ink : Tone.White, 2).Size(null, 40).Tab().Gap(i == 0 ? 0 : -3).With(Ui.Word(Say(Shelf.All[i].Name), tabSize, i == shelf ? Tone.Lime : Tone.Ink)).Press(() => app.Go(new Locker(app, to), false)));
             }
             sheet.Add(tabs);
             var body = new VisualElement().Pad(12, Lying ? 8 : 12);
@@ -198,14 +206,13 @@ namespace Badie.App
             var row = Ui.Scroll(ScrollViewMode.Horizontal);
             row.Size(null, Lying ? 78 : 96).Gap(-12, 0, -12);
             row.contentContainer.Pad(12, 0);
-            var at = 0;
+            VisualElement chosen = null;
             for (var i = 0; i < s.Ids.Length; i++)
             {
                 var x = s.Ids[i];
                 var (on, own, worn) = (x == id, Save.Has(s, x), x == s.Worn(Save.Outfit));
-                if (on) at = i;
                 var under = worn ? Ui.Row(new Icon("check", 13)) : own ? Ui.Row() : Ui.Row(new Icon("lock", 10, Tone.Soft).Gap(right: 3), Ui.Word(Count(s.Price(x)), 12, Tone.Soft));
-                var card = new Slab(on ? Tone.Lime : Tone.White, 2, on ? 3 : 0).Size(86, Lying ? 72 : 88).Gap(right: 1).Press(() =>
+                var card = new Slab(on ? Tone.Lime : Tone.White, 2, on ? 3 : 0).Size(null, Lying ? 72 : 88).Pad(Lying ? 14 : 16, 0).Gap(right: 1).Press(() =>
                 {
                     var next = Shelf.Copy(look);
                     s.Wear(next, x);
@@ -219,11 +226,14 @@ namespace Badie.App
                     app.Go(new Locker(app, shelf, next), false);
                 });
                 card.style.flexDirection = FlexDirection.Column;
+                // 名字长的那张宽一点
+                (card.style.minWidth, card.style.flexShrink) = (86, 0);
+                if (on) chosen = card;
                 card.With(Style.Pop && s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, Lying ? 32 : 40) : Pictures.Of(s, x, Lying ? 32 : 40), Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(x)) : Say(s.Title(x)), 13).Gap(top: Lying ? 0 : 2), under.Size(null, 15));
                 row.Add(card);
             }
             body.Add(row);
-            row.schedule.Execute(() => row.scrollOffset = new Vector2(Mathf.Max(0, at * 87 - 120), 0));
+            chosen?.RegisterCallback<GeometryChangedEvent>(e => row.scrollOffset = new Vector2(Mathf.Max(0, e.newRect.x - 132), 0));
 
             var training = s.Key == "player" && id == "you";
             var now = RosterRules.RatingsOf(look, Save.Trained);
@@ -240,7 +250,7 @@ namespace Badie.App
             var words = Ui.Column(Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(id)) : Say(s.Title(id)), 21), line == "" || training ? null : Ui.Text(Say(line), 13, Tone.Soft)).Grow();
             var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit look"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
             body.Add(Ui.Row(words, edit, s.Key == "win" ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
-            if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 32));
+            if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 10));
             if (cords != null && have) body.Add(cords);
             // 没登录：点数先在手机上攒着，要花得有个账号
             if (Save.Guest && (!have || training))
@@ -290,7 +300,8 @@ namespace Badie.App
                 static float Part(float n) => Mathf.Max(0.04f, (n - 30) / 69);
                 var bar = Bar(() => (Part(a), Part(b), up));
                 var name = Say(WordsRules.RatingName[i]);
-                var cell = Ui.Column(Ui.Row(Ui.Word(name, Ui.Fit(name, 12, room), Tone.Soft).Grow(), Ui.Word(((int)now[i]).ToString(), 13)), bar.Gap(top: 2));
+                // 名字自己占一行，条和数字在下一行：字长的语言也不用缩
+                var cell = Ui.Column(Ui.Word(name, Ui.Fit(name, 12, room), Tone.Soft), Ui.Row(bar.Grow(), Ui.Word(((int)now[i]).ToString(), 13).Gap(5)));
                 cell.style.width = Length.Percent(24.6f);
                 cell.Pad(4, 4);
                 grid.Add(cell);
@@ -351,7 +362,7 @@ namespace Badie.App
                     if (before < leapt && before + 1 >= leapt) app.Tell(Say(WordsRules.Tips[2].Second));
                 });
                 plus.SetEnabled(!full && cost <= Save.Points);
-                var (name, now) = (Ui.Word(Say(WordsRules.RatingName[i]), 13, Tone.Soft), Ui.Word(((int)own[i]).ToString(), 18));
+                var (name, now) = (Ui.Word(Say(WordsRules.RatingName[i]), Ui.Fit(Say(WordsRules.RatingName[i]), 13, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 2 - 66 - (Lying ? 38 : 0)), Tone.Soft), Ui.Word(((int)own[i]).ToString(), 18));
                 // 横着拿时矮：名字和数字放一行
                 var cell = Ui.Row(Lying ? Ui.Row(name.Grow(), now.Gap(right: 8)).Grow() : Ui.Column(name, now).Grow(), plus);
                 cell.style.width = Length.Percent(49.6f);
@@ -375,9 +386,8 @@ namespace Badie.App
             var says = won ? Say("You win") : Say("{name} wins", ("name", Bout.NameOf(foe.Name)));
             var title = new Big(Lying ? Ui.Fit(says, 34, wide - box.x * 2 - 10) : 42, won ? Tone.Lime : Color.white) { Text = says };
             var score = Ui.Row(new Slab(Tone.Lime, 3, 5).Size(box.x, box.y).With(Ui.Word(mine.ToString(), Lying ? 38 : 46)), new Slab(Tone.Coral, 3, 5).Size(box.x, box.y).Gap(-6).With(Ui.Word(theirs.ToString(), Lying ? 38 : 46)));
-            VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2, 0).Size(null, Lying ? 54 : 58).Pad(16, 0).Grow().Gap(right: 2).With(
-                Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New record"), 11)) : null), Ui.Word(value, 19)).Grow());
-            var stats = Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally)).Gap(top: gap);
+            var half = ((Lying ? wide : Mathf.Min(app.Size.x - 28, 560)) - 4) / 2;
+            var stats = Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash, half), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally, half)).Gap(top: gap);
             // 挣的点数：一下一下加上去
             var coins = Ui.Word("+0", 24);
             var total = Ui.Word("", 15, Tone.Soft);

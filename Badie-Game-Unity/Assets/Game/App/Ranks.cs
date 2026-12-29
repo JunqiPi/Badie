@@ -1057,10 +1057,11 @@ namespace Badie.App
             box.style.flexShrink = 1;
             box.style.minHeight = 0;
             var tabs = Ui.Row();
+            var size = Ui.Even(Array.ConvertAll(Online.Kinds, x => Say(x.Item2)), 15, Mathf.Min(App.Size.x - 28, 380));
             foreach (var (kind, name) in Online.Kinds)
             {
                 var on = Net.Kind == kind;
-                tabs.Add(new Slab(on ? Tone.Ink : Tone.White, 2).Size(null, 44).Grow().Gap(kind == "week" ? 0 : -3).With(Ui.Word(Say(name), 15, on ? Tone.Lime : Tone.Ink)).Press(() =>
+                tabs.Add(new Slab(on ? Tone.Ink : Tone.White, 2).Size(null, 44).Tab().Gap(kind == "week" ? 0 : -3).With(Ui.Word(Say(name), size, on ? Tone.Lime : Tone.Ink)).Press(() =>
                 {
                     Net.Kind = kind;
                     scrolled = 0;
@@ -1255,9 +1256,8 @@ namespace Badie.App
 
             if (!broken)
             {
-                VisualElement Stat(string label, string value, bool record) => new Slab(record ? Tone.Butter : Tone.Cream, 2).Size(null, Lying ? 50 : 56).Pad(16, 0).Grow().Gap(right: 2).With(
-                    Ui.Column(Ui.Row(Ui.Word(label, 13, Tone.Soft), record && !Lying ? new Slab(Tone.Lime, 1.5f).Pad(8, 0).Gap(6).With(Ui.Word(Say("New record"), 11)) : null), Ui.Word(value, 18)).Grow());
-                sheet.Add(Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally), Lying ? new Slab(Tone.Butter, 2).Size(null, 50).Pad(14, 0).With(new Icon("coins", 16).Gap(right: 5), Ui.Word("+" + bout.Earned, 17)) : null).Gap(top: gap));
+                var half = (wide - 4 - (Lying ? 76 : 0)) / 2;
+                sheet.Add(Ui.Row(Stat(Say("Fastest smash"), bout.Smash > 0 ? Say("{n} km/h", ("n", bout.Smash)) : "–", bout.NewSmash, half), Stat(Say("Longest rally"), Say("{n} shot|{n} shots", ("n", bout.Rally)), bout.NewRally, half), Lying ? new Slab(Tone.Butter, 2).Size(null, 50).Pad(14, 0).With(new Icon("coins", 16).Gap(right: 5), Ui.Word("+" + bout.Earned, 17)) : null).Gap(top: gap));
                 // 横着拿矮：点数和上面两个放一行
                 if (!Lying) sheet.Add(new Slab(Tone.Butter, 2, 3).Size(null, 44).Pad(18, 0).Gap(top: 6, right: 4).With(new Icon("coins", 20).Gap(right: 8), Ui.Word("+" + bout.Earned, 20).Grow(), Ui.Word(Say("{n} points", ("n", Count(Save.Points))), 14, Tone.Soft)));
             }

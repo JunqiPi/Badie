@@ -149,7 +149,7 @@ export function Ladder({ standing, signedIn, way, seeking, found, back, wrong, p
               <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)] gap-2">
                 <div role="tablist" aria-label={t('Leaderboard')} className="grid grid-cols-3 gap-0.5 rounded-full border-2 border-stroke bg-surface-muted p-1">
                   {TABS.map(([k, name]) => (
-                    <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`min-h-9 truncate rounded-full px-2 text-footnote font-bold ${kind === k ? 'bg-stroke text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
+                    <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`min-h-9 rounded-full px-1 text-footnote leading-tight font-bold ${kind === k ? 'bg-stroke text-surface' : 'text-ink-secondary'}`}>{t(name)}</button>
                   ))}
                 </div>
                 <p className="flex items-baseline justify-between gap-3 text-footnote text-ink-secondary">

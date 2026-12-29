@@ -179,6 +179,7 @@ namespace Badie.App
 #endif
             if (page is Home) Go(new Home(this), false);
             else if (page is Locker l) Go(l.Again(), false);
+            else if (page is Maker m) Go(m.Again(), false);
             else if (page is Ladder) Go(new Ladder(this), false);
             else if (page is Strings s) Go(s.Again(), false);
             else if (page is Cups c) Go(c.Again(), false);

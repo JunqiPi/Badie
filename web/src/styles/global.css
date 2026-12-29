@@ -563,6 +563,9 @@ html[data-playing] {
 .game-row[data-mine] .game-score { background: #d4f33f; }
 .game-score i { font-style: normal; transform: skewX(-9deg); animation: game-score 340ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes game-score { from { scale: 1.9; opacity: 0; } }
+/* 更衣室里一样东西的名字：手机上一行、卡片跟着变宽；电脑上一格一格的，长了折成两行 */
+.game-item-name { width: 100%; font-size: var(--text-footnote); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+@media (min-width: 64rem) { .game-item-name { font-size: 0.6875rem; white-space: normal; text-wrap: balance; overflow-wrap: anywhere; } }
 .game-recap { display: flex; max-width: 36rem; align-items: stretch; border: 2px solid #17140f; background: #ff7d6b; color: #17140f; box-shadow: 4px 5px 0 #17140f; font-size: var(--text-subhead); font-weight: 800; transform: skewX(-9deg); }
 .game-recap > * { display: grid; align-items: center; transform: skewX(9deg); }
 .game-recap[data-mine] { background: #d4f33f; }
