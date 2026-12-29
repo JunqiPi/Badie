@@ -16,6 +16,10 @@ namespace Badie.Rules
         /// <summary>拍框上下两截和锥帽的颜色</summary>
         public string Accent;
         public string Grip;
+        /// <summary>0 普通，1 稀有，2 史诗，3 传说</summary>
+        public int Grade;
+        /// <summary>杀球带的特效：flame bolt petal frost ink star，空的就是普通的。只好看，不影响球</summary>
+        public string Burst = "";
         public int Price;
     }
 

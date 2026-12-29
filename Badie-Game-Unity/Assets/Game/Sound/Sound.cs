@@ -136,6 +136,8 @@ namespace Badie.Sound
         public void Dance(string id, float beat, float loud) => desk.Dance(id, beat, loud);
         public void Hush() => desk.Hush();
         public float? Beat => (float?)desk?.Beat(delay);
+        public void Play(Sfx what, float loud = 1, float pitch = 1) { }
+        public void Music(Track what, float fade = 1.2f) { }
         public void Coins() => desk.Coins();
         public void Strings(double mine, double foe) => desk.Strings(mine, foe);
         public void Pluck(double pitch, double length, float strength = 1) => desk.Pluck(pitch, length, strength);

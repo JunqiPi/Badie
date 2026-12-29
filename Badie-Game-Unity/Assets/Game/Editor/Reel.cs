@@ -39,6 +39,8 @@ namespace Badie.Editor
         public void Dance(string id, float beat, float loud) => Desk.Dance(id, beat, loud);
         public void Hush() => Desk.Hush();
         public float? Beat => (float?)Desk.Beat(0);
+        public void Play(Sfx what, float loud = 1, float pitch = 1) { }
+        public void Music(Track what, float fade = 1.2f) { }
         public void Coins() => Desk.Coins();
         public void Strings(double mine, double foe) => Desk.Strings(mine, foe);
         public void Pluck(double pitch, double length, float strength = 1) => Desk.Pluck(pitch, length, strength);
