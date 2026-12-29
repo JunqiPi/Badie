@@ -24,6 +24,7 @@ static class Program
         var line = new Tally("传话筒");
         var games = new List<Replay>();
         uint[] states = null, beats = null;
+        var learned = false;
         foreach (var text in File.ReadLines(file))
         {
             using var doc = JsonDocument.Parse(text);
@@ -35,6 +36,7 @@ static class Program
                 states = root.GetProperty("states").EnumerateArray().Select((x) => x.GetUInt32()).ToArray();
                 beats = root.GetProperty("beats").EnumerateArray().Select((x) => x.GetUInt32()).ToArray();
             }
+            else if (kind == "learn") learned = Learn.Run(root.GetProperty("runs"));
             else if (kind == "line") Lines.Run(root.GetProperty("steps"), line);
             else games.Add(new Replay(root));
         }
@@ -53,7 +55,7 @@ static class Program
         checks &= SelfCheck.Run() == SelfCheck.Result.Same;
         var self = SelfPlay.Run();
         Speed.Run();
-        return units.Bad + line.Bad + all.Bad == 0 && checks && self ? 0 : 1;
+        return units.Bad + line.Bad + all.Bad == 0 && checks && self && learned ? 0 : 1;
     }
 }
 
@@ -671,6 +673,75 @@ static class Lines
 }
 
 /// <summary>两台 C# 隔着会丢会乱的网络打：两边的比分、每一分的结果要一样</summary>
+/// <summary>新手关：同一个假新手在 C# 这边再学一遍，每一帧的状态都要和网页版一样</summary>
+static class Learn
+{
+    public static bool Run(JsonElement runs)
+    {
+        var (all, ok) = (0, 0);
+        foreach (var r in runs.EnumerateArray())
+        {
+            all++;
+            var (seed, touch, clumsy) = (r.GetProperty("seed").GetUInt32(), r.GetProperty("touch").GetBoolean(), r.GetProperty("clumsy").GetBoolean());
+            var (frames, steps, print) = Play(seed, touch, clumsy);
+            var same = frames == r.GetProperty("frames").GetInt32() && steps.SequenceEqual(r.GetProperty("steps").EnumerateArray().Select((x) => x.GetInt32())) && print == r.GetProperty("print").GetUInt32();
+            if (same) ok++;
+            else Console.WriteLine($"  新手关不一致：{seed} touch {touch} clumsy {clumsy}，{frames} 帧，走到 {string.Join(",", steps)}");
+        }
+        Console.WriteLine($"新手关 {all} 遍，每一帧都一样 {ok} 遍");
+        return ok == all;
+    }
+
+    static (int, List<int>, uint) Play(uint seed, bool touch, bool clumsy)
+    {
+        var o = new Outfit();
+        var m = new Match(Course.Teacher(RosterRules.Opponents[seed % 5]), new Options { Random = new Seeded(seed).Next, Human = Course.Pupil(RosterRules.HumanSkill(RosterRules.RatingsOf(o, default), "you")) });
+        var c = new Course(m, touch);
+        m.Coach = c;
+        var (h, frames, slip) = (1u, 0, clumsy);
+        var steps = new List<int> { 0 };
+        for (; frames < 60 * 300 && c.Step != Step.End; frames++)
+        {
+            var speed = c.Speed();
+            m.Step(1.0 / 60 * speed);
+            foreach (var e in m.Take()) c.Take(e);
+            h = SelfCheck.Print(h, m);
+            if (steps[^1] != c.At)
+            {
+                steps.Add(c.At);
+                slip = clumsy;
+            }
+            if (c.Step == Step.Pick && speed == 0) c.Next();
+            if (speed == 0 && m.Hitter == 1 && c.Move == Move.Stand)
+            {
+                m.Place(InputRules.StandAt(new Dir(0, 1)));
+                c.Moved(new Dir(0, 1));
+            }
+            var ready = m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null;
+            var waiting = m.Phase == Phase.Rally && m.Hitter == -1 && m.Me.Swing == null && m.Due != null;
+            if (!ready && !(waiting && (m.Due < 0.07 || speed == 0))) continue;
+            void Go(Intent intent, double x = 0, double y = 0, bool spot = false)
+            {
+                Spot? target = m.Phase == Phase.Rally && m.Choices is Choices s ? StrokesRules.SpotOf(s.Of(intent), x, y) : (Spot?)null;
+                if (m.Press(intent, x, false, 0, target, 0.45, y)) c.Swung(x, spot);
+            }
+            if (slip && !ready)
+            {
+                slip = false;
+                Go(c.Move == Move.Tap ? Intent.Deep : Intent.Soft);
+            }
+            else if (ready || c.Move == Move.Tap) Go(Intent.Soft);
+            else if (c.Move == Move.Down) Go(Intent.Attack);
+            else if (c.Move == Move.Left || c.Move == Move.Right) Go(Intent.Deep, c.Move == Move.Left ? -1 : 1);
+            else if (c.Move == Move.Spot) Go(Intent.Deep, InputRules.PadAim(0.8, 0.2).X, InputRules.PadAim(0.8, 0.2).Y, true);
+            else if (c.Move == Move.Hold) m.Pause();
+            else if (c.Move == Move.Jump) m.Jump();
+            else Go(Intent.Deep);
+        }
+        return (frames, steps, h);
+    }
+}
+
 static class SelfPlay
 {
     public static bool Run()

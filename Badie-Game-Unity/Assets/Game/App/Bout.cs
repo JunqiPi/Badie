@@ -17,6 +17,8 @@ namespace Badie.App
         public static string MyName(Outfit o) => o.Player == "you" ? Say("You") : NameOf(RosterRules.PlayerOf(o.Player).Name);
 
         public readonly Match Match;
+        /// <summary>新手关：正在学就有，平常是 null</summary>
+        public readonly Course Course;
         public readonly Rival Rival;
         readonly Stage stage;
         readonly Hud hud;
@@ -48,17 +50,20 @@ namespace Badie.App
         float fooledIn;
         Vec eyeOn;
 
-        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null)
+        public Bout(Rival rival, Stage stage, Hud hud, Save save, Action<Bout> over, uint? seed = null, bool lesson = false)
         {
             (Rival, this.stage, this.hud, this.save, this.over) = (rival, stage, hud, save, over);
             var o = save.Outfit;
-            Match = new Match(ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
+            var skill = RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), o.Player);
+            leaps = RatingsRules.CanLeap(skill);
+            Match = new Match(lesson ? Course.Teacher(rival) : ProgressRules.Ease(rival, save.Progress.Losses), new Badie.Rules.Options
             {
                 Target = save.Target, Hand = RosterRules.PlayerOf(o.Player).Hand,
-                Human = RosterRules.HumanSkill(RosterRules.RatingsOf(o, save.Trained), o.Player),
+                Human = lesson ? Course.Pupil(skill) : skill,
                 Random = seed is { } s ? new Seeded(s).Next : null,
             });
-            if (save.Taught) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
+            if (lesson) Match.Coach = Course = new Course(Match);
+            if (save.Taught || lesson) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
             var shown = rival.Copy();
             shown.Look = RosterRules.Apart(rival.Look, RosterRules.LookOf(o));
             stage.Speed = 1;
@@ -73,6 +78,11 @@ namespace Badie.App
         /// <summary>画在场上的对手：和自己撞色时换了件衣服</summary>
         public readonly Rival Shown;
 
+        /// <summary>自己的人练到能跳杀了</summary>
+        readonly bool leaps;
+        /// <summary>手机上现在怎么选落点。新手关里两种都要试，选过了才照选的来</summary>
+        Steer Steering => Course is { Picked: false } ? Rules.Steer.Both : save.Steer;
+
         /// <summary>打完谁跳哪一段</summary>
         public string Cheer(bool mine) => mine ? save.Outfit.Win : Rival.Win ?? KitRules.Cheers[Rival.Level % KitRules.Cheers.Length].Id;
 
@@ -81,6 +91,19 @@ namespace Badie.App
         void On(GameEvent e)
         {
             var m = Match;
+            if (Course != null)
+            {
+                var went = Course.Take(e);
+                if (went == Took.Good) stage.Sound?.Tick(true);
+                if (went == Took.Again) hud.Nudge();
+                if (e.Kind == EventKind.Point)
+                {
+                    hud.Quiet();
+                    // 没有比分，照样要切一下镜头再发球
+                    wiped = -1;
+                }
+                if (e.Kind is not (EventKind.Hit or EventKind.Swing or EventKind.Tape)) return;
+            }
             switch (e.Kind)
             {
                 case EventKind.Serve:
@@ -89,7 +112,7 @@ namespace Badie.App
                     var at = -1;
                     for (var i = save.Tips; i < WordsRules.Tips.Length && at < 0; i++) if (i is not (2 or 3) || RatingsRules.CanLeap(m.Me.Skill)) at = i;
                     var more = save.Taught && at >= 0 && played % 2 == 1;
-                    tip = more ? WordsRules.Tips[at].Second : "";
+                    tip = !more ? "" : at == 0 && save.Steer == Rules.Steer.Slide ? WordsRules.SlideTip : WordsRules.Tips[at].Second;
                     if (more)
                     {
                         save.Tips = at + 1;
@@ -199,7 +222,8 @@ namespace Badie.App
         {
             var m = Match;
             var empty = m.Phase == Phase.Ready ? 0 : m.Foe.Body.R > 0.25 ? 0.6 : m.Foe.Body.R < -0.25 ? -0.6 : 0;
-            var side = dir.X != 0 ? dir.X : Math.Abs(slant) > 0.15 ? slant : empty;
+            // 选了“按小球场”的人，滑歪了不算数
+            var side = dir.X != 0 ? dir.X : Math.Abs(slant) > 0.15 && Steering != Rules.Steer.Pad ? slant : empty;
             Spot? target = m.Choices is { } c && m.Phase == Phase.Rally ? StrokesRules.SpotOf(c.Of(intent), side, dir.Y) : null;
             return (side, target, dir.Y > 0 ? 0 : dir.Y < 0 ? 0.85 : 0.45, dir.Y);
         }
@@ -220,6 +244,16 @@ namespace Badie.App
             {
                 m.Skip();
                 return;
+            }
+            if (Course != null)
+            {
+                if (Course.Step is Step.Pick or Step.End) return;
+                if (Course.Waits)
+                {
+                    hud.Nudge();
+                    return;
+                }
+                Course.Swung(dir.X != 0 ? dir.X : Math.Abs(slant) > 0.15 ? slant : 0, dir.X != 0 || dir.Y != 0);
             }
             var (aim, target, flat, deep) = At(intent, slant);
             if (!m.Press(intent, aim, false, stage.Speed == 1 ? ago : 0, target, flat, deep)) return;
@@ -242,11 +276,13 @@ namespace Badie.App
         public void Stand(Dir to)
         {
             // 刚打完那一下手还在滑，不算
-            if (!Paused && Match.Since > 0.24) Match.Place(InputRules.StandAt(to));
+            if (Paused || Match.Since <= 0.24) return;
+            Match.Place(InputRules.StandAt(to));
+            Course?.Moved(to);
         }
         public void Hold()
         {
-            if (Paused || !Match.CanPause) return;
+            if (Paused || !Match.CanPause || (Course != null && Course.Step != Step.Hold)) return;
             if (!Match.Pause(At(Intent.Deep).aim)) return;
             hud.Call(Say("Hold"), "", Tone.White, false);
             Buzz.Tick(0.4f);
@@ -254,7 +290,7 @@ namespace Badie.App
         public void Leap()
         {
             var m = Match;
-            if (Paused || stage.Replaying || learned.Count < 3) return;
+            if (Paused || stage.Replaying || learned.Count < 3 || (Course != null && Course.Step != Step.Jump)) return;
             if (m.Jump())
             {
                 hud.Call(Say("Take off"), "", Tone.Peach, false);
@@ -296,6 +332,12 @@ namespace Badie.App
                 wiped = m.Score(1) + m.Score(-1);
                 hud.Wipe();
             }
+            if (Course != null)
+            {
+                ramp = Math.Min(1, ramp + real * 1.2);
+                stage.Speed = Math.Min(Course.Speed(), ramp);
+                return;
+            }
             if (learned.Count < 3 && m.Phase == Phase.Rally && m.Me.Contact is { } c && m.Due is { } due && due < 0.5)
             {
                 if (lesson == Intent.None)
@@ -312,6 +354,36 @@ namespace Badie.App
             m.Patient = false;
             ramp = Math.Min(1, ramp + real * 1.2);
             stage.Speed = ramp;
+        }
+
+        Stroke shownStroke;
+        Step shownStep;
+        void Drill(bool live)
+        {
+            var c = Course;
+            Intent? way = c.Step switch { Step.Deep => Intent.Deep, Step.Soft => Intent.Soft, Step.Attack => Intent.Attack, _ => null };
+            if (way is { } i)
+            {
+                // 还没轮到自己打的时候，先写这个名字
+                if (Match.Choices is { } s) shownStroke = s.Of(i);
+                else if (shownStep != c.Step) shownStroke = i == Intent.Deep ? Stroke.Clear : i == Intent.Attack ? Stroke.Smash : Stroke.Drop;
+                shownStep = c.Step;
+            }
+            var d = new Drill { Step = c.Step, Move = c.Move, At = c.At, Total = c.Steps.Count, Got = c.Got, Need = c.Need, Stroke = shownStroke, Held = Match.Me.Held, Leaps = leaps };
+            // 选一种、学完了：等画面停住再出来
+            if (c.Step is not (Step.Pick or Step.End)) hud.Drill(d);
+            else if (live && stage.Speed == 0)
+            {
+                if (c.Step == Step.Pick) hud.Pick(d, Choose);
+                else hud.Learned(d, NameOf(Rival.Name), () => App.One.Drilled(true), App.One.Learn);
+            }
+            else if (live) hud.Nothing();
+        }
+        void Choose(Steer way)
+        {
+            save.Steer = way;
+            save.Keep();
+            Course.Next();
         }
 
         /// <summary>画完这一帧之后叫：落点、贴在场上的字、体力、底下那句话</summary>
@@ -340,8 +412,8 @@ namespace Badie.App
             if (wish is { } w) hud.Stand(w.D < 2.75 ? Say("Take the net") : w.D > 4.4 ? Say("Drop back") : w.R > 0.3 ? Say("Guess right") : w.R < -0.3 ? Say("Guess left") : Say("Middle"), toPanel(World.Of(BodyRules.ToWorld(1, w))) + new Vector2(0, 26));
             else hud.Stand("", default);
             var skilled = learned.Count > 2;
-            hud.CanLeap(live && skilled && m.CanJump);
-            hud.Court(live && skilled && m.Phase != Phase.Over, save.Aimed < 3, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)));
+            hud.CanLeap(live && skilled && (Course == null || Course.Step == Step.Jump) && m.CanJump);
+            hud.Court(live && skilled && m.Phase != Phase.Over && Steering != Rules.Steer.Slide && (Course == null || Course.Step == Step.Spot), save.Aimed < 3 && Course == null, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)));
 
             if (stage.Replaying != rerun)
             {
@@ -356,6 +428,7 @@ namespace Badie.App
                 fooledLine = null;
             }
             if (rerun || entering) hud.Nothing();
+            else if (Course != null) Drill(live);
             else if (lesson != Intent.None) hud.Teach(lesson, lessonStroke);
             else if (recap) hud.Recap(recapMine, Say(recapText));
             else if (tip != "") hud.Hint(Say(tip));

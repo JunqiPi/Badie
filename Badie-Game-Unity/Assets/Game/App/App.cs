@@ -83,7 +83,7 @@ namespace Badie.App
             sheet.panelSettings = panel;
             root = sheet.rootVisualElement;
             root.pickingMode = PickingMode.Ignore;
-            Hud = new Hud(() => Pause(true), Skip);
+            Hud = new Hud(() => Pause(true), Skip, () => Drilled(false));
             root.Add(Hud);
             Hud.Resize(Size, Safe, Lying);
             Hud.Show(false);
@@ -249,15 +249,35 @@ namespace Badie.App
 
         // ———— 打球
 
-        public void Play()
+        /// <summary>开打。没走过新手关的人先走一遍，随时能跳过</summary>
+        public void Play() => Play(!Save.Drilled);
+        /// <summary>再学一遍</summary>
+        public void Learn() => Play(true);
+        /// <summary>新手关学完了（或者跳过）：打第一场。学完的人，比赛里不再从头教</summary>
+        public void Drilled(bool done)
+        {
+            Save.Drilled = true;
+            if (done) (Save.Taught, Save.Tips, Save.Aimed) = (true, Math.Max(3, Save.Tips), 3);
+            Save.Keep();
+            Play(false);
+        }
+
+        void Play(bool lesson)
         {
             Close();
             mode = Mode.Play;
-            Bout = new Bout(Rival, Stage, Hud, Save, Finished, Seed);
+            Bout = new Bout(Rival, Stage, Hud, Save, Finished, Seed, lesson);
             Touches.Reset();
             Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
             Hud.Show(true);
             curtain = false;
+            if (lesson)
+            {
+                entering = false;
+                Hud.Playing(true);
+                Hud.Teaching(true);
+                return;
+            }
             // 同一个人再来一局就不再出场
             if (met == Rival.Name) Hud.Playing(true);
             else
@@ -326,7 +346,7 @@ namespace Badie.App
             {
                 if (!entering && !Bout.Paused)
                 {
-                    Touches.Tick(Bout, scale, Size, Hud.Pad.Shown() ? Hud.Pad.worldBound : default, Hud.Leap.Shown() ? Hud.Leap.worldBound : default, Hud.Leap.Shown(), at => Hud.Menu.Shown() && Grown(Hud.Menu.worldBound, 8).Contains(at));
+                    Touches.Tick(Bout, scale, Size, Hud.Pad.Shown() ? Hud.Pad.worldBound : default, Hud.Leap.Shown() ? Hud.Leap.worldBound : default, Hud.Leap.Shown(), at => (Hud.Menu.Shown() && Grown(Hud.Menu.worldBound, 8).Contains(at)) || (Hud.Leave.Shown() && Grown(Hud.Leave.worldBound, 4).Contains(at)));
                     Bout.Pace(real);
                 }
                 else if (!entering) Bout.Pace(real);

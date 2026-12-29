@@ -13,10 +13,10 @@ namespace Badie.App
         {
             public int open = 1, smash, rally, wins, losses, days, target = 11, points, tips, aimed;
             public int[] beaten = { };
-            public string last = "", player = "you", racket = "even", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind";
+            public string last = "", player = "you", racket = "even", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
             public string[] owned = { };
             public int[] trained = new int[Ratings.Count];
-            public bool taught, muted, still;
+            public bool taught, muted, still, drilled;
         }
 
         public Progress Progress = new();
@@ -26,6 +26,10 @@ namespace Badie.App
         public int Points, Target = 11, Tips, Aimed;
         /// <summary>三种打法都教过了</summary>
         public bool Taught;
+        /// <summary>新手关走过了（或者跳过了）</summary>
+        public bool Drilled;
+        /// <summary>怎么选落点</summary>
+        public Steer Steer;
         public bool Muted;
         /// <summary>不要震动</summary>
         public bool Still;
@@ -44,6 +48,7 @@ namespace Badie.App
             for (var i = 0; i < Ratings.Count && i < p.trained.Length; i++) Trained[i] = p.trained[i];
             foreach (var x in p.owned) Owned.Add(x);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first");
+            (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
         }
 
         public void Keep()
@@ -57,7 +62,7 @@ namespace Badie.App
             {
                 open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
-                points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind",
+                points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained,
             }));
             PlayerPrefs.Save();

@@ -41,6 +41,9 @@ namespace Badie.Rules
         public static readonly string[] RatingName = { "Smash", "Speed", "Stamina", "Control", "Reaction", "Deception", "Jump" };
 
         /// <summary>三种打法都会了以后，每隔几分教一样：键盘和鼠标的说法、手指的说法。第三、四条讲跳杀，弹跳没练够的人先不教</summary>
+        /// <summary>选了“斜着滑”的人，第一条换成这个</summary>
+        public const string SlideTip = "Slide toward a side and the shuttle goes there.";
+
         public static readonly Pair[] Tips =
         {
             new Pair("Hold A or D to send it to a side. W goes deep, S goes short.", "Left thumb on the small court picks the spot. Right thumb hits."),

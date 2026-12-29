@@ -95,12 +95,13 @@ namespace Badie.Editor
         }
 
         /// <summary>照着步骤点。一步一行：
-        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| say（把界面上的字都打出来）</summary>
+        /// wait 秒 | shot 名字 | tap 英文原文 | press x,y | drag x,y x,y | auto 秒（自己打）| until over（打完）| until page（出成绩单，中间不画）| learn jump（新手关走到这一步、停住等人的时候）| say（把界面上的字都打出来）</summary>
         sealed class Driver : MonoBehaviour
         {
             readonly Queue<string> steps = new();
             float left;
             bool auto, untilOver, untilPage;
+            Step? lesson;
             int frame;
             readonly Robot robot = new();
             Camera eye;
@@ -120,6 +121,16 @@ namespace Badie.Editor
             {
                 frame++;
                 if (frame < 3) return;
+                if (lesson is { } to)
+                {
+                    // 新手关：走到这一步、画面停住，再等卡片滑到位
+                    var c = App.App.One.Bout?.Course;
+                    if (c == null || (c.Step == to && (App.App.One.Stage.Speed == 0 || to == Step.Serve)))
+                    {
+                        if (c == null) Debug.Log("BADIE 出错 没有这一步 " + to);
+                        (lesson, auto, left) = (null, false, 0.45f);
+                    }
+                }
                 if (auto) robot.Play(App.App.Step);
                 if (left > 0)
                 {
@@ -151,6 +162,10 @@ namespace Badie.Editor
                         (left, auto, untilOver, untilPage) = (600, true, true, rest == "page");
                         // 等打完的时候不用画，快几倍
                         eye.enabled = false;
+                        break;
+                    case "learn":
+                        lesson = (Step)Enum.Parse(typeof(Step), rest, true);
+                        (left, auto) = (120, true);
                         break;
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
                     case "tap":

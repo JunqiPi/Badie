@@ -17,7 +17,7 @@ namespace Badie.Scene
         /// <summary>一共多少秒</summary>
         public static float Long(CutKind k) => k switch { CutKind.Smash => 0.85f, CutKind.Save => 0.75f, _ => 1.4f };
         /// <summary>中心离屏幕中线多高、半个带子多宽（都按屏幕高算）、从屏幕边往里伸多少（按屏幕宽算）。界面上的字也按这个摆</summary>
-        public static (float up, float half, float reach) Place(CutShape s) => s switch { CutShape.Wide => (0.19f, 0.098f, 0.25f), CutShape.Tall => (0.272f, 0.054f, 0.54f), _ => (0.085f, 0.1f, 0.22f) };
+        public static (float up, float half, float reach) Place(CutShape s) => s switch { CutShape.Wide => (0.19f, 0.098f, 0.28f), CutShape.Tall => (0.272f, 0.054f, 0.62f), _ => (0.085f, 0.1f, 0.26f) };
         const float Enter = 0.1f, Leave = 0.14f;
         /// <summary>照相时人放的层：别的东西都不进画面</summary>
         const int Alone = 10;

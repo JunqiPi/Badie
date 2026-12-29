@@ -287,6 +287,26 @@ namespace Badie.Rules
         public bool Online, First;
     }
 
+    /// <summary>新手关里教练打的一拍</summary>
+    public struct Feed
+    {
+        public Intent Intent;
+        public double Aim;
+        /// <summary>想落到哪（接球的人的坐标）；不写就照平常的打</summary>
+        public Spot? Target;
+        /// <summary>发球：−1 近、0 平常、1 深</summary>
+        public double Deep;
+    }
+
+    /// <summary>新手关：不算分，球照单子喂到你手里（Course.cs）</summary>
+    public interface ICoach
+    {
+        /// <summary>这一球谁发</summary>
+        int Serves { get; }
+        /// <summary>at：教练要在哪碰球；发球是 null。不给 = 这个球不接</summary>
+        Feed? Feed(Vec? at);
+    }
+
     /// <summary>三种打法各会打出什么球</summary>
     public struct Choices
     {
@@ -481,6 +501,8 @@ namespace Badie.Rules
         public bool Tumbling;
         /// <summary>对面是真人</summary>
         public readonly bool Online;
+        /// <summary>新手关：对面是教练</summary>
+        public ICoach Coach;
         /// <summary>还没发出去的话。发完要清空</summary>
         public readonly List<Wire> Wires = new List<Wire>(16);
         /// <summary>一来一回的网络时间，秒：藏在自己的球飞过去的那段里</summary>
@@ -759,6 +781,9 @@ namespace Badie.Rules
             }
         }
 
+        /// <summary>真的停得住：架着拍子等一下，球还在够得到的地方</summary>
+        public bool Lingers => CanPause && Linger(Me.Body, Flight, Since, Me.Contact.Value) != null;
+
         /// <summary>现在三种打法各会打出什么球；不该你打就是 null</summary>
         public Choices? Choices
         {
@@ -904,7 +929,13 @@ namespace Badie.Rules
                 if (Wait <= 0 && Auto(Server) && Serving == null)
                 {
                     var server = Who(Server);
+                    var ask = Coach?.Feed(null);
                     var high = random() < (server.Skill.Sense > 0.5 ? 0.3 : 0.72);
+                    if (ask is Feed feed)
+                    {
+                        Serving = new Serving { High = feed.Intent != Intent.Soft, Aim = feed.Aim, Deep = feed.Deep, Quality = 1, At = Clock + ServeSwing };
+                        return;
+                    }
                     var aim = random() * 2 - 1;
                     Serving = new Serving { High = high, Aim = aim, Quality = Clamp(server.Skill.Touch + 0.1, 0, 1), At = Clock + ServeSwing };
                 }
@@ -1338,7 +1369,7 @@ namespace Badie.Rules
             f.Leap = 0;
             // 守在网前、拍子举着：平着过来的球跳起来截
             var near = f.Body.D < 3.35;
-            f.Cut = !near ? 0 : auto ? (f.Last == Intent.Soft && random() < 0.15 + 0.55 * skill.Reads ? 0.3 : 0) : f.Wish is Spot wish && wish.D < 2.75 ? 0.42 : 0;
+            f.Cut = !near || (auto && Coach != null) ? 0 : auto ? (f.Last == Intent.Soft && random() < 0.15 + 0.55 * skill.Reads ? 0.3 : 0) : f.Wish is Spot wish && wish.D < 2.75 ? 0.42 : 0;
             // 差得不远：最后一步跨到底就够到了，不用扑
             var wide = false;
             f.Contact = null;
@@ -1415,7 +1446,7 @@ namespace Badie.Rules
                 f.Dive = false;
             }
             // 电脑要不要跳：跳得好的人常跳，五级以下基本不跳，腿软了也不跳
-            if (auto && f.Contact is Contact high && !f.Dive && f.Cut == 0)
+            if (auto && Coach == null && f.Contact is Contact high && !f.Dive && f.Cut == 0)
             {
                 var spring = SpringOf(skill.Jump);
                 var like = f.Taste.JumpSmash ?? 1;
@@ -1441,7 +1472,7 @@ namespace Badie.Rules
             {
                 thinking = true;
                 ListOptions(f, c2);
-                leave = Leaves(f);
+                leave = Coach == null && Leaves(f);
             }
         }
 
@@ -1520,6 +1551,12 @@ namespace Badie.Rules
         void Think(Fighter f)
         {
             if (!thinking || !(f.Contact is Contact c) || f.Swing != null || leave) return;
+            if (Coach != null)
+            {
+                if (Since < c.T - 0.16 || !(Coach.Feed(c.P) is Feed ask)) return;
+                f.Swing = new Swing { Intent = ask.Intent, Aim = ask.Aim, Target = ask.Target, Quality = 1, T = c.T, Flat = 0 };
+                return;
+            }
             if (weighed < listed)
             {
                 ref var next = ref list[weighed++];
@@ -1719,13 +1756,17 @@ namespace Badie.Rules
 
         void Point(int to, bool good, Reason? said)
         {
-            if (to == 1) mine++;
-            else theirs++;
+            if (Coach == null)
+            {
+                if (to == 1) mine++;
+                else theirs++;
+            }
             var reason = said ?? Why(Shots, to, good, settled, Me, Foe);
             if (Online && said == null) Wires.Add(new Wire { K = WireKind.Point, Mine = to == 1, Reason = reason, Score = mine, Other = theirs });
             Server = to;
             Phase = Phase.Dead;
-            Wait = 3;
+            // 练习：捡起来接着来，不看回放
+            Wait = Coach != null ? 1.1 : 3;
             Me.Swing = Foe.Swing = null;
             Me.Hold = Foe.Hold = false;
             events.Add(new GameEvent { Kind = EventKind.Point, Side = to, Reason = reason, Shots = Shots });
@@ -1757,8 +1798,10 @@ namespace Badie.Rules
             }
             // 21 分制打到 11 分，照规则歇一分钟
             var pause = Target >= 21 && Math.Max(mine, theirs) == 11 && Server == (mine > theirs ? 1 : -1) && Math.Min(mine, theirs) < 11;
-            Rest(ref Me.Body, pause ? 2.5 : 1);
-            Rest(ref Foe.Body, pause ? 2.5 : 1);
+            var part = pause ? 2.5 : Coach != null ? 9 : 1;
+            Rest(ref Me.Body, part);
+            Rest(ref Foe.Body, part);
+            if (Coach != null) Server = Coach.Serves;
             SetUp();
         }
 

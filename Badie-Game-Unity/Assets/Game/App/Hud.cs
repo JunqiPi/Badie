@@ -21,6 +21,10 @@ namespace Badie.App
         readonly Line mine, theirs;
         readonly VisualElement board = Ui.Column(), calls = new(), note = new(), cutText = new(), plate = new(), wipe = new();
         readonly Slab ring, stand, rerun, skip;
+        /// <summary>新手关：进度条占比分的位置，“跳过”在菜单旁边</summary>
+        readonly DrillBar course = new();
+        public readonly Slab Leave;
+        DrillCard card;
         public readonly VisualElement Pad = new();
         public readonly VisualElement Leap = new();
         public readonly Slab Menu;
@@ -31,7 +35,7 @@ namespace Badie.App
         bool lying;
         Vector2 size;
 
-        public Hud(Action menu, Action onSkip)
+        public Hud(Action menu, Action onSkip, Action leave)
         {
             pickingMode = PickingMode.Ignore;
             this.Pin(0, 0, 0, 0);
@@ -61,6 +65,11 @@ namespace Badie.App
                 }
             })).Press(menu);
             inside.Add(Menu.Pin(right: 4, top: 0));
+            inside.Add(course.Pin(0, 0));
+            Leave = new Slab(Tone.White, 2, 3).Size(null, 44).Pad(18, 0).With(Ui.Word("", 16)).Press(leave);
+            inside.Add(Leave.Pin(right: 58, top: 0));
+            course.Show(false);
+            Leave.Show(false);
 
             Pad.pickingMode = Leap.pickingMode = PickingMode.Ignore;
             Pad.generateVisualContent += PaintPad;
@@ -98,7 +107,7 @@ namespace Badie.App
         {
             ((Label)teachPad[0]).text = Say("Touch where it should land");
             ((Label)rerun[0]).text = Say("Replay");
-            ((Label)skip[0]).text = Say("Skip");
+            ((Label)skip[0]).text = ((Label)Leave[0]).text = Say("Skip");
             Leap.Clear();
             Leap.Add(Ui.Word(Say("Take off"), 17));
         }
@@ -113,9 +122,67 @@ namespace Badie.App
             teachPad.Pin(w + 12, bottom: h / 2 - 16);
             var j = lying ? 84f : 92f;
             Leap.Size(j, j).Pin(right: 6, bottom: 18);
-            note.Pin(lying ? 120 : 0, right: lying ? 110 : 0, bottom: lying ? 4 : h + 26);
+            Seat();
             calls.Pin(0, size.y * (lying ? 0.09f : 0.2f), 0);
             calls.style.alignItems = Align.Center;
+        }
+
+        /// <summary>底下那句话放哪。横着拿的新手关：卡片靠左，别挡着人；小球场在左边的时候就去右边</summary>
+        void Seat(Step? step = null)
+        {
+            var h = lying ? 118f : 134f;
+            var pad = step is null or Step.Spot or Step.Jump;
+            if (!lying) note.Pin(0, right: 0, bottom: pad ? h + 26 : 22);
+            else if (step is null or Step.Pick or Step.End) note.Pin(120, right: 110, bottom: 4);
+            else note.Pin(step == Step.Spot ? 120 : 0, right: step == Step.Jump ? 110 : 0, bottom: 4);
+            note.style.alignItems = !lying || step is null or Step.Pick or Step.End ? Align.Center : step == Step.Spot ? Align.FlexEnd : Align.FlexStart;
+        }
+
+        // ———— 新手关
+
+        public void Teaching(bool on)
+        {
+            board.Show(!on);
+            course.Show(on);
+            Leave.Show(on);
+            Seat();
+        }
+        public void Drill(in Drill d)
+        {
+            course.Set(d);
+            var now = d;
+            if (d.Move == Move.Serve)
+            {
+                Seat(d.Step);
+                Serving();
+                return;
+            }
+            Note($"drill {d.Step} {d.Move} {d.Stroke} {d.Held}", () =>
+            {
+                Seat(now.Step);
+                return card = new DrillCard(now, lying ? 210 : Mathf.Min(262, size.x - 190));
+            });
+            card?.Got(d.Got);
+        }
+        public void Nudge() => card?.Nudge();
+        public void Pick(in Drill d, Action<Steer> on)
+        {
+            course.Set(d);
+            Note("pick", () =>
+            {
+                Seat(Step.Pick);
+                return Steers.Pick(lying ? 440 : Mathf.Min(380, size.x - 30), on);
+            });
+        }
+        public void Learned(in Drill d, string name, Action play, Action again)
+        {
+            course.Set(d);
+            Leave.Show(false);
+            Note("learned", () =>
+            {
+                Seat(Step.End);
+                return Steers.End(lying ? 420 : Mathf.Min(380, size.x - 30), name, play, again);
+            });
         }
 
         // ———— 比分
@@ -222,14 +289,22 @@ namespace Badie.App
         {
             cutText.Clear();
             CutMine = mine;
-            var (at, wide, font) = shape switch { CutShape.Tall => (0.228f, 0.54f, size.x * 0.07f), CutShape.Flat => (0.415f, 0.22f, size.x * 0.033f), _ => (0.31f, 0.25f, size.x * 0.035f) };
+            var (at, wide, font) = shape switch { CutShape.Tall => (0.228f, 0.62f, size.x * 0.07f), CutShape.Flat => (0.415f, 0.26f, size.x * 0.033f), _ => (0.31f, 0.28f, size.x * 0.035f) };
             font = Mathf.Max(22, font);
             cutText.Pin(mine ? (float?)null : 0, size.y * at - 60, mine ? 0 : (float?)null).Size(size.x * wide, 120);
             cutText.style.justifyContent = Justify.Center;
             cutText.style.alignItems = mine ? Align.FlexStart : Align.FlexEnd;
             cutText.Pad(9, 0);
             cutText.style.rotate = new Rotate(mine ? -8 : 8);
-            var big = new Big(font, Tone.Cream, 0.1f) { Text = title };
+            // 字只占色带的前一半，后一半是脸：太长就一个词一行，再长就缩小
+            var half = size.x * wide * 0.5f;
+            var lines = Width(title) * font > half ? title.Split(' ') : new[] { title };
+            var longest = 0f;
+            foreach (var x in lines) longest = Mathf.Max(longest, Width(x));
+            var face = Mathf.Min(lines.Length > 1 ? font * 0.86f : font, half / Mathf.Max(1, longest));
+            var big = Ui.Column();
+            big.style.alignItems = mine ? Align.FlexStart : Align.FlexEnd;
+            foreach (var x in lines) big.Add(new Big(face, Tone.Cream, 0.1f) { Text = x }.Gap(top: big.childCount > 0 ? face * -0.42f : 0));
             cutMore = Ui.Word(more, Mathf.Max(13, font * 0.5f));
             cutMoreBox = new Slab(Tone.Cream, 0).Pad(10, 1).Gap(top: 2).With(cutMore);
             cutMoreBox.Show(more != "");
@@ -259,6 +334,7 @@ namespace Badie.App
             if (said == key) return;
             said = key;
             note.Clear();
+            card = null;
             if (key == "") return;
             var e = make();
             // 外面包一层：窄的手机上放不下就整个缩小一点
@@ -488,6 +564,8 @@ namespace Badie.App
         {
             board.Show(on);
             Menu.Show(on);
+            course.Show(false);
+            Leave.Show(false);
             if (on) return;
             Pad.Show(false);
             Leap.Show(false);
@@ -497,6 +575,7 @@ namespace Badie.App
         public void Fresh()
         {
             mine.Shown = theirs.Shown = -1;
+            Seat();
             mine.Legs = theirs.Legs = mine.Late = theirs.Late = 1;
             Nothing();
             Quiet();

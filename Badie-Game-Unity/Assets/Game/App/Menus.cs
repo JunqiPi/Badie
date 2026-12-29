@@ -387,26 +387,37 @@ namespace Badie.App
                 Switch(Say("Sound"), !Save.Muted, () => Save.Muted = !Save.Muted),
                 Switch(Say("Vibration"), !Save.Still, () => Save.Still = !Save.Still),
                 Switch(Say("See through your own eyes"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
+            // 怎么选落点：三选一
+            var steer = new Slab(Tone.White, 2, 0).Size(null, 50).Pad(20, 0).Gap(top: 4).With(Ui.Word(Say("Aim with"), 17).Grow());
+            foreach (var (way, name) in Steers.All)
+                steer.Add(new Slab(Save.Steer == way ? Tone.Lime : Tone.Pale, 2).Size(null, 30).Pad(12, 0).Gap(way == Steer.Slide ? 0 : -1).With(Ui.Word(Say(name), 14)).Press(() =>
+                {
+                    Save.Steer = way;
+                    Save.Keep();
+                    app.Go(new Options(app, playing), false);
+                }));
+            switches.Add(steer);
             // 怎么打
             var how = new Slab(Tone.Cream, 2, 0).Pad(24, 10).Gap(top: 4);
             how.style.flexDirection = FlexDirection.Column;
             how.style.alignItems = Align.Stretch;
             foreach (var (way, text) in new[] { (Intent.Deep, "Clear or lift"), (Intent.Attack, "Smash, push or net kill"), (Intent.Soft, "Drop, net shot or block") })
-                how.Add(Ui.Row(new Gesture(way, 30).Gap(0, 3, 10, 3), Ui.Word(Gesture.Say(way), 14).Size(76), Ui.Text(Say(text), 14, Tone.Soft).Grow()));
+                how.Add(Ui.Row(new Gesture(way, 30).Gap(0, 3, 10, 3), Ui.Word(Gesture.Say(way), 14).Size(86), Ui.Text(Say(text), 14, Tone.Soft).Grow()));
             var on_ = playing ? Main(Say("Keep playing"), "play", () => app.Pause(false), 24) : null;
             var off = Plain(playing ? Say("Leave the game") : Say("Back"), () =>
             {
                 if (playing) app.Leave();
                 else app.Go(new Home(app));
-            }).Gap(top: 12, right: 4);
+            }).Grow();
+            var foot = Ui.Row(off, Plain(Say("How to play"), app.Learn).Grow().Gap(4)).Gap(top: 12, right: 4);
             VisualElement box;
             if (Lying)
             {
                 // 横着拿：左边开关，右边怎么打和按钮
-                box = Ui.Row(Ui.Column(title, switches.Gap(top: 6)).Size(320), Ui.Column(on_?.Gap(bottom: 8, right: 5), how, off).Size(340).Gap(left: 16));
+                box = Ui.Row(Ui.Column(title, switches.Gap(top: 6)).Size(320), Ui.Column(on_?.Gap(bottom: 8, right: 5), how, foot).Size(340).Gap(left: 16));
                 box.style.alignItems = Align.FlexEnd;
             }
-            else box = Ui.Column(title, on_?.Gap(top: 10, right: 5), switches.Gap(top: 10), how, off).Size(Mathf.Min(360, app.Size.x - 40));
+            else box = Ui.Column(title, on_?.Gap(top: 10, right: 5), switches.Gap(top: 10), how, foot).Size(Mathf.Min(360, app.Size.x - 40));
             Add(box);
             var i = 0;
             foreach (var e in box.Children()) e.Slide(i % 2 == 0 ? -70 : 70, 0, 0.3f, 0.03f * i++);

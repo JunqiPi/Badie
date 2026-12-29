@@ -55,6 +55,8 @@ namespace Badie.App
     {
         /// <summary>往右倒多少：高的几分之几</summary>
         public const float Slope = 0.16f;
+        /// <summary>很高的一块要倒得少一点，不然字会压到斜边上</summary>
+        public float Tilt = Slope;
         Color fill;
         public Color Fill
         {
@@ -128,7 +130,7 @@ namespace Badie.App
         {
             var (w, h) = (layout.width, layout.height);
             if (w <= 0 || h <= 0 || float.IsNaN(w)) return;
-            var lean = h * Slope;
+            var lean = h * Tilt;
             var p = c.painter2D;
             void Quad(Vector2 o)
             {

@@ -9,6 +9,7 @@
 import { type Body, base, move, newBody, timeTo } from '../../web/src/game/body.ts';
 import { cloneOf, EVEN, type Habit, HabitLog, strengthOf } from '../../web/src/game/clone.ts';
 import { BACK_NAMES, BACKS, BODY, BODY_GROUPS, BUILDS, FRONT_NAMES, FRONTS, hairOf, hairs, pack, shuffle, shuffleBody, STREAKS, unpack, withBand, withBuild, withHair } from '../../web/src/game/features.ts';
+import { Course, pupil, teacher } from '../../web/src/game/course.ts';
 import { aimOf, padAim, standAt } from '../../web/src/game/input.ts';
 import { earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../../web/src/game/kit.ts';
 import { type Ack, Line, type Sent } from '../../web/src/game/line.ts';
@@ -514,9 +515,52 @@ export function self() {
   return { kind: 'self', states: games.map((g) => g[0]), beats: games.map((g) => g[1]) };
 }
 
+/** 新手关：照着卡片做的新手，做到学完。clumsy = 每样第一次都做成别的 */
+function learn(seed: number, touch: boolean, clumsy: boolean) {
+  const m = new Match(teacher(OPPONENTS[seed % 5]), { random: seeded(seed), human: pupil(humanSkill(ratingsOf(OUTFIT, {}), 'you')) });
+  const c = new Course(m, touch);
+  m.coach = c;
+  let [h, frames, slip] = [1, 0, clumsy];
+  const steps: number[] = [0];
+  for (; frames < 60 * 300 && c.step !== 'end'; frames++) {
+    const speed = c.speed();
+    m.step((1 / 60) * speed);
+    for (const e of m.take()) c.take(e);
+    h = print(h, m);
+    if (steps.at(-1) !== c.at) {
+      steps.push(c.at);
+      slip = clumsy;
+    }
+    if (c.step === 'pick' && speed === 0) c.next();
+    if (speed === 0 && m.hitter === 1 && c.move === 'stand') {
+      m.place(standAt({ x: 0, y: 1 }));
+      c.moved({ x: 0, y: 1 });
+    }
+    const ready = m.phase === 'ready' && m.server === 1 && m.wait <= 0 && !m.serving;
+    const waiting = m.phase === 'rally' && m.hitter === -1 && !m.me.swing && m.due !== null;
+    if (!ready && !(waiting && (m.due! < 0.07 || speed === 0))) continue;
+    const go = (intent: Intent, x = 0, y = 0, spot = false) => {
+      const target = m.phase === 'rally' && m.choices ? spotOf(m.choices[intent], x, y) : undefined;
+      if (m.press(intent, x, false, 0, target, 0.45, y)) c.swung(x, spot);
+    };
+    if (slip && !ready) {
+      slip = false;
+      go(c.move === 'tap' ? 'deep' : 'soft');
+    } else if (ready || c.move === 'tap') go('soft');
+    else if (c.move === 'down') go('attack');
+    else if (c.move === 'left' || c.move === 'right') go('deep', c.move === 'left' ? -1 : 1);
+    else if (c.move === 'spot') go('deep', padAim(0.8, 0.2).x, padAim(0.8, 0.2).y, true);
+    else if (c.move === 'hold') m.pause();
+    else if (c.move === 'jump') m.jump();
+    else go('deep');
+  }
+  return { seed, touch, clumsy, frames, steps, print: h >>> 0 };
+}
+
 export function* everything(small: boolean): Generator<object> {
   yield units(small);
   yield self();
+  yield { kind: 'learn', runs: Array.from({ length: small ? 8 : 60 }, (_, i) => learn(i + 1, i % 2 === 0, i % 4 > 1)) };
   yield lines(small);
   for (const s of setups(small)) {
     if ('pair' in s) yield* pair(...s.pair, s.loss, s.slow);

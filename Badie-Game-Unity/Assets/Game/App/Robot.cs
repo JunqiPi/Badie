@@ -59,6 +59,68 @@ namespace Badie.App
 
         float Luck() => (luck = luck * 1664525 + 1013904223) / 4294967296f;
 
+        /// <summary>按住没松开的那根手指</summary>
+        int? down;
+        /// <summary>新手关：卡片上写什么就做什么</summary>
+        void Learn(Bout b, Vector2 mid)
+        {
+            var (app, m, c) = (App.One, b.Match, b.Course);
+            var stopped = app.Stage.Speed == 0;
+            if (down is { } id && c.Move != Move.Hold)
+            {
+                app.Touches.Fake.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = mid });
+                down = null;
+            }
+            if (since < 0.6f) return;
+            if (c.Step is Step.Pick or Step.End)
+            {
+                // 停一会儿，看得清
+                if (!stopped || since < 2.5f) return;
+                since = 0;
+                if (c.Step == Step.Pick) Tap("Keep both");
+                else Tap("Play {name}");
+                return;
+            }
+            if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null)
+            {
+                since = 0;
+                Swipe(mid, mid);
+                return;
+            }
+            if (m.Phase != Phase.Rally) return;
+            if (m.Hitter == 1)
+            {
+                if (c.Move != Move.Stand || !stopped) return;
+                since = 0;
+                Swipe(mid, mid - new Vector2(0, 70));
+                return;
+            }
+            if (m.Me.Swing != null || !(stopped || m.Due < 0.05)) return;
+            var pad = app.Hud.Pad.worldBound;
+            var leap = app.Hud.Leap.worldBound.center;
+            if (c.Move == Move.Hold)
+            {
+                if (down != null) return;
+                down = finger++;
+                app.Touches.Fake.Enqueue(new Touches.Finger { Id = down.Value, Phase = TouchPhase.Began, At = mid });
+                return;
+            }
+            since = 0;
+            switch (c.Move)
+            {
+                case Move.Tap: Swipe(mid, mid); break;
+                case Move.Down: Swipe(mid, mid + new Vector2(0, 70)); break;
+                case Move.Left: Swipe(mid, mid + new Vector2(-55, -60)); break;
+                case Move.Right: Swipe(mid, mid + new Vector2(55, -60)); break;
+                case Move.Jump: Swipe(leap, leap); break;
+                case Move.Spot:
+                    Swipe(pad.position + pad.size * new Vector2(0.82f, 0.2f), pad.center + new Vector2(pad.width * 0.3f, -pad.height * 0.3f));
+                    Swipe(mid, mid - new Vector2(0, 70));
+                    break;
+                default: Swipe(mid, mid - new Vector2(0, 70)); break;
+            }
+        }
+
         /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳。每帧叫一次</summary>
         public void Play(float dt)
         {
@@ -67,6 +129,11 @@ namespace Badie.App
             var m = b.Match;
             var mid = app.Size * 0.5f;
             since += dt;
+            if (b.Course != null)
+            {
+                Learn(b, mid);
+                return;
+            }
             if (m.Phase == Phase.Ready && m.Server == 1 && m.Wait <= 0 && m.Serving == null && since > 1.2f)
             {
                 since = 0;
@@ -89,7 +156,7 @@ namespace Badie.App
             PlayerPrefs.DeleteKey(slot);
             if (string.IsNullOrEmpty(have)) return;
             var n = Array.ConvertAll(have.Split(','), s => int.Parse(s, CultureInfo.InvariantCulture));
-            var save = new Save(slot) { Points = n[0], Taught = true, Aimed = 9, Tips = 99 };
+            var save = new Save(slot) { Points = n[0], Taught = true, Drilled = true, Aimed = 9, Tips = 99 };
             for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
             (save.Progress.Smash, save.Progress.Rally) = (214, 9);
             if (n.Length > 2) save.Target = n[2];
