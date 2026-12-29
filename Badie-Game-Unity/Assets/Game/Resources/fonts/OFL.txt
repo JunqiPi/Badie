@@ -1,4 +1,7 @@
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+zh-Hans, zh-Hant, ja, ko: subsets of Noto Sans SC, TC, JP, KR, (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+th: subset of Noto Sans Thai, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+hi: subset of Noto Sans Devanagari, Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

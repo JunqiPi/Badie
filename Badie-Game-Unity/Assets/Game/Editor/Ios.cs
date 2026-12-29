@@ -11,7 +11,7 @@ namespace Badie.Editor
 {
     /// <summary>
     /// 导出 Xcode 工程。Windows 上就能导，编译要拿到 Mac 上（.github/workflows/ios-game.yml）。
-    /// -buildTarget iOS -executeMethod Badie.Editor.Ios.Build -to 文件夹 -sdk simulator|device -drill（自动点、自动打的测试包，见 Drill.cs） -id 包名
+    /// -buildTarget iOS -executeMethod Badie.Editor.Ios.Build -to 文件夹 -sdk simulator|device -pilot（自动点、自动打的测试包，见 Pilot.cs） -id 包名
     /// 设置全写在这里，不靠编辑器里点：打完 ProjectSettings 不用提交
     /// </summary>
     public static class Ios
@@ -42,7 +42,7 @@ namespace Badie.Editor
             PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
             var options = new BuildPlayerOptions { scenes = new[] { "Assets/Game/Main.unity" }, locationPathName = to, target = BuildTarget.iOS, options = BuildOptions.None };
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-drill") >= 0) options.extraScriptingDefines = new[] { "BADIE_DRILL" };
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-pilot") >= 0) options.extraScriptingDefines = new[] { "BADIE_PILOT" };
             var report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"BADIE iOS 导出 {report.summary.result} {report.summary.totalSize / 1e6:0} MB {report.summary.totalErrors} 个错");
             if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);

@@ -17,10 +17,12 @@ namespace Badie.App
         public static Color Cloth(string hex) => Of(hex == "#17140f" ? "#2b2733" : hex);
     }
 
-    /// <summary>字：英文和数字用 Nunito，别的文字用系统里最粗的那一档</summary>
+    /// <summary>字：英文和数字用 Nunito，别的文字用带着的 Noto（Tools/fonts.mjs 挑出来的），带着的里面没有的才找系统的</summary>
     public static class Type
     {
-        static FontAsset black, bold;
+        static FontAsset black, bold, own;
+        /// <summary>这种语言带着的字体；英文、印尼语、马来语、越南语没有，Nunito 就够</summary>
+        public static Font Own => Resources.Load<Font>("fonts/" + T.Language);
         public static FontAsset Black => black ? black : black = Make("fonts/Nunito-Black");
         public static FontAsset Bold => bold ? bold : bold = Make("fonts/Nunito-Bold");
 
@@ -28,6 +30,9 @@ namespace Badie.App
         {
             var a = FontAsset.CreateFontAsset(Resources.Load<Font>(name), 72, 12, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
             a.fallbackFontAssetTable = new List<FontAsset>();
+            // 不能只靠系统的：iOS 18 起 Unity 找不到苹方，简体中文会缺字
+            if (!own && Own is { } font && font) own = FontAsset.CreateFontAsset(font, 72, 12, GlyphRenderMode.SDFAA, 2048, 2048, AtlasPopulationMode.Dynamic, true);
+            if (own) a.fallbackFontAssetTable.Add(own);
             // 苹果手机上的在前，后面几个给 Windows 上测试用
             (string family, string style)[] zh = { ("PingFang SC", "Semibold"), ("Microsoft YaHei", "Bold") }, tw = { ("PingFang TC", "Semibold"), ("Microsoft JhengHei", "Bold") }, ja = { ("Hiragino Sans", "W7"), ("Yu Gothic", "Bold") },
                 ko = { ("Apple SD Gothic Neo", "Bold"), ("Malgun Gothic", "Bold") }, th = { ("Thonburi", "Bold"), ("Leelawadee UI", "Bold") }, hi = { ("Kohinoor Devanagari", "Semibold"), ("Nirmala UI", "Bold") };
@@ -44,7 +49,7 @@ namespace Badie.App
         }
 
         /// <summary>换了语言：汉字用哪国的写法要重新挑</summary>
-        public static void Forget() => black = bold = null;
+        public static void Forget() => black = bold = own = null;
     }
 
     /// <summary>

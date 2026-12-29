@@ -8,20 +8,24 @@ namespace Badie.Scene
     /// <summary>衣服、大屏、横幅上的字：让字体把字形排好，显卡画一遍，再读回来盖到画布上。换人、换分的时候才画，不是每帧</summary>
     public sealed class Lettering : ITextPainter, IDisposable
     {
-        readonly Font font;
+        /// <summary>球员名、城市名不是英文的时候用它画。不设就靠系统的字体，iPhone 上简体中文会缺字</summary>
+        public static Font Local;
+        readonly Font latin;
         readonly Material ink;
         Texture2D page;
         byte[] cover = Array.Empty<byte>();
 
         public Lettering(Font font)
         {
-            this.font = font;
+            latin = font;
             ink = new Material(Shader.Find("Badie/Glyph")) { hideFlags = HideFlags.DontSave };
         }
 
         public void Paint(Canvas canvas, in TextCall call)
         {
             if (string.IsNullOrEmpty(call.Text)) return;
+            var font = latin;
+            if (Local) foreach (var c in call.Text) if (c > '\u02af' && Local.HasCharacter(c)) font = Local;
             var size = Mathf.Max(1, Mathf.RoundToInt((float)call.Size));
             font.RequestCharactersInTexture(call.Text, size, FontStyle.Normal);
             var wide = 0f;

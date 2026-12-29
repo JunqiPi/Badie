@@ -1,4 +1,4 @@
-#if UNITY_EDITOR || BADIE_DRILL
+#if UNITY_EDITOR || BADIE_PILOT
 using System;
 using System.Globalization;
 using Badie.Rules;
@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 
 namespace Badie.App
 {
-    /// <summary>测试时替人点、替人打球。编辑器里的 Shell.Drive 和手机上的 Drill 共用；正式包里没有这个文件</summary>
+    /// <summary>测试时替人点、替人打球。编辑器里的 Shell.Drive 和手机上的 Pilot 共用；正式包里没有这个文件</summary>
     public sealed class Robot
     {
         int finger = 1, hits;

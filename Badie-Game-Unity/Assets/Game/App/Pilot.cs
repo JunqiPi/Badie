@@ -1,4 +1,4 @@
-#if BADIE_DRILL && !UNITY_EDITOR
+#if BADIE_PILOT && !UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -8,14 +8,15 @@ using UnityEngine;
 namespace Badie.App
 {
     /// <summary>
-    /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build 加了 -drill 的包里才有，正式包里一行都没有。步骤从环境变量读：
+    /// 在真的手机、模拟器里自己点、自己打。只有 Ios.Build 加了 -pilot 的包里才有，正式包里一行都没有。步骤从环境变量读：
     /// BADIE_DO = "wait 3; shot home; tap Play; until rally; auto 8; shot rally"，BADIE_SAVE = 几点,打赢到第几级,打到几分。
     /// shot 只说一声“该拍了”，画面放慢，等外面拍好、放一个 名字.done 到 Documents 里再往下走。
-    /// watch 秒 = 自己不动，记下真的手指点在哪、换到哪页、打到几拍（手指由 Tools/touch 的界面测试来点）。
+    /// watch 秒 = 自己不动，记下真的手指点在哪、换到哪页、打到几拍（手指由 Tools/touch 的界面测试来点），Documents 里有了 watch.done 就往下走。
     /// 每两秒记一次：平均、最慢一帧多少毫秒，声音最响多少
     /// </summary>
-    public sealed class Drill : MonoBehaviour
+    public sealed class Pilot : MonoBehaviour
     {
+        static bool Done(string what) => File.Exists(Path.Combine(Application.persistentDataPath, what + ".done"));
         static string Env(string name) => Environment.GetEnvironmentVariable(name) ?? "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -26,8 +27,9 @@ namespace Badie.App
                 if (type is LogType.Exception or LogType.Error or LogType.Assert) Debug.Log("BADIE 出错 " + text + "\n" + trace);
             };
             if (Env("BADIE_DO") == "") return;
-            Robot.Prepare("drill", Env("BADIE_SAVE"));
-            DontDestroyOnLoad(new GameObject("drill", typeof(Drill)));
+            Debug.Log($"BADIE 打开 {Time.realtimeSinceStartup:0.0} 秒：Unity 起来了");
+            Robot.Prepare("pilot", Env("BADIE_SAVE"));
+            DontDestroyOnLoad(new GameObject("pilot", typeof(Pilot)));
         }
 
         readonly Queue<string> steps = new();
@@ -43,6 +45,7 @@ namespace Badie.App
 
         void Start()
         {
+            Debug.Log($"BADIE 打开 {Time.realtimeSinceStartup:0.0} 秒：首页搭好了");
             foreach (var s in Env("BADIE_DO").Split(';')) if (s.Trim() != "") steps.Enqueue(s.Trim());
             Debug.Log($"BADIE 机器 {SystemInfo.deviceModel} iOS {SystemInfo.operatingSystem} {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsDeviceVersion} 上下反 {SystemInfo.graphicsUVStartsAtTop}");
             Debug.Log($"BADIE 屏幕 {Screen.width}x{Screen.height} {Screen.dpi}dpi {Screen.currentResolution.refreshRateRatio.value:0}Hz 安全区 {Screen.safeArea} 界面 {App.One.Size} 语言 {Application.systemLanguage}/{T.Language}");
@@ -80,7 +83,7 @@ namespace Badie.App
             if (auto) robot.Play(Time.unscaledDeltaTime);
             if (shot != null)
             {
-                if (!File.Exists(Path.Combine(Application.persistentDataPath, shot + ".done")) && (left -= Time.unscaledDeltaTime) > 0) return;
+                if (!Done(shot) && (left -= Time.unscaledDeltaTime) > 0) return;
                 shot = null;
                 App.Step = 0;
             }
@@ -107,13 +110,17 @@ namespace Badie.App
             {
                 case "wait": (left, auto) = (Seconds(), false); break;
                 case "auto": (left, auto) = (Seconds(), true); break;
-                case "watch": (left, auto, watching) = (Seconds(), false, true); break;
-                // 自己打，打到出现这个为止：rally 来回了几拍 | cut 杀球特写 | over 出了成绩单
+                case "watch":
+                    (left, auto, watching) = (Seconds(), false, true);
+                    until = () => Done("watch");
+                    break;
+                // 自己打，打到出现这个为止：taught 走完新手关 | rally 来回了几拍 | cut 杀球特写 | over 出了成绩单
                 case "until":
                     (left, auto) = (420, true);
                     var from = Time.unscaledTime;
                     until = rest switch
                     {
+                        "taught" => () => App.One.Bout is { Course: null },
                         "rally" => () => App.One.Bout is { Match: { Phase: Badie.Rules.Phase.Rally, Hitter: 1 } } && Time.unscaledTime - from > 3,
                         "cut" => () => App.One.Hud.Cutting,
                         "over" => () => App.One.Where == "Over",

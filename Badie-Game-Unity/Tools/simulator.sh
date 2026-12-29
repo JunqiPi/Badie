@@ -1,6 +1,6 @@
 #!/bin/bash
-# 在 iPhone 模拟器里把测试包（Ios.Build 加 -drill 导出的）跑起来，自己点、自己打，照着日志拍屏幕。只在 Mac 上用
-# simulator.sh 模拟器的号 日志名 几点,几级,几分 "步骤; 步骤" [启动参数…]    步骤见 Assets/Game/App/Drill.cs
+# 在 iPhone 模拟器里把测试包（Ios.Build 加 -pilot 导出的）跑起来，自己点、自己打，照着日志拍屏幕。只在 Mac 上用
+# simulator.sh 模拟器的号 日志名 几点,几级,几分 "步骤; 步骤" [启动参数…]    步骤见 Assets/Game/App/Pilot.cs
 set -u
 export LC_ALL=en_US.UTF-8
 phone=$1; name=$2; have=$3; steps=$4; shift 4
@@ -13,7 +13,7 @@ rm -f "$data"/Documents/*.done
 SIMCTL_CHILD_BADIE_DO="$steps" SIMCTL_CHILD_BADIE_SAVE="$have" xcrun simctl launch --console-pty "$phone" $game "$@" > "$log" 2>&1 &
 app=$!
 ok=0
-for _ in $(seq "${LONG:-600}"); do
+for _ in $(seq "${LONG:-900}"); do
   for shot in $(grep -a -o "BADIE 拍 [A-Za-z0-9-]*" "$log" | awk '{print $3}'); do
     [ -e "$data/Documents/$shot.done" ] && continue
     sleep 1 # 刚放慢，等这一帧真的到屏幕上
