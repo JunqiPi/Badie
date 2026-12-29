@@ -113,12 +113,7 @@ jobs:
             grep -a "BADIE 页\|BADIE 手指\|BADIE 我" out/touch.log | head -60
             grep -aq "BADIE 我打到第" out/touch.log || echo touch-swing >> bad
           else tail -20 out/touch-build.log; echo touch-build >> bad; fi
-          for l in zh-Hant ja ko th hi vi; do run $l 1240,4,5 "wait 5; shot home" -AppleLanguages "($l)"; done
-          # 平板：首页、比赛各一张
-          xcrun simctl shutdown "$PHONE"
-          PAD=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for k,v in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in k for x in v if x["name"].startswith("iPad Pro 13")]; print(d[-1]["udid"])')
-          xcrun simctl boot "$PAD" && xcrun simctl bootstatus "$PAD" -b | tail -1 && xcrun simctl install "$PAD" "$APP"
-          PHONE=$PAD; run pad 1240,4,5 "wait 6; shot home; tap Play {name}; wait 1; tap Play {name}; until rally; shot rally" -AppleLanguages "(zh-Hans)"
+          for l in zh-Hant ja ko th hi vi; do run $l 1240,4,5 "wait 3; turn portrait; wait 3; shot home" -AppleLanguages "($l)"; done
           [ ! -e bad ] || { echo "有问题的：$(tr '\n' ' ' < bad)"; exit 1; }
 
       - name: System log
@@ -127,6 +122,16 @@ jobs:
           xcrun simctl spawn "$PHONE" log show --last 25m --style compact --predicate 'senderImagePath CONTAINS "UnityFramework" OR (processImagePath CONTAINS "Containers/Bundle" AND (messageType == error OR messageType == fault))' > out/system.log 2>&1 || true
           cp ~/Library/Logs/DiagnosticReports/*.ips out/ 2>/dev/null || true
           grep -vE "^Timestamp" out/system.log | sed -E 's/^.{24}//' | cut -c1-200 | sort | uniq -c | sort -rn | head -30
+
+      # 平板：首页、比赛各一张。放在系统日志后面，手机关了就读不到日志了
+      - name: iPad
+        if: steps.get.outputs.have && matrix.on == 'simulator'
+        timeout-minutes: 10
+        run: |
+          xcrun simctl shutdown "$PHONE"
+          PAD=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=[x for k,v in sorted(json.load(sys.stdin)["devices"].items()) if "iOS" in k for x in v if x["name"].startswith("iPad Pro 13")]; print(d[-1]["udid"])')
+          xcrun simctl boot "$PAD" && xcrun simctl bootstatus "$PAD" -b | tail -1 && xcrun simctl install "$PAD" "$APP"
+          bash Badie-Game-Unity/Tools/simulator.sh "$PAD" pad 1240,4,5 "wait 6; shot home; tap Play {name}; wait 1; tap Play {name}; until rally; shot rally" -AppleLanguages "(zh-Hans)"
 
       - uses: actions/upload-artifact@v4
         if: always() && steps.get.outputs.have
