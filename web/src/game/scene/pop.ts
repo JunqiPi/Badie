@@ -191,7 +191,7 @@ export function palette(look: Look): Record<string, string> {
 }
 
 /** 定下画风的两个人：新玩家还没捏自己的时候是左边这位 */
-const GIRL: Look = {
+export const GIRL: Look = {
   skin: '#fdc0a5', hair: '#fd5f91', streak: 'tip:#fed9b8', cut: 'short', front: 'doll', back: 'horns', eye: '#eb3f6c', top: 'tee', bottom: 'bubble', lash: true,
   shirt: '#782973', trim: '#5c225c', shorts: '#fee7d3', shoes: '#fc4f90', accent: '#fc4f90', height: 1.775,
 };
