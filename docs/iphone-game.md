@@ -21,7 +21,7 @@
 |---|---|
 | `ios-game-store-register-1` | 注册包名，开苹果登录、关联域名、内购 |
 | `ios-game-store-text-1` | 10 种语言的名字、副标题、描述、关键词，分类，年龄分级，免费，除中国大陆外都上 |
-| `ios-game-store-points-1` | 三档点数：1,000 / 3,000 / 7,500 点，$1.99 / $4.99 / $9.99 |
+| `ios-game-store-points-1` | 三档点数：3,000 / 8,000 / 18,000 点，$1.99 / $4.99 / $9.99 |
 | `ios-game-store-shots-1` | 商店截图，10 种语言，iPhone 和 iPad 各 7 张 |
 | `ios-game-upload-1` | 编译、签名、上传构建（先导出真机工程：`Ios.Build -sdk device`，传到草稿 release `ios-game-build`） |
 | `ios-game-store-attach-1` | 等构建处理完，挂到 1.0.0 上，填审核信息 |

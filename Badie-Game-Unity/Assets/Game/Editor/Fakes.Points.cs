@@ -9,7 +9,7 @@ namespace Badie.Editor
     {
         static partial void Points()
         {
-            var packs = new Dictionary<string, int> { ["rsvp.badie.game.points.1000"] = 1000, ["rsvp.badie.game.points.3000"] = 3000, ["rsvp.badie.game.points.7500"] = 7500 };
+            var packs = new Dictionary<string, int> { ["rsvp.badie.game.points.1000"] = 3000, ["rsvp.badie.game.points.3000"] = 8000, ["rsvp.badie.game.points.7500"] = 18000 };
             On["game-apple"] = body =>
             {
                 if (body == null)

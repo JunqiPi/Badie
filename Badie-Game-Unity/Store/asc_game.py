@@ -30,8 +30,8 @@ BUNDLE, APP = "rsvp.badie.game", "com.badie.app"
 NAME, VERSION = "Badminton Together", "1.0.0"
 SITE = "https://badie.rsvp"
 SIZES = {"iphone": "APP_IPHONE_67", "ipad": "APP_IPAD_PRO_3GEN_129"}
-# 点数 → 美元，和网页的三档一样
-POINTS = {1000: "1.99", 3000: "4.99", 7500: "9.99"}
+# 编号里的代号 → 给几点、几美元，和 supabase/functions/game-apple/products.ts 一样
+POINTS = {1000: (3000, "1.99"), 3000: (8000, "4.99"), 7500: (18000, "9.99")}
 WORDS = {"en-US": ("{} points", "For players, gear and training."), "zh-Hans": ("{} 点", "用来换球员、装备和训练。"),
          "zh-Hant": ("{} 點", "用來換球員、裝備和訓練。"), "ja": ("{}ポイント", "選手、道具、練習に使えます。"),
          "ko": ("{}포인트", "선수, 장비, 훈련에 쓸 수 있어요."), "id": ("{} poin", "Untuk pemain, perlengkapan, dan latihan."),
@@ -190,9 +190,9 @@ def put(kind, path, attributes, **link):
 
 def points(app, picture):
     have = {p["attributes"]["productId"]: p["id"] for p in shots.everything(f"/apps/{app}/inAppPurchasesV2")}
-    for n, dollars in POINTS.items():
+    for code, (n, dollars) in POINTS.items():
         shots.refresh_token()
-        product = f"{BUNDLE}.points.{n}"
+        product = f"{BUNDLE}.points.{code}"
         id = have.get(product)
         if not id:
             id = v2("POST", "/inAppPurchases", {"data": {"type": "inAppPurchases", "attributes": {
@@ -200,10 +200,23 @@ def points(app, picture):
                 "reviewNote": "Tap the points balance in the lobby. Points buy players, gear and upgrades. They cannot be used for random draws."},
                 "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]["id"]
         links = {"inAppPurchaseV2": ("inAppPurchases", id)}
-        done = {w["attributes"]["locale"] for w in v2("GET", f"/inAppPurchases/{id}/inAppPurchaseLocalizations?limit=50")["data"]}
+        done = {w["attributes"]["locale"]: w["id"] for w in v2("GET", f"/inAppPurchases/{id}/inAppPurchaseLocalizations?limit=50")["data"]}
         for lang, (name, about) in WORDS.items():
-            if lang not in done:
+            if lang in done:
+                change("inAppPurchaseLocalizations", done[lang], {"name": name.format(f"{n:,}"), "description": about})
+            else:
                 one("inAppPurchaseLocalizations", {"locale": lang, "name": name.format(f"{n:,}"), "description": about}, **links)
+        if product in have:
+            # 已经建好的：价钱和国家不动，只换名字和审核截图
+            try:
+                old = v2("GET", f"/inAppPurchases/{id}/appStoreReviewScreenshot").get("data")
+            except asc.ApiError:
+                old = None
+            if old:
+                asc.api("DELETE", f"/inAppPurchaseAppStoreReviewScreenshots/{old['id']}")
+            put("inAppPurchaseAppStoreReviewScreenshots", picture, {}, **links)
+            print(f"  {n} 点 ${dollars}：名字和截图换好了")
+            continue
         price = next((p for p in v2("GET", f"/inAppPurchases/{id}/pricePoints?filter[territory]=USA&limit=8000")["data"]
                       if p["attributes"]["customerPrice"] == dollars), None)
         if not price:

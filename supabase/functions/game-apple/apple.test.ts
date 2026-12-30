@@ -159,8 +159,8 @@ Deno.test('证书：不是给 App Store 用的不收；签的时候已经过期�
 
 Deno.test('买：点数记给交易里写着的人，回答里带最新的存档', async () => {
   fresh();
-  assert.deepEqual(await buy(), [200, { state: 'paid', points: 1000, mine: true, save: { points: 1000 } }]);
-  assert.deepEqual(of('game_apple_paid'), [{ p_transaction: '2000000123456789', p_user: ME, p_points: 1000, p_amount: 199, p_currency: 'USD', p_sandbox: false }]);
+  assert.deepEqual(await buy(), [200, { state: 'paid', points: 3000, mine: true, save: { points: 1000 } }]);
+  assert.deepEqual(of('game_apple_paid'), [{ p_transaction: '2000000123456789', p_user: ME, p_points: 3000, p_amount: 199, p_currency: 'USD', p_sandbox: false }]);
   assert.equal(calls.find((c) => c.name === 'game_apple_paid')!.headers.get('Authorization'), 'Bearer service-jwt');
   assert.equal(calls.find((c) => c.name === 'game_open')!.headers.get('Authorization'), 'Bearer x', '存档用他自己的登录去读');
   assert.equal(of('game_apple_settle').length, 0);
@@ -171,10 +171,10 @@ Deno.test('买：点数记给交易里写着的人，回答里带最新的存档
 
 Deno.test('买的人和送来的人不一样：加给买的人，不把他的存档给别人看', async () => {
   fresh({ user: OTHER });
-  assert.deepEqual(await buy(), [200, { state: 'paid', points: 1000, mine: false, save: null }]);
+  assert.deepEqual(await buy(), [200, { state: 'paid', points: 3000, mine: false, save: null }]);
   assert.equal(of('game_apple_paid')[0].p_user, ME);
   fresh({ user: null });
-  assert.deepEqual(await buy({}, false), [200, { state: 'paid', points: 1000, mine: false, save: null }], '退出登录以后才报上来');
+  assert.deepEqual(await buy({}, false), [200, { state: 'paid', points: 3000, mine: false, save: null }], '退出登录以后才报上来');
   fresh({ user: null });
   assert.deepEqual(await buy({ appAccountToken: undefined }, false), [401, { message: 'not_signed_in' }], '没写给谁，又没登录');
   fresh();
@@ -260,7 +260,7 @@ Deno.test('断网、数据库忙：不说到了，手机过会儿再送', async 
   fresh({ answers: { game_apple_paid: [500, {}] } });
   assert.equal((await buy())[0], 502);
   fresh({ answers: { game_open: [0, null] } });
-  assert.deepEqual(await buy(), [200, { state: 'paid', points: 1000, mine: true, save: null }], '点数到了，只是存档没读到');
+  assert.deepEqual(await buy(), [200, { state: 'paid', points: 3000, mine: true, save: null }], '点数到了，只是存档没读到');
 });
 
 Deno.test('问价：卖哪几样；停卖时是空的；今天买满五次了会说', async () => {

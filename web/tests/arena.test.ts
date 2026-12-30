@@ -243,10 +243,10 @@ test('买点数：网页和服务器算的价钱一样；差多少买多少，�
     assert.ok(priceOf(n, PACKS) / n < (PACKS.at(-1)![1] / PACKS.at(-1)![0]) * 1.5, `${n}`);
   }
   for (const [p, c] of PACKS) assert.equal(priceOf(p, PACKS), c);
-  assert.deepEqual(offers(2300, shop).map((x) => [x.points, x.left]), [[2300, 0], [3000, 700], [7500, 5200]]);
-  assert.deepEqual(offers(40, shop).map((x) => x.points), [MIN, 1000, 3000]);
-  assert.deepEqual(offers(3000, shop).map((x) => x.points), [3000, 7500]);
-  assert.deepEqual(offers(9000, shop).map((x) => x.points), [9000]);
+  assert.deepEqual(offers(2300, shop).map((x) => [x.points, x.left]), [[2300, 0], [3000, 700], [8000, 5700]]);
+  assert.deepEqual(offers(40, shop).map((x) => x.points), [MIN, 3000, 8000]);
+  assert.deepEqual(offers(8000, shop).map((x) => x.points), [8000, 18000]);
+  assert.deepEqual(offers(20000, shop).map((x) => x.points), [20000]);
   assert.deepEqual(offers(MAX + 700, shop).map((x) => [x.points, x.left]), [[MAX, -700]]);
   // 任何一件都能一次买够
   for (const x of [...ROSTER, ...RACKETS, ...STRINGS, ...SHOES, ...SHIRTS, ...CHEERS]) assert.ok(x.price <= MAX, x.id);

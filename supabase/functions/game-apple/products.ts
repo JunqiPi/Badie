@@ -3,4 +3,5 @@
 
 /** iPhone 游戏的包名。换了包名就填 Secret APPLE_GAME_BUNDLE，或者改这里 */
 export const BUNDLE = 'rsvp.badie.game';
-export const PRODUCTS = [1000, 3000, 7500].map((points) => ({ id: `rsvp.badie.game.points.${points}`, points }));
+// 编号里的数字只是代号，苹果不让改：以前打算给 1000 / 3000 / 7500 点，后来给多了
+export const PRODUCTS = ([[1000, 3000], [3000, 8000], [7500, 18000]] as const).map(([code, points]) => ({ id: `rsvp.badie.game.points.${code}`, points }));

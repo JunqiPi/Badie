@@ -277,7 +277,7 @@ try {
     await near(page).getByRole('button', { name: /Berry/ }).click();
     await near(page).getByRole('button', { name: 'Get 500 more points' }).click();
     // 价钱变了：不开付款页，换成新的价钱
-    net.packs = [[1000, 99], [3000, 399], [7500, 899]];
+    net.packs = [[3000, 99], [8000, 399], [18000, 899]];
     await page.reload();
     await page.getByRole('heading', { name: 'Your player' }).waitFor({ timeout: SLOW });
     await tab(page, 'Shoes');
@@ -289,13 +289,13 @@ try {
     await page.getByText('The price has changed. Check it and try again.').waitFor();
     await page.getByRole('button', { name: 'Continue · $0.99' }).click();
     await page.getByRole('button', { name: 'Pay' }).click();
-    await page.getByText('500 points added.').waitFor({ timeout: SLOW });
-    assert.equal(have(bob), 600);
+    await page.getByText('1,500 points added.').waitFor({ timeout: SLOW });
+    assert.equal(have(bob), 1600);
     // 回来还在鞋子那一栏，能直接买；先不买，退掉
     await near(page).getByRole('button', { name: 'Buy for 600 points' }).waitFor();
     await near(page).getByRole('button', { name: 'Purchases' }).click();
     await page.getByRole('button', { name: 'Refund', exact: true }).click();
-    await page.getByText('Refund $0.99? The 500 points go back.').waitFor();
+    await page.getByText('Refund $0.99? The 1,500 points go back.').waitFor();
     await page.getByRole('button', { name: 'Keep the points' }).click();
     await page.getByRole('button', { name: 'Refund', exact: true }).click();
     await page.getByRole('button', { name: 'Refund', exact: true }).click();
@@ -323,8 +323,8 @@ try {
     assert.equal(await near(page).locator('[data-page=points]').count(), 0);
     slow = false;
     await settle([...sessions.values()].at(-1));
-    await page.getByText('500 points added.').waitFor({ timeout: 20_000 });
-    assert.equal(have(bob), 600);
+    await page.getByText('1,500 points added.').waitFor({ timeout: 20_000 });
+    assert.equal(have(bob), 1600);
     await context.close();
   }
 
@@ -337,8 +337,8 @@ try {
     await tab(page, 'Shirt');
     await near(page).getByRole('button', { name: /Tiger/ }).click();
     await near(page).getByRole('button', { name: 'Get 300 more points' }).click();
-    // 最少买 500：写明还剩 200
-    await page.getByText('Balance: 200').waitFor();
+    // 最少买 1,500：写明还剩 1,200
+    await page.getByText('Balance: 1,200').waitFor();
     await page.waitForTimeout(450);
     await page.getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('button', { name: 'Pay' }).waitFor();
@@ -349,7 +349,7 @@ try {
     assert.equal(have(cat), 0);
     silent = false;
     await settle([...sessions.values()].at(-1));
-    assert.equal(have(cat), 500);
+    assert.equal(have(cat), 1500);
   }
 
   // ———— 钱收到了、点数一时没记上（数据库出错）：照实说，好了自己到账。之后停卖：入口没了，记录还在，没花的照样能退
@@ -372,8 +372,8 @@ try {
       sql('grant execute on function public.game_points_paid to service_role');
       silent = false;
     }
-    await page.getByText('500 points added.').waitFor({ timeout: 20_000 });
-    assert.equal(have(dan), 600);
+    await page.getByText('1,500 points added.').waitFor({ timeout: 20_000 });
+    assert.equal(have(dan), 1600);
     await context.close();
     await serve({ STRIPE_SECRET_KEY: 'rk_live_1', STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_PAUSED: 'on' });
     const again = await visit(dan);
@@ -406,11 +406,11 @@ try {
     await page.waitForTimeout(450);
     await page.getByRole('button', { name: /^Continue/ }).click();
     await page.getByRole('button', { name: 'Pay' }).click();
-    await page.getByText('500 points added.').waitFor({ timeout: SLOW });
+    await page.getByText('1,500 points added.').waitFor({ timeout: SLOW });
     await near(page).getByRole('button', { name: /^Upgrade for \d+ points$/ }).click();
     await page.waitForFunction(() => !document.querySelector('.game-me')?.textContent.includes('Upgrade for'));
     assert.equal(sql(`select trained->>'speed' from public.game_saves where user_id = '${eve.id}'`), '3');
-    assert.ok(have(eve) < 500);
+    assert.ok(have(eve) < 1500);
     await context.close();
   }
 
@@ -420,7 +420,7 @@ try {
     const { page, context } = await visit(bob);
     await locker(page, `?locker&paid=${other}`);
     await page.getByText('This payment came from another account. The points are there.').waitFor();
-    assert.equal(have(bob), 600);
+    assert.equal(have(bob), 1600);
     await locker(page, '?locker&paid=cs_live_0000000000000');
     await page.getByText('The payment didn’t go through. Nothing was charged.').waitFor();
     await context.close();

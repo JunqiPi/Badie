@@ -8,11 +8,11 @@ iPhone 游戏里买点数走苹果内购，网页走 Stripe（见 `game-points`�
 
 | 产品编号 | 点数 | 美国价 |
 | --- | --- | --- |
-| `rsvp.badie.game.points.1000` | 1,000 | $1.99 |
-| `rsvp.badie.game.points.3000` | 3,000 | $4.99 |
-| `rsvp.badie.game.points.7500` | 7,500 | $9.99 |
+| `rsvp.badie.game.points.1000` | 3,000 | $1.99 |
+| `rsvp.badie.game.points.3000` | 8,000 | $4.99 |
+| `rsvp.badie.game.points.7500` | 18,000 | $9.99 |
 
-清单在 `supabase/functions/game-apple/products.ts`，手机打开时来问，所以加一档不用更新 App。每档多少点要和网页的（`game-points/prices.ts`）一样，测试会比对。别国的价钱由苹果按美国价换算，App 里显示的是苹果给的写法。
+编号里的数字只是代号，和给几点不一样。清单在 `supabase/functions/game-apple/products.ts`，手机打开时来问，所以加一档不用更新 App。每档多少点要和网页的（`game-points/prices.ts`）一样，测试会比对。别国的价钱由苹果按美国价换算，App 里显示的是苹果给的写法。
 
 ## 一笔怎么走
 
@@ -30,7 +30,7 @@ iPhone 游戏里买点数走苹果内购，网页走 Stripe（见 `game-points`�
 TestFlight 和审核员买的是沙盒，不花钱，点数照样到账：审核员买了看不到点数会被拒。
 
 - 订单编号 `aps_` 开头，`sandbox` 列是真；真钱的是 `ap_`。算收入时加 `where not sandbox`。
-- 每个账号 30 天最多 30,000 点，不占一天五次的数。
+- 每个账号 30 天最多 100,000 点，不占一天五次的数。
 
 ## 后台设置
 
