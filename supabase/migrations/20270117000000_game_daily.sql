@@ -172,10 +172,10 @@ returns public.game_daily language plpgsql stable set search_path = '' as $$
 declare
   quest_points constant int := 30;
   full_tickets constant int := 1;
-  week_points constant int[] := '{30, 30, 0, 40, 40, 50, 0}';
-  week_tickets constant int[] := '{0, 0, 1, 0, 0, 0, 2}';
+  week_points constant int[] := '{30, 30, 0, 40, 40, 50, 0}'::int[];
+  week_tickets constant int[] := '{0, 0, 1, 0, 0, 0, 2}'::int[];
   -- 正数是点数，负数是几张券，0 是东西
-  road constant int[] := '{-1, 30, 30, -1, 0, 40, 40, -1, 40, -2, 50, 50, -1, 50, 0, 60, 60, -1, 60, -2, 70, 70, -1, 70, 0, 80, 80, -1, 100, 0}';
+  road constant int[] := '{-1, 30, 30, -1, 0, 40, 40, -1, 40, -2, 50, 50, -1, 50, 0, 60, 60, -1, 60, -2, 70, 70, -1, 70, 0, 80, 80, -1, 100, 0}'::int[];
   whole boolean := true;
   gift text;
 begin
@@ -386,7 +386,7 @@ declare
   s public.game_saves;
   d public.game_daily;
   gift text;
-  items text[] := '{}';
+  items text[] := '{}'::text[];
   got jsonb;
 begin
   if me is null then raise exception 'not_signed_in' using errcode = '28000'; end if;
@@ -418,9 +418,9 @@ create function public.game_draw(p_count int, p_seen int)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   -- 普通、稀有、史诗、传说，万分之几
-  odds constant int[] := '{6000, 3000, 850, 150}';
+  odds constant int[] := '{6000, 3000, 850, 150}'::int[];
   -- 这一档都有了，折成多少点数
-  spare constant int[] := '{30, 80, 300, 1500}';
+  spare constant int[] := '{30, 80, 300, 1500}'::int[];
   epic_by constant int := 10;
   legend_by constant int := 60;
   me uuid := auth.uid();
