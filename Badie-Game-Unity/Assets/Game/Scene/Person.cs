@@ -320,6 +320,11 @@ namespace Badie.Scene
             var used = 0;
             foreach (var l in f.Hair.Worn) for (var i = 1; i < l.Pos.Length; i++) strands[used++].SetLocalPositionAndRotation(World.Of(l.Pos[i]), World.Of(l.Rot[i]));
             Racket.Root.transform.SetLocalPositionAndRotation(World.Of(f.RacketAt), World.Of(f.RacketRot));
+            // Root 一直在球场正中间，走动的是骨头：框要自己跟着胯走，不然镜头转开一点，人就被当成不在画面里
+            var around = new Bounds(World.Of(f.Pos[0]), Vector3.one * 5);
+            body.localBounds = arms.localBounds = around;
+            foreach (var h in hair) h.localBounds = around;
+            if (band) band.localBounds = around;
             for (var i = 0; i < 6; i++) sway[i] = t.TransformVector(World.Of(f.Swaying[i]));
             foreach (var m in swaying) m.SetVectorArray(SwayId, sway);
             var pull = new Vector4((float)f.PullTwist, (float)f.PullLeft, (float)f.PullRight, (float)f.PullHip);

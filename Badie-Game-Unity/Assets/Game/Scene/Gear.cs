@@ -112,6 +112,14 @@ namespace Badie.Scene
             strings.SetVector("_Color", Scene.Paint.Of(net));
         }
 
+        /// <summary>照相的时候拍面垫一块深色：不垫的话，剪影的描边会从拍框往里长一圈</summary>
+        public void Solid(bool on)
+        {
+            if (big) return;
+            var fill = Scene.Paint.Of("#3a3447");
+            strings.SetVector("_Fill", new Vector4(fill.r, fill.g, fill.b, on ? 1 : 0));
+        }
+
         public void Dispose()
         {
             UnityEngine.Object.DestroyImmediate(frame);

@@ -81,7 +81,9 @@ namespace Badie.Scene
             who.Visible = true;
             who.Headless = false;
             who.Layer(Alone);
+            who.Racket.Solid(true);
             lens.Render();
+            who.Racket.Solid(false);
             who.Layer(Away);
             who.Headless = headless;
             who.Visible = shown;

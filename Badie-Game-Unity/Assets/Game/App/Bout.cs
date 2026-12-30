@@ -476,7 +476,7 @@ namespace Badie.App
                 stage.Speed = 0;
                 return;
             }
-            if (m.Phase == Phase.Dead && !m.Done && m.Wait < 0.3 && wiped != m.Score(1) + m.Score(-1))
+            if (m.Phase == Phase.Dead && !m.Done && m.Wait < (Style.Pop ? 0.25 : 0.3) && wiped != m.Score(1) + m.Score(-1))
             {
                 wiped = m.Score(1) + m.Score(-1);
                 hud.Wipe();

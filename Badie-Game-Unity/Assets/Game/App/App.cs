@@ -497,7 +497,7 @@ namespace Badie.App
             mode = Mode.Play;
             var foe = versus?.Foe ?? (cup != null ? CupRules.Foe(cup) : Rival);
             Bout = new Bout(foe, Stage, Hud, Save, Finished, Seed, lesson, cup, versus, first);
-            Stage.Best ??= new Badie.Scene.Shot { Once = true, Far = 4.9f, Look = 0.5f, High = 0.44f, Turn = 32, Size = new Vector2Int((int)(780 * Size.y / 886 * scale), (int)(Size.y * scale)) };
+            Stage.Best ??= new Badie.Scene.Shot { Once = true, Far = 5, Look = 0.56f, High = 1.3f, Turn = 10, Size = new Vector2Int((int)(780 * Size.y / 886 * scale), (int)(Size.y * scale)) };
             Touches.Reset();
             Stage.Play(Bout.Match, Save.FirstPerson ? View.First : View.Behind, Say("You"), Save.Outfit);
             Hud.Show(true);

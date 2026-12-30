@@ -582,10 +582,12 @@ namespace Badie.App
         {
             wipe.Show(true);
             var told = false;
-            wipe.Play(0.64f, u =>
+            // 每分都要看一遍，新画风的短一点。盖满的那一小段里，人正好回到发球的位置
+            var (shut, open) = Style.Pop ? (0.4f, 0.62f) : (0.42f, 0.56f);
+            wipe.Play(Style.Pop ? 0.5f : 0.64f, u =>
             {
                 static float Ease(float x) => x < 0.5f ? 4 * x * x * x : 1 - Mathf.Pow(-2 * x + 2, 3) / 2;
-                sweep = u < 0.42f ? -1.25f + 1.25f * Ease(u / 0.42f) : u < 0.56f ? 0 : 1.25f * Ease((u - 0.56f) / 0.44f);
+                sweep = u < shut ? -1.25f + 1.25f * Ease(u / shut) : u < open ? 0 : 1.25f * Ease((u - open) / (1 - open));
                 wipe.MarkDirtyRepaint();
                 if (told || u < 0.45f) return;
                 told = true;
@@ -598,7 +600,7 @@ namespace Badie.App
             var lean = size.y * 0.25f;
             var wide = size.x + lean * 2 + 60;
             var x = sweep * wide - lean - 30;
-            foreach (var (grow, color) in new[] { (22f, Tone.Paper), (10f, Tone.Ink), (0f, Tone.Lime) })
+            foreach (var (grow, color) in Style.Pop ? new[] { (30f, Hue.Cream), (22f, Hue.Yellow), (0f, Hue.Ink) } : new[] { (22f, Tone.Paper), (10f, Tone.Ink), (0f, Tone.Lime) })
             {
                 p.BeginPath();
                 p.MoveTo(new Vector2(x - grow + lean, -10));
