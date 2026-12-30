@@ -104,7 +104,8 @@ namespace Badie.Sound
             if (desk.Mixer.Broken)
             {
                 trouble = desk.Mixer.Trouble;
-                desk.Tune(AudioSettings.outputSampleRate);
+                Debug.LogWarning("BADIE 声音坏了，换新的：" + trouble);
+                desk.Mend();
             }
             // Unity 重开声音时会把通道改回它自己的
             if ((look += Time.unscaledDeltaTime) > 2)
@@ -138,7 +139,7 @@ namespace Badie.Sound
                 var peak = 0f;
                 foreach (var x in heard) peak = Mathf.Max(peak, Mathf.Abs(x));
                 AudioSettings.GetDSPBufferSize(out var size, out var count);
-                return System.FormattableString.Invariant($"{Phone} | {AudioSettings.outputSampleRate}/{size}x{count} {desk.Mixer.Done / (double)desk.Mixer.Rate:0.0}s {peak:0.000} | {(source.isPlaying ? "on" : "off")} {AudioListener.volume:0.0}{(AudioListener.pause ? " pause" : "")} {again} {trouble ?? desk.Mixer.Trouble}");
+                return System.FormattableString.Invariant($"{Phone} | {AudioSettings.outputSampleRate}/{size}x{count} {desk.Mixer.Done / (double)desk.Mixer.Rate:0.0}s {peak:0.000} | {(source.isPlaying ? "on" : "off")} {AudioListener.volume:0.0}{(AudioListener.pause ? " pause" : "")} {again} {trouble ?? desk.Mixer.Trouble} {shelf.Trouble}");
             }
         }
 

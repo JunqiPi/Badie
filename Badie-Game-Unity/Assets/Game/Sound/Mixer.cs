@@ -449,7 +449,8 @@ namespace Badie.Sound
         void Music(ref Deck d, float[] outL, float[] outR)
         {
             if (d.Song == null) return;
-            if (done >= d.End)
+            // 空的曲子：放不了，也不能连累别的声音
+            if (done >= d.End || d.Song.Left == null || d.Song.Left.Length == 0)
             {
                 d = default;
                 return;
@@ -525,7 +526,7 @@ namespace Badie.Sound
         {
             const float knee = 0.8f, room = 1 - knee;
             var a = MathF.Abs(v);
-            return a <= knee ? v : MathF.Sign(v) * (knee + room * MathF.Tanh((a - knee) / room));
+            return a <= knee ? v : (v < 0 ? -1 : 1) * (knee + room * MathF.Tanh((a - knee) / room));
         }
 
         /// <summary>还没开始就先定好音量（一开始就是静音的）</summary>

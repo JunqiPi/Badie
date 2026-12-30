@@ -65,7 +65,7 @@ namespace Badie.App
             AudioListener.GetOutputData(heard, 0);
             foreach (var x in heard) loud = Mathf.Max(loud, Mathf.Abs(x));
             if (since < 2) return;
-            Debug.Log($"BADIE 帧 {App.One.Where ?? "比赛"} {counted / since:0} 帧每秒，平均 {since / counted * 1000:0.0} 毫秒，最慢 {worst * 1000:0.0}，声音 {loud:0.000}");
+            Debug.Log($"BADIE 帧 {App.One.Where ?? "比赛"} {counted / since:0} 帧每秒，平均 {since / counted * 1000:0.0} 毫秒，最慢 {worst * 1000:0.0}，声音 {loud:0.000} {(App.One.Stage.Sound as Badie.Sound.Sound)?.Health}");
             (since, worst, counted, loud) = (0, 0, 0, 0);
         }
 

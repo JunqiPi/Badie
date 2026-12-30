@@ -382,6 +382,13 @@ namespace Badie.Sound
 
         Song tune;
         float tuneLoud;
+        /// <summary>混音器坏过了：换新的，背景音乐和庆祝的曲子都不带过去，免得又坏一次</summary>
+        public void Mend()
+        {
+            (tune, song, id, wanted) = (null, null, null, null);
+            Tune(rate);
+        }
+
         /// <summary>换一首，空的 = 停。正放着庆祝的曲子就先记下，等它完了再响</summary>
         public void Music(Song s, float loud, float fade)
         {

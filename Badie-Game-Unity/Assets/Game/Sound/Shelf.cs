@@ -27,6 +27,11 @@ namespace Badie.Sound
         };
         const int Most = 3;
         readonly List<(string File, Song Song)> kept = new();
+        /// <summary>最近一首没放成的是为什么；空的 = 都好</summary>
+        public string Trouble { get; private set; }
+
+        /// <summary>解坏了的格子当成没声：一个“不是数”就能让全场哑掉</summary>
+        static float Sane(float x) => x > -4 && x < 4 ? x : 0;
 
         public IEnumerator Fetch(Track what, Action<Song, float> done)
         {
@@ -49,6 +54,7 @@ namespace Badie.Sound
             var clip = asked.asset as AudioClip;
             if (!clip)
             {
+                Trouble = way.File + " missing";
                 done(null, 0);
                 yield break;
             }
@@ -56,15 +62,21 @@ namespace Badie.Sound
             while (clip.loadState == AudioDataLoadState.Loading) yield return null;
             // 一帧搬半秒，不卡画面
             int n = clip.samples, sides = clip.channels;
+            if (clip.loadState != AudioDataLoadState.Loaded || n == 0 || sides == 0 || clip.frequency == 0)
+            {
+                Trouble = $"{way.File} {clip.loadState} {n}x{sides}";
+                done(null, 0);
+                yield break;
+            }
             var song = new Song { Id = way.Kin, Rate = clip.frequency, Left = new float[n], Right = new float[n] };
             var part = new float[clip.frequency / 2 * sides];
             for (var i = 0; i < n; i += part.Length / sides)
             {
-                clip.GetData(part, i);
+                if (!clip.GetData(part, i)) Trouble = way.File + " GetData";
                 for (int k = 0, many = Math.Min(part.Length / sides, n - i); k < many; k++)
                 {
-                    song.Left[i + k] = part[k * sides];
-                    song.Right[i + k] = part[k * sides + sides - 1];
+                    song.Left[i + k] = Sane(part[k * sides]);
+                    song.Right[i + k] = Sane(part[k * sides + sides - 1]);
                 }
                 yield return null;
             }
