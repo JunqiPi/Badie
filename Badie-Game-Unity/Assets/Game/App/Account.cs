@@ -143,8 +143,40 @@ namespace Badie.App
             s.Slide(0, -24, 0.26f);
         }
 
+        // 登录、注册、重发邮件都需要新的人机验证。离开页面后不再代用户发请求。
+        protected async Task<Answer> EmailRequest(string path, Dictionary<string, object> fields)
+        {
+            var human = await Native.Human();
+            if (panel == null) return null;
+            if (human.Flag("cancel")) Wrong("");
+            else if (human.Text("error") == "offline") Wrong(Say("Couldn’t connect. Check your network and try again."));
+            else if (!human.Has("token")) Wrong(Say("Something went wrong. Try again in a moment."));
+            else
+            {
+                if (human.Text("token") != "")
+                    fields["gotrue_meta_security"] = Json.Of(("captcha_token", human.Text("token")));
+                var reply = await Cloud.Auth(path, fields);
+                if (panel != null) return reply;
+            }
+            return null;
+        }
+
+        protected async Task Enter(Answer a, string name, Action<bool> done)
+        {
+            if (panel == null) return;
+            if (!a.Ok || !Cloud.Enter(a.Data))
+            {
+                Wrong(Sync.Problem(a));
+                return;
+            }
+            var named = await Sync.Named();
+            if (panel == null) return;
+            if (named) done(true);
+            else App.Go(new Naming(App, name, _ => done(true)));
+        }
+
         /// <summary>打字的一格</summary>
-        protected static (Slab Box, TextField Field) Input(string hint, string value, TouchScreenKeyboardType keys, bool secret, Action enter)
+        internal static (Slab Box, TextField Field) Input(string hint, string value, TouchScreenKeyboardType keys, bool secret, Action enter)
         {
             var field = new TextField { value = value, isPasswordField = secret, keyboardType = keys, autoCorrection = false, maxLength = 254 };
             field.textEdition.placeholder = hint;
@@ -198,29 +230,39 @@ namespace Badie.App
     {
         readonly Action<bool> done;
         readonly TextField email, password;
+        readonly bool create;
 
-        public SignIn(App app, Action<bool> done, string mail = "", string word = "") : base(app)
+        public SignIn(App app, Action<bool> done, string mail = "", string word = "", bool create = false) : base(app)
         {
             this.done = done;
+            this.create = create;
             Slab mailBox, wordBox;
             (mailBox, email) = Input(Say("Email"), mail, TouchScreenKeyboardType.EmailAddress, false, () => password.Focus());
             (wordBox, password) = Input(Say("Password"), word, TouchScreenKeyboardType.Default, true, Mail);
-            var first = new List<VisualElement> { Title(Say("Sign in")), Ui.Text(Say("Save your progress on every device. Badie accounts work here too."), 15, Color.white).Gap(top: 4, bottom: 8) };
-            if (Native.Apple) first.Add(Lock(Button(Logo(), Say("Continue with Apple"), Color.white, Color.black, Apple)));
-            if (Account.Google) first.Add(Lock(Button(Colours(), Say("Continue with Google"), Color.white, Tone.Ink, Google)));
+            var title = create ? Say("Create account") : Say("Sign in");
+            var hint = create ? Say("Sign in with your email and this password. At least 8 characters.") : Say("Save your progress on every device. Badie accounts work here too.");
+            var first = new List<VisualElement> { Title(title), Ui.Text(hint, 15, Color.white).Gap(top: 4, bottom: 8) };
+            if (!create && Native.Apple) first.Add(Lock(Button(Logo(), Say("Continue with Apple"), Color.white, Color.black, Apple)));
+            if (!create && Account.Google) first.Add(Lock(Button(Colours(), Say("Continue with Google"), Color.white, Tone.Ink, Google)));
             first.Add(Legal().Gap(top: 4));
             var or = Ui.Word(Say("or"), 14, Color.white);
             or.style.alignSelf = Align.Center;
-            var enter = Lock(Main(Say("Sign in"), "", Mail, 21).Size(null, Lying ? 50 : 56).Gap(top: 8, right: 5));
-            var forgot = Link(Say("Forgot password?"), () => Open("signin"));
-            forgot.style.alignSelf = Align.Center;
+            var enter = Lock(Main(title, "", Mail, Ui.Fit(title, 21, Wide - 66)).Size(null, Lying ? 50 : 56).Gap(top: 8, right: 5));
+            void Switch() => app.Go(new SignIn(app, done, email.value.Trim(), create: !create));
+            var other = create ? Say("Sign in") : Say("Create account");
+            var forgot = Say("Forgot password?");
+            var size = Mathf.Min(16, (Wide - 28) / (Ui.Width(other) + (create ? 0 : Ui.Width(forgot))));
+            var links = Ui.Row(Lock(Link(other, Switch, size)),
+                create ? null : Lock(Link(forgot, () => Open("signin"), size)));
+            links.style.justifyContent = create ? Justify.Center : Justify.SpaceBetween;
+            Up = create ? Switch : () => done(false);
             Lay(first.ToArray(), new VisualElement[]
             {
-                Lying || !Native.Apple ? null : or.Gap(top: 6, bottom: 4), mailBox, wordBox, enter, forgot.Gap(top: 8),
-                Half(Say("Back"), Up = () => done(false)).Gap(top: 6, right: 4),
+                Lying || create || !Native.Apple ? null : or.Gap(top: 6, bottom: 4), mailBox, wordBox, enter, links.Gap(top: 8),
+                Half(Say("Back"), Up).Gap(top: 6, right: 4),
             });
         }
-        public override Page Again() => new SignIn(App, done, email.value, password.value);
+        public override Page Again() => new SignIn(App, done, email.value, password.value, create);
 
         static Slab Button(VisualElement logo, string text, Color back, Color ink, Action on) => new Slab(back, 2, 4).Size(null, 54).Gap(top: 6, right: 4).With(logo.Gap(right: 9), Ui.Word(text, 18, ink)).Press(on);
         /// <summary>Apple 的标志：按品牌规范不改形状，深色的底上用白按钮</summary>
@@ -255,7 +297,7 @@ namespace Badie.App
         {
             if (got.Flag("cancel")) Wrong("");
             else if (got.Text("token") == "") Wrong(Say("Sign-in didn’t finish. Try again, or use your email."));
-            else await Enter(await Cloud.Auth("token?grant_type=id_token", Json.Of(("provider", provider), ("id_token", got.Text("token")), ("nonce", got.Text("nonce")))), got.Text("name"));
+            else await Enter(await Cloud.Auth("token?grant_type=id_token", Json.Of(("provider", provider), ("id_token", got.Text("token")), ("nonce", got.Text("nonce")))), got.Text("name"), done);
         }
         async void Mail()
         {
@@ -271,27 +313,98 @@ namespace Badie.App
                 password.Focus();
                 return;
             }
-            Wait(true);
-            // 和网站一样先过人机验证
-            var human = await Native.Human();
-            if (human.Flag("cancel")) Wrong("");
-            else if (human.Text("error") == "offline") Wrong(Say("Couldn’t connect. Check your network and try again."));
-            else if (!human.Has("token")) Wrong(Say("Something went wrong. Try again in a moment."));
-            else await Enter(await Cloud.Auth("token?grant_type=password", Json.Of(("email", mail), ("password", word), ("gotrue_meta_security", Json.Of(("captcha_token", human.Text("token")))))), "");
-        }
-        async Task Enter(Answer a, string name)
-        {
-            // 等的时候按了返回：不算
-            if (panel == null) return;
-            if (!a.Ok || !Cloud.Enter(a.Data))
+            if (create && word.Length < 8) { Wrong(Say("Use at least {n} characters.", ("n", 8))); return; }
+            if (create && System.Text.Encoding.UTF8.GetByteCount(word) > 72)
             {
-                Wrong(Sync.Problem(a));
+                Wrong(Say("That password is too long. Use a shorter one."));
                 return;
             }
-            var named = await Sync.Named();
+            Wait(true);
+            var a = await EmailRequest(create ? "signup" : "token?grant_type=password", Json.Of(("email", mail), ("password", word)));
+            if (a == null) return;
+            if (a.Code == "email_not_confirmed")
+                App.Go(new ConfirmEmail(App, mail, done, false));
+            else if (create && (a.Code is "user_already_exists" or "email_exists" ||
+                (a.Ok && a.Data.Text("access_token") == "" && a.Data.At("identities") is List<object> { Count: 0 })))
+            {
+                var login = new SignIn(App, done, mail);
+                App.Go(login);
+                login.Wrong(Say("This email already has an account. Sign in, or reset your password."));
+            }
+            else if (create && a.Ok && a.Data.Text("access_token") == "" && a.Data.Text("id") != "")
+                App.Go(new ConfirmEmail(App, mail, done, true));
+            else await Enter(a, "", done);
+        }
+    }
+
+    /// <summary>注册确认只用邮箱和验证码。离开注册页以后不再保存密码。</summary>
+    public sealed class ConfirmEmail : Desk
+    {
+        readonly Action<bool> done;
+        readonly string mail;
+        readonly TextField code;
+        readonly Slab resend;
+        readonly Label caption;
+        double next;
+        int shown = -1;
+
+        public ConfirmEmail(App app, string mail, Action<bool> done, bool sent, string digits = "", double until = 0) : base(app)
+        {
+            this.mail = mail;
+            this.done = done;
+            next = until > 0 ? until : sent ? Time.realtimeSinceStartupAsDouble + 60 : 0;
+            var message = sent ? Say("We sent a 6-digit code to {email}.", ("email", mail)) :
+                Say("Confirm your email first: enter the code we sent when you signed up, or send a new one.");
+            var hint = Ui.Word(message, 15, Color.white, false).Gap(top: 6);
+            hint.enableRichText = false;
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            Slab box;
+            (box, code) = Input(Say("6-digit code"), digits, TouchScreenKeyboardType.NumberPad, false, Verify);
+            var go = Say("Continue");
+            var enter = Lock(Main(go, "", Verify, Ui.Fit(go, 21, Wide - 66)).Size(null, 50).Gap(top: 8, right: 5));
+            caption = Ui.Word("", 15, Color.white);
+            resend = new Slab(Color.clear, 0).Pad(2, 10).With(caption).Press(Resend);
+            resend.style.alignSelf = Align.Center;
+            Lay(new VisualElement[] { Title(Say("Check your email")), hint },
+                new VisualElement[] { box, enter, resend.Gap(top: 8), Half(Say("Back"), Up = () => app.Go(new SignIn(app, done, mail))).Gap(top: 6, right: 4) });
+            Tick();
+            schedule.Execute(Tick).Every(250);
+        }
+        // 验证码只能用一次：正等回答就不换页，不然验过了却没登录上
+        public override Page Again() => Busy ? this : new ConfirmEmail(App, mail, done, next > 0, code.value, next);
+
+        void Tick()
+        {
+            var seconds = Math.Max(0, (int)Math.Ceiling(next - Time.realtimeSinceStartupAsDouble));
+            resend.SetEnabled(!Busy && seconds == 0);
+            if (shown == seconds) return;
+            shown = seconds;
+            var text = seconds == 0 ? Say("Send a new code") : Say("Send a new code in {n}s", ("n", seconds));
+            caption.text = text;
+            caption.style.fontSize = Ui.Fit(text, 15, Wide - 12);
+        }
+
+        async void Resend()
+        {
+            if (Busy || next > Time.realtimeSinceStartupAsDouble) return;
+            Wait(true);
+            var a = await EmailRequest("resend", Json.Of(("type", "signup"), ("email", mail)));
+            if (a == null) return;
+            if (!a.Ok) Wrong(Sync.Problem(a));
+            else App.Go(new ConfirmEmail(App, mail, done, true), false);
+        }
+
+        async void Verify()
+        {
+            if (Busy) return;
+            var digits = code.value.Trim();
+            if (!Regex.IsMatch(digits, "^[0-9]{6}$")) { Wrong(Say("6-digit code")); return; }
+            Wait(true);
+            var a = await Cloud.Auth("verify", Json.Of(("type", "signup"), ("email", mail), ("token", digits)));
             if (panel == null) return;
-            if (named) done(true);
-            else App.Go(new Naming(App, name, _ => done(true)));
+            if (a.Code is "otp_expired" or "otp_disabled" or "invalid_credentials")
+                Wrong(Say("That code didn’t work. Check the latest email, or send a new one."));
+            else await Enter(a, "", done);
         }
     }
 

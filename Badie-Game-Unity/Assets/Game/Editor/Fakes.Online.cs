@@ -19,6 +19,11 @@ namespace Badie.Editor
 
         static partial void Online()
         {
+            On["my_friends"] = _ => Json.Of(("friends", new List<object> {
+                Json.Of(("id", "friend-a"), ("nickname", people[0])), Json.Of(("id", "friend-b"), ("nickname", people[1])) }));
+            On["my_threads"] = _ => new List<object> {
+                Json.Of(("kind", "dm"), ("id", "friend-b"), ("last", Json.Of(("body", Badie.App.Online.LinkOf("demoabcd")), ("created_at", DateTimeOffset.UtcNow.ToString("O"))))) };
+            On["send_message"] = _ => 1;
             On["game_standing"] = _ => Json.Of(("rating", 342), ("level", 4), ("peak", 360), ("wins", 18), ("losses", 11), ("rank", 7), ("prize", Json.Of(("week", "2026-12-21"), ("place", 2), ("points", 400))));
             On["game_climb"] = _ => Stands(342, 18, 11, 7);
             On["game_unseek"] = _ => null;

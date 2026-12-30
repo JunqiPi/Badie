@@ -40,7 +40,7 @@ namespace Badie.Motion
         /// <summary>最后一拍：什么时候、在哪、谁打的</summary>
         Contact? shot;
         double at, end;
-        bool hit;
+        bool hit, quick;
 
         public bool Playing { get; private set; }
         /// <summary>回放里球现在在哪、往哪飞（单位向量）</summary>
@@ -115,11 +115,13 @@ namespace Badie.Motion
         }
 
         /// <summary>从最后一拍之前一点开始放，放到球落地（until）。录得不够就不放</summary>
-        public bool Start(double until)
+        public bool Start(double until, bool brief = false)
         {
             if (!(shot is Contact s) || count == 0 || times[first] > s.T - 0.35) return false;
-            at = Max(times[first], s.T - 0.75);
-            end = Min(times[Slot(count - 1)], until + 0.25);
+            if (count < 2 || (brief && (until < s.T || until - s.T > 1.1))) return false;
+            quick = brief;
+            at = Max(times[first], s.T - (quick ? 0.32 : 0.75));
+            end = Min(times[Slot(count - 1)], until + (quick ? 0.08 : 0.25));
             Playing = true;
             hit = false;
             return true;
@@ -137,6 +139,7 @@ namespace Badie.Motion
             var x = at - s.T;
             // 出手前后最慢，球飞起来以后快一点
             var speed = x < -0.28 ? 0.5 : x < 0.1 ? 0.2 : 0.42;
+            if (quick) speed = x < -0.09 ? 0.78 : x < 0.09 ? 0.4 : 0.94;
             at += real * speed;
             if (at >= end) Playing = false;
             var i = 1;

@@ -41,9 +41,9 @@ NOTES = """Badminton Together is a badminton game played with one thumb. No acco
 
 Controls: swipe up for a clear, tap for a net shot, swipe down for a smash. The first launch starts with a short lesson that can be skipped.
 
-Signing in (Apple, Google or email) saves progress and opens online matches and the leaderboard. The demo account above is an email account.
+Signing in with Apple or email saves progress and opens online matches and the leaderboard. The demo account above is an email account.
 
-In-app purchases are three consumable point packs, in Locker > Points. Points can also be earned by playing, and nothing in the game is random: every item shows its price in points. Ranked and casual matches set both players to the same overall rating.
+Tap the points balance in the lobby to see three consumable point packs. Players can also earn points by playing. Points buy specific players, gear and upgrades. Random draws use separate tickets earned through play. Tickets cannot be purchased with money or points. Ranked and casual matches set both players to the same overall rating.
 
 Online: players see each other's nickname only. There is no chat and no way to send text or pictures. Nicknames are filtered on our server.
 
@@ -197,7 +197,7 @@ def points(app, picture):
         if not id:
             id = v2("POST", "/inAppPurchases", {"data": {"type": "inAppPurchases", "attributes": {
                 "name": f"{n} points", "productId": product, "inAppPurchaseType": "CONSUMABLE",
-                "reviewNote": "Points for players, gear and training. Open Locker, then Points."},
+                "reviewNote": "Tap the points balance in the lobby. Points buy players, gear and upgrades. They cannot be used for random draws."},
                 "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]["id"]
         links = {"inAppPurchaseV2": ("inAppPurchases", id)}
         done = {w["attributes"]["locale"] for w in v2("GET", f"/inAppPurchases/{id}/inAppPurchaseLocalizations?limit=50")["data"]}

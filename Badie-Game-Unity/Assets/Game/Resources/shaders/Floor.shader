@@ -4,6 +4,8 @@ Shader "Badie/Floor" {
     SubShader {
         Pass {
             Tags { "LightMode" = "Court" }
+            // 不记深度：鞋底那一圈描边是往外推出去的，记了会被地板吃掉。所以要排在别的后面画（Hall.cs）
+            ZWrite Off
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -18,10 +20,6 @@ Shader "Badie/Floor" {
                 Mid o;
                 o.p = mul(unity_ObjectToWorld, float4(p, 1)).xyz;
                 o.at = mul(unity_MatrixVP, float4(o.p, 1));
-                // 地板往后让百分之三：鞋底那一圈描边是往外推出去的，不让的话会被地板吃掉
-            #if UNITY_REVERSED_Z
-                o.at.z *= 0.97;
-            #endif
                 o.z = o.at.w;
                 return o;
             }

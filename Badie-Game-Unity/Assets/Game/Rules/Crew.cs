@@ -68,6 +68,7 @@ namespace Badie.Rules
             if (me != null || fresh)
             {
                 l = (me ?? Girl).Copy();
+                if (fresh) l.Bottom = "skirt";
                 (l.Who, l.Name, l.Number) = (look.Who, fresh ? null : look.Name, look.Number);
                 l.Cut ??= "short";
             }

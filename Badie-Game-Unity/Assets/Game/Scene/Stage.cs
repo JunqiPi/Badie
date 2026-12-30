@@ -126,7 +126,8 @@ namespace Badie.Scene
         bool cutUsed;
         double cutAt = -99, cutHit = -1;
 
-        bool replayed;
+        bool replayed, smashPoint;
+        double pointClock;
         /// <summary>完美杀球还在飞：拖尾加粗，落地炸一圈</summary>
         bool blast;
         /// <summary>杀出去还没落地的球：用哪一套特效（Fx.Kinds 里第几个），-1 是没有；多快，0–1</summary>
@@ -245,7 +246,7 @@ namespace Badie.Scene
             this.you = you;
             (bestKmh, snap) = (0, false);
             if (Best != null) Best.Done = false;
-            replayed = false;
+            replayed = smashPoint = false;
             reel.Clear();
             trail.Clear();
             me.Swoosh.Clear();
@@ -732,6 +733,13 @@ namespace Badie.Scene
                 house = Mathf.MoveTowards(house, Lights, real / 0.5f);
                 Lamps();
             }
+            // 对方已发球就立刻回场。联机短回放借用死球时间，不拖慢下一分。
+            if (reel.Playing && match.Phase != Phase.Dead) reel.Stop();
+            if (reel.Playing)
+            {
+                if (match.Online && !match.Done && match.Wait > dt + 0.04) match.Step(dt);
+                else if (match.Online && !match.Done) reel.Stop();
+            }
             if (reel.Playing)
             {
                 Rerun(real);
@@ -752,11 +760,12 @@ namespace Badie.Scene
             // 刚打完，已经切到庆祝了
             if (party != null) return;
             Windup();
-            // 一场打完，最后一球从低机位慢放一遍
-            if (match.Phase == Phase.Dead && match.Wait < 1.5 && match.Done && match.Demo == null && !replayed && !Calm)
+            // 杀球直接得分给短回放。决胜球仍用完整镜头，只播一遍。
+            if (match.Phase == Phase.Dead && (match.Done || smashPoint) && match.Wait < (match.Done ? 1.5 : 1.62)
+                && match.Wait > 0 && match.Demo == null && !Drilling && !replayed && !Calm)
             {
                 replayed = true;
-                if (reel.Start(match.Clock - (3 - match.Wait)))
+                if (reel.Start(pointClock, !match.Done))
                 {
                     trail.Clear();
                     trail.Tone = struck = -1;
@@ -1016,11 +1025,16 @@ namespace Badie.Scene
                 {
                     // 一拍杀死的：赢的那个人的脸
                     if (blast && lastHit is { } last && last.Side == e.Side && !demo && !Calm && View != View.Watch) CutTo(CutKind.Finish, e.Side, last.Shot.Stroke, last.Kmh);
-                    me.Mover.React(e.Side == 1, match.Clock);
-                    foe.Mover.React(e.Side == -1, match.Clock);
+                    pointClock = match.Clock;
+                    replayed = false;
+                    smashPoint = e.Shots.Count > 0 && lastHit is { } stroke && stroke.Side == e.Side
+                        && stroke.Shot.Stroke is Stroke.Smash or Stroke.JumpSmash;
+                    var cheer = demo || Drilling || Calm ? null : cheers;
+                    me.Mover.React(e.Side == 1, match.Clock, cheer);
+                    foe.Mover.React(e.Side == -1, match.Clock, cheer);
                     var thrill = Mathf.Clamp01(0.45f + e.Shots.Count * 0.035f);
                     Hall.Roar(thrill);
-                    Sound?.Crowd(thrill * (demo ? 0 : 0.3f + match.Rival.Level * 0.08f), e.Side == 1);
+                    if (!demo) Sound?.Crowd(Mathf.Lerp(0.65f, 1f, thrill), e.Side == 1);
                     break;
                 }
             }

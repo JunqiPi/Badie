@@ -30,6 +30,7 @@ static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         Rules();
+        Wardrobe();
         Odds();
         foreach (var (name, days, games, win) in new[] { ("天天打", 7, 5, 0.55), ("平常", 5, 4, 0.5), ("一周三天", 3, 3, 0.45) }) Month(name, days, games, win);
         Sql();
@@ -38,6 +39,35 @@ static class Program
     }
 
     static MatchStats Win(int smashes = 0, int nets = 0, int rally = 5) => new MatchStats { Won = true, Mine = 11, Theirs = 5, Target = 11, Smashes = smashes, Nets = nets, Rally = rally };
+
+    static void Wardrobe()
+    {
+        var sql = File.ReadAllText(Path.Combine(Here(), "../../../supabase/migrations/20270118000000_game_wardrobe.sql"));
+        foreach (var (type, n) in new[] { ("top", FeaturesRules.Tops.Length), ("bottom", FeaturesRules.Bottoms.Length), ("dye", FeaturesRules.Cloths.Length + 1) })
+        {
+            var free = 0;
+            for (var i = 0; i < n; i++)
+            {
+                var id = FeaturesRules.Item(type, i);
+                var cost = FeaturesRules.Cost(id);
+                if (cost == 0) free++;
+                Is(cost == 0 ? !sql.Contains($"('{id}', ") : sql.Contains($"('{id}', {cost})"), id);
+            }
+            Is(free == 2, type + " 初始两种");
+        }
+        var f = FeaturesRules.Face;
+        (f.Top, f.Bottom, f.Lash, f.Shirt, f.Shorts) = (6, 6, 1, 9, 9);
+        var code = FeaturesRules.Pack(f);
+        var locked = FeaturesRules.Unpack(FeaturesRules.Allowed(code, k => k == "dye:blue"));
+        Is((locked.Top, locked.Bottom, locked.Lash, locked.Shirt, locked.Shorts) == (1,1,1,9,9), "共用染料，保留睫毛");
+        Is(FeaturesRules.Allowed(code, _ => true) == code, "买过的款式不变");
+        var r = new Seeded(27);
+        for (int i = 0; i < 100; i++)
+        {
+            var raw = FeaturesRules.Pack(FeaturesRules.ShuffleWear(f, r.Next));
+            Is(FeaturesRules.Allowed(raw, k => k == "dye:blue") == raw, "随机穿搭只能抽到初始款");
+        }
+    }
 
     static void Rules()
     {

@@ -173,6 +173,15 @@ def make(d):
     for (goal, fixed), w_ in zip(goals, ('Right', 'Left')): a, k, f = [BI[w_ + x] for x in ('Leg', 'Shin', 'Foot')]; full = (np.linalg.norm(rest[k] - rest[a]) + np.linalg.norm(rest[f] - rest[k])) * .992; flat = np.linalg.norm((P[:, a] - goal)[:, [0, 2]], axis=1); sag = np.maximum(sag, np.where(fixed, P[:, a, 1] - goal[:, 1] - np.sqrt(np.maximum(0, full ** 2 - flat ** 2)), 0))
     if sag.max() > .002: big = np.max([np.roll(sag, k) for k in range(-10, 11)], 0); hips[:, 1] -= gaussian_filter1d(big, 5, mode='wrap')
     for (goal, fixed), w_ in zip(goals, ('Right', 'Left')): P = fk(R, hips); limb(R, P, BI[w_ + 'Leg'], BI[w_ + 'Shin'], BI[w_ + 'Foot'], goal, R[:, BI[w_ + 'Foot']][:, :, 2])
+    if d.get('idle'):
+        # BVH 的锁骨基准和游戏角色不同。只校准站姿的平均朝向，保留胸口带动的起伏。
+        # 上臂以下仍用原来的世界旋转，避免改锁骨时把手和拍子也一起转进大腿。
+        chest = R[:, BI['Chest']]
+        for side in ('Right', 'Left'):
+            i = BI[side + 'Shoulder']
+            shoulder = T_(chest) @ R[:, i]
+            neutral = Ro.from_matrix(shoulder).mean().as_matrix()
+            R[:, i] = chest @ neutral.T @ shoulder
     # 拍子碰到身体：手腕朝外别一点，每个小动作各挑一个别得最少又不碰的
     P = fk(R, hips); h = BI['RightHand']; hit = deep(P, bat(R, P)); before = hit.max(); twist = np.zeros((N, 3)); best = []; i0 = 0
     for q in L_:

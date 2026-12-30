@@ -1,0 +1,46 @@
+{
+ "Couldn’t send invite. Share the room code instead.": {
+  "zh-Hans": "邀请发送失败，可以分享房间码。",
+  "zh-Hant": "邀請傳送失敗，可以分享房間碼。",
+  "ja": "招待できませんでした。ルームコードを共有してください。",
+  "ko": "초대하지 못했어요. 방 코드를 공유해 주세요.",
+  "id": "Undangan gagal dikirim. Bagikan kode ruang.",
+  "ms": "Jemputan gagal dihantar. Kongsi kod bilik.",
+  "th": "ส่งคำเชิญไม่ได้ ลองแชร์รหัสห้อง",
+  "vi": "Không gửi được lời mời. Hãy chia sẻ mã phòng.",
+  "hi": "निमंत्रण नहीं भेज पाए। रूम कोड साझा करें।"
+ },
+ "Invalid room code": {
+  "zh-Hans": "房间码有误",
+  "zh-Hant": "房間碼有誤",
+  "ja": "ルームコードが無効です",
+  "ko": "잘못된 방 코드",
+  "id": "Kode ruang tidak valid",
+  "ms": "Kod bilik tidak sah",
+  "th": "รหัสห้องไม่ถูกต้อง",
+  "vi": "Mã phòng không hợp lệ",
+  "hi": "रूम कोड गलत है"
+ },
+ "Create room": {
+  "zh-Hans": "创建房间",
+  "zh-Hant": "建立房間",
+  "ja": "ルーム作成",
+  "ko": "방 만들기",
+  "id": "Buat ruang",
+  "ms": "Cipta bilik",
+  "th": "สร้างห้อง",
+  "vi": "Tạo phòng",
+  "hi": "रूम बनाएँ"
+ },
+ "Colors": {
+  "zh-Hans": "配色",
+  "zh-Hant": "配色",
+  "ja": "カラー",
+  "ko": "색상",
+  "id": "Warna",
+  "ms": "Warna",
+  "th": "สี",
+  "vi": "Màu sắc",
+  "hi": "रंग"
+ }
+}

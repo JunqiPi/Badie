@@ -345,7 +345,10 @@ namespace Badie.App
             // 手机上看着够、服务器说不够：有几场还没报上去
             "not_enough_points" => Save.Queue.Exists(x => x.Points > 0) ? Say("Something went wrong. Try again in a moment.") : Say("Not enough points"),
             "invalid_credentials" => Say("Wrong email or password. If you used to sign in with an email code, tap “Forgot password?” to set one."),
-            "email_not_confirmed" => Say("This email isn’t confirmed yet. Finish signing up at badie.rsvp, then come back."),
+            "email_not_confirmed" => Say("Confirm your email first: enter the code we sent when you signed up, or send a new one."),
+            "email_address_invalid" => Say("That email address doesn’t look right."),
+            "weak_password" => Say("Use at least {n} characters.", ("n", 8)),
+            "over_email_send_rate_limit" or "over_request_rate_limit" => Say("Too many tries. Wait a minute, then try again."),
             "admin_account" => Say("Admin accounts can’t be deleted here. Ask another admin to remove your access first."),
             _ => a.Status == 429 ? Say("Too many tries. Wait a minute, then try again.") : Say("Something went wrong. Try again."),
         };

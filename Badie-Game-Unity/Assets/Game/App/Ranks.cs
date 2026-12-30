@@ -196,7 +196,8 @@ namespace Badie.App
             Side.Tick(m, playing, over);
             if (!dirty) return;
             dirty = false;
-            if (app.Page is NetPage p) app.Go(p.Again(), false);
+            // 好友页不显示这里的状态：重排只会收掉键盘、重新拉名单
+            if (app.Page is NetPage p and not Partners) app.Go(p.Again(), false);
             else if (app.Fancy && app.Page is Home h) app.Go(h.Again(), false);
         }
 
@@ -277,11 +278,28 @@ namespace Badie.App
         bool meAgain, themAgain;
 
         /// <summary>开房间（code 空），或者进朋友的房间</summary>
+        public string Invited { get; private set; } = "";
+        public async void Invite(string id, string name)
+        {
+            if (!Cloud.In || State == Link.Playing) return;
+            Meet();
+            var room = Room;
+            Invited = name;
+            Touch();
+            var answer = await Cloud.Rpc("send_message", ("p_kind", "dm"), ("p_id", id),
+                ("p_body", Say("Play badminton with me") + " · " + Code + "\n" + LinkOf(Code)));
+            if (Room != room || State != Link.Waiting || answer.Ok) return;
+            Invited = "";
+            Touch();
+            app.Tell(Say("Couldn’t send invite. Share the room code instead."));
+        }
+
         public void Meet(string code = "", Seat seat = null)
         {
             // 从打球、成绩单过来的：先回更衣室，那一下会把旧的房间收掉
             if (app.Bout != null) app.Go(new Arena(app), false);
             Quit();
+            Invited = "";
             Way = Way.Friend;
             (Code, State, Again, Deaf, round, friend) = (code == "" ? Room.NewCode() : code, code == "" ? Link.Waiting : Link.Joining, 0, false, 0, null);
             app.Go(new Lobby(app));
@@ -1026,7 +1044,7 @@ namespace Badie.App
             else
             {
                 if (Net.Wrong != "") top.Add(Notice(Net.Wrong, false, Tone.Peach).Gap(bottom: 8, right: 3));
-                var friend = Half(Say("Play a friend"), () => Net.Meet()).Grow();
+                var friend = Half(Say("Play a friend"), () => app.Go(new Partners(app))).Grow();
                 if (Cloud.In)
                 {
                     var quick = Say("Quick match");
@@ -1193,6 +1211,91 @@ namespace Badie.App
     }
 
     /// <summary>和朋友打：发链接，等他进来</summary>
+    public sealed class Partners : NetPage
+    {
+        readonly ScrollView list = Ui.Scroll(ScrollViewMode.Vertical);
+        readonly TextField entry;
+        public Partners(App app, string typed = "") : base(app)
+        {
+            Dim();
+            Add(Round("chevronLeft", () => app.Go(new Home(app))).Pin(0, 0));
+            Add(Named(Say("Play a friend"), 30, app.Size.x - 108).Pin(64, 0));
+            var width = Mathf.Min(430, app.Size.x - 32);
+            var sheet = Ui.Column().Size(width).Pin((app.Size.x - width) / 2, 56, null, 8);
+            Add(sheet);
+            sheet.Add(list.Grow());
+            list.contentContainer.Pad(4, 4);
+            if (Cloud.In)
+            {
+                list.Add(Spin());
+                schedule.Execute(Load);
+            }
+            else list.Add(Plain(Say("Sign in to see your friends"), () => Account.Ask(app, () => app.Go(new Partners(app)))));
+            TextField field = null;
+            Slab box;
+            (box, field) = Desk.Input(Say("Room code"), typed, TouchScreenKeyboardType.ASCIICapable, false, Join);
+            entry = field;
+            void Join()
+            {
+                var input = field.value.Trim().ToLowerInvariant();
+                var code = Room.IsCode(input) ? input : Online.RoomOf(input);
+                if (code == "") app.Tell(Say("Invalid room code"));
+                else Net.Meet(code);
+            }
+            sheet.Add(Ui.Row(box.Grow(), Plain(Say("Join"), Join).Gap(6, 4)).Gap(top: 6, right: 4));
+            sheet.Add(Plain(Say("Create room"), () => Net.Meet()).Gap(top: 8, right: 4));
+        }
+        async void Load()
+        {
+            var user = Cloud.User;
+            var a = await Cloud.Rpc("my_friends");
+            if (App.Page != this || Cloud.User != user) return;
+            list.Clear();
+            if (!a.Ok)
+            {
+                list.Add(Plain(Say("Try again"), () => { list.Clear(); list.Add(Spin()); Load(); }));
+                return;
+            }
+            var invites = new Dictionary<string, string>();
+            if (a.Data.List("friends").Count > 0)
+            {
+                var inbox = await Cloud.Rpc("my_threads");
+                if (App.Page != this || Cloud.User != user) return;
+                if (inbox.Ok && inbox.Data is List<object> threads)
+                    foreach (var thread in threads)
+                    {
+                        var last = thread.At("last");
+                        if (thread.Text("kind") != "dm" || last == null || last.Flag("mine")) continue;
+                        var body = last.Text("body");
+                        var url = body.Substring(body.LastIndexOf('\n') + 1);
+                        var code = Online.RoomOf(url);
+                        if (code == "" || url != Online.LinkOf(code) || !DateTimeOffset.TryParse(last.Text("created_at"), out var sent)
+                            || DateTimeOffset.UtcNow - sent > TimeSpan.FromMinutes(5)) continue;
+                        invites[thread.Text("id")] = code;
+                    }
+            }
+            foreach (var f in a.Data.List("friends"))
+            {
+                var id = f.Text("id");
+                var name = f.Text("nickname");
+                if (id == "") continue;
+                var label = Ui.Word(name, 16);
+                Clip(label);
+                var invited = invites.TryGetValue(id, out var room);
+                var invite = Plain(invited ? Say("Join") : Say("Invite"), () =>
+                {
+                    if (App.Page != this || user != Cloud.User) return;
+                    if (invited) Net.Meet(room);
+                    else Net.Invite(id, name);
+                });
+                list.Add(new Slab(Tone.Cream, 2).Pad(12, 6).With(label.Grow(), invite).Gap(bottom: 6));
+            }
+            if (list.contentContainer.childCount == 0) list.Add(Notice(Say("No friends yet"), false));
+        }
+        // 转了方向：打了一半的房间码留着
+        public override Page Again() => new Partners(App, entry.value);
+    }
+
     public sealed class Lobby : NetPage
     {
         public Lobby(App app) : base(app)
@@ -1200,7 +1303,7 @@ namespace Badie.App
             void Back()
             {
                 Net.Quit();
-                app.Go(new Arena(app));
+                app.Go(new Partners(app));
             }
             Add(Round("chevronLeft", Back).Pin(0, 0));
             var title = Say("Play a friend");
@@ -1210,9 +1313,10 @@ namespace Badie.App
             {
                 case Online.Link.Waiting:
                 {
-                    sheet.Add(new Slab(Tone.Cream, 2, 3).Pad(24, 12).Gap(right: 3).With(Ui.Text(Say("Waiting for your friend to join"), 16, null, true).Grow()));
+                    sheet.Add(new Slab(Tone.Cream, 2, 3).Pad(18, 12).Gap(right: 3).With(Ui.Word(Say("Room code"), 16).Grow(), Ui.Word(Net.Code, 23)));
+                    if (Net.Invited != "") sheet.Add(Notice(Net.Invited, false).Gap(top: 6, right: 3));
                     var send = Say("Invite friends");
-                    sheet.Add(Main(send, "share", () => Sharing.Send(Say("Play badminton with me"), Online.LinkOf(Net.Code)), Ui.Fit(send, 26, 230)).Gap(top: 8, right: 5));
+                    sheet.Add(Main(send, "share", () => Sharing.Send(Say("Play badminton with me") + " · " + Net.Code, Online.LinkOf(Net.Code)), Ui.Fit(send, 26, 230)).Gap(top: 8, right: 5));
                     var row = Ui.Row(Spin(16), Ui.Word(Say("Waiting for your friend to join"), 15).Gap(9));
                     sheet.Add(new Slab(Tone.White, 2).Size(null, 44).Gap(top: 10, right: 3).With(row));
                     break;

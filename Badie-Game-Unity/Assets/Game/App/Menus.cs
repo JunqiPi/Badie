@@ -185,12 +185,12 @@ namespace Badie.App
     /// <summary>更衣室：上面是穿着新东西的自己，下面挑。点一下就穿上看</summary>
     public sealed partial class Locker : Act
     {
-        public Locker(App app, int shelf, Outfit trying = null, bool live = true) : base(app, live && trying == null)
+        public Locker(App app, int shelf, Outfit trying = null, bool live = true, string piece = null) : base(app, live && trying == null)
         {
-            Again = () => new Locker(app, shelf, trying, false);
+            Again = () => new Locker(app, shelf, trying, false, piece);
             if (app.Fancy)
             {
-                Rack(shelf, trying);
+                Rack(shelf, trying, piece);
                 return;
             }
             var s = Shelf.All[shelf];

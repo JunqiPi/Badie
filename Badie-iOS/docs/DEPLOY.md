@@ -165,7 +165,7 @@ Authentication → URL Configuration：
 3. GitHub 仓库 → Settings → Secrets and variables → Actions，加两条（直接粘进去，不要发到聊天里）：`APPLE_KEY_ID`，`APPLE_PRIVATE_KEY`（`.p8` 的全部内容）。
    Supabase 令牌和部署共用 `SUPABASE_ACCESS_TOKEN`（建法见第 2 节第 5 步）。
 4. GitHub → Actions → **Apple sign-in** → Run workflow（分支 main）。它会：
-   - 在 Supabase 打开 Apple 登录：Client IDs 是 `com.badie.web`（网页，放第一个）和 `com.badie.app`（App 原生登录）；
+   - 在 Supabase 打开 Apple 登录。Client IDs 以网页的 `com.badie.web` 开头，后面保留 `com.badie.app` 和游戏的 `rsvp.badie.game`，每月轮换时也保留已有原生客户端。
    - 用这把私钥生成网页登录要的 Secret Key 填进去。**这个密钥最长 6 个月就过期，Supabase 不会自动换**，所以这个工作流每月 1 日自动重新生成一次；
    - 把 `APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY` 写进 Supabase → Edge Functions → Secrets：
      函数 `apple-revoke` 在用户从 App 里注销时用它撤销 Apple 授权（Apple 要求，Supabase 不会代办；在网页上注销的会提示他们去 Apple 账户设置里自己停用），

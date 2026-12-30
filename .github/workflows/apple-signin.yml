@@ -21,7 +21,6 @@ jobs:
     env:
       APPLE_TEAM_ID: PU482V2DWN
       SERVICES_ID: com.badie.web
-      BUNDLE_ID: com.badie.app
       APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
@@ -50,9 +49,11 @@ jobs:
               exit 1
             fi
           }
-          # Client IDs：网页的 Services ID 在前，App 的 Bundle ID 在后（顺序反了，网页登录会被 Apple 拒绝）
+          # 保留现有原生客户端，包含 Badie 和独立游戏。查询失败时停止，避免覆盖后台配置。
+          export NATIVE_IDS
+          NATIVE_IDS=$(node supabase/scripts/apple_clients.mjs --list)
           jq -n '{external_apple_enabled: true, external_apple_client_id: env.SERVICES_ID,
-                  external_apple_additional_client_ids: env.BUNDLE_ID, external_apple_secret: env.SECRET}' | call PATCH /config/auth
+                  external_apple_additional_client_ids: env.NATIVE_IDS, external_apple_secret: env.SECRET}' | call PATCH /config/auth
           jq -n '[{name: "APPLE_TEAM_ID", value: env.APPLE_TEAM_ID}, {name: "APPLE_KEY_ID", value: env.APPLE_KEY_ID},
                   {name: "APPLE_PRIVATE_KEY", value: env.APPLE_PRIVATE_KEY}]' | call POST /secrets
           rm -f "$RUNNER_TEMP/response.json"

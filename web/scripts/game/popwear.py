@@ -97,7 +97,9 @@ def w_tank(X):
     Y_ = X.copy(); Y_[:, 1] = np.minimum(Y_[:, 1], 1.36); spine(Y_, W, np.ones(len(X), bool), 1 - cl); return W
 def w_jacket(X):
     """长袖：上半截照短袖，出了身子就跟着手臂一节一节弯"""
-    W = w_shirt(X); out = sm((np.abs(X[:, 0]) - .175) / .05) * (X[:, 1] < 1.34); W *= (1 - out)[:, None]; armw(X, W, out > 0, out); return W
+    W = w_shirt(X); out = sm((np.abs(X[:, 0]) - .175) / .05) * (X[:, 1] < 1.34); W *= (1 - out)[:, None]; armw(X, W, out > 0, out)
+    # 站着时袖子贴着身侧，光看离手臂多远会把腰侧也算进去，一抬手就扯出尖角。离哪一块布近就跟哪一块
+    own = sm((long_(X) - sleeve_long(X) + .012) / .040)[:, None]; return W * own + w_tank(X) * (1 - own)
 def w_wrist(X): W = np.zeros((len(X), len(NAMES))); armw(X, W, np.ones(len(X), bool), 1.); return W
 def w_neck(X): return w_collar(X)
 def w_pants(X, top=1.04, low=.86, foot=False):

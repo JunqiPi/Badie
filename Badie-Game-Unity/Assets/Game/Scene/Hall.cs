@@ -72,7 +72,7 @@ namespace Badie.Scene
             var floor = new GameObject("floor");
             floor.transform.SetParent(Root.transform, false);
             floor.AddComponent<MeshFilter>().sharedMesh = ground;
-            floor.AddComponent<MeshRenderer>().sharedMaterial = Make("Badie/Floor", m => m.SetTexture("_Word", picture("word")));
+            floor.AddComponent<MeshRenderer>().sharedMaterial = Make("Badie/Floor", m => { m.renderQueue = 2450; m.SetTexture("_Word", picture("word")); });
 
             // 观众
             all = props.Info.fans;

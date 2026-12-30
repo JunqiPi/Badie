@@ -105,7 +105,7 @@ namespace Badie.App
 #if !BADIE_CN
             var ranked = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Ranked"), 76, 250, Say("Level {n}", ("n", Levels.Of(app.Rating))), Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => Account.Ask(app, () => app.Net.Seek(Way.Ranked), true)), 131, 176);
             var cups = Right(Tile(252, 150, Tone.Of("#ff8000"), Say("Tournament"), 44, 164, "", Flair.Sign("cup", 92 * K).Pin(null, -20 * K, 26 * K), () => app.Sweep(() => app.Go(new Cups(app)))), 399, 412);
-            var friends = Right(Tile(252, 150, Tone.Of("#0fb5a6"), Say("Friend match"), 44, 120, "", Bust("key-boy", 134, 134, 176, 480 / 168f).Pin(null, null, -10 * K, 0), () => app.Sweep(() => app.Net.Meet())), 131, 412);
+            var friends = Right(Tile(252, 150, Tone.Of("#0fb5a6"), Say("Friend match"), 44, 120, "", Bust("key-boy", 134, 134, 176, 480 / 168f).Pin(null, null, -10 * K, 0), () => app.Sweep(() => app.Go(new Partners(app)))), 131, 412);
             tiles.AddRange(new[] { ranked, cups, friends });
 #else
             var cups = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Tournament"), 76, 250, "", Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => app.Sweep(() => app.Go(new Cups(app)))), 131, 350);
@@ -275,7 +275,7 @@ namespace Badie.App
     public sealed partial class Locker
     {
         /// <summary>横屏：左边人穿着，右边一片墨上挑</summary>
-        void Rack(int shelf, Outfit trying)
+        void Rack(int shelf, Outfit trying, string piece)
         {
             var app = App;
             var s = Shelf.All[shelf];
@@ -293,7 +293,7 @@ namespace Badie.App
             Up = () => app.Sweep(() => app.Go(new Home(app)));
             Put(Flair.Link(Flair.Sign("back", 74 * K), Up, 14 * K).Says(Sfx.Back), 105, 34);
             var title = Put(new Rip(Say("Locker"), Rip.Fit(Say("Locker"), 72, 420) * K, null, true, 5), 222, 48, -5);
-            void Till(int short_) => Shop.Go(app, () => app.Go(new Locker(app, shelf, trying)), short_);
+            void Till(int short_) => Shop.Go(app, () => app.Go(new Locker(app, shelf, trying, false, piece)), short_);
             var purse = Ui.Row(Flair.Coin(50 * K), Edged(Count(Save.Points), 42).Gap(12 * K));
             Put(Shop.Open ? Flair.Link(purse, () => app.Sweep(() => Till(0)), 10 * K) : (VisualElement)purse, 121, Shop.Open ? 770 : 780);
 
@@ -302,7 +302,34 @@ namespace Badie.App
 
             // 自己的人：衣服的款式、颜色、图案都在这一页
             var closet = s.Key == "shirt" && look.Player == "you";
-            if (closet) Closet(app, shelf);
+            if (closet) Closet(app, shelf, look);
+            var cost = piece == null ? s.Price(id) : FeaturesRules.Cost(piece);
+            if (piece != null)
+            {
+                have = cost == 0 || Save.Owned.Contains(piece);
+                worn = look.Face == Save.Outfit.Face && look.Shirt == Save.Outfit.Shirt;
+            }
+            void Apply()
+            {
+                if (piece == null) s.Wear(Save.Outfit, id);
+                else
+                {
+                    // 试穿着的时候可能刚登录、刚同步过，存档里已经是另一张脸：只换这一件，不拿旧的整个盖上去
+                    var (mine, tried) = (FeaturesRules.Unpack(Save.Outfit.Face), FeaturesRules.Unpack(look.Face));
+                    if (piece.StartsWith("top:")) mine.Top = tried.Top;
+                    else if (piece.StartsWith("bottom:")) mine.Bottom = tried.Bottom;
+                    else
+                    {
+                        var dye = Array.IndexOf(FeaturesRules.FabricDyes, piece.Substring(4));
+                        if (tried.Shirt == dye) mine.Shirt = dye;
+                        if (tried.Shorts == dye) mine.Shorts = dye;
+                        Save.Outfit.Shirt = "own";
+                    }
+                    Save.Outfit.Face = FeaturesRules.Pack(mine);
+                }
+                Save.Keep();
+                app.Bought(s);
+            }
 
             // 东西本身，画大
             var grade = s.Key == "racket" ? KitRules.RacketOf(id).Grade : 0;
@@ -320,7 +347,13 @@ namespace Badie.App
             }
             var says = s.Key == "player" ? self ? Bout.MyName(look) : Bout.NameOf(s.Title(id)) : Say(s.Title(id));
             var left = self ? 900f : 1230f;
-            VisualElement word = closet ? Put(P(Say("Pattern") + " · " + says, 30, Hue.Cream), 806, 612, -2) : Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
+            if (piece != null)
+            {
+                var preview = FeaturesRules.Unpack(look.Face);
+                says = piece.StartsWith("top:") ? Say(FeaturesRules.TopNames[preview.Top]) :
+                    piece.StartsWith("bottom:") ? Say(FeaturesRules.BottomNames[preview.Bottom]) : Say("Colors");
+            }
+            VisualElement word = closet ? Put(P(piece == null ? Say("Pattern") + " · " + says : says, 30, Hue.Cream), 806, 612, -2) : Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
             var line = s.Line(id);
             if (line != "" && !self)
             {
@@ -403,7 +436,7 @@ namespace Badie.App
                     },
                 }.Size(cw * K, ch * K).Gap(right: gap * K).Press(() =>
                 {
-                    var next = Shelf.Copy(look);
+                    var next = Shelf.Copy(closet ? Save.Outfit : look);
                     s.Wear(next, x);
                     app.Try(next, s);
                     app.Go(new Locker(app, shelf, next), false);
@@ -426,18 +459,16 @@ namespace Badie.App
                 if (worn) Right(P(Say("Equipped"), Mathf.Min(48, 380 / Ui.Width(Say("Equipped")))), 190, 736, -4);
                 else Big_(Say("Equip"), () =>
                 {
-                    s.Wear(Save.Outfit, id);
-                    Save.Keep();
-                    app.Bought(s);
+                    Apply();
                     app.Go(new Locker(app, shelf, null, false), false);
                 });
             }
             else if (Save.Guest) Big_(Say("Sign in to buy"), () => Account.Ask(app, () => { }));
             else
             {
-                var need = s.Price(id) - Save.Points;
+                var need = cost - Save.Points;
                 if (need > 0 && !Shop.Open) Right(P(Say("{n} more points needed", ("n", Count(need))), Mathf.Min(40, 440 / Ui.Width(Say("{n} more points needed", ("n", Count(need)))))), 150, 740, -4);
-                else Big_(need > 0 ? Say("Get {n} more points", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(s.Price(id)))), async () =>
+                else Big_(need > 0 ? Say("Get {n} more points", ("n", Count(need))) : Say("Buy for {n} points", ("n", Count(cost))), async () =>
                 {
                     if (need > 0)
                     {
@@ -445,15 +476,19 @@ namespace Badie.App
                         return;
                     }
                     go.SetEnabled(false);
-                    var wrong = await Sync.Buy(s.Key + ":" + id, s.Price(id));
-                    if (wrong == "")
+                    var buyer = Save.Who;
+                    var wrong = await Sync.Buy(piece ?? (s.Key + ":" + id), cost);
+                    if (Save.Who != buyer) return;
+                    if (panel == null)
                     {
-                        s.Wear(Save.Outfit, id);
-                        Save.Keep();
-                        app.Bought(s);
+                        // 等的时候这一页换掉了：没买成要说一声，买成了让现在这一页的点数、锁跟上
+                        if (wrong != "") app.Tell(wrong);
+                        else app.Fresh();
+                        return;
                     }
+                    if (wrong == "") Apply();
                     else app.Tell(wrong);
-                    if (panel != null) app.Go(new Locker(app, shelf, wrong == "" ? null : look, false), false);
+                    app.Go(new Locker(app, shelf, wrong == "" ? null : look, false, wrong == "" ? null : piece), false);
                 });
             }
             if (!Live) return;
@@ -464,19 +499,32 @@ namespace Badie.App
             go?.Slide(700 * K, 0, 0.24f, 0.3f);
         }
 
-        /// <summary>上衣、下装各挑一款，再各挑一个颜色。都不要钱，点了就换</summary>
-        void Closet(App app, int shelf)
+        /// <summary>只试穿本次选中的单品。换选项时从已经拥有的穿搭出发。</summary>
+        void Closet(App app, int shelf, Outfit look)
         {
-            var face = FeaturesRules.Unpack(Save.Outfit.Face);
-            void Wear(Features f, bool dye)
+            var face = FeaturesRules.Unpack(look.Face);
+            var original = FeaturesRules.Unpack(Save.Outfit.Face);
+            void TryPiece(string key, int i, bool lower = false)
             {
-                Save.Outfit.Face = FeaturesRules.Pack(f);
-                // 挑颜色就是不要图案了
-                if (dye) Save.Outfit.Shirt = "own";
-                Save.Keep();
-                app.Stage.Wear(Save.Outfit);
-                app.Stage.Sound?.Play(Sfx.Equip);
-                app.Go(new Locker(app, shelf, null, false), false);
+                var next = Shelf.Copy(Save.Outfit);
+                var f = original;
+                if (key == "top") f.Top = i;
+                else if (key == "bottom") f.Bottom = i;
+                else
+                {
+                    next.Shirt = "own";
+                    if (lower) f.Shorts = i;
+                    else f.Shirt = i;
+                }
+                next.Face = FeaturesRules.Pack(f);
+                app.Try(next, Shelf.All[shelf]);
+                app.Go(new Locker(app, shelf, next, false, FeaturesRules.Item(key, i)), false);
+            }
+            void Lock(VisualElement cell, string key, int i, float size)
+            {
+                var item = FeaturesRules.Item(key, i);
+                if (FeaturesRules.Cost(item) > 0 && !Save.Owned.Contains(item))
+                    cell.Add(new Slab(Hue.Cream, K).Size(size * K, size * K).With(new Icon("lock", size * 0.78f * K)).Pin(null, null, 0, 0));
             }
             void Box(MeshGenerationContext c, float w, float h, float by, Color fill)
             {
@@ -516,6 +564,7 @@ namespace Badie.App
                     all.style.backgroundImage = art;
                     pic.Add(all);
                     cell.Add(pic);
+                    Lock(cell, sheet == "tops" ? "top" : "bottom", i, 28);
                     list.Add(cell);
                 }
                 Put(list, 836, y + 36);
@@ -527,12 +576,14 @@ namespace Badie.App
                 for (var i = 0; i <= FeaturesRules.Cloths.Length; i++)
                 {
                     var k = i;
-                    row.Add(Cell(58, 58, i == now, Tone.Of(i == 0 ? first : FeaturesRules.Cloths[i - 1]), () => pick(k)).Gap(right: 11 * K));
+                    var cell = Cell(58, 58, i == now, Tone.Of(i == 0 ? first : FeaturesRules.Cloths[i - 1]), () => pick(k));
+                    Lock(cell, "dye", i, 22);
+                    row.Add(cell.Gap(right: 11 * K));
                 }
                 Put(row, 850, y);
             }
             // 第一格是这个人本来的颜色
-            var bare = Shelf.Copy(Save.Outfit);
+            var bare = Shelf.Copy(look);
             bare.Shirt = "own";
             if (bare.Face != "")
             {
@@ -541,11 +592,11 @@ namespace Badie.App
                 bare.Face = FeaturesRules.Pack(f);
             }
             var own = CrewRules.Toy(RosterRules.LookOf(bare));
-            var plain = Save.Outfit.Shirt == "own";
-            Looks("Tops", "tops", FeaturesRules.Tops.Length, face.Top, 104, i => { face.Top = i; Wear(face, false); });
-            Dyes(own.Shirt, plain ? face.Shirt : -1, 264, i => { face.Shirt = i; Wear(face, true); });
-            Looks("Bottoms", "bottoms", FeaturesRules.Bottoms.Length, face.Bottom, 342, i => { face.Bottom = i; Wear(face, false); });
-            Dyes(own.Shorts, plain ? face.Shorts : -1, 502, i => { face.Shorts = i; Wear(face, true); });
+            var plain = look.Shirt == "own";
+            Looks("Tops", "tops", FeaturesRules.Tops.Length, face.Top, 104, i => TryPiece("top", i));
+            Dyes(own.Shirt, plain ? face.Shirt : -1, 264, i => TryPiece("dye", i));
+            Looks("Bottoms", "bottoms", FeaturesRules.Bottoms.Length, face.Bottom, 342, i => TryPiece("bottom", i));
+            Dyes(own.Shorts, plain ? face.Shorts : -1, 502, i => TryPiece("dye", i, true));
         }
     }
 }

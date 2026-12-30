@@ -40,6 +40,7 @@ static class MotionCheck
         Bones.Hairs = (name) => hairs.GetOrAdd(name, (n) => new Model(File.ReadAllBytes(Path.Combine(folder, "hair", n + ".bin"))));
         Moves = new MoveLibrary(File.ReadAllBytes(Path.Combine(folder, "moves.bin")));
         Cheers = new CheerLibrary(File.ReadAllBytes(Path.Combine(folder, "cheers.bin")));
+        CheckStanding(folder);
         var read = clock.Elapsed.TotalMilliseconds;
         // 脚步表整个库只算一次：先算好，后面几场才能一起跑
         _ = new Mover(new Figure(Bones, RosterRules.LookOf(new Outfit())), Moves);
@@ -74,7 +75,119 @@ static class MotionCheck
         bodies.Say();
         if (games == 0) return 1;
         if (Environment.GetEnvironmentVariable("QUICK") == null) Pace.Run();
+        CheckRallies(folder);
         return all.Bad + bodies.Bad == 0 ? 0 : 1;
+    }
+
+    // 用同一场的两份动作比较：得分时允许空手侧动，持拍手、步法和丢分者必须一致。
+    static void CheckRallies(string folder)
+    {
+        if (Cheers.RallyLift == null) throw new InvalidDataException("得分动捕缺失");
+        Badie.Rules.Style.Pop = true;
+        try
+        {
+            byte[] Read(string name) => File.ReadAllBytes(Path.Combine(folder,"pop",name+".bin"));
+            var body = Read("athlete");
+            var sk = new Skeleton(body);
+            sk.PopShapes = new PopShapes(sk);
+            sk.Closet = new Closet(new Model(body), name => new Model(Read("wear/" + name)));
+            var skins = new[] { ("vest", "pufftall"), ("jacket", "skirt"), ("jersey", "widepad") };
+            foreach (var (top, bottom) in skins)
+            {
+                var match = new Match(RosterRules.Opponents[3], new Options { Demo = RosterRules.Opponents[5], Random = new Seeded(77).Next });
+                Mover Actor(uint seed) => new Mover(new Figure(sk, new Look { Height = 1.775, Top = top, Bottom = bottom }), Moves, new Seeded(seed).Next);
+                var live = new[] { Actor(1), Actor(2) };
+                var reference = new[] { Actor(1), Actor(2) };
+                var tape = new Reel();
+                var frames = 0;
+                var points = 0;
+                var winner = 0;
+                double high = 0, drift = 0, maxSway = 0, replay = 0;
+                while (frames < 7200 && match.Phase != Phase.Over && points < 5)
+                {
+                    frames++;
+                    match.Step(1.0/120);
+                    match.Step(1.0/120);
+                    foreach (var e in match.Take())
+                    {
+                        var k = e.Side == 1 ? 0 : 1;
+                        if (e.Kind == EventKind.Hit)
+                        {
+                            live[k].Struck(e.P, match.Clock);
+                            reference[k].Struck(e.P, match.Clock);
+                            tape.Struck(match.Clock, e.P, e.Side);
+                        }
+                        if (e.Kind != EventKind.Point) continue;
+                        winner = e.Side;
+                        points++;
+                        for (var j = 0; j < 2; j++)
+                        {
+                            live[j].React(j == k, match.Clock, Cheers);
+                            reference[j].React(j == k, match.Clock);
+                        }
+                        if (replay == 0 && tape.Start(match.Clock, true))
+                        {
+                            var a = Actor(3).Figure;
+                            var b = Actor(4).Figure;
+                            var hits = 0;
+                            while (tape.Playing && replay < 3)
+                            {
+                                if (tape.Play(1.0/60, a, b)) hits++;
+                                replay += 1.0/60;
+                            }
+                            if (hits != 1 || replay > 2) throw new InvalidDataException("短回放击球次数或时长错误");
+                            if (!tape.Start(match.Clock, true)) throw new InvalidDataException("短回放启动失败");
+                            tape.Stop();
+                            if (tape.Playing) throw new InvalidDataException("无法跳过短回放");
+                        }
+                    }
+                    for (var j = 0; j < 2; j++)
+                    {
+                        var f = j == 0 ? match.Me : match.Foe;
+                        var won = match.Phase == Phase.Dead && winner == f.Side;
+                        live[j].Update(1.0/60, match, f);
+                        reference[j].Update(1.0/60, match, f);
+                        var a = live[j].Figure;
+                        var b = reference[j].Figure;
+                        a.Sway(1.0/60);
+                        foreach (var v in a.Swaying) maxSway = Math.Max(maxSway, v.Length);
+                        live[j].Steps.Clear();
+                        reference[j].Steps.Clear();
+                        for (int i = 0; i < Figure.Count; i++)
+                        {
+                            if (won && i >= Bone.LeftShoulder && i <= Bone.LeftHand) continue;
+                            drift = Math.Max(drift, (a.Pos[i] - b.Pos[i]).Length);
+                        }
+                        if (won) high = Math.Max(high, a.Pos[Bone.LeftHand].Y - b.Pos[Bone.LeftHand].Y);
+                    }
+                    tape.Record(match.Clock,live[0].Figure,live[1].Figure,match.ShuttleP);
+                }
+                Console.WriteLine($"{top}/{bottom} {frames} 帧 {points} 分，抬手 {high:F3}m，其他骨骼差 {drift:E1}m，摆动 {maxSway:F3}m，测试回放 {replay:F2}s");
+                if (!(drift < 1e-6 && high > 0.1 && maxSway < 0.5 && points >= 2 && replay > 0))
+                    throw new InvalidDataException("得分反馈或服装异常");
+            }
+        }
+        finally { Badie.Rules.Style.Pop = false; }
+    }
+
+    // 相对胸口量左右肩，避免把身体侧倾误判成耸肩。
+    static void CheckStanding(string folder)
+    {
+        var stand = Array.Find(Cheers.Dances, d => d.Id == "stand") ?? throw new InvalidDataException("缺少大厅站姿");
+        var bones = new Skeleton(File.ReadAllBytes(Path.Combine(folder, "pop", "athlete.bin")));
+        var pose = new Posture();
+        var frames = (int)Math.Ceiling(stand.Long * 60);
+        for (var frame = 0; frame <= frames; frame++)
+        {
+            Cheers.Clips[stand.S].Sample(stand.Long * frame / frames, pose);
+            foreach (var joint in new[] { Bone.LeftShoulder, Bone.RightShoulder })
+            {
+                var rest = bones.Own[joint + 1] - bones.Own[joint];
+                var now = rest.Turn(pose.Q[joint]).Turn(pose.Q[Bone.Chest].Inverse());
+                if (!double.IsFinite(now.Y) || Math.Abs(now.Y - rest.Y) > 0.02)
+                    throw new InvalidDataException($"站姿第 {frame} 帧 {bones.Names[joint]} 肩高偏离放松姿势超过 2 厘米");
+            }
+        }
     }
 
     /// <summary>从编译出来的地方往上找仓库里的网页目录</summary>

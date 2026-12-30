@@ -245,6 +245,7 @@ namespace Badie.Motion
             Steps.Clear();
             mood = Mood.Calm;
             moodUntil = 0;
+            lift = null;
         }
 
         /// <summary>捏脸时换了一样：冲你乐一下</summary>
@@ -254,8 +255,13 @@ namespace Badie.Motion
             moodUntil = clock + 0.7;
         }
 
-        public void React(bool won, double clock)
+        readonly Posture rallyPose = new();
+        Clip lift;
+        double pointAt;
+        public void React(bool won, double clock, CheerLibrary cheers = null)
         {
+            lift = won ? cheers?.RallyLift : null;
+            pointAt = clock;
             mood = won ? Mood.Happy : Mood.Tired;
             moodUntil = clock + 2.4;
         }
@@ -1021,6 +1027,17 @@ namespace Badie.Motion
             a.Pos[0] = pose.Hips + lent;
             // 打完就换到别的片段时，送出去的身子也是一点点收回来的，不在一帧里弹回去
             reach = fresh ? swing : Max(swing, reach - dt * 5.5);
+            // 得分后等挥拍收完。只混入真人举杯片段的空手侧，保留走步、持拍和胸口朝向。
+            if (match.Phase != Phase.Dead) lift = null;
+            var elapsed = match.Clock - pointAt - 0.32;
+            if (lift != null && elapsed > 0 && elapsed < 1.48 && !Near)
+            {
+                lift.Sample(5.8 + elapsed, rallyPose);
+                var mix = Smooth(elapsed / 0.36) * Smooth((1.48 - elapsed) / 0.36);
+                var turn = a.Rot[Bone.Chest] * rallyPose.Q[Bone.Chest].Inverse();
+                for (int j = Bone.LeftShoulder; j <= Bone.LeftHand; j++)
+                    a.Rot[j] = Quat.Slerp(a.Rot[j], turn * rallyPose.Q[j], mix);
+            }
             a.Fit(reach);
 
             Stand(dt, p);

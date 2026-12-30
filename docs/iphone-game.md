@@ -10,7 +10,7 @@
 2. developer.apple.com → Identifiers → `rsvp.badie.game` → Sign in with Apple 右边的 Edit → 选 “Group with an existing primary App ID” → `com.badie.app`。不归到一组，注销账号时撤不了苹果那边的授权。
 3. 付费 App 协议、税务、银行：App Store Connect →“商务”。没签好内购卖不了（Badie App 的打赏如果已经在卖，就是签好了）。
 4. App 隐私（网页上填，和 `Assets/Game/Editor/Store/PrivacyInfo.xcprivacy.txt` 一致）：不追踪。都选“和身份关联、用于 App 功能”：Email Address、User ID、Purchase History、Gameplay Content。
-5. Supabase → Authentication → Sign In / Providers → Apple → Client IDs：在原来的后面加 `,rsvp.badie.game`。不加的话苹果登录会报 audience 不对。
+5. Supabase → Authentication → Sign In / Providers → Apple → Client IDs。保留首位的 `com.badie.web` 和已有的 `com.badie.app`，缺少 `rsvp.badie.game` 时在末尾追加再保存。已配置管理凭据和项目编号的环境也可以在仓库根目录运行 `node supabase/scripts/apple_clients.mjs --repair`，它只更新原生客户端列表并回读验证。现有 TestFlight 包可直接重试。每月轮换的工作流也要使用新版，避免删掉游戏标识。
 6. 提交审核前，把三档点数勾进这个版本（第一次卖内购要跟着版本一起审），再点“提交以供审核”。
 
 ## 我能跑的（都会动苹果账号，先问）

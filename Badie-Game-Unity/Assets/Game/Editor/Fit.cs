@@ -145,6 +145,8 @@ namespace Badie.Editor
 #if !BADIE_CN
                 case "net":
                     Add("登录", () => new SignIn(app, _ => { }));
+                    Add("注册", () => new SignIn(app, _ => { }, create: true));
+                    Add("确认邮箱", () => new ConfirmEmail(app, "player@example.com", _ => { }, true));
                     Add("起名", () => new Naming(app, "", _ => { }));
                     Add("账号", () => new Passport(app));
                     Add("注销", () => new Farewell(app));

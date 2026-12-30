@@ -115,6 +115,7 @@ namespace Badie.App
             for (var i = 0; i < Reps.Length && i < p.reps.Length; i++) Reps[i] = p.reps[i];
             for (var i = 0; i < drills.Length && i < p.drills.Length; i++) drills[i] = p.drills[i];
             foreach (var x in p.owned) Owned.Add(x);
+            Outfit.Face = FeaturesRules.Allowed(Outfit.Face, Owned.Contains);
             foreach (var r in p.runs) if (CupRules.Sound(r)) Put(r);
             foreach (var t in p.trophies) if (Array.Exists(CupRules.Cups, c => c.Id == t.Cup)) Trophies.Add(t);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson, Hints, Feedback) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first", !p.plain, !p.hushed);
@@ -189,7 +190,7 @@ namespace Badie.App
                 Outfit = new Outfit
                 {
                     Player = RosterRules.PlayerOf(Or("player", Outfit.Player)).Id, Racket = KitRules.RacketOf(Or("racket", Outfit.Racket)).Id, Shoes = KitRules.ShoesOf(Or("shoes", Outfit.Shoes)).Id,
-                    Shirt = KitRules.ShirtOf(Or("shirt", Outfit.Shirt)).Id, Win = KitRules.CheerOf(Or("win", Outfit.Win)).Id, Face = Or("face", Outfit.Face ?? ""),
+                    Shirt = KitRules.ShirtOf(Or("shirt", Outfit.Shirt)).Id, Win = KitRules.CheerOf(Or("win", Outfit.Win)).Id, Face = FeaturesRules.Allowed(Or("face", Outfit.Face ?? ""), Owned.Contains),
                     String = StringRules.CordOf(Or("string", Outfit.String)).Id, Tension = StringRules.Pounds(o.Num("tension", Outfit.Tension)),
                 };
                 // 手机上捏过脸、账号里还没有：让它存上去
@@ -221,6 +222,7 @@ namespace Badie.App
             (Who, Nick, Seen, Points, Rating, Starter) = ("", "", "", 0, 0, "");
             (Daily, Reach) = (new DailyBook(), 1);
             Owned.Clear();
+            Outfit.Face = FeaturesRules.Allowed(Outfit.Face, Owned.Contains);
             for (var i = 0; i < Ratings.Count; i++) Trained[i] = Reps[i] = 0;
             foreach (var s in Shelf.All) if (!Has(s, s.Worn(Outfit))) s.Wear(Outfit, s.Ids[0]);
             if (StringRules.CordOf(Outfit.String).Price > 0) Outfit.String = new Outfit().String;

@@ -22,6 +22,13 @@ namespace Badie.Editor
 
             object token = Json.Of(("access_token", "fake"), ("refresh_token", "fake"), ("expires_in", 360000), ("user", Json.Of(("id", "00000000-0000-4000-8000-000000000001"), ("email", "player@example.com"))));
             On["token"] = _ => token;
+            On["signup"] = _ => Json.Of(("id", "new"), ("identities", new List<object> { Json.Of(("provider", "email")) }));
+            On["resend"] = _ => Json.Of();
+            On["verify"] = _ =>
+            {
+                nick = "";
+                return token;
+            };
             On["logout"] = _ => null;
             On["user"] = _ => Json.Of(("app_metadata", Json.Of(("providers", new List<object> { "apple" }))));
             On["profiles"] = body =>
@@ -72,7 +79,7 @@ namespace Badie.Editor
             On["game_buy"] = body =>
             {
                 var (key, id) = (body.Text("p_item").Split(':')[0], body.Text("p_item").Split(':')[1]);
-                points -= key == "string" ? Badie.Rules.StringRules.CordOf(id).Price : Array.Find(Shelf.All, s => s.Key == key).Price(id);
+                points -= key is "top" or "bottom" or "dye" ? Badie.Rules.FeaturesRules.Cost(body.Text("p_item")) : key == "string" ? Badie.Rules.StringRules.CordOf(id).Price : Array.Find(Shelf.All, s => s.Key == key).Price(id);
                 owned.Add(body.Text("p_item"));
                 return Paper();
             };

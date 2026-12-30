@@ -239,6 +239,26 @@ namespace Badie.Editor
                 switch (what)
                 {
                     case "wait": left = F(rest); break;
+#if !BADIE_CN
+                    case "reviewpoints":
+                        if (Badie.App.Cloud.Fake == null || !Badie.App.Shop.Open)
+                        {
+                            Debug.LogError("BADIE Missing test products");
+                            EditorApplication.Exit(1);
+                            break;
+                        }
+                        Badie.App.Shop.Go(App.App.One, () => { });
+                        break;
+                    case "capturepoints":
+                        if (App.App.One.Page is Badie.App.Till && Badie.App.Shop.Open)
+                        {
+                            Debug.Log("BADIE Review screen ready");
+                            StartCoroutine(Shoot("points"));
+                            left = 0.1f;
+                        }
+                        else EditorApplication.Exit(1);
+                        break;
+#endif
                     // 录像里画出手指点在哪、怎么划
                     case "finger":
                         finger = new Finger();

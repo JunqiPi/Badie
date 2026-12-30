@@ -210,6 +210,36 @@ namespace Badie.Rules
         public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt", "puff", "puffpad", "pufftall", "widepad", "slacks" };
         /// <summary>衣服能选的颜色</summary>
         public static readonly string[] Cloths = { "#ffffff", "#3c2b50", "#e5383b", "#ff8a3d", "#ffd23f", "#0f9a6a", "#9fe8c3", "#8fcdf7", "#2f6bff", "#7b5cff", "#ff9ac4", "#fc4f90" };
+        // 与云端 game_items 对齐。染料买一次，上下装共用。0 是原色，1 是白色。
+        public static readonly string[] FabricDyes = { "base", "white", "plum", "red", "orange", "gold", "jade", "mint", "ice", "blue", "violet", "pink", "rose" };
+        public static readonly int[] TopPrices = { 0, 0, 350, 650, 500, 850, 1100 };
+        public static readonly int[] BottomPrices = { 400, 0, 300, 0, 500, 750, 950, 650, 600 };
+        public static readonly int[] DyePrices = { 0, 0, 100, 100, 100, 150, 150, 200, 200, 250, 300, 350, 400 };
+        public static string Item(string group, int index) => group + ":" + (group switch
+        {
+            "top" => Tops, "bottom" => Bottoms, "dye" => FabricDyes, _ => throw new ArgumentException(group)
+        })[index];
+        public static int Cost(string item)
+        {
+            var i = item.IndexOf(':');
+            var (names, prices) = item.Substring(0, i) switch
+            {
+                "top" => (Tops, TopPrices), "bottom" => (Bottoms, BottomPrices), "dye" => (FabricDyes, DyePrices),
+                _ => throw new ArgumentException(item)
+            };
+            return prices[Array.IndexOf(names, item.Substring(i + 1))];
+        }
+        public static string Allowed(string code, Func<string, bool> owned)
+        {
+            if (string.IsNullOrEmpty(code)) return code;
+            var f = Unpack(code);
+            int Keep(string key, int n, int fallback) => Cost(Item(key, n)) == 0 || owned(Item(key, n)) ? n : fallback;
+            f.Top = Keep("top", f.Top, Face.Top);
+            f.Bottom = Keep("bottom", f.Bottom, Face.Bottom);
+            f.Shirt = Keep("dye", f.Shirt, 0);
+            f.Shorts = Keep("dye", f.Shorts, 0);
+            return Pack(f);
+        }
         public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket" };
         public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Puffy shorts", "Puffy shorts, knee pads", "Puffy shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
         public static readonly string[] Extras = { "none", "glasses", "shades", "moustache", "beard", "freckles", "plaster", "blush" };
@@ -301,6 +331,19 @@ namespace Badie.Rules
             // 深色上衣配亮领口，别的颜色领口照旧；粉的、红的裤子，裤边换成奶白
             if (f.Shirt > 0) (l.Shirt, l.Trim) = (Cloths[f.Shirt - 1], f.Shirt == 2 ? "#ffd23f" : l.Trim);
             if (f.Shorts > 0) (l.Shorts, l.Stripe) = (Cloths[f.Shorts - 1], f.Shorts is 3 or 4 or 11 or 12 ? "#fff1e2" : l.Stripe);
+            // 高档配色带成套的滚边、拉链、护膝与袜口，不影响球场、拍子和速度。
+            if (f.Shirt >= 10) (l.Trim, l.Accent) = f.Shirt switch
+            {
+                10 => ("#a1f7ed", "#ffe36e"),
+                11 => ("#532650", "#fff1e2"),
+                _ => ("#341942", "#ffd367")
+            };
+            if (f.Shorts >= 10) (l.Hose, l.Pad, l.Stripe) = f.Shorts switch
+            {
+                10 => ("#342454", "#a1f7ed", "#a1f7ed"),
+                11 => ("#fff1e2", "#532650", "#532650"),
+                _ => ("#341942", "#ffbf59", "#ffd367")
+            };
             l.Face = new Drawn { Eyes = Eyes[f.Eyes], Brows = Brows[f.Brows], Mouth = Mouths[f.Mouth], Extra = Extras[f.Extra] };
             return l;
         }
@@ -394,8 +437,8 @@ namespace Badie.Rules
         public static Features ShuffleWear(in Features f, Func<double> random)
         {
             var l = f;
-            l.Top = Of(random, Tops.Length);
-            l.Bottom = Of(random, Bottoms.Length);
+            l.Top = Of(random, 2);
+            l.Bottom = Of(random, 2) == 0 ? 1 : 3;
             return l;
         }
 

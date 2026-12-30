@@ -27,6 +27,8 @@ namespace Badie.Editor
                 var name = path.Split('?')[0];
                 name = name.Substring(name.LastIndexOf('/') + 1);
                 if (Wrong.TryGetValue(name, out var code)) return new Answer { Status = 400, Code = code };
+                if (name == "verify" && (body.Text("type") != "signup" || body.Text("token") != "123456"))
+                    return new Answer { Status = 403, Code = "otp_expired" };
                 return On.TryGetValue(name, out var f) ? new Answer { Ok = true, Status = 200, Data = Json.Read(Json.Write(f(body))) } : new Answer { Status = 404, Code = "failed" };
             };
         }

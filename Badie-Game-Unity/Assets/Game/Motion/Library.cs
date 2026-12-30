@@ -389,6 +389,7 @@ namespace Badie.Motion
     {
         public readonly Clip[] Clips;
         public readonly Dance[] Dances;
+        public readonly Clip RallyLift;
 
         /// <summary>cheers.bin，压着的、解开的都行</summary>
         public CheerLibrary(byte[] file)
@@ -400,6 +401,7 @@ namespace Badie.Motion
             for (var i = 0; i < Dances.Length; i++)
             {
                 var o = list[i];
+                if (o["id"].Text == "trophy" && o["long"].Number >= 7.28) RallyLift = Clips[o["s"].Int];
                 Dances[i] = new Dance { Id = o["id"].Text, S = o["s"].Int, Long = o["long"].Number, Beats = o["beats"].Number, Lose = o["lose"].Yes };
             }
         }
