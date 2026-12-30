@@ -1030,9 +1030,14 @@ export class Match {
     else if (contact.p.y < 0.9) tire(f.body, COST.lunge * (0.6 + 0.8 * c.stretch));
     // 打完要先落地、收住、再蹬回来：越勉强越久，腿软了更久
     const high = contact.p.y > 1.9;
-    const settle = f.dive ? 0.95 : high ? 0.24 + (f.leap ? 0.14 + 0.36 * (1 - springOf(f.skill.jump)) : 0) + (/smash/.test(shot.stroke) ? 0.08 : 0) + 0.22 * c.stretch : contact.p.y < 1 ? 0.18 + 0.2 * c.stretch : 0.1 + 0.16 * c.stretch;
+    const settle = f.dive ? 0.95 : high ? 0.24 + (/smash/.test(shot.stroke) ? 0.08 : 0) + 0.22 * c.stretch : contact.p.y < 1 ? 0.18 + 0.2 * c.stretch : 0.1 + 0.16 * c.stretch;
     f.stuck = (settle * (1.25 - 0.25 * f.body.legs)) / Math.max(0.6, f.body.agility);
-    f.landing = !!f.leap && springOf(f.skill.jump) < 0.7;
+    f.landing = !!f.leap;
+    if (f.landing && !f.dive) {
+      const down = (f.up + Math.sqrt(f.up * f.up + 19.62 * f.air)) / 9.81;
+      const brace = (0.095 + 0.08 * (1 - springOf(f.skill.jump)) + 0.08 * c.stretch) * (1.25 - 0.25 * f.body.legs);
+      f.stuck = down + brace / Math.max(0.6, f.body.agility);
+    }
     f.tight = shot.stroke === 'net' && (shot.flight.clearance ?? 1) < 0.2;
     this.fire(f, shot, contact.p, sw.quality, c.stretch, f.dive, sw.held, sw.off, sw.shown);
   }
@@ -1197,7 +1202,8 @@ export class Match {
       if (!c) return false;
       f.burst = burst;
       wide = stride && !c.cut;
-      f.dive = dive > 0 && !stride && !c.cut;
+      if (dive > 0 && this.shots.length <= 2 && !c.cut) wide = true;
+      f.dive = dive > 0 && !wide && !c.cut;
       // 头顶球要抢着跑才够得到：人到了，球已经在身后，杀不下去
       const late = c.p.y > 1.9 && !c.cut && burst > 1 ? 0.4 + (burst - 1) : 0;
       f.contact = f.dive ? { ...c, stretch: 1, spare: 0 } : wide ? { ...c, stretch: Math.max(c.stretch, 0.8), spare: 0 } : late ? { ...c, stretch: Math.max(c.stretch, late), spare: 0 } : burst > 1.2 ? { ...c, stretch: Math.max(c.stretch, 0.55), spare: 0 } : c;
@@ -1210,10 +1216,9 @@ export class Match {
     let steps: [number, number, boolean?][] = [[1, 0]];
     if (!auto) {
       if (f.fooled) steps = [[1, 0], [1.15, 0]];
+      else if (f.landing) steps = [[1, 0], [1.15, 0], [1.3, STRIDE, true], [1.35, lunge]];
       else if (quick) steps = [[1, 0], [1.3, 0], [1.15, STRIDE, true], [1, lunge], [1.35, lunge], [1.7, lunge + 0.35], [2.2, lunge + 0.6]];
       else steps = [[1, 0], [1.15, 0], [1.4, 0], [1.3, STRIDE, true], [1.1, lunge], [1.4, lunge + 0.15], [1.8, lunge + 0.35], [2.3, lunge + 0.6]];
-      // 身体不够好还跳起来杀，被挡到网前：人还在往下落，拼也拼不上去
-      if (f.landing && f.stuck > 0.1 && toLocal(f.side, flight.land).d < 3) steps = [[1, 0], [1.15, 0]];
     } else if (f.fate === 'save') steps = [[1, 0], [1.25, 0], [1.15, STRIDE, true], [1.1, lunge], [1.5, lunge + 0.2], [2, lunge + 0.5]];
     else if (f.fate === 'lost') steps = this.random() < 0.3 ? [[1, 0]] : [];
     else if (f.body.legs > 0.12) {
@@ -1223,7 +1228,21 @@ export class Match {
       else if (far > 0) steps.push([1 + 0.1 * far, STRIDE * far, true]);
       if (quick || this.random() < 0.12) steps.push([1, lunge]);
     }
-    if (!steps.some(([burst, dive, stride]) => go(burst, dive, stride)) && (auto ? f.fate === 'save' : !f.fooled && steps.length > 2)) {
+    let got = steps.some(([burst, dive, stride]) => go(burst, dive, stride));
+    if (!got && !auto && f.landing && (flight.clearance ?? -1) >= 0 && inside(flight.land, f.side, 0)) {
+      const t = flight.end - 0.055;
+      const left = t - Math.max(this.since + wait, f.decoy?.until ?? 0);
+      const last = at(flight, t);
+      const target = toLocal(f.side, last.p);
+      f.body.agility = skill.agility;
+      if (left >= 0.045 && target.d >= 0.12 && last.p.y >= 0.08 && last.p.y <= 0.95 &&
+          (Math.hypot(target.r - f.body.r, target.d - f.body.d) <= 1.65 || timeTo(f.body, target, 0, left, 1.45) <= left)) {
+        f.contact = { t, p: last.p, incoming: speed(last.v), spot: this.chase(f), grip: 'under', stretch: 1, spare: 0 };
+        wide = got = true;
+        f.hard = 1;
+      }
+    }
+    if (!got && (auto ? f.fate === 'save' : !f.fooled && !f.landing && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下
       wait = Math.min(wait, 0.05);
       if (!go(2.6, lunge + 1)) go(3, lunge + 1.4);

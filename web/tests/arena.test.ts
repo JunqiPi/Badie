@@ -12,7 +12,7 @@ import { CHEERS, earned, OUTFIT, RACKETS, SHIRTS, SHOES } from '../src/game/kit.
 import { STRINGS } from '../src/game/strings.ts';
 import { type Ack, Line, type Sent } from '../src/game/line.ts';
 import { killChance, learn, Match, reactTo, timing, windowOf, type Wire } from '../src/game/match.ts';
-import { COURT, vec } from '../src/game/physics.ts';
+import { COURT, fly, vec } from '../src/game/physics.ts';
 import { offers, priceOf } from '../src/game/price.ts';
 import { won } from '../src/game/progress.ts';
 import { canLeap, JUMP_FROM, level, overall, RATINGS, skillOf, TRAIN_MAX, trainCost } from '../src/game/ratings.ts';
@@ -179,7 +179,7 @@ test('比分：5、11、21 都要领先两分，21 分制封顶 30', () => {
   assert.deepEqual([at(5, 4), at(6, 4), at(7, 6)], [false, true, true]);
 });
 
-test('球员和装备：越贵越强，装备有加就有减；联机拉平以后谁都不占便宜', () => {
+test('球员和装备：越贵越强，专项鞋有取舍，全能鞋多项加成；联机拉平以后谁都不占便宜', () => {
   const clubs = ROSTER.filter((p) => p.tier === 'club').map((p) => overall(p.ratings));
   const nationals = ROSTER.filter((p) => p.tier === 'national').map((p) => overall(p.ratings));
   const legends = ROSTER.filter((p) => p.tier === 'legend').map((p) => overall(p.ratings));
@@ -188,9 +188,12 @@ test('球员和装备：越贵越强，装备有加就有减；联机拉平以�
   assert.equal(new Set(ROSTER.map((p) => p.id)).size, ROSTER.length);
   const total = (add: object) => Object.values(add).reduce((a: number, b: number) => a + b, 0);
   for (const x of SHOES) {
-    assert.ok(Math.abs(total(x.add)) <= 5, x.id);
-    // 只换样子的一项都不加
-    if (Object.keys(x.add).length) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
+    if (x.id === 'court') assert.equal(total(x.add), 0);
+    else if (x.id === 'berry') assert.deepEqual(x.add, { speed: 12, stamina: 10, jump: 8 });
+    else {
+      assert.ok(Math.max(...Object.values(x.add)) >= 14, x.id);
+      assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
+    }
   }
   // 好球拍比便宜的强一点，七项加起来最多差 25；史诗以上才有杀球特效，越贵的档次越高
   for (const x of RACKETS) {
@@ -355,6 +358,23 @@ function human(level: number, games: number, stand: 'none' | 'net' = 'none') {
   return got;
 }
 
+test('跳杀落地后按实际距离追挡网，近球给圈，底线不能瞬移', () => {
+  for (const depth of [2.45, 3, 3.8, 4.1, 6.55]) for (const speed of [4.6, 5.1, 5.6]) {
+    const m = new Match(OPPONENTS[2], { random: seeded(20), human: humanSkill(playerOf('min-jun').ratings) });
+    m.phase = 'rally';
+    m.hitter = -1;
+    Object.assign(m.me.body, { d: depth, r: 0 });
+    Object.assign(m.me, { landing: true, stuck: depth === 2.45 ? 0.77 : 0.15, react: 0.24 });
+    m.flight = fly(vec(0, 1.5, -1.7), vec(0, 2.6, speed));
+    assert.ok((m.flight.clearance ?? -1) > 0);
+    m.shots.length = 3;
+    m['read'](m.me);
+    assert.equal(m.me.contact != null, depth < 5, JSON.stringify({ depth, speed }));
+    if (depth === 2.45) assert.ok(m.me.hard >= 0.8);
+    if (m.me.contact) assert.ok(m.me.contact.t > m.me.stuck && m.me.contact.t < m.flight.end);
+  }
+});
+
 test('每一球都给机会：不是被骗得跑反了，就一定有圈，再难也有一瞬间；够不着的会鱼跃', () => {
   for (const l of [2, 6, 9]) {
     const r = human(l, 3);
@@ -465,7 +485,7 @@ test('反应：反应快的人接同一记杀球，时机宽得多；对手强�
   assert.ok(windowOf(1, 1).early < 0.05 && windowOf(1, 1).late < 0.05);
 });
 
-test('跳不跳自己定：不按起跳就是站着杀；五级以下跳了也白跳，落地慢上不了网，顶尖的才靠跳杀打死人', () => {
+test('跳不跳自己定：不按起跳就是站着杀；新手不能跳杀，跳杀按滞空和落地缓冲恢复', () => {
   const smashes = (id: string, jump: boolean) => {
     const p = playerOf(id);
     const got = { stand: 0, jump: 0, stuck: 0, n: 0 };
@@ -496,8 +516,9 @@ test('跳不跳自己定：不按起跳就是站着杀；五级以下跳了也�
   const plain = smashes('min-jun', false);
   assert.ok(plain.stand > 4 && plain.jump === 0, JSON.stringify(plain));
   const up = smashes('min-jun', true);
-  assert.ok(up.jump > 3 && up.stuck > plain.stuck * 1.6, JSON.stringify([plain, up]));
-  assert.ok(smashes('li', true).stuck < up.stuck * 0.7);
+  assert.ok(up.jump > 3 && up.stuck > 0.15 && up.stuck < 0.55, JSON.stringify([plain, up]));
+  const elite = smashes('li', true);
+  assert.ok(elite.jump > 3 && elite.stuck > 0.15 && elite.stuck < 0.55, JSON.stringify(elite));
   const threat = { from: 5, quality: 0.8, speed: 70, wide: 1.8, defence: 0.6, away: 0.4, legs: 1, fooled: false };
   const gain = (id: string) => killChance({ ...threat, jump: true, spring: springOf(humanSkill(playerOf(id).ratings).jump) }) - killChance({ ...threat, jump: false });
   assert.ok(gain('you') < 0.01 && gain('min-jun') < 0.02 && gain('li') > 0.09, `${gain('min-jun')} ${gain('li')}`);
@@ -574,9 +595,14 @@ test('新手：能力低、不会跳杀；赢点数加点，最多 90，越往�
   const start = playerOf('you').ratings;
   assert.ok(overall(start) < Math.min(...ROSTER.filter((p) => p.id !== 'you').map((p) => overall(p.ratings))) - 8);
   assert.ok(!canLeap(skillOf(start)) && canLeap(skillOf(trainedRatings('you', { jump: JUMP_FROM - start.jump }))) && !canLeap(skillOf(trainedRatings('you', { jump: JUMP_FROM - start.jump - 1 }))));
-  // 练满了再加装备也不过 90；别人的能力练不了
+  // 只限制训练，装备可以突破 100；别人的能力练不了
   const full = Object.fromEntries(RATINGS.map((k) => [k, TRAIN_MAX - start[k]]));
-  for (const k of RATINGS) assert.ok(ratingsOf({ ...OUTFIT, racket: 'hammer', shoes: 'spring' }, full)[k] <= TRAIN_MAX);
+  const base = trainedRatings('you', full);
+  for (const k of RATINGS) assert.equal(base[k], TRAIN_MAX);
+  const equipped = ratingsOf({ ...OUTFIT, racket: 'hammer', shoes: 'spring' }, full);
+  assert.equal(equipped.jump, TRAIN_MAX + 8 + 16);
+  assert.equal(equipped.defence, TRAIN_MAX - 6);
+  assert.ok(skillOf(equipped).jump > skillOf({ ...equipped, jump: 100 }).jump);
   assert.deepEqual(ratingsOf({ ...OUTFIT, player: 'li' }, full), playerOf('li').ratings);
   // 赢四五场就会跳杀；七项都练满，要比买一个顶尖球员贵
   const wins = trainCost(start.jump, JUMP_FROM - start.jump) / earned(11, true, 2, 11);

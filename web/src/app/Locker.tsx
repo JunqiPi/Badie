@@ -2,7 +2,7 @@
 // 中间就是那个三维的人，点哪件马上穿上看。手机上左右两边合成一张，上面切换
 
 import { useEffect, useRef, useState } from 'react';
-import { CHEERS, type Outfit, RACKETS, SHIRTS, SHOES } from '../game/kit';
+import { CHEERS, type Outfit, racketOf, RACKETS, SHIRTS, shoesOf, SHOES } from '../game/kit';
 import { TARGETS } from '../game/progress';
 import { JUMP_FROM, overall, RATINGS, type Ratings, TRAIN_MAX, trainCost } from '../game/ratings';
 import type { Rival } from '../game/rivals';
@@ -89,8 +89,9 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
   const cost = RATINGS.reduce((sum, k) => sum + trainCost(own[k], add[k] ?? 0), 0);
   const training = tab === 'player' && trying.player === 'you';
   const grown = training ? { ...trained, ...Object.fromEntries(RATINGS.filter((k) => add[k]).map((k) => [k, (trained[k] ?? 0) + add[k]!])) } : trained;
-  const now = ratingsOf(trying, grown);
-  const was = training ? ratingsOf(trying, trained) : ratingsOf(outfit, trained);
+  const now = trainedRatings(trying.player, grown);
+  const was = trainedRatings(trying.player, trained);
+  const bonus = tab === 'racket' ? racketOf(trying.racket).add : tab === 'shoes' ? shoesOf(trying.shoes).add : null;
 
   /** 正在看的这件（或者要加的点）一共多少点，还差多少。退款欠着的也要先还 */
   const wants = training ? cost : mine ? 0 : item.price;
@@ -210,9 +211,20 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
               {'line' in item && !training && <p className="text-footnote leading-tight text-ink-secondary">{t(item.line)}</p>}
               {training && <button type="button" onClick={onFace} className="link min-h-9 text-footnote">{t('Edit look')}</button>}
             </div>
-            {tab !== 'win' && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
+            {tab !== 'win' && !bonus && <span className="grid size-13 shrink-0 place-items-center rounded-2xl border-2 border-stroke bg-lime text-title3 font-black tabular-nums text-on-accent" aria-label={t('Overall {n}', { n: overall(now) })}>{overall(now)}</span>}
           </div>
-          {tab !== 'win' && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
+          {bonus && (
+            <dl className="grid grid-cols-2 gap-2 text-footnote font-bold lg:grid-cols-1">
+              {RATINGS.filter(k => bonus[k] || !Object.keys(bonus).length).map(k => {
+                const n = bonus[k] ?? 0;
+                return <div key={k} className="flex justify-between rounded-xl border-2 border-divider px-3 py-1">
+                  <dt>{t(ratingName[k])}</dt>
+                  <dd className="tabular-nums">{n > 0 ? '+' : ''}{n}</dd>
+                </div>;
+              })}
+            </dl>
+          )}
+          {tab !== 'win' && !bonus && <Bars now={now} was={was} onAdd={training && signedIn ? (k) => setAdd({ ...add, [k]: (add[k] ?? 0) + 1 }) : undefined}
                 can={(k) => own[k] + (add[k] ?? 0) < TRAIN_MAX && (Boolean(selling) || cost + trainCost(own[k] + (add[k] ?? 0), 1) <= points)} />}
           {tab === 'racket' && (
             <button type="button" onClick={onStrings} className="press flex min-h-14 items-center gap-2.5 rounded-2xl border-2 border-stroke bg-surface px-2.5 py-1 text-left shadow-low max-lg:order-first max-lg:min-h-11 max-lg:py-0">
@@ -224,7 +236,7 @@ export function Locker({ selfie, outfit, trying, target, save, points, signedIn,
               <Icon name="chevronRight" className="size-5 shrink-0" />
             </button>
           )}
-          {training && now.jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Vertical {n} unlocks the jump smash', { n: JUMP_FROM })}</p>}
+          {training && ratingsOf(trying, grown).jump < JUMP_FROM && <p className="text-footnote text-ink-secondary">{t('Vertical {n} unlocks the jump smash', { n: JUMP_FROM })}</p>}
           {shop.orders.length > 0 && <button type="button" data-page="orders" onClick={turn('orders')} className="link min-h-11 justify-self-start text-footnote">{t('Purchases')}</button>}
         </div>
       </div>

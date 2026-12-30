@@ -2,7 +2,7 @@
 // 以后从更衣室进来改。改的是三维里那个人，马上看得到
 
 import { useEffect, useRef, useState } from 'react';
-import { BACK_NAMES, BACKS, BOTTOM_NAMES, BOTTOMS, SHOWN, shuffleWear, TOP_NAMES, TOPS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
+import { BACK_NAMES, BACKS, BOTTOM_NAMES, BOTTOMS, SHOWN_BOTTOMS, SHOWN, shuffleWear, TOP_NAMES, TOPS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
 import { POP } from '../game/style';
 import { HudButton } from './GameHud';
 import { t } from './i18n';
@@ -155,15 +155,16 @@ function WearPage({ face, onChange, onView }: { face: Features; onChange: (f: Fe
 /** 一格一款的小图（scripts/game/styles.mjs 拍的，一条横着排）。手机上横着滑，电脑上铺开 */
 function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs' | 'tops' | 'bottoms'; names: string[]; value: number; onChange: (i: number) => void }) {
   const picked = useRef<HTMLButtonElement>(null);
+  const selected = sheet === 'bottoms' && !SHOWN_BOTTOMS.includes(value) ? BOTTOMS.indexOf('puff') : value;
   // 打开这一页时，选中的那格要看得见
   useEffect(() => { picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []);
   return (
     <div role="radiogroup" aria-label={name} className="grid min-w-0 gap-1.5">
       <span aria-hidden="true" className="text-footnote font-bold text-ink-secondary">{name}</span>
       <div className="-mx-1 flex snap-x gap-1.5 overflow-x-auto overscroll-x-contain px-1 pb-1 lg:grid lg:max-h-41 lg:auto-rows-max lg:grid-cols-5 lg:overflow-y-auto lg:pt-0.5">
-        {names.map((label, i) => (
-          <button key={label} ref={i === value ? picked : undefined} type="button" role="radio" aria-checked={i === value} aria-label={label} title={label} onClick={() => onChange(i)}
-                  className={`press aspect-square w-17 shrink-0 snap-start overflow-hidden rounded-xl border-2 lg:w-auto ${i === value ? 'border-stroke bg-lime shadow-low' : 'border-divider bg-surface-muted'}`}>
+        {names.map((label, i) => sheet === 'bottoms' && !SHOWN_BOTTOMS.includes(i) ? null : (
+          <button key={label} ref={i === selected ? picked : undefined} type="button" role="radio" aria-checked={i === selected} aria-label={label} title={label} onClick={() => onChange(i)}
+                  className={`press aspect-square w-17 shrink-0 snap-start overflow-hidden rounded-xl border-2 lg:w-auto ${i === selected ? 'border-stroke bg-lime shadow-low' : 'border-divider bg-surface-muted'}`}>
             <i className="block size-full bg-no-repeat" style={{ backgroundImage: `url(/game/${POP ? 'pop/icons' : 'hair'}/${sheet}.webp)`, backgroundSize: `${names.length * 100}% 100%`, backgroundPositionX: `${(i / (names.length - 1)) * 100}%` }} />
           </button>
         ))}

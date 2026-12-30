@@ -185,6 +185,8 @@ namespace Badie.Motion
         public double Still;
         /// <summary>姿势：骨盆高、朝向、速度，两只脚踝和握拍手离骨盆多远。网页存的是 32 位，这里也一样</summary>
         public float Hip, Yaw, Vx, Vz;
+        /// <summary>从这里到这一段结束，胯最低到哪</summary>
+        public float Dip;
         public float RightX, RightY, RightZ, LeftX, LeftY, LeftZ, HandX, HandY, HandZ;
     }
 
@@ -338,11 +340,13 @@ namespace Badie.Motion
             double ex = pose.Hips.X, ez = pose.Hips.Z;
             // 从后往前数：到这一段结尾，有几成时间慢过每秒 0.45 米
             var slow = new List<int>();
+            var hips = new List<float>();
             for (var t = from; t < end - 0.02; t += 0.05)
             {
                 s.Sample(t + 0.05, pose);
                 double x = pose.Hips.X, z = pose.Hips.Z;
                 s.Sample(t, pose);
+                hips.Add((float)pose.Hips.Y);
                 slow.Add(Hypot(x - pose.Hips.X, z - pose.Hips.Z) < 0.0225 ? 1 : 0);
             }
             var k0 = 0;
@@ -359,11 +363,13 @@ namespace Badie.Motion
                 a.Chain(a.Skeleton.At);
                 var still = 0;
                 for (var k = k0; k < slow.Count; k++) still += slow[k];
+                var dip = (float)pose.Hips.Y;
+                for (var k = k0; k < hips.Count; k++) dip = Math.Min(dip, hips[k]);
                 V3 hip = a.Pos[0], right = a.Pos[Bone.RightFoot], left = a.Pos[Bone.LeftFoot], hand = a.Pos[Bone.RightHand];
                 list.Add(new Cue
                 {
                     M = m, T = t, End = end, Hop = hop, Away = away, Still = still / Max(1, slow.Count - k0), GoX = ex - pose.Hips.X, GoZ = ez - pose.Hips.Z,
-                    Hip = (float)pose.Hips.Y, Yaw = (float)YawOf(pose.Q[0]), Vx = (float)((x1 - x0) / 0.04), Vz = (float)((z1 - z0) / 0.04),
+                    Hip = (float)pose.Hips.Y, Dip = dip, Yaw = (float)YawOf(pose.Q[0]), Vx = (float)((x1 - x0) / 0.04), Vz = (float)((z1 - z0) / 0.04),
                     RightX = (float)(right.X - hip.X), RightY = (float)right.Y, RightZ = (float)(right.Z - hip.Z),
                     LeftX = (float)(left.X - hip.X), LeftY = (float)left.Y, LeftZ = (float)(left.Z - hip.Z),
                     HandX = (float)(hand.X - hip.X), HandY = (float)hand.Y, HandZ = (float)(hand.Z - hip.Z),

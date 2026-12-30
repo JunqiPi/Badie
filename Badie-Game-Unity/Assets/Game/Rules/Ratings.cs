@@ -1,5 +1,5 @@
-// 能力值：每个人七项，40–99。规则只认换算出来的 Skill，不认名字；电脑和玩家、谁和谁打都用同一套换算。
-// 100 只有一项：Kirito 的控球。40 上下是刚会打，55–70 是球馆里 3–5 级，80 上下是国家一级，90 以上是世界冠军
+// 能力值：每个人七项，基础值 40–100。规则只认换算出来的 Skill，不认名字；电脑和玩家、谁和谁打都用同一套换算。
+// 装备可突破 100。40 上下是刚会打，55–70 是球馆里 3–5 级，80 上下是国家一级，90 以上是世界冠军
 //
 // 对应网页版的 ratings.ts
 
@@ -61,7 +61,7 @@ namespace Badie.Rules
         /// <summary>网页版里的名字：存档用</summary>
         public static string Key(int i) => Keys[i];
 
-        static double U(double rating) => (Clamp(rating, 20, 100) - 40) / 59;
+        static double U(double rating) => (Clamp(rating, 20, 100) - 40 + 0.4 * Clamp(rating - 100, 0, 35)) / 59;
 
         /// <summary>Eager、Sense 只有电脑用</summary>
         public static Skill SkillOf(in Ratings r)
@@ -73,12 +73,12 @@ namespace Badie.Rules
                 Agility = 0.5 + 0.62 * U(r.Speed),
                 Stamina = 0.76 + 1.14 * U(r.Stamina),
                 Reaction = 0.345 - 0.17 * U(r.Defence),
-                Spread = Max(0.28, 1.5 - 1.22 * U(r.Touch)),
+                Spread = Max(0.17, 1.5 - 1.22 * U(r.Touch)),
                 Touch = 0.7 + 0.21 * U(r.Touch),
                 // 新手站好了杀 250 公里上下，力气 99 的人站着杀 440、跳起来 490；再加运气见 Strokes.cs 的 Lucky
                 Smash = 60 + 63.5 * U(r.Power),
                 Strength = 0.65 + 0.43 * U(r.Power),
-                Jump = Max(0, (r.Jump - 45) / 54 * 0.55),
+                Jump = Max(0, (Min(r.Jump, 100) - 45 + 0.4 * Clamp(r.Jump - 100, 0, 35)) / 54 * 0.55),
                 Defence = Clamp(0.05 + 0.92 * U(r.Defence), 0, 1),
                 Eager = Clamp(0.2 + 0.7 * U(r.Speed), 0.05, 0.95),
                 Sense = craft > 0 ? 0.2 + 0.68 * craft : 0,
@@ -112,15 +112,20 @@ namespace Badie.Rules
 
         public static Ratings Plus(Ratings r, in Ratings add)
         {
-            for (var i = 0; i < Ratings.Count; i++) r[i] = Clamp(r[i] + add[i], 20, Max(99, r[i]));
+            for (var i = 0; i < Ratings.Count; i++) r[i] = Max(20, r[i] + add[i]);
             return r;
         }
 
         /// <summary>联机时把两个人拉到同一个总评：长处和短处都还在，但谁也不能靠球员贵来赢</summary>
         public static Ratings Level(Ratings r, double to)
         {
-            var gap = to - Overall(r);
-            for (var i = 0; i < Ratings.Count; i++) r[i] = Clamp(Round(r[i] + gap), 20, 99);
+            // 补回单项触顶时损失的加权分，联机仍保持相同总评。
+            for (var pass = 0; pass < Ratings.Count; pass++)
+            {
+                var gap = to - Overall(r);
+                if (pass > 0 && gap == 0) break;
+                for (var i = 0; i < Ratings.Count; i++) r[i] = Clamp(Round(r[i] + gap), 20, 99);
+            }
             return r;
         }
     }

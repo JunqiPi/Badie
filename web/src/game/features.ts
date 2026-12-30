@@ -61,6 +61,8 @@ export const MOUTHS = ['plain', 'grin', 'teeth', 'tongue', 'pout', 'cat', 'wobbl
 export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey', 'vest', 'jacket'] as const;
 export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt', 'puff', 'puffpad', 'pufftall', 'widepad', 'slacks'] as const;
 export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey', vest: 'Sleeveless zip top', jacket: 'Track jacket' };
+// 存档和图集沿用旧编号，选择器与随机穿搭只提供一款蓬蓬短裤。
+export const SHOWN_BOTTOMS = BOTTOMS.map((_, i) => i).filter(i => BOTTOMS[i] !== 'puffpad' && BOTTOMS[i] !== 'pufftall');
 export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Puffy shorts', puffpad: 'Puffy shorts, knee pads', pufftall: 'Puffy shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers' };
 
 export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freckles', 'plaster', 'blush'] as const;
@@ -186,7 +188,7 @@ export function shuffleHair(f: Features, random: () => number = Math.random): Fe
   return fit && !fit.includes(FRONTS[next.front]) ? { ...next, front: FRONTS.indexOf(fit[Math.floor(random() * fit.length)]) } : next;
 }
 /** 随便来一身 */
-export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: Math.floor(random() * BOTTOMS.length) });
+export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: SHOWN_BOTTOMS[Math.floor(random() * SHOWN_BOTTOMS.length)] });
 /** 随便来一张。怪一点才好玩：普通的眼睛嘴巴少给一些 */
 export function shuffle(random: () => number = Math.random): Features {
   const of = (n: number) => Math.floor(random() * n);

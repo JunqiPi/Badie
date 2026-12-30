@@ -85,10 +85,10 @@ export interface Shoes {
 
 export const SHOES: Shoes[] = [
   { id: 'court', name: 'Classic', line: 'All-round', add: {}, color: '#ffffff', accent: '#17324d', gum: '#e0a15e', price: 0 },
-  { id: 'grip', name: 'Sticky', line: 'Faster first step, uses more stamina', add: { speed: 4, stamina: -6 }, color: '#d4f33f', accent: '#17140f', gum: '#ff7d6b', price: 400 },
-  { id: 'cushion', name: 'Cushion', line: 'Saves stamina, slower first step', add: { stamina: 7, speed: -3 }, color: '#a8d8ff', accent: '#ffffff', gum: '#ffb3cf', price: 400 },
-  { id: 'spring', name: 'Spring', line: 'Higher jump, less grip', add: { jump: 8, defence: -3 }, color: '#ff7d6b', accent: '#ffe36e', gum: '#17324d', price: 400 },
-  { id: 'berry', name: 'Berry', line: 'Same stats as Classic', add: {}, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 600 },
+  { id: 'grip', name: 'Sticky', line: 'Faster first step, uses more stamina', add: { speed: 14, defence: 4, stamina: -4 }, color: '#d4f33f', accent: '#17140f', gum: '#ff7d6b', price: 400 },
+  { id: 'cushion', name: 'Cushion', line: 'Saves stamina, slower first step', add: { stamina: 18, defence: 5, speed: -2 }, color: '#a8d8ff', accent: '#ffffff', gum: '#ffb3cf', price: 400 },
+  { id: 'spring', name: 'Spring', line: 'Higher jump, less grip', add: { jump: 16, speed: 5, defence: -3 }, color: '#ff7d6b', accent: '#ffe36e', gum: '#17324d', price: 400 },
+  { id: 'berry', name: 'Berry', line: 'All-round', add: { speed: 12, stamina: 10, jump: 8 }, color: '#7b5cff', accent: '#ff9ac4', gum: '#9fe8c3', price: 600 },
 ];
 
 /** 球衣上的花：fade 网点渐变，sash 斜襟，chevron 人字，halves 左右两色，stripes 竖条，bolt 折线，hoops 横条，panel 侧面拼色，tiger 虎纹，koi 锦鲤，stars 星点 */

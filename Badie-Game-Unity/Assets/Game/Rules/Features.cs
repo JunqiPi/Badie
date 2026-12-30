@@ -215,6 +215,17 @@ namespace Badie.Rules
         public static readonly int[] TopPrices = { 0, 0, 350, 650, 500, 850, 1100 };
         public static readonly int[] BottomPrices = { 400, 0, 300, 0, 500, 750, 950, 650, 600 };
         public static readonly int[] DyePrices = { 0, 0, 100, 100, 100, 150, 150, 200, 200, 250, 300, 350, 400 };
+        // 旧版下装编号也用于存档、图集和云端库存，不能删除或重排。
+        public static bool IsPuff(int i) => Bottoms[i] is "puff" or "puffpad" or "pufftall";
+        /// <summary>不再卖的款：买过的、正穿着的还在，别人看不到</summary>
+        public static bool Retired(string piece) => piece is "top:jersey" or "top:vest" or "bottom:widepad";
+        public static int[] PuffOptions(Func<string, bool> owned)
+        {
+            var ids = Array.FindAll(new[] { "puff", "puffpad", "pufftall" }, id => owned("bottom:" + id));
+            if (ids.Length == 0) ids = new[] { "puff" };
+            return Array.ConvertAll(ids, id => Array.IndexOf(Bottoms, id));
+        }
+
         public static string Item(string group, int index) => group + ":" + (group switch
         {
             "top" => Tops, "bottom" => Bottoms, "dye" => FabricDyes, _ => throw new ArgumentException(group)

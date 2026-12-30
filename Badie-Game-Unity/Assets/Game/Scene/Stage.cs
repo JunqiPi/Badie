@@ -675,8 +675,22 @@ namespace Badie.Scene
 
         public Detail Detail = Detail.Player;
         /// <summary>镜头绕着人转到哪了（弧度，0 是正面）：看后面的头发时从旁边绕过去，不从头里穿</summary>
-        float orbit;
-        float Round => Detail == Detail.Back ? 2.45f : Detail == Detail.Hair ? 0.55f : 0;
+        float orbit, drag, zoom = 1;
+        bool editing;
+        float Round => drag + (Detail == Detail.Back ? 2.45f : Detail == Detail.Hair ? 0.55f : 0);
+        public void EndPreview() => (editing, drag, zoom) = (false, 0, 1);
+        public void FocusOn(Detail part)
+        {
+            if (!editing || Detail != part) EndPreview();
+            editing = true;
+            Detail = part;
+        }
+        public void AdjustPreview(float angle, float ratio)
+        {
+            if (!editing) return;
+            drag += angle;
+            zoom = Mathf.Clamp(zoom * ratio, 0.62f, 1.8f);
+        }
 
         /// <summary>捏脸：灯再压低、挪到脸的正前方，头发和发带的影子才不落在脸上，选的肤色看着就是那个颜色</summary>
         public void Portrait()
@@ -1292,10 +1306,11 @@ namespace Badie.Scene
                 {
                     // 人占画面的一边，另一边留给选单
                     var h = (float)(me.Person.Look.Height * Style.Size);
-                    var t = Mathf.Sin(clock * 0.25f) * 0.22f + orbit;
+                    var t = editing ? orbit : Mathf.Sin(clock * 0.25f) * 0.22f + orbit;
                     var (near, up) = Detail switch { Detail.Win => (1.12f, 0.62f), Detail.Shirt => (0.62f, 0.8f), Detail.Legs => (0.62f, 0.42f), Detail.Racket => (0.62f, 0.6f), Detail.Shoes => (0.52f, 0.34f), Detail.Face => (0.36f, 0.8f), Detail.Hair => (0.4f, 0.86f), Detail.Back => (0.48f, 0.9f), _ => (1f, 0.72f) };
                     // 潮玩人物的头大，看脸看头发要退远一点
-                    if (Style.Pop && Detail is Detail.Face or Detail.Hair or Detail.Back) near *= 1.36f;
+                    if (Style.Pop && Detail is Detail.Face or Detail.Hair or Detail.Back) near *= editing ? (Detail == Detail.Face ? 0.93f : 1.12f) : 1.36f;
+                    near /= zoom;
                     var far = (tall ? (Detail is Detail.Player or Detail.Win ? 6 : 5) : 3.7f) * near;
                     return (new Vector3(b.x + Mathf.Sin(t) * far - 0.5f * near, h * up, b.z + Mathf.Cos(t) * far), tall ? 46 : 36);
                 }
@@ -1436,7 +1451,7 @@ namespace Badie.Scene
         float shake;
         void Follow(float dt, bool snap)
         {
-            orbit += (Round - orbit) * (snap ? 1 : Smooth(dt, 5));
+            orbit += Mathf.DeltaAngle(orbit * Mathf.Rad2Deg, Round * Mathf.Rad2Deg) * Mathf.Deg2Rad * (snap ? 1 : Smooth(dt, editing ? 13 : 5));
             var (goal, fov) = Goal();
             var first = View == View.First;
             var s = Smooth(dt, first ? 12 : 5);

@@ -1,4 +1,6 @@
 {
+ "Not enough speed": { "zh-Hans": "速度不够", "zh-Hant": "速度不夠", "ja": "スピード不足", "ko": "속도 부족", "id": "Kurang cepat", "ms": "Kurang laju", "th": "ความเร็วไม่พอ", "vi": "Không đủ tốc độ", "hi": "गति कम है" },
+ "No bonuses": { "zh-Hans": "无属性加成", "zh-Hant": "無屬性加成", "ja": "補正なし", "ko": "보너스 없음", "id": "Tanpa bonus", "ms": "Tiada bonus", "th": "ไม่มีโบนัส", "vi": "Không có cộng thêm", "hi": "कोई बोनस नहीं" },
  "Tap to start": { "zh-Hans": "点一下开始", "zh-Hant": "點一下開始", "ja": "タップしてスタート", "ko": "탭하여 시작", "id": "Ketuk untuk mulai", "ms": "Ketik untuk mula", "th": "แตะเพื่อเริ่ม", "vi": "Chạm để bắt đầu", "hi": "शुरू करने के लिए टैप करें" },
  "That’s me": { "zh-Hans": "就是我", "zh-Hant": "就是我", "ja": "これでOK", "ko": "이걸로 할게요", "id": "Ini aku", "ms": "Inilah saya", "th": "นี่แหละฉัน", "vi": "Là tôi đây", "hi": "यही मैं हूँ" },
  "Create your player": { "zh-Hans": "先捏一个自己", "zh-Hant": "先捏一個自己", "ja": "選手を作ろう", "ko": "내 선수 만들기", "id": "Buat pemainmu", "ms": "Cipta pemain anda", "th": "สร้างตัวละคร", "vi": "Tạo nhân vật", "hi": "अपना खिलाड़ी बनाएँ" },

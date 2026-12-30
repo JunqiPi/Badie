@@ -69,12 +69,12 @@ namespace Badie.Editor
                 var im = (TextureImporter)AssetImporter.GetAtPath($"Assets/Game/Resources/art/{name}.png");
                 im.sRGBTexture = true;
                 im.alphaIsTransparency = false;
-                im.mipmapEnabled = true;
+                im.mipmapEnabled = name != "pop-people";
                 im.anisoLevel = 8;
                 im.wrapMode = wrap;
                 im.npotScale = TextureImporterNPOTScale.None;
                 im.maxTextureSize = 4096;
-                im.textureCompression = TextureImporterCompression.CompressedHQ;
+                im.textureCompression = name == "pop-people" ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
                 im.SaveAndReimport();
             }
             AssetDatabase.SaveAssets();

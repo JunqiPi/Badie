@@ -125,7 +125,7 @@ namespace Badie.Scene
         public Texture Snap(Person who, Camera screen, Color tint)
         {
             if (!stamp) stamp = new Material(Shader.Find("Badie/Stamp")) { hideFlags = HideFlags.DontSave };
-            if (!face) face = new RenderTexture(128, 128, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "selfie", hideFlags = HideFlags.DontSave };
+            if (!face) face = new RenderTexture(384, 384, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "selfie", hideFlags = HideFlags.DontSave };
             Shoot(who, screen, 1, CutKind.Finish);
             stamp.SetVector("_Tint", tint);
             var was = RenderTexture.active;

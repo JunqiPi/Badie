@@ -226,7 +226,7 @@ namespace Badie.Rules
         public double Hard;
         /// <summary>这一拍决定跳起来打：能跳多高（米）。0 = 脚不离地</summary>
         public double Leap;
-        /// <summary>上一拍是跳起来打的：落地慢，网前的球就上不去</summary>
+        /// <summary>上一拍跳起击球，按实际剩余滞空时间和落地缓冲计算下一步</summary>
         public bool Landing;
         /// <summary>接杀有多重，0–1：看 WindowOf</summary>
         public double Heavy;
@@ -1443,9 +1443,16 @@ namespace Badie.Rules
             else if (contact.P.Y < 0.9) Tire(ref f.Body, CostLunge * (0.6 + 0.8 * c.Stretch));
             // 打完要先落地、收住、再蹬回来：越勉强越久，腿软了更久
             var high = contact.P.Y > 1.9;
-            var settle = f.Dive ? 0.95 : high ? 0.24 + (f.Leap != 0 ? 0.14 + 0.36 * (1 - spring) : 0) + (IsSmash(shot.Stroke) ? 0.08 : 0) + 0.22 * c.Stretch : contact.P.Y < 1 ? 0.18 + 0.2 * c.Stretch : 0.1 + 0.16 * c.Stretch;
+            var settle = f.Dive ? 0.95 : high ? 0.24 + (IsSmash(shot.Stroke) ? 0.08 : 0) + 0.22 * c.Stretch : contact.P.Y < 1 ? 0.18 + 0.2 * c.Stretch : 0.1 + 0.16 * c.Stretch;
             f.Stuck = settle * (1.25 - 0.25 * f.Body.Legs) / Max(0.6, f.Body.Agility);
-            f.Landing = f.Leap != 0 && spring < 0.7;
+            f.Landing = f.Leap != 0;
+            if (f.Landing && !f.Dive)
+            {
+                // 击球时已在空中，按剩余高度和竖直速度算落地时间，只给蹬地恢复乘脚力系数。
+                var down = (f.Up + Sqrt(f.Up * f.Up + 19.62 * f.Air)) / 9.81;
+                var brace = (0.095 + 0.08 * (1 - spring) + 0.08 * c.Stretch) * (1.25 - 0.25 * f.Body.Legs);
+                f.Stuck = down + brace / Max(0.6, f.Body.Agility);
+            }
             f.Tight = shot.Stroke == Stroke.Net && (shot.Flight.Clearance ?? 1) < 0.2;
             Fire(f, shot, contact.P, sw.Quality, c.Stretch, f.Dive, sw.Held, sw.Off, sw.Shown);
         }
@@ -1670,11 +1677,17 @@ namespace Badie.Rules
             tried = 0;
             if (!auto)
             {
-                // 身体不够好还跳起来杀，被挡到网前：人还在往下落，拼也拼不上去
-                if (f.Fooled || (f.Landing && f.Stuck > 0.1 && ToLocal(f.Side, flight.Land).D < 3))
+                if (f.Fooled)
                 {
                     Add(1, 0);
                     Add(1.15, 0);
+                }
+                else if (f.Landing)
+                {
+                    Add(1, 0);
+                    Add(1.15, 0);
+                    Add(1.3, Stride, true);
+                    Add(1.35, lunge);
                 }
                 else if (quick)
                 {
@@ -1725,7 +1738,23 @@ namespace Badie.Rules
             }
             var got = false;
             for (var i = 0; i < tried && !got; i++) got = Go(f, flight, wait, tries[i], ref wide);
-            if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && tried > 2))
+            if (!got && !auto && f.Landing && flight.Clearance >= 0 && Inside(flight.Land, f.Side, 0))
+            {
+                // 以落地前最后一次能伸拍的距离为准，含已经跑出的步子。保留落地和受骗的等待时间。
+                var t = flight.End - 0.055;
+                var left = t - Max(Since + wait, f.Decoy?.Until ?? 0);
+                var last = At(flight, t);
+                var target = ToLocal(f.Side, last.P);
+                f.Body.Agility = skill.Agility;
+                if (left >= 0.045 && target.D >= 0.12 && last.P.Y is >= 0.08 and <= 0.95 &&
+                    (Hypot(target.R - f.Body.R, target.D - f.Body.D) <= 1.65 || TimeTo(f.Body, target, 0, left, 1.45) <= left))
+                {
+                    f.Contact = new Contact { T = t, P = last.P, Incoming = Speed(last.V), Spot = Chase(f), Grip = Grip.Under, Stretch = 1 };
+                    wide = got = true;
+                    f.Hard = 1;
+                }
+            }
+            if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && !f.Landing && tried > 2))
             {
                 // 最后一搏：看见球就扑，圈只闪一下
                 wait = Min(wait, 0.05);
@@ -1773,7 +1802,9 @@ namespace Badie.Rules
             if (!(Plan(f.Body, flight, Since, wait, way.Dive != 0 ? 0.2 : f.Skill.Eager, 0, way.Dive, f.Cut) is Contact c)) return false;
             f.Burst = way.Burst;
             wide = way.Stride && !c.Cut;
-            f.Dive = way.Dive > 0 && !way.Stride && !c.Cut;
+            // 接发和第三拍用跨步过渡，低球不直接切到整段鱼跃。
+            if (way.Dive > 0 && Shots.Count <= 2 && !c.Cut) wide = true;
+            f.Dive = way.Dive > 0 && !wide && !c.Cut;
             // 头顶球要抢着跑才够得到：人到了，球已经在身后，杀不下去
             var late = c.P.Y > 1.9 && !c.Cut && way.Burst > 1 ? 0.4 + (way.Burst - 1) : 0;
             if (f.Dive || wide || late != 0 || way.Burst > 1.2)

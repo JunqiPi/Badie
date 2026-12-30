@@ -136,8 +136,8 @@ namespace Badie.Motion
                 switch (kind)
                 {
                     case Bone.Hips: return (1.05 + 0.22 * fat + 0.05 * big + 0.12 * hips, trunk);
-                    case Bone.Spine1: return (1.10 + 0.36 * fat + 0.02 * big + 0.18 * waist, trunk);
-                    case Bone.Spine2: return (1.13 + 0.34 * fat + 0.08 * big + 0.16 * waist, trunk);
+                    case Bone.Spine1: return (1.18 + 0.33 * fat + 0.02 * big + 0.14 * waist, trunk);
+                    case Bone.Spine2: return (1.19 + 0.32 * fat + 0.08 * big + 0.13 * waist, trunk);
                     case Bone.Chest: return (1.13 + 0.24 * fat + 0.20 * big + 0.13 * chest + 0.07 * shoulders, trunk);
                     case Bone.Neck1: case Bone.Neck2: return (1 + 0.10 * fat + 0.13 * big + 0.16 * neck, 1);
                     case Bone.RightShoulder: return (1 + 0.08 * fat + 0.10 * big, 1);
@@ -199,7 +199,18 @@ namespace Badie.Motion
                 var low = y - 0.016 * chin * Smooth((1.56 - y) / 0.1);
                 p.Spots[i] = (float)(x * skull.Scale + skull.At.X);
                 p.Spots[i + 1] = (float)(low * skull.Scale + skull.At.Y);
-                p.Spots[i + 2] = (float)(still[i + 2] * skull.Scale + skull.At.Z);
+                // 鼻尖与脸连在同一张网格上。沿脸颊的弧面收回凸起，保留侧面的鼻梁。
+                double z = still[i + 2];
+                if (z > 0.17 && Math.Abs(still[i]) < 0.03 && Math.Abs(y - 1.573) < 0.03)
+                {
+                    // 和 pop.py 的 skull 超椭球及放大中心一致。
+                    var dx = Math.Abs(still[i]) / (1.06 * 0.194);
+                    var dy = Math.Abs((y - pivot.Y) / 1.06 + pivot.Y - 1.655) / 0.206;
+                    var surface = 0.002 + 0.186 * Math.Pow(Math.Max(0, 1 - Math.Pow(dx, 2.45) - Math.Pow(dy, 2.2)), 0.4);
+                    var baseZ = pivot.Z + (surface - pivot.Z) * 1.06;
+                    z -= 0.68 * Math.Max(0, z - baseZ);
+                }
+                p.Spots[i + 2] = (float)(z * skull.Scale + skull.At.Z);
             }
         }
 

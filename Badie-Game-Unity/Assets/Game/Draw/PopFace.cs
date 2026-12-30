@@ -104,10 +104,6 @@ namespace Badie.Draw
                 if (kind.Brows != "none") Brow(s);
             }
             if (kind.Brows == "mono") Line(Hairline, 13, -44, -84, 0, -76, 44, -84);
-            c.FillStyle = new Rgba(200, 62, 74, 0.9);
-            c.BeginPath();
-            c.Ellipse(0, 24, 2.4, 3.6, 0, 0, 7);
-            c.Fill();
             c.Save();
             c.Translate(0, low);
             Lips(mood, kind.Mouth, lash);

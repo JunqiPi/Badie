@@ -30,6 +30,9 @@ namespace Badie.App
             // 转了方向：挑好的不动，停在原来那一栏
             Again = () => new Maker(app, fresh, say, done, face, tab);
             face = made ?? (fresh ? FeaturesRules.Shuffle(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face));
+            var preview = new VisualElement();
+            All.Add(preview.Pin(0, 0).Size(app.Fancy ? W * 0.47f : Lying ? W * 0.48f : W, app.Fancy || Lying ? H : H * 0.47f));
+            PreviewControls(preview);
             if (app.Fancy)
             {
                 Studio(fresh, say, done, at);
@@ -94,7 +97,43 @@ namespace Badie.App
             App.Stage.Wear(Save.Outfit);
             foreach (var s in syncs) s();
         }
-        void See(Detail d) => App.Stage.Detail = d;
+        void See(Detail d) => App.Stage.FocusOn(d);
+
+        void PreviewControls(VisualElement area)
+        {
+            var touches = new Dictionary<int, Vector2>();
+            float Span()
+            {
+                using var it = touches.Values.GetEnumerator();
+                it.MoveNext();
+                var a = it.Current;
+                it.MoveNext();
+                return Mathf.Max(12, Vector2.Distance(a, it.Current));
+            }
+            area.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (touches.Count >= 2 || e.button != 0) return;
+                touches[e.pointerId] = e.position;
+                area.CapturePointer(e.pointerId);
+            });
+            area.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (!touches.TryGetValue(e.pointerId, out var old)) return;
+                var two = touches.Count == 2;
+                var span = two ? Span() : 1;
+                touches[e.pointerId] = e.position;
+                if (two) App.Stage.AdjustPreview(0, Span() / span);
+                else App.Stage.AdjustPreview((old.x - e.position.x) * Mathf.PI / Mathf.Max(1, area.layout.width), 1);
+            });
+            void Up(int id)
+            {
+                if (touches.Remove(id) && area.HasPointerCapture(id)) area.ReleasePointer(id);
+            }
+            area.RegisterCallback<PointerUpEvent>(e => Up(e.pointerId));
+            area.RegisterCallback<PointerCancelEvent>(e => Up(e.pointerId));
+            area.RegisterCallback<PointerCaptureOutEvent>(e => touches.Remove(e.pointerId));
+            area.RegisterCallback<WheelEvent>(e => App.Stage.AdjustPreview(0, Mathf.Exp(-0.05f * e.delta.y)));
+        }
 
         void Turn(int to)
         {

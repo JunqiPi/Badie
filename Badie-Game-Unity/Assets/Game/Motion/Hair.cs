@@ -80,6 +80,7 @@ namespace Badie.Motion
         /// <summary>潮玩人物的身体另有一套，写在模型文件里</summary>
         readonly Block[] blocks;
         readonly double[] caps;
+        internal ReadOnlySpan<double> Capsules => caps;
         /// <summary>每根胶囊两头离骨头多远；现在多粗，胖瘦不一样</summary>
         readonly V3[] from, to;
         readonly double[] thick;
@@ -98,6 +99,18 @@ namespace Badie.Motion
         {
             this.man = man;
             blocks = man.Skeleton.Blocks ?? plain;
+            // 潮玩骨架文件只有头、肩与手臂。给后发补上随脊柱折转的胸背、下背和腰。
+            if (man.Skeleton.Pop)
+            {
+                var all = new List<Block>(blocks);
+                foreach (var side in new[] { -1, 1 })
+                {
+                    all.Add((Bone.Neck1, new V3(side * 0.058, 1.34, -0.070), Bone.Chest, new V3(side * 0.070, 1.18, -0.072), 0.113));
+                    all.Add((Bone.Chest, new V3(side * 0.070, 1.18, -0.072), Bone.Spine1, new V3(side * 0.054, 1.045, -0.070), 0.106));
+                    all.Add((Bone.Spine1, new V3(side * 0.054, 1.045, -0.070), Bone.Hips, new V3(side * 0.062, 0.94, -0.059), 0.108));
+                }
+                blocks = all.ToArray();
+            }
             caps = new double[blocks.Length * Strand.Capsule];
             from = new V3[blocks.Length];
             to = new V3[blocks.Length];
@@ -148,6 +161,12 @@ namespace Badie.Motion
                 ref readonly var b = ref blocks[i];
                 from[i] = i > 0 ? b.From - still[b.A] : skull.Onto(b.From) - rest[Bone.Head];
                 to[i] = i > 0 ? b.To - still[b.B] : skull.Onto(b.To) - rest[Bone.Head];
+                if (man.Skeleton.Pop && i >= (man.Skeleton.Blocks ?? plain).Length)
+                {
+                    var scale = V3.Distance(rest[Bone.LeftArm], rest[Bone.RightArm]) / V3.Distance(still[Bone.LeftArm], still[Bone.RightArm]);
+                    thick[i] = b.Wide * Math.Max(1, Math.Min(1.32, scale)) + 0.01;
+                    continue;
+                }
                 thick[i] = i > 0 ? b.Wide + (man.Form == null || blocks != plain ? 0 : More(b, rest[b.A], still[b.A])) : b.Wide * skull.Scale;
             }
         }

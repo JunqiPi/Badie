@@ -261,6 +261,10 @@ namespace Badie.App
                     if (e.Side == 1 && e.Reason is Reason.Drop or Reason.Kill) nets++;
                     if (e.Side == -1) lost[e.Reason] = lost.TryGetValue(e.Reason, out var had) ? had + 1 : 1;
                     (recap, recapMine, recapText) = (save.Hints, e.Side == 1, WordsRules.Because(e.Reason));
+                    if (!recapMine && m.Me.Contact == null && e.Shots.Count >= 2 && e.Shots[^1].Side == -1
+                        && e.Shots[^2].Stroke == Stroke.JumpSmash
+                        && PhysicsRules.Inside(e.Shots[^1].To, 1, 0))
+                        (recap, recapText) = (true, "Not enough speed");
                     Buzz.Point(recapMine);
                     stage.Sound?.Play(Sfx.Flap, recapMine ? 1 : 0.7f, recapMine ? 1.12f : 0.9f);
                     var edge = Practice == null && m.MatchPoint != 0;

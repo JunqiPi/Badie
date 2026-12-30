@@ -551,6 +551,7 @@ namespace Badie.Motion
             // 够不着的杀球也会扑一下
             var left = goal.X > here.X;
             var lunge = able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
+            if (match.Shots.Count <= 2) lunge = false;
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
             var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1) / Rules.Style.Size;
@@ -714,6 +715,17 @@ namespace Badie.Motion
                     break;
                 }
                 low = Fit(need.X, need.Z, bestX, bestZ, p.Until - Hop - p.Tau, true, home, T, quick) - 0.15 + still * StillCost;
+                // 发球那段录像的后半截是真人扑下去接下一拍，这里没有那一拍，别跟着趴下去
+                if (a.Skeleton.Pop && p.Move.Group == Group.Serve)
+                {
+                    var least = here.Y;
+                    for (var t = p.Tau; t < p.Until - Hop; t += 0.04)
+                    {
+                        p.Clip.Sample(t, pose);
+                        least = Min(least, pose.Hips.Y);
+                    }
+                    low += Max(0, here.Y - least - 0.08) * 9;
+                }
                 best = p.Move;
                 bestT = p.Tau;
                 bestEnd = p.Until - Hop;
@@ -725,6 +737,8 @@ namespace Badie.Motion
                 if (home && q.Away) continue;
                 var cost = Fit(need.X, need.Z, q.GoX, q.GoZ, q.End - q.T, q.Hop, home, T, quick);
                 if (cost >= low) continue;
+                // 站着回位的人不接中途扑下去的那种脚步：不然刚发完球会先塌下去再站起来
+                if (a.Skeleton.Pop) cost += Max(0, here.Y - q.Dip - 0.14) * 9;
                 var gap = q.Yaw - yaw;
                 cost += Abs(q.Hip - here.Y) * 1.4 + Abs(Atan2(Sin(gap), Cos(gap))) * 0.6 + Hypot(q.Vx - vx, q.Vz - vz) * 0.24;
                 // 往下只加不减：已经比不过的不用算完
@@ -1010,6 +1024,9 @@ namespace Badie.Motion
             // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
             var dip = off.Y > 0 ? off.Y * 0.9 : off.Y * 0.5 + Min(0, off.Y + 0.2) * 0.5;
             lowered = (x > 0 && w != 0 ? 1 - Smooth(x / p.Land) : w) * Clamp(dip, -0.4, p.Move.Jump > 0.05 ? 0.3 + (1 - Rules.Style.Size) * 1.6 : 0.07);
+            // 接发时的低挑片段本身已深蹲，不让球拍对位再把髋部压到脚边。
+            if (a.Skeleton.Pop && !p.Move.Dive && match.Shots.Count <= 2 && lowered < 0)
+                lowered = Max(lowered, Min(0, 0.48 - pose.Hips.Y));
             var flat = Hypot(off.X, off.Z);
             var lean = flat > 0 ? w * Min((f.Dive ? 0.46 : 0.32) / (Rules.Style.Size * Rules.Style.Size), Max(0, flat - 0.08) * 0.7) / flat : 0;
             // 按晚了，球已经过去一截：身子也是一步一步探过去的，不在一帧里跳过去
@@ -1042,6 +1059,42 @@ namespace Badie.Motion
 
             Stand(dt, p);
             Aim(dt, p, off, w, swing, serve);
+            if (a.Skeleton.Pop && a.Skeleton.Blocks is { Length: > 0 } && group is Group.Over or Group.BackOver)
+            {
+                var skull = a.Crown(a.Skeleton.Blocks[0].From);
+                var radius = 0.205 * (a.Form?.Skull.Scale ?? 1) + 0.05;
+                // 肩峰已经贴进头里时，单独移动手肘没有用。在颈根做小幅避让，手和拍留在击球点。
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    var delta = default(V3);
+                    foreach (int arm in armRoots)
+                    {
+                        var away = skull - a.Pos[arm];
+                        for (int i = arm; i < arm + 2; i++)
+                        {
+                            var axis = a.Pos[i + 1] - a.Pos[i];
+                            var v = skull - a.Pos[i];
+                            var d = v - axis * Clamp01(V3.Dot(v, axis) / Max(1e-9, axis.LengthSq));
+                            if (d.LengthSq < away.LengthSq) away = d;
+                        }
+                        if (away.LengthSq < radius * radius)
+                            delta += away.Normalized * (radius - away.Length);
+                    }
+                    if (delta.LengthSq < 1e-8) break;
+                    var pivot = a.Pos[Bone.Neck1];
+                    var line = skull - pivot;
+                    var q = Quat.Between(line.Normalized, (line + delta.ClampLength(0, 0.035)).Normalized);
+                    for (int j = Bone.Neck1; j <= Bone.Head; j++)
+                    {
+                        a.Rot[j] = q * a.Rot[j];
+                        a.Pos[j] = pivot + (a.Pos[j] - pivot).Turn(q);
+                    }
+                    skull = a.Crown(a.Skeleton.Blocks[0].From);
+                }
+                ClearHead(a, Bone.LeftArm, skull, radius, 1);
+                // 击球点锁定时不挪拍头。前后逐渐交回动捕。
+                ClearHead(a, Bone.RightArm, skull, radius, settled ? 0 : Smooth(Abs(x) / 0.10));
+            }
             a.Apply();
             if (settled)
             {
@@ -1054,6 +1107,36 @@ namespace Badie.Motion
             Carry(p);
             var eye = new V3(0, 0.09, 0.1).Turn(a.Rot[Bone.Head]) + a.Pos[Bone.Head];
             Eye = new V3(eye.X * -side * hand, eye.Y, eye.Z * -side) * size;
+        }
+
+        static readonly int[] armRoots = { Bone.RightArm, Bone.LeftArm };
+        // 检查整条上臂、小臂。绕肩旋转躲开头部，保持骨长和握拍方向。
+        static void ClearHead(Figure a, int arm, in V3 head, double radius, double weight)
+        {
+            if (weight <= 0) return;
+            var origin = a.Pos[arm];
+            for (int pass = 0; pass < 3; pass++)
+            {
+                var best = radius;
+                V3 closest = default;
+                for (int i = arm; i <= arm + 1; i++)
+                {
+                    var line = a.Pos[i + 1] - a.Pos[i];
+                    var at = a.Pos[i] + line * Clamp01(V3.Dot(head - a.Pos[i], line) / Max(1e-9, line.LengthSq));
+                    var d = V3.Distance(at, head);
+                    if (d < best) (best, closest) = (d, at);
+                }
+                if (best >= radius - 0.0001 || best < 1e-7) return;
+                var from = closest - origin;
+                if (from.LengthSq < 0.0001) return;
+                var to = from + (closest - head) * ((radius - best) * weight / best);
+                var q = Quat.Between(from.Normalized, to.Normalized);
+                for (int j = arm; j <= arm + 1; j++)
+                {
+                    a.Rot[j] = q * a.Rot[j];
+                    a.Pos[j + 1] = origin + (a.Pos[j + 1] - origin).Turn(q);
+                }
+            }
         }
 
         /// <summary>脚：踩着的钉住，迈着的抬起来，腿跟着弯</summary>

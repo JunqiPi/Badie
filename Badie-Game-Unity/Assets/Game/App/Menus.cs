@@ -253,8 +253,8 @@ namespace Badie.App
             chosen?.RegisterCallback<GeometryChangedEvent>(e => row.scrollOffset = new Vector2(Mathf.Max(0, e.newRect.x - 132), 0));
 
             var training = s.Key == "player" && id == "you";
-            var now = RosterRules.RatingsOf(look, Save.Trained);
-            var was = RosterRules.RatingsOf(Save.Outfit, Save.Trained);
+            var gear = s.Key is "racket" or "shoes";
+            var now = gear ? Bonus(s.Key, id) : RosterRules.TrainedRatings(look.Player, Save.Trained);
             var line = s.Line(id);
             // 拍子底下：现在穿的线，点了去换
             VisualElement cords = null;
@@ -266,8 +266,8 @@ namespace Badie.App
             }
             var words = Ui.Column(Ui.Word(s.Key == "player" ? Bout.NameOf(s.Title(id)) : Say(s.Title(id)), 21), line == "" || training ? null : Ui.Text(Say(line), 13, Tone.Soft)).Grow();
             var edit = training ? new Slab(Tone.White, 2).Size(null, Lying ? 36 : 44).Pad(16, 0).With(new Icon("pencil", 16).Gap(right: 6), Ui.Word(Say("Edit look"), 15)).Press(() => app.Go(new Maker(app, false, Say("Done"), () => app.Go(new Locker(app, 0))))) : null;
-            body.Add(Ui.Row(words, edit, s.Key == "win" ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
-            if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, was, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 10));
+            body.Add(Ui.Row(words, edit, s.Key == "win" || gear ? null : new Slab(Tone.Lime, 2).Size(62, Lying ? 36 : 44).Gap(8).With(Ui.Word(((int)RatingsRules.Overall(now)).ToString(), 23))).Gap(top: Lying ? 4 : 8));
+            if (s.Key != "win") body.Add(training && !Save.Guest ? Train(app, shelf) : Bars(now, gear, ((Lying ? Mathf.Min(420, app.Size.x * 0.5f) : app.Size.x - 28) - 28) / 4 - 10));
             if (cords != null && have) body.Add(cords);
             // 没登录：点数先在手机上攒着，要花得有个账号
             if (Save.Guest && (!have || training))
@@ -306,23 +306,28 @@ namespace Badie.App
         }
 
         /// <summary>七项能力。涨的部分是绿的，掉的是红的</summary>
-        static VisualElement Bars(Ratings now, Ratings was, float room)
+        static Ratings Bonus(string key, string id) => key == "racket" ? KitRules.RacketOf(id).Add : KitRules.ShoesOf(id).Add;
+        static string Signed(int n) => n.ToString("+0;-0;0");
+
+        static VisualElement Bars(Ratings now, bool gear, float room)
         {
             var grid = Ui.Row().Gap(top: 8);
             grid.style.flexWrap = Wrap.Wrap;
             for (var i = 0; i < Ratings.Count; i++)
             {
-                var (a, b) = ((float)Math.Min(now[i], was[i]), (float)Math.Max(now[i], was[i]));
-                var up = now[i] > was[i];
-                static float Part(float n) => Mathf.Max(0.04f, (n - 30) / 69);
-                var bar = Bar(() => (Part(a), Part(b), up));
+                if (gear && now[i] == 0) continue;
+                var value = (int)now[i];
+                var up = value >= 0;
+                var part = Mathf.Clamp01(Mathf.Abs(value) / (gear ? 18f : 100f));
+                var bar = Bar(() => (0, part, up));
                 var name = Say(WordsRules.RatingName[i]);
                 // 名字自己占一行，条和数字在下一行：字长的语言也不用缩
-                var cell = Ui.Column(Ui.Word(name, Ui.Fit(name, 12, room), Tone.Soft), Ui.Row(bar.Grow(), Ui.Word(((int)now[i]).ToString(), 13).Gap(5)));
+                var cell = Ui.Column(Ui.Word(name, Ui.Fit(name, 12, room), Tone.Soft), Ui.Row(bar.Grow(), Ui.Word(gear ? Signed(value) : value.ToString(), 13).Gap(5)));
                 cell.style.width = Length.Percent(24.6f);
                 cell.Pad(4, 4);
                 grid.Add(cell);
             }
+            if (gear && grid.childCount == 0) grid.Add(Ui.Word(Say("No bonuses"), 14));
             return grid;
         }
 

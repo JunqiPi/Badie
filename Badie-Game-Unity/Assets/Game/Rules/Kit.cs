@@ -124,10 +124,10 @@ namespace Badie.Rules
         public static readonly Shoes[] AllShoes =
         {
             new Shoes { Id = "court", Name = "Classic", Line = "All-round", Add = new Ratings(), Color = "#ffffff", Accent = "#17324d", Gum = "#e0a15e", Price = 0 },
-            new Shoes { Id = "grip", Name = "Sticky", Line = "Faster first step, uses more stamina", Add = new Ratings { Speed = 4, Stamina = -6 }, Color = "#d4f33f", Accent = "#17140f", Gum = "#ff7d6b", Price = 400 },
-            new Shoes { Id = "cushion", Name = "Cushion", Line = "Saves stamina, slower first step", Add = new Ratings { Stamina = 7, Speed = -3 }, Color = "#a8d8ff", Accent = "#ffffff", Gum = "#ffb3cf", Price = 400 },
-            new Shoes { Id = "spring", Name = "Spring", Line = "Higher jump, less grip", Add = new Ratings { Jump = 8, Defence = -3 }, Color = "#ff7d6b", Accent = "#ffe36e", Gum = "#17324d", Price = 400 },
-            new Shoes { Id = "berry", Name = "Berry", Line = "Same stats as Classic", Add = new Ratings(), Color = "#7b5cff", Accent = "#ff9ac4", Gum = "#9fe8c3", Price = 600 },
+            new Shoes { Id = "grip", Name = "Sticky", Line = "Faster first step, uses more stamina", Add = new Ratings { Speed = 14, Defence = 4, Stamina = -4 }, Color = "#d4f33f", Accent = "#17140f", Gum = "#ff7d6b", Price = 400 },
+            new Shoes { Id = "cushion", Name = "Cushion", Line = "Saves stamina, slower first step", Add = new Ratings { Stamina = 18, Defence = 5, Speed = -2 }, Color = "#a8d8ff", Accent = "#ffffff", Gum = "#ffb3cf", Price = 400 },
+            new Shoes { Id = "spring", Name = "Spring", Line = "Higher jump, less grip", Add = new Ratings { Jump = 16, Speed = 5, Defence = -3 }, Color = "#ff7d6b", Accent = "#ffe36e", Gum = "#17324d", Price = 400 },
+            new Shoes { Id = "berry", Name = "Berry", Line = "All-round", Add = new Ratings { Speed = 12, Stamina = 10, Jump = 8 }, Color = "#7b5cff", Accent = "#ff9ac4", Gum = "#9fe8c3", Price = 600 },
         };
 
         public static readonly string[] Prints = { "plain", "fade", "sash", "chevron", "halves", "stripes", "bolt", "hoops", "panel", "tiger", "koi", "stars" };

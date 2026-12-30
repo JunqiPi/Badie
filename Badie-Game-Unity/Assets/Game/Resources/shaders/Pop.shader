@@ -6,7 +6,7 @@ Shader "Badie/Pop" {
         _Color ("Color", Vector) = (1,1,1,1)
         _Shade ("Shade", Vector) = (0.62,0.37,0.55,1)
         [HideInInspector] _Flip ("Flip", Float) = 1
-        [HideInInspector] _Width ("Ink width", Float) = 6.4
+        [HideInInspector] _Width ("Ink width", Float) = 6.08
     }
     HLSLINCLUDE
     #pragma target 4.5
@@ -133,7 +133,13 @@ Shader "Badie/Pop" {
                 float3 n = normalize(mul((float3x3)unity_ObjectToWorld, i.n));
                 o.at = mul(unity_MatrixVP, float4(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, 1));
                 o.z = o.at.w;
-                o.at = Inked(o.at, n, _Width * i.r.w, 0.5);
+                float width = _Width * i.r.w;
+            #if defined(_HEAD)
+                // The tiny nose has its own back-facing triangles. Fade their ink in rest space.
+                float2 nose = (i.r.xy - float2(0, 1.573)) / float2(0.024, 0.022);
+                if (i.r.z > 0.17) width *= smoothstep(0.75, 1.35, length(nose));
+            #endif
+                o.at = Inked(o.at, n, width, 0.5);
             #if defined(_WEAR)
                 // 鞋是好几块叠起来的：描边往后退一点，只留最外面一圈，里面的不从缝里戳出来
                 float kind = floor(i.paint.w * 255 + 0.5);

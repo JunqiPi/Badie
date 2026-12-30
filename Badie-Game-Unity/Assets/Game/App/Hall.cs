@@ -339,7 +339,7 @@ namespace Badie.App
                 Put(Flair.Racket(id, 500 * K, 20), 966, 136);
                 if (grade > 0) Put(Flair.Mark(KitRules.RacketOf(id), K), 1236, 101, -4);
             }
-            else if (s.Key == "player" && !self) Put(Pictures.Who(RosterRules.PlayerOf(id).Look, 300 * K, ""), 880, 176, -4);
+            else if (s.Key == "player" && !self) Put(Shoot(new Shot { Once = true, Far = 1.62f, Look = 0.91f, High = 0.92f }, 300, 300), 880, 176, -4);
             else if (!self && !closet)
             {
                 var plate = new Slab(Hue.Cream, 0) { Tilt = 0.06f }.Size(290 * K, 300 * K).With(Pictures.Of(s, id, 250 * K));
@@ -363,29 +363,42 @@ namespace Badie.App
                 Put(l, left + 8, 304, -4);
             }
 
-            var now = RosterRules.RatingsOf(look, Save.Trained);
-            var was = RosterRules.RatingsOf(Save.Outfit, Save.Trained);
             if (self && !Save.Guest)
             {
                 var grid = Train(app, shelf);
                 Put(grid.Size(At(900, 0).x), 890, 240);
             }
-            else if (s.Key != "win" && !closet)
+            else if (s.Key == "player")
             {
-                // 只写三条：这件东西改得最多的排前面
-                var add = s.Key switch { "racket" => KitRules.RacketOf(id).Add, "shoes" => KitRules.ShoesOf(id).Add, _ => default };
-                var order = new List<int> { 0, 1, 3, 4, 2, 5, 6 };
-                order.Sort((a, b) => Mathf.Abs((float)add[b]) != Mathf.Abs((float)add[a]) ? Mathf.Abs((float)add[b]).CompareTo(Mathf.Abs((float)add[a])) : a.CompareTo(b));
-                var wide = 0f;
-                for (var i = 0; i < 3; i++) wide = Mathf.Max(wide, Ui.Width(Say(WordsRules.RatingName[order[i]])));
-                var size = Mathf.Min(40, 190 / wide);
-                for (var i = 0; i < 3; i++)
+                var stats = RosterRules.TrainedRatings(id, Save.Trained);
+                for (int i = 0; i < Ratings.Count; i++)
+                {
+                    var name = Say(WordsRules.RatingName[i]);
+                    var value = (int)stats[i];
+                    var x = left + (i / 4) * 282;
+                    var y = 390 + i % 4 * 57;
+                    Put(P(name, Mathf.Min(32, 167 / Ui.Width(name)), Hue.Cream), x, y);
+                    Put(P(value.ToString(), 39, value >= 90 ? Hue.Yellow : Hue.Cream), x + 173, y - 5);
+                }
+            }
+            else if (s.Key is "racket" or "shoes")
+            {
+                var add = Bonus(s.Key, id);
+                var order = new List<int>();
+                for (var i = 0; i < Ratings.Count; i++) if (add[i] != 0) order.Add(i);
+                order.Sort((a, b) => Math.Abs(add[b]).CompareTo(Math.Abs(add[a])));
+                if (order.Count == 0) Put(P(Say("No bonuses"), 34, Hue.Cream), left, 395);
+                var step = Mathf.Min(63, 186f / Mathf.Max(1, order.Count));
+                for (var i = 0; i < order.Count; i++)
                 {
                     var k = order[i];
-                    var (part, tone) = ((float)now[k] / 99, now[k] > was[k] ? Hue.Pink : Hue.Cream);
-                    var label = P(Say(WordsRules.RatingName[k]), size).Size(wide * size * K + 14 * K);
-                    var delta = (int)now[k] - (int)was[k];
-                    Put(Row(label, Flair.Meter(270 * K, 36 * K, K, () => part, tone), P(((int)now[k]).ToString(), 46, tone).Gap(18 * K), delta == 0 ? null : P((delta > 0 ? "+" : "−") + Mathf.Abs(delta), 32, delta > 0 ? Hue.Pink : Hue.Blue).Gap(12 * K)), left + 4 - i * 8, 386 + i * 66, -2);
+                    var delta = (int)add[k];
+                    var tone = delta > 0 ? Hue.Pink : Hue.Blue;
+                    var label = Say(WordsRules.RatingName[k]);
+                    var size = Mathf.Min(step * .67f, 185 / Ui.Width(label));
+                    var part = Mathf.Abs(delta) / 18f;
+                    Put(Row(P(label, size).Size(200 * K), Flair.Meter(220 * K, step * .48f * K, K, () => part, tone),
+                        P(Signed(delta), step * .75f, tone).Gap(15 * K)), left, 388 + i * step, -2);
                 }
             }
             if (s.Key == "racket" && have)
@@ -554,21 +567,38 @@ namespace Badie.App
                 var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(At(1790, 0).x - At(836, 0).x, 122 * K);
                 list.contentContainer.Pad(12 * K, 0);
                 list.contentContainer.style.alignItems = Align.Center;
+                var bottoms = sheet == "bottoms";
+                var puffs = bottoms ? FeaturesRules.PuffOptions(id => Save.Owned.Contains(id)) : null;
+                var selected = 0;
                 for (var i = 0; i < count; i++)
                 {
                     var k = i;
-                    var cell = Cell(92, 92, i == now, i == now ? Hue.Yellow : Hue.Cream, () => pick(k)).Gap(right: 12 * K);
+                    var next = i;
+                    if (bottoms && FeaturesRules.IsPuff(i))
+                    {
+                        if (FeaturesRules.Bottoms[i] != "puff") continue;
+                        // 一格展示。持有多个旧版时，再点同一格切换已购款。
+                        var at = Array.IndexOf(puffs, now);
+                        k = at < 0 ? puffs[0] : now;
+                        next = puffs[(at + 1) % puffs.Length];
+                    }
+                    var piece = bottoms ? "bottom:" + FeaturesRules.Bottoms[k] : "top:" + FeaturesRules.Tops[k];
+                    if (k != now && FeaturesRules.Retired(piece) && !Save.Owned.Contains(piece)) continue;
+                    if (k == now) selected = list.contentContainer.childCount;
+                    var cell = Cell(92, 92, k == now, k == now ? Hue.Yellow : Hue.Cream, () => pick(next)).Gap(right: 12 * K);
                     var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(92 * K, 92 * K);
                     pic.style.overflow = Overflow.Hidden;
-                    var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(i % 8) * 92 * K, -(i / 8) * 92 * K).Size(92 * 8 * K, 92 * K * art.height / 128f);
+                    var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(k % 8) * 92 * K, -(k / 8) * 92 * K).Size(92 * 8 * K, 92 * K * art.height / 128f);
                     all.style.backgroundImage = art;
                     pic.Add(all);
                     cell.Add(pic);
-                    Lock(cell, sheet == "tops" ? "top" : "bottom", i, 28);
+                    Lock(cell, bottoms ? "bottom" : "top", k, 28);
+                    if (bottoms && FeaturesRules.IsPuff(k) && puffs.Length > 1)
+                        cell.Add(P((Array.IndexOf(puffs, k) + 1) + "/" + puffs.Length, 22, Hue.Ink).Pin(0, 0));
                     list.Add(cell);
                 }
                 Put(list, 836, y + 36);
-                list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (now * 104 - 400) * K), 0));
+                list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (selected * 104 - 400) * K), 0));
             }
             void Dyes(string first, int now, float y, Action<int> pick)
             {

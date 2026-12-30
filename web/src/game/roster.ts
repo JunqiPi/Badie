@@ -63,32 +63,32 @@ export const ROSTER: Player[] = [
       shape: { muscle: 0.4, shoulders: 0.5, waist: -0.35, thighs: 0.2, legs: 0.35, reach: 0.35, neck: 0.1, jaw: 0.35, chin: 0.25 } },
   },
   {
-    id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left-handed. Hardly ever misses.', ratings: r(82, 93, 97, 100, 97, 97, 78),
+    id: 'kirito', name: 'Kirito', tier: 'legend', hand: -1, style: 0, price: 6000, line: 'Left-handed. Hardly ever misses.', ratings: r(85, 95, 99, 100, 99, 99, 81),
     look: { who: 'kirito', skin: '#eec3a0', hair: '#4a3021', cut: 'crop', front: 'curtain', back: 'short', shirt: '#ffffff', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ff7d6b', height: 1.75, number: '2', eye: '#5a3a26',
       shape: { weight: -0.3, shoulders: 0.2, chest: -0.1, waist: -0.4, hips: -0.25, arms: -0.25, forearms: -0.1, thighs: -0.1, legs: -0.3, head: 0.3, face: -0.15, jaw: -0.35, chin: -0.2 } },
   },
   {
-    id: 'cheng', name: 'Cheng', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'Great defense, big smash', ratings: r(92, 88, 96, 90, 99, 88, 91),
+    id: 'cheng', name: 'Cheng', tier: 'legend', hand: 1, style: 1, price: 6200, line: 'Great defense, big smash', ratings: r(95, 92, 99, 93, 100, 91, 93),
     look: { who: 'cheng', skin: '#e2ad84', hair: '#17110e', cut: 'crop', front: 'none', back: 'flat', shirt: '#ffe36e', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.87, number: '9',
       shape: { weight: 0.25, muscle: 0.5, shoulders: 0.55, chest: 0.4, thighs: 0.3, legs: -0.3, neck: 0.5, face: 0.2, jaw: 0.65, chin: 0.2 } },
   },
   {
-    id: 'wayne', name: 'Wayne', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest on court', ratings: r(90, 99, 94, 95, 94, 88, 92),
+    id: 'wayne', name: 'Wayne', tier: 'legend', hand: 1, style: 0, price: 6500, line: 'Fastest on court', ratings: r(93, 100, 97, 97, 96, 91, 95),
     look: { who: 'wayne', skin: '#d8a273', hair: '#17110e', cut: 'short', front: 'spiky', back: 'fade', streak: 'tip:#7d9bff', shirt: '#a8d8ff', trim: '#ffe36e', shorts: '#17140f', shoes: '#ffe36e', height: 1.72, number: '8',
       shape: { weight: -0.4, muscle: 0.3, shoulders: 0.1, waist: -0.45, arms: -0.3, thighs: 0.45, calves: 0.7, legs: -0.15, head: 0.25, face: -0.1, chin: 0.15 } },
   },
   {
-    id: 'anders', name: 'Anders', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall. Smashes from the back.', ratings: r(97, 90, 91, 90, 93, 87, 90),
+    id: 'anders', name: 'Anders', tier: 'legend', hand: 1, style: 1, price: 6800, line: 'Tall. Smashes from the back.', ratings: r(99, 93, 94, 94, 95, 90, 93),
     look: { who: 'anders', skin: '#f3cdb0', hair: '#c9a36a', cut: 'short', front: 'slick', back: 'lowbun', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#ffffff', shoes: '#ffffff', height: 1.94, number: '10', eye: '#3f7fa8',
       shape: { weight: -0.35, shoulders: 0.65, chest: -0.25, waist: -0.4, hips: -0.3, arms: -0.3, forearms: -0.2, thighs: -0.3, calves: -0.25, legs: 0.2, reach: 0.4, neck: 0.1, face: -0.5, jaw: 0.45, chin: 0.6 } },
   },
   {
-    id: 'zack', name: 'Zack', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Hardest smash, low stamina', ratings: r(99, 93, 82, 87, 86, 82, 99),
+    id: 'zack', name: 'Zack', tier: 'legend', hand: 1, style: 2, backhand: 0.84, price: 6800, line: 'Hardest smash, low stamina', ratings: r(100, 95, 85, 90, 90, 85, 100),
     look: { who: 'zack', skin: '#d9a57b', hair: '#17110e', cut: 'crop', front: 'crop', back: 'mohawk', streak: '#ffe36e', shirt: '#17140f', trim: '#ffe36e', shorts: '#17140f', shoes: '#ff7d6b', height: 1.86, number: '11',
       shape: { weight: -0.1, muscle: 0.85, shoulders: 0.4, waist: -0.4, arms: 0.35, forearms: 0.3, thighs: 0.45, calves: 0.2, legs: -0.1, neck: 0.4, jaw: 0.5 } },
   },
   {
-    id: 'li', name: 'Li', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed all-rounder', ratings: r(93, 96, 93, 94, 95, 96, 92),
+    id: 'li', name: 'Li', tier: 'legend', hand: -1, style: 2, price: 7200, line: 'Left-handed all-rounder', ratings: r(96, 98, 96, 97, 98, 98, 95),
     look: { who: 'li', skin: '#dca67d', hair: '#17110e', cut: 'crop', front: 'sweep', back: 'wolf', streak: '#ff7d6b', shirt: '#d4f33f', trim: '#ff7d6b', shorts: '#17140f', shoes: '#ffffff', height: 1.78, number: '1',
       shape: { weight: -0.15, muscle: 0.55, shoulders: 0.3, waist: -0.55, hips: -0.1, thighs: 0.3, calves: 0.4, reach: 0.15, face: -0.2, jaw: 0.25, chin: 0.1 } },
   },
@@ -99,12 +99,14 @@ export const playerOf = (id: string) => ROSTER.find((p) => p.id === id) ?? ROSTE
 /** 练出来的：每一项加了多少 */
 export type Trained = Partial<Ratings>;
 /** 自己的人练成什么样了。别的球员练不了 */
-export const trainedRatings = (player: string, trained: Trained = {}) => (player === 'you' ? plus(playerOf('you').ratings, trained) : playerOf(player).ratings);
+export function trainedRatings(player: string, trained: Trained = {}): Ratings {
+  const base = playerOf(player).ratings;
+  return player === 'you' ? Object.fromEntries(RATINGS.map(k => [k, Math.min(TRAIN_MAX, base[k] + Math.max(0, trained[k] ?? 0))])) as unknown as Ratings : base;
+}
 
-/** 这一身上场时的能力值：球员 + 球拍 + 球鞋。自己的人加上装备也不过 90 */
+/** 先算自身和训练，再叠加球拍球鞋。 */
 export function ratingsOf(o: Outfit, trained: Trained = {}): Ratings {
-  const all = plus(plus(trainedRatings(o.player, trained), racketOf(o.racket).add), shoesOf(o.shoes).add);
-  return o.player === 'you' ? (Object.fromEntries(RATINGS.map((k) => [k, Math.min(TRAIN_MAX, all[k])])) as unknown as Ratings) : all;
+  return plus(plus(trainedRatings(o.player, trained), racketOf(o.racket).add), shoesOf(o.shoes).add);
 }
 
 /** 能力值加上这位球员的招牌球，和手里球拍穿的线 */

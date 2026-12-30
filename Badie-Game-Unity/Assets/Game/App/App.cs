@@ -267,6 +267,7 @@ namespace Badie.App
             root.Add(next);
             blink.BringToFront();
             slash.BringToFront();
+            if (next is not Maker) Stage.EndPreview();
             Stage.Lights = Fancy && next is Maker ? 0.12f : 1;
             // 刚弹出来的那句话留在最上面
             note?.BringToFront();

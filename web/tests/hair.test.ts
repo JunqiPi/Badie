@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { BACKS, banded, BODY, BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
+import { BACKS, banded, BODY, BOTTOMS, SHOWN_BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
 import { RIVALS } from '../src/game/rivals.ts';
 import type { Outfit } from '../src/game/kit.ts';
 import { lookOf, OPPONENTS, ROSTER } from '../src/game/roster.ts';
@@ -267,6 +267,12 @@ test('潮玩画风：每款发型、上衣、下装都有文件，小图一款�
     const b = readFileSync(new URL(`icons/${sheet}.webp`, pop));
     assert.equal(b.readUIntLE(24, 3) + 1, (b.readUIntLE(27, 3) + 1) * n, `${sheet} 少拍了：跑 scripts/game/styles.mjs pop`);
   }
+});
+
+test('蓬蓬短裤只展示一种，随机穿搭不再选旧款，旧存档仍按原编号读取', () => {
+  assert.deepEqual(SHOWN_BOTTOMS.map(i => BOTTOMS[i]).filter(id => id.startsWith('puff')), ['puff']);
+  for (const bottom of [4, 5, 6]) assert.equal(unpack(pack({ ...FACE, bottom })).bottom, bottom);
+  for (let i = 0; i < 100; i++) assert.ok(SHOWN_BOTTOMS.includes(shuffleWear(FACE, () => i / 100).bottom));
 });
 
 test('上衣、下装、睫毛存得下，老版本存的读得回来', () => {

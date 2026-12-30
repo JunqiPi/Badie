@@ -80,6 +80,41 @@ static class MotionCheck
     }
 
     // 用同一场的两份动作比较：得分时允许空手侧动，持拍手、步法和丢分者必须一致。
+    static void CheckLongHair(Skeleton sk)
+    {
+        var samples = 0;
+        foreach (var dance in Cheers.Dances)
+        {
+            var a = new Figure(sk, new Look { Top = "jacket", Bottom = "skirt", Front = "none", Back = "long", Cut = "short", Height = 1.775 });
+            var player = new Mover(a, Moves, new Seeded(42).Next);
+            for (int i = 0; i < dance.Long * 60; i++)
+            {
+                player.Cheer(Cheers, dance, i / 60.0 / dance.Long * dance.Beats, 0, 0, 0, 1);
+                a.Sway(1.0 / 60);
+                var caps = a.Hair.Capsules;
+                int start = sk.Blocks.Length * Strand.Capsule;
+                if (caps.Length <= start) throw new InvalidDataException("缺少躯干碰撞体");
+                foreach (var piece in a.Hair.Worn)
+                    foreach (var chain in piece.Chains)
+                        for (int j = 1; j < chain.Spots.Length; j++)
+                        {
+                            var p = chain.Strand.Where(j);
+                            samples++;
+                            for (int k = start; k < caps.Length; k += Strand.Capsule)
+                            {
+                                var u = new V3(caps[k], caps[k + 1], caps[k + 2]);
+                                var v = new V3(caps[k + 3], caps[k + 4], caps[k + 5]) - u;
+                                var t = Math.Clamp(V3.Dot(p - u, v) / Math.Max(1e-10, v.LengthSq), 0, 1);
+                                if (!((p - u - v * t).Length >= caps[k + 6] - 0.001))
+                                    throw new InvalidDataException($"{dance.Id} 第 {i} 帧长发穿过躯干");
+                            }
+                        }
+            }
+        }
+        if (samples == 0) throw new InvalidDataException("没有长发骨骼采样");
+        Console.WriteLine($"长发 {Cheers.Dances.Length} 段动作，{samples} 个发束骨骼采样");
+    }
+
     static void CheckRallies(string folder)
     {
         if (Cheers.RallyLift == null) throw new InvalidDataException("得分动捕缺失");
@@ -91,7 +126,10 @@ static class MotionCheck
             var sk = new Skeleton(body);
             sk.PopShapes = new PopShapes(sk);
             sk.Closet = new Closet(new Model(body), name => new Model(Read("wear/" + name)));
-            var skins = new[] { ("vest", "pufftall"), ("jacket", "skirt"), ("jersey", "widepad") };
+            sk.Hairs = name => new Model(Read("hair/" + name));
+            CheckLongHair(sk);
+            sk.Hairs = null;
+            var skins = new[] { ("tank", "skirt"), ("jacket", "puff"), ("vest", "pufftall"), ("jacket", "skirt"), ("jersey", "widepad") };
             foreach (var (top, bottom) in skins)
             {
                 var match = new Match(RosterRules.Opponents[3], new Options { Demo = RosterRules.Opponents[5], Random = new Seeded(77).Next });
@@ -144,6 +182,8 @@ static class MotionCheck
                     for (var j = 0; j < 2; j++)
                     {
                         var f = j == 0 ? match.Me : match.Foe;
+                        if (match.Phase == Phase.Rally && match.Shots.Count <= 2 && f.Dive)
+                            throw new InvalidDataException("接发阶段误触发鱼跃");
                         var won = match.Phase == Phase.Dead && winner == f.Side;
                         live[j].Update(1.0/60, match, f);
                         reference[j].Update(1.0/60, match, f);

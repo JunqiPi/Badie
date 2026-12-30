@@ -77,37 +77,37 @@ namespace Badie.Rules
             },
             new Player
             {
-                Id = "kirito", Name = "Kirito", Tier = Tier.Legend, Hand = -1, Style = 0, Price = 6000, Line = "Left-handed. Hardly ever misses.", Ratings = R(82, 93, 97, 100, 97, 97, 78),
+                Id = "kirito", Name = "Kirito", Tier = Tier.Legend, Hand = -1, Style = 0, Price = 6000, Line = "Left-handed. Hardly ever misses.", Ratings = R(85, 95, 99, 100, 99, 99, 81),
                 Look = new Look { Who = "kirito", Skin = "#eec3a0", Hair = "#4a3021", Cut = "crop", Front = "curtain", Back = "short", Shirt = "#ffffff", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.75, Number = "2", Eye = "#5a3a26",
                     Shape = new Shape { Weight = -0.3, Shoulders = 0.2, Chest = -0.1, Waist = -0.4, Hips = -0.25, Arms = -0.25, Forearms = -0.1, Thighs = -0.1, Legs = -0.3, Head = 0.3, Face = -0.15, Jaw = -0.35, Chin = -0.2 } },
             },
             new Player
             {
-                Id = "cheng", Name = "Cheng", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6200, Line = "Great defense, big smash", Ratings = R(92, 88, 96, 90, 99, 88, 91),
+                Id = "cheng", Name = "Cheng", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6200, Line = "Great defense, big smash", Ratings = R(95, 92, 99, 93, 100, 91, 93),
                 Look = new Look { Who = "cheng", Skin = "#e2ad84", Hair = "#17110e", Cut = "crop", Front = "none", Back = "flat", Shirt = "#ffe36e", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.87, Number = "9",
                     Shape = new Shape { Weight = 0.25, Muscle = 0.5, Shoulders = 0.55, Chest = 0.4, Thighs = 0.3, Legs = -0.3, Neck = 0.5, Face = 0.2, Jaw = 0.65, Chin = 0.2 } },
             },
             new Player
             {
-                Id = "wayne", Name = "Wayne", Tier = Tier.Legend, Hand = 1, Style = 0, Price = 6500, Line = "Fastest on court", Ratings = R(90, 99, 94, 95, 94, 88, 92),
+                Id = "wayne", Name = "Wayne", Tier = Tier.Legend, Hand = 1, Style = 0, Price = 6500, Line = "Fastest on court", Ratings = R(93, 100, 97, 97, 96, 91, 95),
                 Look = new Look { Who = "wayne", Skin = "#d8a273", Hair = "#17110e", Cut = "short", Front = "spiky", Back = "fade", Streak = "tip:#7d9bff", Shirt = "#a8d8ff", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.72, Number = "8",
                     Shape = new Shape { Weight = -0.4, Muscle = 0.3, Shoulders = 0.1, Waist = -0.45, Arms = -0.3, Thighs = 0.45, Calves = 0.7, Legs = -0.15, Head = 0.25, Face = -0.1, Chin = 0.15 } },
             },
             new Player
             {
-                Id = "anders", Name = "Anders", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6800, Line = "Tall. Smashes from the back.", Ratings = R(97, 90, 91, 90, 93, 87, 90),
+                Id = "anders", Name = "Anders", Tier = Tier.Legend, Hand = 1, Style = 1, Price = 6800, Line = "Tall. Smashes from the back.", Ratings = R(99, 93, 94, 94, 95, 90, 93),
                 Look = new Look { Who = "anders", Skin = "#f3cdb0", Hair = "#c9a36a", Cut = "short", Front = "slick", Back = "lowbun", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#ffffff", Shoes = "#ffffff", Height = 1.94, Number = "10", Eye = "#3f7fa8",
                     Shape = new Shape { Weight = -0.35, Shoulders = 0.65, Chest = -0.25, Waist = -0.4, Hips = -0.3, Arms = -0.3, Forearms = -0.2, Thighs = -0.3, Calves = -0.25, Legs = 0.2, Reach = 0.4, Neck = 0.1, Face = -0.5, Jaw = 0.45, Chin = 0.6 } },
             },
             new Player
             {
-                Id = "zack", Name = "Zack", Tier = Tier.Legend, Hand = 1, Style = 2, Backhand = 0.84, Price = 6800, Line = "Hardest smash, low stamina", Ratings = R(99, 93, 82, 87, 86, 82, 99),
+                Id = "zack", Name = "Zack", Tier = Tier.Legend, Hand = 1, Style = 2, Backhand = 0.84, Price = 6800, Line = "Hardest smash, low stamina", Ratings = R(100, 95, 85, 90, 90, 85, 100),
                 Look = new Look { Who = "zack", Skin = "#d9a57b", Hair = "#17110e", Cut = "crop", Front = "crop", Back = "mohawk", Streak = "#ffe36e", Shirt = "#17140f", Trim = "#ffe36e", Shorts = "#17140f", Shoes = "#ff7d6b", Height = 1.86, Number = "11",
                     Shape = new Shape { Weight = -0.1, Muscle = 0.85, Shoulders = 0.4, Waist = -0.4, Arms = 0.35, Forearms = 0.3, Thighs = 0.45, Calves = 0.2, Legs = -0.1, Neck = 0.4, Jaw = 0.5 } },
             },
             new Player
             {
-                Id = "li", Name = "Li", Tier = Tier.Legend, Hand = -1, Style = 2, Price = 7200, Line = "Left-handed all-rounder", Ratings = R(93, 96, 93, 94, 95, 96, 92),
+                Id = "li", Name = "Li", Tier = Tier.Legend, Hand = -1, Style = 2, Price = 7200, Line = "Left-handed all-rounder", Ratings = R(96, 98, 96, 97, 98, 98, 95),
                 Look = new Look { Who = "li", Skin = "#dca67d", Hair = "#17110e", Cut = "crop", Front = "sweep", Back = "wolf", Streak = "#ff7d6b", Shirt = "#d4f33f", Trim = "#ff7d6b", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.78, Number = "1",
                     Shape = new Shape { Weight = -0.15, Muscle = 0.55, Shoulders = 0.3, Waist = -0.55, Hips = -0.1, Thighs = 0.3, Calves = 0.4, Reach = 0.15, Face = -0.2, Jaw = 0.25, Chin = 0.1 } },
             },
@@ -120,15 +120,16 @@ namespace Badie.Rules
         }
 
         /// <summary>自己的人练成什么样了（trained：每一项加了多少）。别的球员练不了</summary>
-        public static Ratings TrainedRatings(string player, in Ratings trained = default) => player == "you" ? Plus(PlayerOf("you").Ratings, trained) : PlayerOf(player).Ratings;
-
-        /// <summary>这一身上场时的能力值：球员 + 球拍 + 球鞋。自己的人加上装备也不过 90</summary>
-        public static Ratings RatingsOf(Outfit o, in Ratings trained = default)
+        public static Ratings TrainedRatings(string player, in Ratings trained = default)
         {
-            var all = Plus(Plus(TrainedRatings(o.Player, trained), RacketOf(o.Racket).Add), ShoesOf(o.Shoes).Add);
-            if (o.Player == "you") for (var i = 0; i < Ratings.Count; i++) all[i] = Min(TrainMax, all[i]);
-            return all;
+            var r = PlayerOf(player).Ratings;
+            if (player == "you") for (int i = 0; i < Ratings.Count; i++) r[i] = Min(TrainMax, r[i] + Max(0, trained[i]));
+            return r;
         }
+
+        /// <summary>先算自身和训练，再加两件装备。单项可以过百。</summary>
+        public static Ratings RatingsOf(Outfit o, in Ratings trained = default) =>
+            Plus(Plus(TrainedRatings(o.Player, trained), RacketOf(o.Racket).Add), ShoesOf(o.Shoes).Add);
 
         /// <summary>能力值加上这位球员的招牌球，和手里球拍穿的线</summary>
         public static Skill SkillFor(string player, in Ratings r, Bed bed = null)
