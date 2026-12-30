@@ -26,6 +26,7 @@ import { Stringer } from './stringer.ts';
 import { Reel } from './replay.ts';
 import { toy } from './crew.ts';
 import { CAST } from './pop.ts';
+import { glow, KINDS, kindOf, power, Smash } from './smash.ts';
 import { SUN, screen as paper } from './toon.ts';
 import { POP, SIZE } from '../style.ts';
 
@@ -35,8 +36,9 @@ export type View = 'first' | 'behind' | 'watch' | 'locker';
 const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n));
 const HAZE = new THREE.Color(POP ? '#2a1158' : '#231c42');
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** 这支拍穿上这种线是什么颜色 */
-const colorsOf = (racket: string, string?: string) => ({ ...racketOf(racket), strings: cordOf(string).color });
+const heavy = (s: Stroke) => s === 'smash' || s === 'jump-smash' || s === 'kill';
+/** 这支拍穿上这种线是什么颜色、什么样子 */
+const colorsOf = (racket: string, string?: string) => ({ ...racketOf(racket), strings: cordOf(string).color, design: racketOf(racket) });
 
 export interface StageOptions {
   sound?: Sound;
@@ -111,6 +113,15 @@ export class Stage {
   /** 完美杀球还在飞：拖尾加粗，落地炸一圈 */
   private blast = false;
   private burst = new Burst();
+  /** 新画风的杀球特效；老画风没有 */
+  private smash: Smash | null = POP ? new Smash() : null;
+  /** 两个人的球拍各带哪一套特效（KINDS 里第几个）：自己、对手 */
+  private kinds: [number, number] = [0, 0];
+  /** 杀出去还没落地的球用哪一套，-1 是没有；多快，0–1 */
+  private struck = -1;
+  private force = 0;
+  /** 球后面的带子是哪一套，-1 是普通球的淡线。球落地以后带子还要收完，所以和 struck 分开记 */
+  private band = -1;
   ring = new Ring();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.7);
   private o: StageOptions;
@@ -128,6 +139,8 @@ export class Stage {
   private pitch = 0;
   private yaw = 0;
   private clock = 0;
+  /** 球拍上的光走的钟：只管往前，定帧、慢放、回放都不影响它 */
+  private glint = 0;
   private spin = 0;
   private ratio: number;
   private slow: number[] = [];
@@ -203,6 +216,15 @@ export class Stage {
     this.shuttle.scale.setScalar(1.35);
     this.paper = new Confetti(this.o.quality > 0.6 ? 220 : 130);
     scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.lonely.group, this.paper.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group, this.beam.group);
+    if (this.smash) {
+      scene.add(this.smash.group);
+      // 挥拍的弧光垫在特效下面：和手机版一样先画，不然会横着盖住炸开的形状
+      for (const s of this.swoosh) s.mesh.renderOrder = 0.05;
+      // 网排在杀球特效后面画，特效才在网的后面。Group 的次序会带着整组走，不能动
+      this.arena.net.group.traverse((o) => {
+        if (!(o instanceof THREE.Group)) o.renderOrder += 0.3;
+      });
+    }
   }
 
   /** 换一场 */
@@ -213,10 +235,12 @@ export class Stage {
     this.foe.style = rival.style ?? null;
     // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
     const { shirt, trim, dye } = rival.look;
+    this.kinds[1] = rival.racket ? kindOf(racketOf(rival.racket).burst) : 0;
     this.rackets[1].paint(rival.racket ? colorsOf(rival.racket, rival.string) : { frame: shirt === '#17140f' ? trim : shirt, accent: dye ?? (shirt === '#17140f' ? '#ffffff' : trim), strings: '#fbfaf4', grip: shirt === '#17140f' ? '#ffffff' : '#17140f' });
     if (match.demo) {
       this.me.figure.dress(POP ? toy({ name: match.demo.name, number: `${match.demo.level}`, ...match.demo.look }) : match.demo.look);
       this.me.style = match.demo.style ?? null;
+      this.kinds[0] = 0;
     } else this.wear(outfit);
     this.target.set(null);
     this.stand.set(null);
@@ -236,6 +260,8 @@ export class Stage {
     this.beam.power(1);
     this.me.figure.root.visible = true;
     this.blast = false;
+    this.struck = this.band = -1;
+    this.smash?.calm();
     this.me.reset();
     this.foe.reset();
     // 训练馆里没有观众
@@ -333,6 +359,8 @@ export class Stage {
     this.arena.stands.update(real);
     this.gauge.forEach((g) => (g.mesh.visible = false));
     this.swoosh.forEach((s) => (s.mesh.visible = false));
+    // 出场这几秒正好把特效的形状画完
+    this.smash?.update(real);
     this.spot.mesh.visible = false;
     this.lights();
     return true;
@@ -396,6 +424,7 @@ export class Stage {
     }
     this.shuttle.visible = this.spot.mesh.visible = this.ring.group.visible = false;
     this.arena.net.group.visible = true;
+    this.smash?.calm();
     this.trail.clear();
     this.swoosh.forEach((s) => (s.clear(), (s.mesh.visible = false)));
     this.gauge.forEach((g) => (g.mesh.visible = false));
@@ -518,6 +547,7 @@ export class Stage {
     this.me.figure.dress(POP ? toy(lookOf(outfit), { shirt: outfit.shirt !== 'own', shoes: outfit.shoes !== 'court' }) : lookOf(outfit));
     this.me.style = playerOf(outfit.player).style;
     this.rackets[0].paint(colorsOf(outfit.racket, outfit.string));
+    this.kinds[0] = kindOf(racketOf(outfit.racket).burst);
     if (!POP || outfit.player !== 'you' || !this.o.onFace) return;
     // 发型和衣服到齐了，下一帧顺手拍张头像
     const { figure } = this.me;
@@ -578,6 +608,7 @@ export class Stage {
     this.shuttle.visible = !alone;
     this.arena.net.group.visible = !alone;
     this.trail.clear();
+    this.smash?.clearRibbon();
     // 球场的灯在头顶，站着给人看的时候脸是黑的：灯挪到人的斜前方
     const b = this.me.at;
     if (alone) {
@@ -670,6 +701,7 @@ export class Stage {
     c.removeEventListener('webglcontextrestored', this.found);
     this.arena?.dispose();
     this.cut.dispose();
+    this.smash?.dispose();
     this.renderer.dispose();
   }
 
@@ -689,6 +721,10 @@ export class Stage {
   tick(real: number) {
     const { match } = this;
     if (!match) return;
+    // 放在最前面：出场、庆祝、回放都会提前返回，光不能停
+    this.glint += real;
+    for (const r of this.rackets) r.tick(this.glint);
+    this.bench?.tick(this.glint);
     this.closeUp();
     this.cut.update(real);
     let dt = real * this.speed * pace(match);
@@ -735,6 +771,8 @@ export class Stage {
       if (this.reel.start(match.clock - (3 - match.wait))) {
         this.trail.clear();
         for (const w of this.swoosh) w.clear();
+        this.struck = this.band = -1;
+        this.smash?.calm();
       }
     }
     this.clock += dt;
@@ -779,6 +817,7 @@ export class Stage {
     const bars = !match.demo && this.view === 'behind' && match.phase !== 'over';
     [this.me, this.foe].forEach((a, i) => this.gauge[i].update(a.at, (i ? match.foe : match.me).body.legs, bars, real, this.clock));
     this.follow(real);
+    if (this.smash) this.flare(this.smash, real, dt);
     const own = this.view !== 'watch' && this.view !== 'locker' && !match.me.swing;
     // 圈画在要打到球的那个地方：球飞进圈里、圈也收到头，就是出手的时候
     // 杀过来的球，这个人看清了圈才出来：反应快的人，圈出来得早
@@ -788,6 +827,31 @@ export class Stage {
     const left = match.demo ? match.demo.name : this.you;
     this.arena.screen.show(this.o.name?.(r.city) ?? r.city, left, r.name, match.demo ? match.score[1] : null, match.score[-1], r.look.shirt === '#17140f' || r.look.shirt === '#ffffff' ? '#d4f33f' : r.look.shirt, match.server);
     this.o.onFrame?.(this);
+  }
+
+  /** 杀球特效的一帧。镜头和球都就位了才铺，不然慢一帧，球会从洞里跑出来 */
+  private flare(smash: Smash, real: number, dt: number) {
+    const match = this.match!;
+    const { position, scale, visible } = this.shuttle;
+    smash.look(this.camera);
+    smash.ball(position, visible ? 0.044 * scale.x : 0);
+    this.coil(smash);
+    if (this.band >= 0) smash.ribbon(position, this.clock, match.phase === 'rally' && dt > 0, this.band, (0.2 + 0.07 * this.force) * (this.blast ? 1.3 : 1));
+    smash.update(real);
+  }
+
+  /** 要杀球了：碰球前几笔墨往击球点收。对手的晚一点才出来，不替你报信 */
+  private coil(smash: Smash) {
+    const match = this.match!;
+    if (this.o.calm || match.phase !== 'rally' || this.view === 'watch' || match.demo) return;
+    for (let i = 0; i < 2; i++) {
+      const f = i ? match.foe : match.me;
+      const { swing, contact } = f;
+      if (match.hitter === f.side || !swing || !contact || swing.t <= match.since) continue;
+      if (!heavy(strokeFor(swing.intent, contact.p.y, Math.abs(contact.p.z), f.leap > 0))) continue;
+      const wait = (swing.t - match.since) / (pace(match) * Math.max(0.2, this.speed)) + Math.max(0, this.stop);
+      if (i === 0 || wait < 0.08) smash.gather(contact.p, wait, this.kinds[i ? 1 : 0]);
+    }
   }
 
   /** 拍头扫过的弧光。第一人称里自己的那道太近，不画 */
@@ -821,19 +885,42 @@ export class Stage {
     this.shuttle.scale.setScalar(1.25);
     this.spot.update(reel.ball);
     this.trail.life = 0.3;
+    // 镜头先就位：特效的大小和朝向照它算
+    reel.camera(this.camera, this.camera.aspect < 0.9);
+    this.smash?.look(this.camera);
+    this.smash?.ball(reel.ball, 0.06);
     if (struck) {
-      this.burst.pop(reel.ball, 'clean', 0.7);
+      const last = this.lastHit;
+      // 最后那一拍是杀球：回放里也炸
+      if (this.smash && last && heavy(last.shot.stroke) && V(last.p.x, last.p.y, last.p.z).distanceTo(reel.ball) < 0.8) {
+        this.struck = this.band = this.kinds[last.side === 1 ? 0 : 1];
+        this.force = power(last.kmh);
+        this.smash.strike(reel.ball, last.shot.v, this.struck, this.force, this.blast);
+        // 来球的淡线也收掉：慢放里它要一秒才褪完，会和带子叠在一起
+        this.trail.clear();
+        this.smash.clearRibbon();
+      } else this.burst.pop(reel.ball, 'clean', 0.7);
       if (this.lastHit) this.o.sound?.hit({ ...this.lastHit, quality: 1 });
     }
-    reel.camera(this.camera, this.camera.aspect < 0.9);
-    this.trail.update(reel.ball, this.clock, this.camera.position, true, 0.022);
+    if (this.smash && this.struck >= 0 && reel.ball.y < 0.07) {
+      this.smash.land(reel.ball, reel.heading, this.struck, this.force, this.blast);
+      this.struck = -1;
+    }
+    this.trail.update(reel.ball, this.clock, this.camera.position, this.band < 0, 0.022);
+    if (this.smash && this.band >= 0) {
+      this.smash.life = 0.3;
+      this.smash.ribbon(reel.ball, this.clock, true, this.band, 0.2);
+    }
     this.arena.stands.update(real * 0.4);
     this.burst.update(real * 0.45);
+    this.smash?.update(real * 0.45);
     this.ring.on = this.ring.group.visible = false;
     if (!reel.playing) {
       // 看完回放直接出结果
       if (this.match) this.match.wait = Math.min(this.match.wait, 0.35);
       this.me.figure.headless(this.view === 'first');
+      // 带子和淡线是分开存的，也要清：不然切回球场还挂着回放里的那一截
+      this.smash?.clearRibbon();
       this.trail.clear();
       for (const s of this.swoosh) s.clear();
       this.snap();
@@ -851,15 +938,26 @@ export class Stage {
       who.struck(e.p, e.grip, e.shot.stroke, match.clock);
       this.reel.struck(match.clock, e.p, e.side);
       this.lastHit = e;
-      const hard = e.shot.stroke === 'smash' || e.shot.stroke === 'jump-smash' || e.shot.stroke === 'kill';
+      const hard = heavy(e.shot.stroke);
       // 完美杀球：时机正好的重杀、扑球、拦截
       const perfect = hard && e.quality > 0.9 && !match.demo;
       this.blast = perfect;
       // 训练里教练一个接一个地杀，不用回回都亮相
       if (perfect && e.side === -1 && !calm && !match.coach?.stand && this.view !== 'watch') this.show('smash', -1, e.shot.stroke, e.kmh);
-      if (perfect) this.burst.smash(e.p, e.shot.v, e.side === 1 ? 1.25 : 1.5);
+      // 新画风每一拍重杀都有特效：越快越大，完美的再大一档；什么样子看手里的球拍
+      this.struck = this.band = this.smash && hard && this.view !== 'watch' ? this.kinds[e.side === 1 ? 0 : 1] : -1;
+      this.force = power(e.kmh);
+      if (this.smash && this.struck >= 0) {
+        this.smash.strike(e.p, e.shot.v, this.struck, this.force, perfect);
+        // 带特效的球拍还有自己的一声，垫在击球声下面
+        const own = KINDS[this.struck];
+        if (own) this.o.sound?.play(own, e.side === 1 ? 1 : 0.7);
+        // 场馆的灯暗一下，特效不用画大也抢眼
+        if (perfect && !calm) this.house = Math.min(this.house, 0.72);
+      } else if (perfect) this.burst.smash(e.p, e.shot.v, e.side === 1 ? 1.25 : 1.5);
       else if (this.view !== 'watch') {
-        if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
+        if (e.side === 1 && this.smash) this.smash.tick(e.p, e.shot.v, e.clean === 'clean' ? 0.6 : 0.36);
+        else if (e.side === 1) this.burst.pop(e.p, e.clean === 'clean' ? 'clean' : 'good', e.clean === 'clean' ? 0.62 : 0.36);
         else if (hard) this.burst.pop(e.p, 'good', 0.8);
       }
       if (!calm && this.view !== 'watch') {
@@ -875,6 +973,8 @@ export class Stage {
         } else if (hard) {
           this.trauma = Math.min(1, this.trauma + 0.4);
           this.kick = 0.5;
+          // 普通重杀也顿两帧，手上才有分量
+          if (this.struck >= 0 && e.side === 1 && !match.online && !match.coach?.stand) this.stop = 0.034;
         } else if (e.side === 1 && e.clean === 'clean') this.trauma = Math.min(1, this.trauma + 0.16);
       }
       // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的
@@ -882,9 +982,14 @@ export class Stage {
       // 尾巴只画这一拍的：不然来球那一段也跟着变色，看着像往回飞
       this.trail.clear();
       this.trail.add(this.shuttle.position, this.clock);
+      if (this.smash) {
+        this.smash.clearRibbon();
+        // 带子从拍面上开始，这里只放第一点，还铺不出东西
+        if (this.band >= 0) this.smash.ribbon(this.shuttle.position, this.clock, true, this.band, 0);
+      }
       this.trail.color.set(tint);
       this.trail.strength = perfect ? 1 : hard ? 0.85 : 0.6;
-      this.swoosh[e.side === 1 ? 0 : 1].color.set(perfect ? '#ff7d6b' : e.side === 1 && match.hot && !match.demo ? '#d4f33f' : '#ffffff');
+      this.swoosh[e.side === 1 ? 0 : 1].color.set(this.struck >= 0 ? glow(this.struck) : perfect ? '#ff7d6b' : e.side === 1 && match.hot && !match.demo ? '#d4f33f' : '#ffffff');
       this.trail.life = perfect ? 0.42 : hard ? 0.3 : e.shot.intent === 'deep' ? 0.6 : 0.34;
       this.tight = e.shot.stroke === 'net' || e.shot.stroke === 'drop' ? e.shot.flight : null;
       sound?.hit(e);
@@ -892,15 +997,18 @@ export class Stage {
     } else if (e.type === 'swing') e.miss && sound?.whoosh();
     else if (e.type === 'netted' || e.type === 'tape') {
       if (e.type === 'tape' && e.over) this.tumble = 1;
+      if (e.type === 'netted') this.struck = -1;
       // 网往球飞的方向鼓
       this.arena.net.strike(e.p.x, e.p.y, -1.6 * match.hitter);
       sound?.net(e.type === 'tape', e.p);
     } else if (e.type === 'bounce') {
-      this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
+      if (this.smash && this.struck >= 0 && !match.multi) this.smash.land(e.p, this.dir, this.struck, this.force, this.blast);
+      else this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
       if (this.blast && !match.multi) {
-        this.shock.pop(e.p);
+        if (this.struck < 0) this.shock.pop(e.p);
         if (!calm && this.view !== 'watch') this.trauma = Math.min(1, this.trauma + 0.35);
       }
+      this.struck = -1;
       sound?.bounce(e.p, e.speed);
     } else if (e.type === 'point') {
       // 一拍杀死的：赢的那个人的脸
@@ -1022,7 +1130,7 @@ export class Stage {
 
     this.spot.mesh.visible = this.shuttle.visible;
     this.spot.update(p);
-    this.trail.update(this.shuttle.position, this.clock, this.camera.position, match.phase === 'rally' && dt > 0, (this.blast ? 0.11 : 0.035) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
+    this.trail.update(this.shuttle.position, this.clock, this.camera.position, this.band < 0 && match.phase === 'rally' && dt > 0, (this.blast ? 0.11 : 0.035) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
   }
 
   // ———— 相机

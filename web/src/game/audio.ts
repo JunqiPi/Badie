@@ -4,12 +4,14 @@
 // - 球馆的回声也是片子里那一个（hall.flac）；
 // - 脚步也是片子里的那一批（steps.flac，scripts/game/steps.py 拼的），响度、击球前后让路的规则都照片子；
 // - 其余（观众、落地、擦网）现场合成；
+// - 界面的声音（ui.flac，cues.ts 里记着每一声在哪）和背景音乐（music/*.mp3）跟 iPhone 版是同一批；
 // - 观众只在得分和长回合时有反应，不一直鼓掌（同类游戏里玩家骂得最多的就是这个）
 
 import type { GameEvent } from './match.ts';
 import type { Vec } from './physics.ts';
 import type { Step } from './scene/mover.ts';
 import type { Stroke } from './strokes.ts';
+import { CUES, type Sfx } from './cues.ts';
 import { compose } from './tunes.ts';
 
 type Hit = Extract<GameEvent, { type: 'hit' }>;
@@ -40,6 +42,25 @@ const LEVEL = 1.3;
 /** hall.flac 存的时候放大了多少，放的时候除回来 */
 const HALL = 0.01590;
 
+/** 背景音乐放哪一首 */
+export type Track = 'title' | 'lobby' | 'maker' | 'versus' | 'match' | 'point' | 'result' | 'draw';
+/** 每一首循环一圈多长，秒。kin 一样的是同一首的几种编法，换的时候接着往下放 */
+const TUNES = {
+  lobby: { kin: 'lobby', long: 60.952375 },
+  match: { kin: 'match', long: 30.476188 },
+  point: { kin: 'match', long: 30.476188 },
+  result: { kin: 'result', long: 30.476188 },
+  draw: { kin: 'draw', long: 15.238083 },
+} as const;
+/** 每一处放哪首、多响。比赛里压得低：击球声、脚步声要在前面 */
+const TRACKS: Record<Track, [file: keyof typeof TUNES, loud: number]> = {
+  title: ['lobby', 0.62], lobby: ['lobby', 0.5], maker: ['lobby', 0.42], versus: ['match', 0.5], match: ['match', 0.3], point: ['point', 0.36], result: ['result', 0.42], draw: ['draw', 0.45],
+};
+/** 从文件的第几秒开始循环。文件前后各多留了 0.25 秒，mp3 解出来晚一点也接得上 */
+const LOOP = 0.15;
+/** 解开的曲子最多留几首：一分钟的要二十多兆内存 */
+const MOST = 3;
+
 /** 浏览器认作“用户点了一下”的几种动作 */
 const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'] as const;
 
@@ -48,6 +69,7 @@ export class Sound {
   private master!: GainNode;
   private dry!: GainNode;
   private hall!: ConvolverNode;
+  private back!: GainNode;
   private noise!: AudioBuffer;
   private murmur: GainNode | null = null;
   private air: GainNode | null = null;
@@ -87,6 +109,9 @@ export class Sound {
     if (moving) return;
     if (this.last.stuck % 3 === 0 && this.last.stuck < 12) {
       void ctx.close().catch(() => {});
+      this.deck = null;
+      // 旧的关了，还没解完的曲子可能永远等不到：重新来
+      this.kept.clear();
       this.song = null;
       this.ready = null;
       this.build();
@@ -99,6 +124,7 @@ export class Sound {
     this.muted = on;
     this.loud(!on);
     if (this.ctx) this.master.gain.setTargetAtTime(on ? 0 : 0.9, this.ctx.currentTime, 0.03);
+    void this.follow(on ? 0.1 : 1.2);
   }
 
   /** iPhone 开着静音时，网页游戏的声音默认跟着关，屏幕上又看不出来，像是坏了。喇叭开着就照样出声，关了就还给手机管 */
@@ -140,6 +166,11 @@ export class Sound {
     this.master.connect(limiter).connect(ctx.destination);
     this.dry = ctx.createGain();
     this.dry.connect(this.master);
+    // 背景音乐单独一路，大声音来了好让一让。新的时钟从零走起，记着的时间都不算了
+    this.back = ctx.createGain();
+    this.back.connect(this.master);
+    this.low = 0;
+    this.rang = {};
 
     // 两秒白噪声，大家共用
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -166,6 +197,8 @@ export class Sound {
     this.air.gain.value = 0;
     this.airTone = this.filter('bandpass', 1100, 1.1);
     this.loop().connect(this.airTone).connect(this.air).connect(this.dry);
+
+    void this.follow();
   }
 
   private loop() {
@@ -229,14 +262,18 @@ export class Sound {
 
   /** 击球声下载好、解开了没有 */
   private hits: AudioBuffer | null = null;
+  private async load(path: string) {
+    const file = await fetch(`/game/${path}`);
+    if (!file.ok || !this.ctx) throw new Error(path);
+    return this.ctx.decodeAudioData(await file.arrayBuffer());
+  }
   private async fetch() {
-    const load = async (name: string) => {
-      const file = await fetch(`/game/${name}.flac`);
-      if (!file.ok || !this.ctx) throw new Error(name);
-      return this.ctx.decodeAudioData(await file.arrayBuffer());
-    };
+    // 界面的声音单独下载：它没到，不耽误击球声
+    void this.load('ui.flac').then((ui) => {
+      this.ui = ui;
+    }, () => {});
     try {
-      const [hits, hall, steps] = await Promise.all([load('hits'), load('hall'), load('steps')]);
+      const [hits, hall, steps] = await Promise.all([this.load('hits.flac'), this.load('hall.flac'), this.load('steps.flac')]);
       this.hits = hits;
       this.steps = steps;
       this.hall.buffer = hall;
@@ -436,6 +473,121 @@ export class Sound {
     s.start(t);
   }
 
+  // ———— 界面、转场、大时刻
+
+  private ui: AudioBuffer | null = null;
+  /** 每一声上次放的是哪一条、什么时候放的 */
+  private took: Partial<Record<Sfx, number>> = {};
+  private rang: Partial<Record<Sfx, number>> = {};
+  play(what: Sfx, loud = 1, pitch = 1) {
+    const ctx = this.ctx;
+    if (!ctx || this.muted || !this.ui || ctx.state !== 'running') return;
+    const { loud: level, cuts } = CUES[what];
+    // 同一声 0.045 秒里只响一次
+    const t = ctx.currentTime;
+    if (t - (this.rang[what] ?? -1) < 0.045) return;
+    this.rang[what] = t;
+    // 不连着放同一条
+    const i = cuts.length === 1 ? 0 : ((this.took[what] ?? 0) + 1 + Math.floor(Math.random() * (cuts.length - 1))) % cuts.length;
+    this.took[what] = i;
+    const [from, long] = cuts[i];
+    const s = ctx.createBufferSource();
+    s.buffer = this.ui;
+    // 小声音每次高低差一点；带调子的大声音不许变，不然和曲子打架
+    s.playbackRate.value = pitch * (level > 0.1 ? 1 : 1 + (Math.random() - 0.5) * 0.07);
+    const out = ctx.createGain();
+    out.gain.value = level * loud;
+    s.connect(out).connect(this.dry);
+    s.start(t, from, long);
+    if (level * loud > 0.2) this.under(Math.min(2.4, long * 0.7));
+  }
+
+  // ———— 背景音乐
+
+  /** 这一页该放哪首；still = 只把音乐关了 */
+  private track: Track | null = null;
+  private still = false;
+  /** 正在放的那首。from = 这一圈从 LOOP 放起的时候是几点 */
+  private deck: { track: Track; kin: string; out: GainNode; source: AudioBufferSourceNode; from: number } | null = null;
+  /** 解开过的曲子，刚用过的排在最后 */
+  private kept = new Map<string, Promise<AudioBuffer | null>>();
+  /** 背景音乐让到几点 */
+  private low = 0;
+
+  /** 换一首，null = 停。正放着庆祝的曲子就先记下，等它完了再响 */
+  music(track: Track | null, fade = 1.2) {
+    this.track = track;
+    void this.follow(Math.max(0.05, fade));
+  }
+
+  /** 只关背景音乐，别的声音照响 */
+  quiet(on: boolean) {
+    this.still = on;
+    void this.follow(on ? 0.35 : 1.2);
+  }
+
+  /** 眼下真的该响的那首 */
+  private get due() {
+    return this.muted || this.still || this.song ? null : this.track;
+  }
+
+  /** 让正在放的变成该放的 */
+  private async follow(fade = 1.2) {
+    const { ctx, due } = this;
+    if (!ctx || (this.deck?.track ?? null) === due) return;
+    const away = (t: number) => {
+      this.deck?.out.gain.setTargetAtTime(0, t, fade / 3);
+      this.deck?.source.stop(t + fade * 1.6);
+      this.deck = null;
+    };
+    if (!due) return away(ctx.currentTime);
+    const [file, loud] = TRACKS[due];
+    const { kin, long } = TUNES[file];
+    // 同一首的另一种编法，等新的到了再换，中间不断；别的现在就收
+    if (this.deck?.kin !== kin) away(ctx.currentTime);
+    const buffer = await this.tape(file);
+    // 没下载到，或者等的时候又换了、关了
+    if (!buffer || this.ctx !== ctx || this.due !== due || this.deck?.track === due) return;
+    // 留一点提前量，才能准到采样点
+    const t = ctx.currentTime + 0.04;
+    const from = this.deck?.kin === kin ? this.deck.from : t;
+    away(t);
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.gain.setTargetAtTime(loud, t, fade / 3);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = LOOP;
+    source.loopEnd = LOOP + long;
+    source.connect(out).connect(this.back);
+    source.start(t, LOOP + ((t - from) % long));
+    this.deck = { track: due, kin, out, source, from };
+  }
+
+  /** 用到才下载。没下载到给 null，下次要的时候再试 */
+  private async tape(file: string) {
+    const made = this.kept.get(file) ?? this.load(`music/${file}.mp3`).catch(() => null);
+    this.kept.delete(file);
+    this.kept.set(file, made);
+    if (this.kept.size > MOST) {
+      const [oldest] = this.kept.keys();
+      this.kept.delete(oldest);
+    }
+    const buffer = await made;
+    if (!buffer) this.kept.delete(file);
+    return buffer;
+  }
+
+  /** 大声音来了，背景音乐让 long 秒再回来 */
+  private under(long: number) {
+    const g = this.back.gain, now = this.ctx!.currentTime;
+    this.low = Math.max(this.low, now + long);
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0.3, now, 0.03);
+    g.setTargetAtTime(1, this.low, 0.35);
+  }
+
   // ———— 庆祝的音乐
 
   private songs = new Map<string, Promise<AudioBuffer>>();
@@ -463,6 +615,8 @@ export class Sound {
     out.connect(this.master);
     const song: NonNullable<typeof this.song> = { id, out, source: null, from: 0, beat };
     this.song = song;
+    // 庆祝的曲子来了，背景音乐就停
+    void this.follow(0.15);
     const buffer = await this.score(id, beat).catch(() => null);
     if (!buffer || this.song !== song || !this.ctx) return;
     song.source = ctx.createBufferSource();
@@ -496,6 +650,7 @@ export class Sound {
     if (!ctx || !song) return;
     song.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3);
     song.source?.stop(ctx.currentTime + fade * 1.5);
+    void this.follow(0.8);
   }
 
   /** 点数到了、换到东西了：三声往上走的轻响。还没点过页面（刚从付款页回来）时出不了声，就不响 */

@@ -3,7 +3,7 @@
 
 import { POP } from '../game/style';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Sound } from '../game/audio';
+import type { Sound, Track } from '../game/audio';
 import { type Features, pack, shuffle, unpack } from '../game/features';
 import { toWorld, vigour } from '../game/body';
 import { cloneOf, EVEN, HabitLog } from '../game/clone';
@@ -129,6 +129,8 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   const lost = useRef<(gone: boolean) => void>(() => {});
   /** 打完了，正在看赢的人跳：谁赢了 */
   const [curtain, setCurtain] = useState<1 | -1 | null>(null);
+  /** 赛末点：下一分可能就结束 */
+  const [edge, setEdge] = useState(false);
   const lift = useRef(0);
   const card = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<'idle' | 'face' | 'locker' | 'string' | 'room' | 'rank' | 'gym' | 'cup' | 'play' | 'over'>('idle');
@@ -263,6 +265,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       tools.current = k;
       const small = Math.min(innerWidth, innerHeight) < 600;
       sound.current = new k.Sound(loadProgress().muted);
+      sound.current.quiet(loadProgress().quiet);
       const s = new k.Stage(canvas.current, {
         sound: sound.current, name: (city) => t(city), calm: calm(), quality: small ? 0.45 : 1,
         onEvent: (e) => handler.current(e),
@@ -380,6 +383,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     setScore([m.score[1], m.score[-1]]);
     setServer(m.server);
     setPoint(null);
+    setEdge(false);
     setCall(null);
     setBest({ smash: 0, rally: 0, record: [], points: 0 });
     setTip('');
@@ -591,6 +595,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       setScore([m.score[1], m.score[-1]]);
       setServer(m.server);
       setPoint(null);
+      setEdge(m.matchPoint !== null);
       setQuiet(0);
       setCall({ text: t('{name} is back', { name: nameOf(m.rival) }), always: true, tone: 'lime', key: m.clock });
       return { score: [m.score[1], m.score[-1]], mine: m.server === 1, n: round.current.n };
@@ -968,7 +973,13 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       lessonNow.current = null;
       setBest((b) => ({ ...b, rally: Math.max(b.rally, e.shots.length) }));
       setPoint({ mine: e.to === 1, line: because[e.reason], key: m.clock });
-      sound.current?.tick(e.to === 1);
+      sound.current?.play('flap', e.to === 1 ? 1 : 0.7, e.to === 1 ? 1.12 : 0.9);
+      // 刚到赛末点响一声；一直在赛末点就不再响。训练不算
+      if (!m.done) {
+        const last = !m.coach && !workout.current && m.matchPoint !== null;
+        if (last && !edge) sound.current?.play('point');
+        setEdge(last);
+      }
       // 快打完了：领先的人的音乐先合成好
       const lead = m.score[1] >= m.score[-1] ? 1 : -1;
       if (m.score[lead] >= m.target - 2) {
@@ -1012,6 +1023,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
         if (wrong) toast(wrong, 'error');
       });
       counts.ended();
+      sound.current?.play(e.winner === 1 ? 'win' : 'lose');
       setMode('over');
       const long = stage.current?.celebrate(e.winner, e.winner === 1 ? progress.outfit.win : winOf(m.rival), run && at === 1 ? run.cup : null) ?? 0;
       if (long && !calm()) {
@@ -1351,6 +1363,22 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     return () => window.clearTimeout(id);
   }, [call]);
 
+  // 背景音乐跟着画面走。首页的封面、最后一分落地以后、庆祝、回放都不放
+  const track: Track | null = mode === 'idle' || (mode === 'play' && (rerun || match.current?.done)) || (mode === 'over' && curtain !== null) ? null
+    : mode === 'over' ? 'result'
+    : mode !== 'play' ? 'lobby'
+    : edge ? 'point' : 'match';
+  useEffect(() => {
+    sound.current?.music(track);
+  }, [track, ready]);
+  /** 游戏里的按钮都响一下：大的、小的。起跳是在打球，不算 */
+  const clicked = (e: React.MouseEvent) => {
+    const button = (e.target as Element).closest('button');
+    if (!button || button.matches('.game-jump')) return;
+    sound.current?.unlock();
+    sound.current?.play(button.matches('.button-lg') ? 'tap' : 'soft');
+  };
+
   // 只记每天的次数，不记是谁（counts.ts）
   useEffect(() => counts.saw(), []);
   useEffect(() => {
@@ -1390,6 +1418,7 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
   return (
     <section
       ref={frame}
+      onClick={clicked}
       aria-label={t('Badminton Together')}
       data-game={mode}
       data-pop={POP || undefined}
@@ -1484,6 +1513,18 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
                 sound.current?.mute(!progress.muted);
               }}
             />
+            {!progress.muted && (
+              <button
+                type="button" aria-label={t('Music')} aria-pressed={!progress.quiet}
+                onClick={() => {
+                  keep({ ...progress, quiet: !progress.quiet });
+                  sound.current?.quiet(!progress.quiet);
+                }}
+                className="button button-quiet size-11 min-h-0! rounded-full! p-0!"
+              >
+                <Icon name="music" className={`size-5 ${progress.quiet ? 'opacity-35' : ''}`} />
+              </button>
+            )}
             {mode === 'play' ? <HudButton icon="list" label={t('Menu')} onClick={() => openMenu(true)} /> : <HudButton icon="x" label={t('Quit')} onClick={quit} />}
           </div>
         </header>

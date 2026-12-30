@@ -1,13 +1,18 @@
 // 球拍和羽毛球。尺寸按真的来：拍长 675 毫米、拍头 255 × 198、羽毛 16 根、球托直径 26 毫米
 
 import * as THREE from 'three';
+import type { Racket as Design, RacketForm } from '../kit.ts';
+import { POP } from '../style.ts';
+import { frameOf, inkOf } from './frames.ts';
+import { racketPaint } from './racketpaint.ts';
 import { type Toon, inked, toon } from './toon.ts';
 
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 
 /** 握拍点（离拍柄底 6.5 厘米）到拍面甜点的距离 */
 export const SWEET = 0.475;
-const BUTT = -0.065;
+/** 拍柄底在哪 */
+export const BUTT = -0.065;
 /** 拍头的中心和半径：穿线机照着它拉线 */
 export const HEAD_Y = 0.675 - 0.1295 + BUTT;
 export const RX = 0.0925;
@@ -90,6 +95,8 @@ export interface RacketColors {
   accent: string;
   strings: string;
   grip: string;
+  /** 这支拍的外形、花纹、漆面，新画风才画；没有就是平常的那一支 */
+  design?: Design;
 }
 
 export interface Racket {
@@ -97,6 +104,41 @@ export interface Racket {
   paint: (c: RacketColors) => void;
   /** 拍线那一层 */
   bed: THREE.Object3D;
+  /** 会动的光走到第几秒；平常的拍子不理它 */
+  tick: (seconds: number) => void;
+}
+
+/** 每种外形只搭一次，外形一样的拍子共用 */
+const forms = new Map<RacketForm | '', { body: THREE.BufferGeometry; ink: THREE.BufferGeometry }>();
+function formOf(form: RacketForm | '') {
+  let made = forms.get(form);
+  if (!made) {
+    const body = frameOf(form);
+    made = { body, ink: inkOf(body) };
+    forms.set(form, made);
+  }
+  return made;
+}
+
+/** 有外形、有花纹的那一支：整支一个网格，加一圈墨线 */
+function makeFancy() {
+  const { material, paint, tick } = racketPaint();
+  const { body, ink } = formOf('');
+  const mesh = new THREE.Mesh(body, material);
+  mesh.castShadow = true;
+  // 每个点推多远已经写在网格里了，这里就是一倍
+  const line = new THREE.Mesh(ink, inked(1));
+  mesh.add(line);
+  return {
+    mesh,
+    tick,
+    wear(c: RacketColors, design: Design) {
+      const shape = formOf(design.form ?? '');
+      mesh.geometry = shape.body;
+      line.geometry = shape.ink;
+      paint(c, design);
+    },
+  };
 }
 
 /** 拍框上换颜色的几段，按角度（正右是 0，逆时针）：拍头顶上一段，下面两边各一段 */
@@ -181,6 +223,17 @@ export function makeRacket(colors: RacketColors): Racket {
   add(new THREE.CylinderGeometry(0.0134, 0.0136, 0.0075, 18), accent, BUTT + 0.1385, null);
   add(lathe([[0.0001, 0.006], [0.0142, 0.0055], [0.0156, 0.0005], [0.0156, -0.0035], [0.0128, -0.0055], [0.0001, -0.0056]], 18), frame, BUTT, thin);
   add(new THREE.CylinderGeometry(0.0085, 0.0085, 0.001, 18), accent, BUTT - 0.0058, null);
+  // 平常的那一支到这里齐了。有设计的整支换掉，只共用拍线；先做好藏着，着色器才能一起提前编译
+  const plain = [...group.children];
+  const fancy = POP ? makeFancy() : null;
+  if (fancy) group.add(fancy.mesh);
+  const dress = (c: RacketColors) => {
+    if (!fancy) return;
+    fancy.mesh.visible = !!c.design;
+    for (const o of plain) o.visible = !c.design;
+    if (c.design) fancy.wear(c, c.design);
+  };
+  dress(colors);
   const net = new THREE.MeshStandardMaterial({ map: stringTexture(), color: colors.strings, transparent: true, side: THREE.DoubleSide, roughness: 0.5, depthWrite: false });
   const bed = new THREE.Mesh(new THREE.PlaneGeometry(RX * 2, RY * 2), net);
   bed.position.y = HEAD_Y;
@@ -195,6 +248,10 @@ export function makeRacket(colors: RacketColors): Racket {
       accent.uniforms.color.value.set(lift(c.accent));
       grip.uniforms.color.value.set(lift(c.grip));
       net.color.set(c.strings);
+      dress(c);
+    },
+    tick(seconds) {
+      if (fancy?.mesh.visible) fancy.tick(seconds);
     },
   };
 }

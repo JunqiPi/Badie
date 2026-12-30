@@ -392,13 +392,15 @@ namespace Badie.Sound
 
         // ———— 界面、转场、大时刻
 
-        readonly int[] took = new int[Cues.All.Length];
-        readonly double[] rang = new double[Cues.All.Length];
+        /// <summary>按名字排好的音效表。Cues.All 是照素材带子的先后排的，和 Sfx 的先后不一样，不能直接拿编号去取</summary>
+        public static readonly (Sfx What, float Loud, (float From, float Long)[] Cuts)[] Named = Array.ConvertAll((Sfx[])Enum.GetValues(typeof(Sfx)), k => Array.Find(Cues.All, c => c.What == k));
+        readonly int[] took = new int[Named.Length];
+        readonly double[] rang = new double[Named.Length];
         public void Play(Sfx what, float loud, float pitch)
         {
             if (muted || cues == null) return;
             var k = (int)what;
-            var (_, level, cuts) = Cues.All[k];
+            var (_, level, cuts) = Named[k];
             // 同一声 0.045 秒里只响一次
             var now = Mixer.Now;
             if (rang[k] > 0 && now >= rang[k] && now - rang[k] < rate * 0.045) return;

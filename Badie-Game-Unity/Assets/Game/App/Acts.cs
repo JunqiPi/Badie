@@ -280,6 +280,8 @@ namespace Badie.App
         public Result(App app, Bout bout, bool live = true) : base(app, live)
         {
             Again = () => new Result(app, bout, false);
+            // 庆祝的曲子会一直循环，这一页是定格的照片了：收掉它，换成绩单的曲子
+            if (live) app.Stage.Sound?.Hush();
             var (foe, p) = (bout.Rival, Save.Progress);
             Wash(Hue.Ink);
             Sheet(Hue.Ink, Paper.Print.Words, 3, -300, -300, 2300, -300, 2300, 1200, -300, 1200);

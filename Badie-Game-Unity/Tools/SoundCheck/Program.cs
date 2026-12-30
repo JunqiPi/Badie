@@ -89,6 +89,10 @@ static class SoundCheck
         Console.WriteLine($"{count} 段，过界 {bad} 段。最大差：响度 {worstLoud:F2} 分贝，起声 {worstOnset:F3} 毫秒，三分之一倍频程 {worstBand:F2} 分贝");
         if (keep) File.WriteAllText(Path.Combine(root, "Tools/SoundCheck/sample.json"), "{\n" + string.Join(",\n", kept) + "\n}\n");
         var ok = Join.Run(hits, steps, hall);
+        // 音效按名字取：每个名字都要有，取到的要是自己那一条
+        var wrong = Array.FindAll((Badie.Scene.Sfx[])Enum.GetValues(typeof(Badie.Scene.Sfx)), k => Desk.Named[(int)k].What != k || !(Desk.Named[(int)k].Cuts?.Length > 0));
+        Console.WriteLine($"音效 {Desk.Named.Length} 声，放错或没有的 {wrong.Length} 声 {string.Join(" ", wrong)}");
+        ok &= wrong.Length == 0;
         Speed.Run(hits, steps, hall);
         return bad == 0 && ok ? 0 : 1;
     }

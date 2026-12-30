@@ -218,6 +218,11 @@ export class Stringer {
     if (!this.busy) this.show(this.at);
   }
 
+  /** 夹着的那支拍，会动的光走到第几秒 */
+  tick(seconds: number) {
+    this.racket.tick(seconds);
+  }
+
   /** 穿好的样子：放上去看 */
   full() {
     this.busy = false;
