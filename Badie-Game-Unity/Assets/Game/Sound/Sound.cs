@@ -20,9 +20,20 @@ namespace Badie.Sound
         double delay;
         bool asleep, away;
 
+#if UNITY_IOS && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void badieAudioReady(int force);
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern string badieAudioState();
+        static void Claim(bool force = true) => badieAudioReady(force ? 1 : 0);
+        static string Phone => badieAudioState();
+#else
+        static void Claim(bool force = true) { }
+        static string Phone => "";
+#endif
+
         /// <summary>开局叫一次。会顺手把声音延迟调到最低；场景里没有耳朵（AudioListener）就补一个</summary>
         public static Sound Create(bool muted)
         {
+            Claim();
             var want = AudioSettings.GetConfiguration();
             if (want.dspBufferSize != Buffer || want.sampleRate != Rate)
             {
@@ -56,6 +67,7 @@ namespace Badie.Sound
             source.loop = true;
             Open();
             AudioSettings.OnAudioConfigurationChanged += Changed;
+            Claim();
         }
 
         /// <summary>放一段空的，声音线程才会一直来要（OnAudioFilterRead）</summary>
@@ -76,9 +88,58 @@ namespace Badie.Sound
         /// <summary>插拔耳机、连蓝牙：采样率可能变了，放着的都停了</summary>
         void Changed(bool device)
         {
+            Claim();
             Measure();
             if (AudioSettings.outputSampleRate != desk.Mixer.Rate) desk.Tune(AudioSettings.outputSampleRate);
             Open();
+        }
+
+        long seen;
+        float still, look;
+        int again;
+
+        /// <summary>声音自己断了就接回来：混音器坏了换一个；手机一秒半没来要声音，就把声音整个重开，最多试五次</summary>
+        void Mind()
+        {
+            if (desk.Mixer.Broken)
+            {
+                trouble = desk.Mixer.Trouble;
+                desk.Tune(AudioSettings.outputSampleRate);
+            }
+            // Unity 重开声音时会把通道改回它自己的
+            if ((look += Time.unscaledDeltaTime) > 2)
+            {
+                look = 0;
+                Claim(false);
+            }
+            var done = desk.Mixer.Done;
+            if (done != seen || away || asleep)
+            {
+                (seen, still) = (done, 0);
+                return;
+            }
+            still += Time.unscaledDeltaTime;
+            if (still < 1.5f || again >= 5) return;
+            (still, again) = (0, again + 1);
+            Claim();
+            // 重开完会叫到 Changed，那里接着放
+            if (!AudioSettings.Reset(AudioSettings.GetConfiguration())) Open();
+        }
+
+        string trouble;
+        readonly float[] heard = new float[1024];
+
+        /// <summary>给人看的一行：手机的通道、多少赫兹、算了几秒、耳朵那边多响、重开过几次、出过什么错</summary>
+        public string Health
+        {
+            get
+            {
+                AudioListener.GetOutputData(heard, 0);
+                var peak = 0f;
+                foreach (var x in heard) peak = Mathf.Max(peak, Mathf.Abs(x));
+                AudioSettings.GetDSPBufferSize(out var size, out var count);
+                return System.FormattableString.Invariant($"{Phone} | {AudioSettings.outputSampleRate}/{size}x{count} {desk.Mixer.Done / (double)desk.Mixer.Rate:0.0}s {peak:0.000} | {(source.isPlaying ? "on" : "off")} {AudioListener.volume:0.0}{(AudioListener.pause ? " pause" : "")} {again} {trouble ?? desk.Mixer.Trouble}");
+            }
         }
 
         void OnDestroy()
@@ -90,6 +151,7 @@ namespace Badie.Sound
         void Update()
         {
             desk.Pump();
+            Mind();
             // 来过电话以后，系统会把它停掉
             if (!source.isPlaying && !away) source.Play();
         }
@@ -97,6 +159,7 @@ namespace Badie.Sound
         void OnApplicationPause(bool paused)
         {
             away = paused;
+            if (!paused) Claim();
             Rest();
         }
 

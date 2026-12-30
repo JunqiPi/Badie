@@ -538,6 +538,11 @@ namespace Badie.App
             }
             else box = Ui.Column(title, on_?.Gap(top: 10, right: 5), switches.Gap(top: 10), words, foot).Size(Mathf.Min(360, app.Size.x - 40));
             Add(box);
+            // 版本号。点一下换成声音的自检：手机上没声时截这一行给我们看
+            var made = Ui.Word(Application.version, 11, new Color(1, 1, 1, 0.5f), false);
+            made.pickingMode = PickingMode.Position;
+            made.RegisterCallback<PointerDownEvent>(_ => made.text = (app.Stage.Sound as Badie.Sound.Sound)?.Health ?? "no sound");
+            Add(made.Pin(app.Safe.x + 12, null, null, 8));
             var i = 0;
             foreach (var e in box.Children()) e.Slide(i % 2 == 0 ? -70 : 70, 0, 0.3f, 0.03f * i++);
         }

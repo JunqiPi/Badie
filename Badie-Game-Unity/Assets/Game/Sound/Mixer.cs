@@ -150,8 +150,35 @@ namespace Badie.Sound
         readonly float[] outL = new float[Block], outR = new float[Block];
         int used = Block;
 
+        /// <summary>出过什么错；空的 = 没有。Broken = 已经不出声了，主线程看到就换一个新的混音器</summary>
+        public volatile string Trouble;
+        public volatile bool Broken;
+        /// <summary>一共算了几格：一直不动 = 手机没来要声音</summary>
+        public long Done => Interlocked.Read(ref done);
+
         /// <summary>要多少给多少。要的不是 128 的倍数时，多算出来的留着下次用</summary>
         public void Render(float[] data, int channels)
+        {
+            if (Broken)
+            {
+                Array.Clear(data, 0, data.Length);
+                return;
+            }
+            try
+            {
+                Fill(data, channels);
+                // 混进一个“不是数”，后面就永远是它了
+                if (float.IsNaN(data[0]) || float.IsInfinity(data[0])) throw new NotFiniteNumberException();
+            }
+            catch (Exception e)
+            {
+                Trouble = e.GetType().Name;
+                Broken = true;
+                Array.Clear(data, 0, data.Length);
+            }
+        }
+
+        void Fill(float[] data, int channels)
         {
             if (Paused)
             {
@@ -185,7 +212,9 @@ namespace Badie.Sound
             for (var stop = Volatile.Read(ref wrote); read != stop;)
             {
                 ref var o = ref line[read & (line.Length - 1)];
-                Take(o);
+                // 做不了的那一件跳过去：卡在队头的话，后面的全都不响
+                try { Take(o); }
+                catch (Exception e) { Trouble = e.GetType().Name + " " + o.Job; }
                 o.Song = null;
                 o.Cue.Tape = null;
                 o.Claps = null;
