@@ -275,13 +275,28 @@ def attach(app):
                 break
 
 
+def sold(id):
+    """一档内购填了什么：美国价、几种语言、审核截图、在不在卖。哪样查不到就写“没有”"""
+    def look(get):
+        try:
+            return get() or "没有"
+        except (Exception, SystemExit):
+            return "没有"
+    price = look(lambda: [x["attributes"]["customerPrice"] for x in asc.api("GET", f"/inAppPurchasePriceSchedules/{id}/manualPrices?filter[territory]=USA&include=inAppPurchasePricePoint")["included"]
+                          if x["type"] == "inAppPurchasePricePoints"])
+    langs = look(lambda: [w["attributes"]["locale"] for w in v2("GET", f"/inAppPurchases/{id}/inAppPurchaseLocalizations?limit=50")["data"]])
+    shot = look(lambda: v2("GET", f"/inAppPurchases/{id}/appStoreReviewScreenshot")["data"]["attributes"]["assetDeliveryState"]["state"])
+    places = look(lambda: asc.api("GET", f"/inAppPurchaseAvailabilities/{id}/availableTerritories?limit=1")["meta"]["paging"]["total"])
+    return f"美国价 {price} 语言 {langs} 截图 {shot} 国家 {places}"
+
+
 def show(app):
     version = version_of(app)
     print("版本", VERSION, shots.state_of(version) if version else "还没有")
     if version:
         shots.show(version)
     for p in shots.everything(f"/apps/{app}/inAppPurchasesV2"):
-        print(" ", p["attributes"]["productId"], p["attributes"]["state"])
+        print(" ", p["attributes"]["productId"], p["attributes"]["state"], p["attributes"]["inAppPurchaseType"], sold(p["id"]))
     # TestFlight：日志是公开的，只写人数和设置，不写组名、人名、邮箱
     for g in asc.api("GET", f"/apps/{app}/betaGroups?limit=50")["data"]:
         a = g["attributes"]
