@@ -192,8 +192,8 @@ namespace Badie.App
                 var word = Ui.Word(part, big, face);
                 // 字比纸片高，不许它自己缩：一缩就贴着上边，字会往下掉
                 word.style.flexShrink = 0;
-                // 汉字、假名、谚文在行里偏低，往上提一点
-                if (part[0] > 0x2e80) word.style.translate = new Translate(0, -0.27f * big);
+                // 汉字、假名、谚文在行里偏低，往上提一点。用 top 不用 translate：换页时位移会被清零
+                if (part[0] > 0x2e80) word.style.top = -0.15f * big;
                 var bit = new VisualElement { pickingMode = PickingMode.Ignore }.Pad(big * (part.Length > 1 || part[0] > 0x2e80 ? 0.1f : 0.15f), 0).With(word);
                 bit.style.justifyContent = Justify.Center;
                 bit.style.alignItems = Align.Center;

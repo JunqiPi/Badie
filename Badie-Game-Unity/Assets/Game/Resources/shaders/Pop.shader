@@ -139,7 +139,10 @@ Shader "Badie/Pop" {
                 float kind = floor(i.paint.w * 255 + 0.5);
                 if ((kind > 5.5 && kind < 10.5) || (kind > 11.5 && kind < 12.5)) {
                     float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
-                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.22, 1));
+                    float3 way = normalize(p - _WorldSpaceCameraPos);
+                    // 退到地板底下就看不见了：贴着地的那一截不退
+                    float far = way.y < -0.01 ? clamp((p.y - 0.012) / -way.y, 0, 0.22) : 0.22;
+                    float4 back = mul(unity_MatrixVP, float4(p + way * far, 1));
                     o.at.z = back.z / back.w * o.at.w;
                 }
             #endif
