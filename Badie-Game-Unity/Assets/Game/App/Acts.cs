@@ -102,7 +102,33 @@ namespace Badie.App
         {
             if (Live) e.Slide(x * K, y * K, 0.22f, wait);
         }
-        protected Rip Slam(Rip r, float wait = 0) => Live ? r.Slam(wait) : r;
+        protected Rip Slam(Rip r, float wait = 0)
+        {
+            if (!Live) return r;
+            Ring(Sfx.Stamp, wait + 0.12f, 0.6f);
+            return r.Slam(wait);
+        }
+        /// <summary>第 at 秒响一声。时刻就写在动画旁边：改了动画，声音跟着改</summary>
+        protected void Ring(Sfx what, float at = 0, float loud = 1, float pitch = 1)
+        {
+            if (Live) this.After(at, () => App.Stage.Sound?.Play(what, loud, pitch));
+        }
+        /// <summary>重重的一下：第 at 秒整页一震，闪一下，手机也震</summary>
+        protected void Blow(float at, float hard = 1)
+        {
+            if (!Live) return;
+            this.After(at, () =>
+            {
+                Buzz.Point(hard > 0.7f);
+                var flash = Wash(Hue.Cream);
+                flash.Play(0.12f, u => flash.style.opacity = 0.55f * hard * (1 - u), flash.RemoveFromHierarchy);
+                All.Play(0.3f, u =>
+                {
+                    var k = K * hard * (1 - u) * (1 - u);
+                    All.style.translate = new Translate(Mathf.Cos(u * 41) * 13 * k, Mathf.Sin(u * 53) * 17 * k);
+                });
+            });
+        }
         /// <summary>整页都能点</summary>
         protected void Whole(Action on, string name)
         {
@@ -132,7 +158,7 @@ namespace Badie.App
             girl.PlaceInFront(ink);
             var logo = Put(Pic("key-logo", 840, 406), 955, 170, -5);
             var go = Mid(new Rip(Say("Tap to start"), Rip.Fit(Say("Tap to start"), 68, 800) * K, Hue.OnInk, true), 1370, 742, -4);
-            Whole(() => app.Sweep(app.Open), "Tap to start");
+            Whole(() => app.Sweep(app.Open, true), "Tap to start");
             if (live)
             {
                 ink.Slide(700 * K, 0, 0.3f, 0.1f);
@@ -145,6 +171,9 @@ namespace Badie.App
                     logo.style.opacity = u > 0 ? 1 : 0;
                 });
                 go.Slam(1);
+                Ring(Sfx.Sweep, 0.05f, 0.7f);
+                Ring(Sfx.Stamp, 0.72f, 1.4f);
+                Blow(0.74f, 0.5f);
             }
             // 一亮一暗，等人点
             var from = App.Now;
@@ -183,6 +212,9 @@ namespace Badie.App
             me.Toss(-700 * K, 60 * K, 0.18f);
             foe.Toss(700 * K, 60 * K, 0.34f);
             vs.Slam(0.62f, 0.09f, 0.17f);
+            // 两边各来一阵风，字砸下来那一下撞上
+            Ring(Sfx.Versus, 0.44f);
+            Blow(0.86f, 0.8f);
             a.Slam(0.5f);
             b.Slam(0.72f);
             a2.Slide(-60 * K, 0, 0.2f, 0.75f);
@@ -227,6 +259,11 @@ namespace Badie.App
             foe.Toss(500 * K, 100 * K, 0.55f);
             me.Toss(-600 * K, 200 * K, 0.22f, 0.3f);
             word.Slam(0.5f, 0.11f, 0.17f);
+            // 最后一个字落下，正好是和弦砸下来的那一下
+            var land = 0.5f + (word.Count - 1) * 0.11f + 0.15f;
+            Ring(won ? Sfx.Win : Sfx.Lose, won ? Mathf.Max(0.1f, land - 0.5f) : 0.4f);
+            if (won) Blow(land, 1);
+            Ring(Sfx.Rip, 0.1f, 0.8f);
             score.Slide(0, -260 * K, 0.24f, 0.36f);
             name.Slide(200 * K, 0, 0.2f, 0.6f);
         }
@@ -281,15 +318,18 @@ namespace Badie.App
             var go = Right(Flair.Press(says, 660 * K, 150 * K, 72 * K, K, () =>
             {
                 app.Rival = next;
-                app.Sweep(app.Play);
+                app.Sweep(app.Play, true);
             }), 125, 676, -4);
             Up = () =>
             {
                 app.Rival = next;
                 app.Sweep(() => app.Go(new Home(app)));
             };
-            var small = Ui.Row(last ? null : Flair.Link(Say("Play again"), 42 * K, () => app.Sweep(app.Play)), Flair.Link(Say("Lobby"), 42 * K, Up));
+            var small = Ui.Row(last ? null : Flair.Link(Say("Play again"), 42 * K, () => app.Sweep(app.Play, true)), Flair.Link(Say("Lobby"), 42 * K, Up));
             var links = Right(small, 820, 736, -4);
+            // 今天的任务做到哪了：三个小格子，点了过去
+            var quests = Put(Dailies.Mark(K, () => app.Sweep(() => app.Go(new Quests(app)))), 948, 606, -3);
+            quests.Slide(live ? 700 * K : 0, 0, 0.22f, live ? 0.42f : 0);
             if (Save.Guest) Right(Flair.Link(Say("Sign in to save your points"), Ui.Fit(Say("Sign in to save your points"), 32 * K, 660 * K), () => Account.Ask(app, () => { }), Hue.Yellow), 125, 590, -3);
 
             if (!live) return;
@@ -301,14 +341,16 @@ namespace Badie.App
             go.Slide(700 * K, 0, 0.24f, 0.45f);
             links.Slide(0, 200 * K, 0.22f, 0.55f);
             number.Slam(0.4f, 0.09f);
-            var rung = false;
+            for (var i = 0; i < number.Count; i++) Ring(Sfx.Stamp, 0.52f + i * 0.09f, 0.45f, 1 + i * 0.06f);
+            Ring(Sfx.Sweep, 0.08f, 0.6f);
+            var (rung, step) = (false, 0);
             plus.Play(1.3f, u =>
             {
                 var t = Mathf.Clamp01((u * 1.3f - 0.6f) / 0.7f);
                 if (!rung && t > 0)
                 {
                     rung = true;
-                    app.Coins();
+                    app.Stage.Sound?.Play(Sfx.Claim);
                 }
                 var got = Mathf.RoundToInt(bout.Earned * Ui.Out(t));
                 plus.Text = "+" + got;
@@ -319,28 +361,42 @@ namespace Badie.App
                 var t = Mathf.Clamp01((u * 2.1f - 1.3f) / 0.7f);
                 shown = Mathf.Lerp(Levels.Part(from), rose ? 1 : Levels.Part(to), Ui.Out(t));
                 meter.MarkDirtyRepaint();
+                // 条一边涨一边响，越来越高；没涨就不响
+                if (t <= 0 || from == to || step >= 7 || t < step / 7f) return;
+                app.Stage.Sound?.Play(Sfx.Count, 1 + step * 0.12f, Mathf.Pow(2, step * 2 / 12f));
+                step++;
             }, () =>
             {
-                // 条涨满了：当场升级，看完回到这一页
-                if (rose && panel != null) app.Sweep(() => app.Go(new Rise(app, was, now, () => app.Sweep(() => app.Go(Again(), false)))));
+                if (from != to && panel != null) app.Stage.Sound?.Play(Sfx.Full);
+                // 条涨满了：停一口气再升级，看完回到这一页
+                if (rose && panel != null) this.After(0.45f, () => app.Sweep(() => app.Go(new Rise(app, was, now, () => app.Sweep(() => app.Go(Again(), false)))), true));
             });
         }
     }
 
-    /// <summary>升级：整屏放射的条纹，中间一块大盾牌</summary>
+    /// <summary>
+    /// 升级。旧徽章先攒劲，压到最扁的那一帧换成新的，同一刻响、震、闪，停一下，碎纸才飞出去；字一个个跟着旋律砸，最后一个落在和弦上。
+    /// 几个时刻和 Tools/music/sfx.py 里的 Level 是对着写的
+    /// </summary>
     public sealed class Rise : Act
     {
-        float left = 3;
+        const float Hit = 0.45f, Freeze = 0.09f, Land = 1.4f, Stay = 3.7f;
+        float t, spin;
+        bool gone;
         readonly Action next;
+        readonly Sketch rays, burst;
+        readonly VisualElement old, badge;
+        struct Bit { public Vector2 At, Go; public float Turn, Roll, Size, From; public Color Tone; public int Sides; }
+        readonly List<Bit> bits = new();
         public Rise(App app, int was, int now, Action next, bool live = true) : base(app, live)
         {
             this.next = next;
-            Again = () => new Rise(app, was, now, next, false) { left = left };
+            t = live ? 0 : 9;
+            Again = () => new Rise(app, was, now, next, false) { left = Mathf.Max(0.3f, left) };
             Wash(Hue.Pink);
-            var spin = 0f;
-            var rays = new Sketch(W, H, p =>
+            var c = At(960, 400);
+            All.Add((rays = new Sketch(W, H, p =>
             {
-                var c = At(960, 430);
                 var far = W + H;
                 for (var i = 0; i < 14; i++)
                 {
@@ -354,37 +410,126 @@ namespace Badie.App
                     p.fillColor = Hue.Ink;
                     p.Fill();
                 }
-            });
-            All.Add(rays.Pin(0, 0));
-            rays.schedule.Execute(() =>
-            {
-                spin = App.Now * 0.018f;
-                rays.MarkDirtyRepaint();
-            }).Every(33);
-            var old = Mid(Flair.Badge(was, 190 * K, Tone.Of("#8d8798"), K), 560, 400, -14);
-            var badge = Mid(Flair.Badge(now, 440 * K, Hue.Yellow, K), 960, 380, -5);
+                // 攒劲的时候四周暗下来
+                if (t >= Hit) return;
+                p.BeginPath();
+                p.MoveTo(new Vector2(0, 0));
+                p.LineTo(new Vector2(W, 0));
+                p.LineTo(new Vector2(W, H));
+                p.LineTo(new Vector2(0, H));
+                p.ClosePath();
+                p.fillColor = new Color(Hue.Night.r, Hue.Night.g, Hue.Night.b, 0.75f * Mathf.Clamp01(t / Hit));
+                p.Fill();
+            })).Pin(0, 0));
+            All.Add((burst = new Sketch(W, H, p => Fly(p, c))).Pin(0, 0));
+            old = Mid(Flair.Badge(was, 400 * K, Tone.Of("#8d8798"), K), 960, 390, -5);
+            badge = Mid(Flair.Badge(now, 440 * K, Hue.Yellow, K), 960, 380, -5);
+            old.style.opacity = live ? 1 : 0;
+            badge.style.opacity = live ? 0 : 1;
             var text = Say("Level up: {n}", ("n", now));
             var word = Mid(new Rip(text, Rip.Fit(text, 116, 1300) * K, Hue.OnPink, false, 6), 960, 752, -4);
-            Whole(() => Step(99), "Continue");
+            Whole(Done, "Continue");
             if (!live) return;
-            old.Slide(400 * K, 0, 0.3f, 0.35f);
-            badge.Play(0.62f, u =>
+            Ring(Sfx.Level);
+            Blow(Hit, 1);
+            Blow(Land, 0.5f);
+            const float fall = 0.15f;
+            word.Slam(0.95f, (Land - fall - 0.95f) / Mathf.Max(1, word.Count - 1), fall);
+            // 碎纸：砸下来那一下从徽章后面炸开，和弦那一下从上面落
+            var luck = new System.Random(now * 7 + 1);
+            float R(float a, float b) => a + (float)luck.NextDouble() * (b - a);
+            var tones = new[] { Hue.Yellow, Hue.Cream, Hue.Ink, Hue.Yellow, Hue.Cream, Tone.Of("#2ad6ff") };
+            for (var i = 0; i < 84; i++)
             {
-                u = Mathf.Clamp01((u * 0.62f - 0.3f) / 0.32f);
-                var s = Mathf.LerpUnclamped(2.8f, 1, Ui.Back(u, 1.2f));
-                badge.style.scale = new Scale(new Vector2(s, s));
-                badge.style.opacity = u > 0 ? 1 : 0;
-            }, () =>
+                var up = i < 52;
+                var way = R(0, Mathf.PI * 2);
+                bits.Add(new Bit
+                {
+                    At = up ? c + new Vector2(Mathf.Cos(way), Mathf.Sin(way)) * 150 * K : new Vector2(R(0, W), R(-260, -20) * K),
+                    Go = up ? new Vector2(Mathf.Cos(way), Mathf.Sin(way) - 0.25f) * R(700, 2300) * K : new Vector2(R(-90, 90), R(260, 620)) * K,
+                    Turn = R(0, 360), Roll = R(-720, 720), Size = R(up ? 16 : 14, up ? 46 : 30) * K, From = up ? Hit : Land, Tone = tones[i % tones.Length], Sides = i % 3 == 0 ? 3 : 4,
+                });
+            }
+        }
+        float left = Stay;
+        void Done()
+        {
+            if (gone) return;
+            gone = true;
+            next();
+        }
+        /// <summary>一圈带尖角的波往外撑，还有碎纸</summary>
+        void Fly(Painter2D p, Vector2 c)
+        {
+            var u = (t - Hit) / 0.42f;
+            if (u is > 0 and < 1)
             {
-                Buzz.Point(true);
-                app.Stage.Sound?.Chime(3);
-            });
-            word.Slam(0.72f, 0.07f);
+                var r = Mathf.Lerp(210, 1500, Ui.Out(u)) * K;
+                foreach (var (tone, wide, by) in new[] { (Hue.Cream, 120f, 1f), (Hue.Yellow, 60f, 0.93f) })
+                {
+                    p.BeginPath();
+                    for (var i = 0; i < 40; i++)
+                    {
+                        var a = i / 40f * Mathf.PI * 2;
+                        var at = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * by * (i % 2 == 0 ? 1.08f : 0.94f);
+                        if (i == 0) p.MoveTo(at);
+                        else p.LineTo(at);
+                    }
+                    p.ClosePath();
+                    p.strokeColor = tone;
+                    p.lineWidth = Mathf.Max(0.1f, wide * (1 - u) * (1 - u) * K);
+                    p.Stroke();
+                }
+            }
+            foreach (var b in bits)
+            {
+                var s = t - b.From - (b.From == Hit ? Freeze : 0);
+                if (t < b.From || s > 2.6f) continue;
+                s = Mathf.Max(0, s);
+                // 纸片：一开始冲得很快，很快被风拖慢，再飘下来
+                var drag = (1 - Mathf.Exp(-3.4f * s)) / 3.4f;
+                var at = b.At + (b.From == Hit ? b.Go * drag + new Vector2(0, 300 * K * s * s) : b.Go * s + new Vector2(Mathf.Sin(s * 5 + b.Turn) * 26 * K, 0));
+                if (at.y > H + 60 * K) continue;
+                var (turn, thin) = ((b.Turn + b.Roll * s) * Mathf.Deg2Rad, 0.35f + 0.65f * Mathf.Abs(Mathf.Cos(s * 7 + b.Turn)));
+                Vector2 x = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)) * b.Size, y = new Vector2(-Mathf.Sin(turn), Mathf.Cos(turn)) * b.Size * thin * 0.7f;
+                p.BeginPath();
+                p.MoveTo(at - x - y);
+                p.LineTo(at + x - y);
+                p.LineTo(b.Sides == 3 ? at + y : at + x + y);
+                if (b.Sides == 4) p.LineTo(at - x + y);
+                p.ClosePath();
+                p.fillColor = b.Tone;
+                p.Fill();
+            }
         }
         public override void Step(float real)
         {
-            if (left <= 0 || (left -= real) > 0) return;
-            next();
+            // 攒劲时条纹倒着收，砸下来以后猛转一下再慢下来
+            var was = t;
+            t += real;
+            spin += real * (t < Hit ? -0.10f : 0.018f + (t > Hit + Freeze ? 0.55f * Mathf.Exp(-(t - Hit - Freeze) * 4.5f) : 0));
+            rays.MarkDirtyRepaint();
+            if (Live && was < 5) burst.MarkDirtyRepaint();
+            if (Live && was < Hit + 1.2f)
+            {
+                if (t < Hit)
+                {
+                    // 越抖越厉害，最后 0.07 秒压扁
+                    var u = t / Hit;
+                    var flat = Mathf.Clamp01((t - Hit + 0.07f) / 0.07f);
+                    old.style.scale = new Scale(new Vector2((1 - 0.13f * u) * (1 + 0.42f * flat), (1 - 0.13f * u) * (1 - 0.55f * flat)));
+                    old.style.translate = new Translate(Mathf.Sin(t * 95) * 13 * K * u * u, Mathf.Cos(t * 117) * 8 * K * u * u);
+                }
+                else
+                {
+                    old.style.opacity = 0;
+                    badge.style.opacity = 1;
+                    var s = Mathf.Max(0, t - Hit - Freeze);
+                    var ring = Mathf.Exp(-7.5f * s);
+                    badge.style.scale = new Scale(s <= 0 ? new Vector2(1.36f, 1.3f) : new Vector2(1 + 0.36f * ring * Mathf.Cos(21 * s), 1 + 0.3f * ring * Mathf.Cos(21 * s + 0.5f)));
+                }
+            }
+            if ((left -= real) <= 0) Done();
         }
     }
 
@@ -430,7 +575,7 @@ namespace Badie.App
                 rows.Add(Put(Row(P(why, Mathf.Min(40, 440 / Ui.Width(why))), button.Gap(10 * K)), 1030, 540, -3));
             }
             var again = Say("Try again");
-            var go = Right(Flair.Press(again, 600 * K, 150 * K, 86 * K, K, () => app.Sweep(bout.First ? app.First : app.Play)), 125, 682, -4);
+            var go = Right(Flair.Press(again, 600 * K, 150 * K, 86 * K, K, () => app.Sweep(bout.First ? app.First : app.Play, true)), 125, 682, -4);
             Up = () => app.Sweep(() => app.Go(new Home(app)));
             var home = bout.First ? null : Right(Flair.Link(Say("Lobby"), 44 * K, Up), 770, 742, -4);
             if (!live) return;
@@ -438,6 +583,8 @@ namespace Badie.App
             ink.Slide(900 * K, 0, 0.24f, 0.08f);
             one.Slam(0.4f, 0.09f);
             two?.Slam(0.62f, 0.09f);
+            if (bout.First) Ring(Sfx.Lose, 0.4f);
+            Ring(Sfx.Rip, 0.08f, 0.7f);
             for (var i = 0; i < rows.Count; i++) rows[i].Slide(700 * K, 0, 0.22f, 0.3f + i * 0.08f);
             go.Slide(700 * K, 0, 0.24f, 0.62f);
             home?.Slide(0, 200 * K, 0.22f, 0.7f);
@@ -519,6 +666,7 @@ namespace Badie.App
             var row = Mid(Row(Edged(Bout.MyName(Save.Outfit), 42), new Flap(a, Hue.Yellow, 96 * K, 108 * K, K).Gap(26 * K), new Flap(b, Hue.Cream, 96 * K, 108 * K, K).Gap(22 * K, 0, 26 * K), Edged(Bout.NameOf(bout.Rival.Name), 42)), 960, 88, -2);
             strip.Slide(-520 * K, 0, 0.24f, 0.4f);
             word.Slam(0.7f, 0.1f);
+            Ring(Sfx.Point, 0.6f);
             row.Slide(0, -220 * K, 0.24f, 0.5f);
         }
     }

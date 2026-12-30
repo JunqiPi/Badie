@@ -17,12 +17,13 @@ namespace Badie.App
             public string last = "", player = "you", racket = "even", cord = "house", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
             public string[] owned = { };
             public int[] trained = new int[Ratings.Count], reps = new int[Ratings.Count], drills = new int[24];
-            public bool taught, muted, still, drilled, plain, hushed;
+            public bool taught, muted, still, drilled, plain, hushed, quiet;
             public int tension = StringRules.Usual;
             public Run[] runs = { };
             public Trophy[] trophies = { };
             public string who = "", nick = "", seen = "";
             public Owed[] queue = { };
+            public DailyBook daily = new();
         }
 
         /// <summary>还没报给服务器的一件事。断网时先记着，按先后补报</summary>
@@ -77,6 +78,10 @@ namespace Badie.App
         }
         /// <summary>等级分，100 分一级。登录了以后跟着服务器的</summary>
         public int Rating;
+        /// <summary>每日任务、奖励路、抽奖券。登录了跟着服务器的</summary>
+        public DailyBook Daily = new();
+        /// <summary>服务器说历史最高打到第几级：升级的券按这个给</summary>
+        public int Reach = 1;
         /// <summary>赢下第一球挑的那把拍子，登录的时候报上去</summary>
         public string Starter = "";
         /// <summary>三种打法都教过了</summary>
@@ -86,6 +91,8 @@ namespace Badie.App
         /// <summary>怎么选落点</summary>
         public Steer Steer;
         public bool Muted;
+        /// <summary>不要背景音乐，别的声音照响</summary>
+        public bool Quiet;
         /// <summary>不要震动</summary>
         public bool Still;
         public bool FirstPerson;
@@ -111,9 +118,10 @@ namespace Badie.App
             foreach (var r in p.runs) if (CupRules.Sound(r)) Put(r);
             foreach (var t in p.trophies) if (Array.Exists(CupRules.Cups, c => c.Id == t.Cup)) Trophies.Add(t);
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson, Hints, Feedback) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first", !p.plain, !p.hushed);
-            (Rating, Starter) = (p.rating, p.starter ?? "");
+            (Rating, Starter, Quiet) = (p.rating, p.starter ?? "", p.quiet);
             (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
             foreach (var x in p.queue) Queue.Add(x);
+            if (p.daily is { quests: { } q, have: { Length: 3 }, taken: { Length: 3 }, gifts: { } } && (q.Length == 3 || p.daily.day < 0)) Daily = p.daily;
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
         }
 
@@ -126,11 +134,11 @@ namespace Badie.App
             Owned.CopyTo(owned);
             PlayerPrefs.SetString(slot, JsonUtility.ToJson(new Paper
             {
-                rating = Rating, starter = Starter, open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
+                rating = Rating, starter = Starter, quiet = Quiet, open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, plain = !Hints, hushed = !Feedback, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
-                who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(),
+                who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(), daily = Daily,
             }));
             PlayerPrefs.Save();
             var now = Worn;
@@ -190,11 +198,28 @@ namespace Badie.App
             Keep();
         }
 
+        /// <summary>服务器说的每日任务、奖励路、抽奖券</summary>
+        public void TakeDaily(object d)
+        {
+            string[] Texts(string key) => d.List(key).ConvertAll(x => x as string ?? "").ToArray();
+            var (quests, have, taken) = (Texts("quests"), d.List("have"), d.List("taken"));
+            if (quests.Length != 3 || have.Count != 3 || taken.Count != 3) return;
+            Daily = new DailyBook
+            {
+                day = d.Int("day"), season = d.Int("season"), quests = quests, have = have.ConvertAll(x => x is double n ? (int)n : 0).ToArray(), taken = taken.ConvertAll(x => x is true).ToArray(),
+                full = d.Flag("full"), played = d.Flag("played"), stamped = d.Flag("stamped"), week = d.Int("week") % DailyRules.Week.Length, xp = d.Int("xp"), today = d.Int("today"), road = d.Int("road"), level = d.Int("level", 1),
+                points = d.Int("points"), coupons = d.Int("coupons"), gifts = Texts("gifts"), tickets = d.Int("tickets"), draws = d.Int("draws"), epic = d.Int("epic"), legend = d.Int("legend"),
+            };
+            Reach = d.Int("reach", 1);
+            Keep();
+        }
+
         /// <summary>退出了、账号删了：账号里的东西不留在手机上。all：连打到第几级、纪录也清掉，只留开关</summary>
         public void Forget(bool all)
         {
             if (all) Queue.RemoveAll(x => x.Who == Who);
             (Who, Nick, Seen, Points, Rating, Starter) = ("", "", "", 0, 0, "");
+            (Daily, Reach) = (new DailyBook(), 1);
             Owned.Clear();
             for (var i = 0; i < Ratings.Count; i++) Trained[i] = Reps[i] = 0;
             foreach (var s in Shelf.All) if (!Has(s, s.Worn(Outfit))) s.Wear(Outfit, s.Ids[0]);

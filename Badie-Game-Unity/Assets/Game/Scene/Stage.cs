@@ -46,6 +46,8 @@ namespace Badie.Scene
             public Mover Mover;
             public readonly Fx.Swoosh Swoosh = new();
             public readonly Fx.Gauge Gauge = new();
+            /// <summary>球拍自带的杀球特效，空的是普通的</summary>
+            public string Burst = "";
             public Vector3 At => World.Of(Mover.At);
         }
         readonly Side me = new(), foe = new();
@@ -125,6 +127,10 @@ namespace Badie.Scene
         bool replayed;
         /// <summary>完美杀球还在飞：拖尾加粗，落地炸一圈</summary>
         bool blast;
+        /// <summary>杀出去还没落地的球：用哪一套特效（Fx.Kinds 里第几个），-1 是没有；多快，0–1</summary>
+        int struck = -1;
+        float power;
+        static float Power(int kmh) => Mathf.InverseLerp(180, 430, kmh);
         float stop, linger;
         /// <summary>震动的能量，0–1：画面抖多少按它的平方算，小击轻轻一动，完美杀球才明显</summary>
         float trauma, kick;
@@ -192,6 +198,7 @@ namespace Badie.Scene
             // 朋友用的是自己选的拍子；电脑对手的拍子跟着球衣配色
             var (shirt, trim, dye) = (rival.Look.Shirt, rival.Look.Trim, rival.Look.Dye);
             var dark = shirt == "#17140f";
+            foe.Burst = "";
             if (rival.Racket != null) Hold(foe, rival.Racket, rival.String);
             else foe.Person.Racket.Paint(dark ? trim : shirt, !string.IsNullOrEmpty(dye) ? dye : dark ? "#ffffff" : trim, "#fbfaf4", dark ? "#ffffff" : "#17140f");
             if (match.Demo != null)
@@ -217,6 +224,9 @@ namespace Badie.Scene
             if (house < 1) house = 0.99f;
             me.Person.Visible = true;
             blast = false;
+            struck = -1;
+            show = null;
+            fx.Calmly();
             me.Mover.Reset();
             foe.Mover.Reset();
             // 训练馆里没有观众
@@ -239,7 +249,8 @@ namespace Badie.Scene
         static void Hold(Side s, string racket, string cord)
         {
             var r = KitRules.RacketOf(racket);
-            s.Person.Racket.Paint(r.Frame, r.Accent, StringRules.CordOf(cord).Color, r.Grip);
+            s.Burst = r.Burst;
+            s.Person.Racket.Paint(r, StringRules.CordOf(cord).Color);
         }
 
         /// <summary>自己换衣服、换拍子</summary>
@@ -731,6 +742,7 @@ namespace Badie.Scene
                 if (reel.Start(match.Clock - (3 - match.Wait)))
                 {
                     trail.Clear();
+                    trail.Tone = struck = -1;
                     me.Swoosh.Clear();
                     foe.Swoosh.Clear();
                 }
@@ -756,7 +768,9 @@ namespace Badie.Scene
             Follow(real, false);
             fx.Look(Camera);
             Sweep(step);
+            Coil();
             Fly(step);
+            Exhibit(real);
             if (Drilling) kit.Step(step, match, Camera);
             Hall.Step(step);
             var place = match.Me.Wish;
@@ -809,7 +823,7 @@ namespace Badie.Scene
         void Rerun(float real)
         {
             me.Person.Headless = false;
-            var struck = reel.Play(real, me.Person.Figure, foe.Person.Figure);
+            var hit = reel.Play(real, me.Person.Figure, foe.Person.Figure);
             clock += real * 0.3f;
             var ball = World.Of(reel.Ball);
             var lens = reel.Camera(Camera.aspect < 0.9f);
@@ -820,13 +834,28 @@ namespace Badie.Scene
             shuttle.transform.SetPositionAndRotation(ball, Quaternion.FromToRotation(Vector3.up, World.Of(reel.Heading)));
             shuttle.transform.localScale = Vector3.one * 1.25f;
             fx.Shadow(ball);
+            fx.Ball(ball, 0.06f);
             trail.Life = 0.3f;
-            if (struck)
+            if (hit)
             {
-                fx.Burst(ball, Pop.Clean, 0.7f);
+                // 最后那一拍是杀球：回放里也炸
+                if (Style.Pop && lastHit is { } k && Heavy(k.Shot.Stroke) && Vector3.Distance(World.Of(k.P), ball) < 0.8f)
+                {
+                    struck = Fx.KindOf((k.Side == 1 ? me : foe).Burst);
+                    power = Power(k.Kmh);
+                    fx.Strike(ball, World.Of(k.Shot.V), struck, power, blast);
+                    trail.Clear();
+                    trail.Tone = struck;
+                }
+                else fx.Burst(ball, Pop.Clean, 0.7f);
                 if (lastHit is { } h) Sound?.Hit(h, true);
             }
-            fx.Tail(trail, ball, clock, true, 0.022f);
+            if (struck >= 0 && ball.y < 0.07f)
+            {
+                fx.Land(ball, World.Of(reel.Heading), struck, power, blast);
+                struck = -1;
+            }
+            fx.Tail(trail, ball, clock, true, trail.Tone >= 0 ? 0.2f : 0.022f);
             fx.Bursts(real * 0.45f);
             fx.Ring(ball, null, 0, 0);
             Hall.Step(real * 0.4f);
@@ -866,10 +895,21 @@ namespace Badie.Scene
                     var plays = View != View.Watch;
                     // 训练里教练一个接一个地杀，不用回回都亮相
                     if (perfect && !mine && !Calm && plays && !Drilling) CutTo(CutKind.Smash, -1, e.Shot.Stroke, e.Kmh);
-                    if (perfect) fx.Smash(at, World.Of(e.Shot.V), mine ? 1.25f : 1.5f);
+                    // 每一拍重杀都有特效：越快越大，完美的再大一档；什么样子看手里的球拍
+                    struck = Style.Pop && hard && plays ? Fx.KindOf(who.Burst) : -1;
+                    power = Power(e.Kmh);
+                    if (struck >= 0)
+                    {
+                        fx.Strike(at, World.Of(e.Shot.V), struck, power, perfect);
+                        if (struck > 0) Sound?.Play(Sfx.Flame + struck - 1, mine ? 1 : 0.7f);
+                        // 场馆的灯暗一下，特效不用画大也抢眼
+                        if (perfect && !Calm) house = Mathf.Min(house, 0.72f);
+                    }
+                    else if (perfect) fx.Smash(at, World.Of(e.Shot.V), mine ? 1.25f : 1.5f);
                     else if (plays)
                     {
-                        if (mine) fx.Burst(at, e.Clean == Clean.Clean ? Pop.Clean : Pop.Good, e.Clean == Clean.Clean ? 0.62f : 0.36f);
+                        if (mine && Style.Pop) fx.Tick(at, World.Of(e.Shot.V), e.Clean == Clean.Clean ? 0.6f : 0.36f);
+                        else if (mine) fx.Burst(at, e.Clean == Clean.Clean ? Pop.Clean : Pop.Good, e.Clean == Clean.Clean ? 0.62f : 0.36f);
                         else if (hard) fx.Burst(at, Pop.Good, 0.8f);
                     }
                     if (!Calm && plays)
@@ -890,16 +930,20 @@ namespace Badie.Scene
                         {
                             trauma = Mathf.Min(1, trauma + 0.4f);
                             kick = 0.5f;
+                            // 普通重杀也顿两帧，手上才有分量
+                            if (struck >= 0 && mine && !match.Online && !Drilling) stop = 0.034f;
                         }
                         else if (mine && e.Clean == Clean.Clean) trauma = Mathf.Min(1, trauma + 0.16f);
                     }
                     // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的。只画这一拍的
                     trail.Clear();
+                    trail.Tone = struck;
                     trail.Add(shuttle.transform.position, clock);
                     trail.Color = perfect ? Coral : hard || e.Shot.Intent == Intent.Attack ? Gold : e.Shot.Intent == Intent.Soft ? Lime : Sky;
                     trail.Strength = perfect ? 1 : hard ? 0.85f : 0.6f;
                     trail.Life = perfect ? 0.42f : hard ? 0.3f : e.Shot.Intent == Intent.Deep ? 0.6f : 0.34f;
-                    who.Swoosh.Color = perfect ? Coral : mine && match.Hot > 0 && !demo ? Lime : Color.white;
+                    if (struck >= 0) trail.Life = Mathf.Lerp(0.24f, 0.34f, power) + (perfect ? 0.08f : 0);
+                    who.Swoosh.Color = struck >= 0 ? Fx.Glow(struck) : perfect ? Coral : mine && match.Hot > 0 && !demo ? Lime : Color.white;
                     tight = e.Shot.Stroke is Stroke.Net or Stroke.Drop;
                     Sound?.Hit(e);
                     if (match.Shots.Count > 14) Hall.Roar(0.16f);
@@ -911,17 +955,20 @@ namespace Badie.Scene
                 case EventKind.Netted:
                 case EventKind.Tape:
                     if (e.Kind == EventKind.Tape && e.Over) tumble = 1;
+                    if (e.Kind == EventKind.Netted) struck = -1;
                     // 网页里往 z 鼓的方向，这里反过来
                     Hall.Strike((float)e.P.X, (float)e.P.Y, 1.6f * match.Hitter);
                     Sound?.Net(e.Kind == EventKind.Tape, e.P);
                     break;
                 case EventKind.Bounce:
-                    fx.Burst(new Vector3(at.x, 0.05f, at.z), Pop.Floor, blast ? 0.95f : 0.5f);
+                    if (struck >= 0 && !match.Multi) fx.Land(at, dir, struck, power, blast);
+                    else fx.Burst(new Vector3(at.x, 0.05f, at.z), Pop.Floor, blast ? 0.95f : 0.5f);
                     if (blast && !match.Multi)
                     {
-                        fx.Shock(at);
+                        if (struck < 0) fx.Shock(at);
                         if (!Calm && View != View.Watch) trauma = Mathf.Min(1, trauma + 0.35f);
                     }
+                    struck = -1;
                     Sound?.Bounce(e.P, (float)e.Speed);
                     break;
                 case EventKind.Point:
@@ -1010,6 +1057,76 @@ namespace Badie.Scene
             }
         }
 
+        /// <summary>要杀球了：碰球前几笔墨往击球点收。对手的晚一点才出来，不替你报信</summary>
+        void Coil()
+        {
+            var match = Match;
+            if (!Style.Pop || Calm || match.Phase != Phase.Rally || View == View.Watch || match.Demo != null) return;
+            foreach (var (s, f) in new[] { (me, match.Me), (foe, match.Foe) })
+            {
+                if (match.Hitter == f.Side || f.Swing is not { } w || f.Contact is not { } c || w.T <= match.Since) continue;
+                if (!Heavy(StrokesRules.StrokeFor(w.Intent, c.P.Y, Math.Abs(c.P.Z), f.Leap > 0))) continue;
+                var wait = (float)((w.T - match.Since) / (PaceRules.Pace(match) * Math.Max(0.2, Speed))) + Math.Max(0, stop);
+                if (s == me || wait < 0.08f) fx.Gather(World.Of(c.P), wait, Fx.KindOf(s.Burst));
+            }
+        }
+
+        // ———— 看特效：换衣间、抽奖页、截图用。不用打球，放一次完整的：收拢、碰球、飞出去、落地
+
+        sealed class Showing { public int Kind; public float T, Power, Long; public Vector3 From, To; public bool Perfect, Hit, Down, Ball; public readonly Fx.Trail Trail = new(); }
+        Showing show;
+        /// <summary>从开始到全部收干净，多少秒</summary>
+        public const float ShowLong = 1.5f;
+
+        /// <summary>burst：Racket.Burst 那几个名字，空的是普通杀球。from、to：击球点和落点；不给就在人旁边空的那一侧，从头的高度打到画面下边的地上</summary>
+        public void ShowSmash(string burst, bool perfect = true, int kmh = 380, Vector3? from = null, Vector3? to = null)
+        {
+            // 按画面上的位置找：人在哪、头多高、哪边空
+            var body = Camera.WorldToViewportPoint(me.At + Vector3.up);
+            var aside = body.x < 0.36f ? 1 : -1;
+            var a = from ?? Camera.ViewportToWorldPoint(new Vector3(body.x + aside * 0.13f, 0.74f, body.z));
+            var ray = Camera.ViewportPointToRay(new Vector3(body.x + aside * 0.27f, 0.14f));
+            var b = to ?? (ray.direction.y < -0.02f ? ray.GetPoint(Mathf.Min(-ray.origin.y / ray.direction.y, body.z * 1.6f)) : me.At + Camera.transform.right * aside);
+            b.y = 0;
+            fx.Calmly();
+            show = new Showing { Kind = Fx.KindOf(burst), Perfect = perfect, Power = Power(kmh), From = a, To = b, Long = Mathf.Clamp(Vector3.Distance(a, b) / (kmh / 3.6f * 0.42f), 0.16f, 0.5f), Ball = shuttle.activeSelf };
+            show.Trail.Clear();
+            show.Trail.Tone = show.Kind;
+            show.Trail.Life = Mathf.Lerp(0.24f, 0.34f, show.Power) + (perfect ? 0.08f : 0);
+        }
+
+        void Exhibit(float real)
+        {
+            const float Coiled = 0.15f;
+            if (show is not { } s) return;
+            s.T += real;
+            var t = s.T - Coiled - (s.Perfect ? 0.075f : 0.034f);
+            var way = (s.To - s.From).normalized;
+            if (s.T < Coiled) fx.Gather(s.From, Coiled - s.T, s.Kind);
+            else if (!s.Hit)
+            {
+                s.Hit = true;
+                fx.Strike(s.From, way, s.Kind, s.Power, s.Perfect);
+                if (s.Kind > 0) Sound?.Play(Sfx.Flame + s.Kind - 1);
+            }
+            // 一出手最快，越飞越慢
+            var u = Mathf.Clamp01(t / s.Long);
+            var at = Vector3.Lerp(s.From, s.To, (1 - Mathf.Exp(-1.6f * u)) / (1 - Mathf.Exp(-1.6f)));
+            if (u >= 1 && !s.Down)
+            {
+                s.Down = true;
+                fx.Land(s.To, way, s.Kind, s.Power, s.Perfect);
+            }
+            var done = s.T > ShowLong;
+            shuttle.SetActive(done ? s.Ball : s.T < Coiled + 0.9f);
+            var size = 1.35f * Mathf.Clamp(Vector3.Distance(Camera.transform.position, at) * Camera.fieldOfView / 300, 1, 1.9f);
+            shuttle.transform.SetPositionAndRotation(at + Vector3.up * 0.03f, Quaternion.FromToRotation(Vector3.up, way));
+            shuttle.transform.localScale = Vector3.one * size;
+            fx.Ball(at, shuttle.activeSelf ? 0.044f * size : 0);
+            if (s.Hit) fx.Tail(s.Trail, at, s.T, t > 0 && !s.Down, Mathf.Lerp(0.2f, 0.27f, s.Power) * (s.Perfect ? 1.3f : 1));
+            if (done) show = null;
+        }
+
         /// <summary>正飞过去的网前球：贴着网带过去的那一下，网带轻轻一颤，亮一下</summary>
         bool tight;
         void Skim()
@@ -1069,9 +1186,12 @@ namespace Badie.Scene
             if (holder?.Held != null) at += dir * (0.064f * size * (float)holder.Pinch);
             shuttle.transform.SetPositionAndRotation(at, way * Quaternion.AngleAxis(-spin * Mathf.Rad2Deg, Vector3.up));
             shuttle.transform.localScale = Vector3.one * size;
+            fx.Ball(at, shuttle.activeSelf ? 0.044f * size : 0);
             if (!shuttle.activeSelf) return;
             fx.Shadow(p);
-            fx.Tail(trail, at, clock, match.Phase == Phase.Rally && dt > 0, (blast ? 0.11f : 0.035f) * Mathf.Clamp(Vector3.Distance(Camera.transform.position, at) / 3.4f, 0.3f, 1));
+            var flying = match.Phase == Phase.Rally && dt > 0;
+            if (trail.Tone >= 0) fx.Tail(trail, at, clock, flying, Mathf.Lerp(0.2f, 0.27f, power) * (blast ? 1.3f : 1));
+            else fx.Tail(trail, at, clock, flying, (blast ? 0.11f : 0.035f) * Mathf.Clamp(Vector3.Distance(Camera.transform.position, at) / 3.4f, 0.3f, 1));
         }
 
         // ———— 相机
@@ -1280,7 +1400,7 @@ namespace Badie.Scene
             me.Person.Lite = !close && !strong;
             signs.Shown = !Drilling && (Camera.aspect < 0.9f || View == View.Watch);
             // 霓虹场馆的后墙是一圈窗：转播机位退到窗外面去了，窗框和夜景会挡住球场，离镜头近的这一截不画（画面里最近的地面在七米以外）
-            Camera.nearClipPlane = Style.Pop && View == View.Behind && !(party != null || entry != null || reel.Playing) && Camera.transform.position.z < -13 ? Lying(Camera) ? 6 : Camera.aspect < 0.9f ? 3 : 4.5f : 0.06f;
+            Camera.nearClipPlane = Style.Pop && View == View.Behind && Camera.transform.position.z < -13 ? Lying(Camera) ? 6 : Camera.aspect < 0.9f ? 3 : 4.5f : 0.06f;
             Camera.ResetProjectionMatrix();
             if (Shift != default)
             {

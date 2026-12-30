@@ -72,6 +72,8 @@ namespace Badie.App
                 });
                 // 第一球送的拍子、没登录时打出来的等级：紧跟着报
                 if (Save.Starter != "") Save.Queue.Insert(1, new Save.Owed { Do = "game_starter", Who = Cloud.User, Body = Gifted });
+                // 没登录时做的任务、攒的抽奖券。服务器也只收一次
+                Save.Queue.Add(new Save.Owed { Do = "game_today", Who = Cloud.User, Body = Json.Write(Json.Of(("p_from", Dailies.Written))) });
                 Save.Keep();
                 _ = Send();
             }
@@ -83,6 +85,7 @@ namespace Badie.App
         {
             if (!On) return false;
             if (!Save.Queue.Exists(x => x.Do == "game_open" && x.Who == Save.Who && x != now)) Put("game_open", "{}");
+            Today();
             await Send();
             return On && !Save.Queue.Exists(x => x.Do == "game_open" && x.Who == Save.Who);
         }
@@ -115,6 +118,8 @@ namespace Badie.App
             var m = b.Match;
             if (b.Log.Habit is { } h) _ = Cloud.Rpc("game_habit", ("p_habit", Write(h)));
             Put("game_finish", Json.Write(Json.Of(("p_level", b.Rival.Level), ("p_mine", m.Score(1)), ("p_theirs", m.Score(-1)), ("p_target", m.Target), ("p_points", b.Earned))), b.Earned);
+            var t = b.Stats;
+            Put("game_tally", Json.Write(Json.Of(("p_mine", t.Mine), ("p_theirs", t.Theirs), ("p_target", t.Target), ("p_smashes", t.Smashes), ("p_nets", t.Nets), ("p_rally", t.Rally), ("p_online", t.Online))));
             if (b.Cup != null && CupRules.Place(b.Cup) is var place and > 0) Put("game_cup", Json.Write(Json.Of(("p_cup", b.Cup.Cup), ("p_place", place), ("p_target", m.Target))), b.Purse);
             _ = Send();
         }
@@ -123,7 +128,14 @@ namespace Badie.App
         {
             if (!On) return;
             Put("game_drill", Json.Write(Json.Of(("p_drill", id.ToString().ToLowerInvariant()), ("p_level", level), ("p_hits", hits))));
+            Today();
             _ = Send();
+        }
+        /// <summary>问一次今天的任务。训练不用另外报，服务器自己看得到</summary>
+        static void Today()
+        {
+            Save.Queue.RemoveAll(x => x.Do == "game_today" && x.Body == "{}" && x.Who == Save.Who && x != now);
+            Put("game_today", "{}");
         }
         /// <summary>换了衣服：只报最后穿的那一身</summary>
         static void Wear()
@@ -172,7 +184,7 @@ namespace Badie.App
                     }
                     now = x;
                     // 上次发出去没等到回答：先看服务器记上了没有，记上了就不再报
-                    if (x.Asked && x.Do is not ("game_open" or "game_wear"))
+                    if (x.Asked && x.Do is not ("game_open" or "game_wear" or "game_today" or "game_tally"))
                     {
                         var was = await Cloud.Rpc("game_open");
                         if (Gone(mine, x)) return;
@@ -205,7 +217,8 @@ namespace Badie.App
                     now = null;
                     if (x.Do == "game_open") asked = DateTime.UtcNow;
                     // 还有没报的衣服：身上这件比账号里的新
-                    if (a.Ok && a.Data.Has("points")) Got(a.Data, x.Do == "game_open" && !Save.Queue.Exists(q => q.Do == "game_wear" && q.Who == Save.Who));
+                    if (a.Ok && a.Data.Has("daily")) Day(a.Data);
+                    else if (a.Ok && a.Data.Has("points")) Got(a.Data, x.Do == "game_open" && !Save.Queue.Exists(q => q.Do == "game_wear" && q.Who == Save.Who));
                     // 不收的，点数按服务器上次说的
                     else if (x.Points != 0 && Json.Read(Save.Seen) is { } seen) Got(seen);
                     else Save.Keep();
@@ -279,6 +292,48 @@ namespace Badie.App
             else if (a.Unsure) await Refresh();
             return a.Ok || Save.Trained[k] > was ? "" : Problem(a);
         }
+        /// <summary>领取。返回领到了什么；没成的话带一句错误文字</summary>
+        public static async Task<(Haul Got, string Wrong)> Claim()
+        {
+            if (Save.Local || Save.Guest) return (Dailies.Claim(), "");
+            // 先把打完的几场报上去，不然服务器不知道任务做完了
+            await Send();
+            if (!On) return (null, Say("Something went wrong. Try again."));
+            var due = Dailies.Due;
+            var a = await Cloud.Rpc("game_claim");
+            if (a.Ok)
+            {
+                Take(a.Data.At("save"));
+                Day(a.Data, true);
+                var h = new Haul { Points = a.Data.Map("got").Int("points"), Tickets = a.Data.Map("got").Int("tickets") };
+                foreach (var x in a.Data.Map("got").List("items")) if (x is string id) h.Items.Add(id);
+                return (h, "");
+            }
+            // 没等到回答：再问一次。没有可领的了，就是刚才已经到手了
+            if (a.Unsure && await Refresh() && !Dailies.Due.Any) return (due, "");
+            return (null, Problem(a));
+        }
+        /// <summary>抽 count 次。没等到回答就拿同一个数再问一次，服务器不会多抽</summary>
+        public static async Task<(List<Drop> Got, string Wrong)> Draw(int count)
+        {
+            if (Save.Local) return (Dailies.Draw(count), "");
+            var seen = Save.Daily.draws;
+            Answer a = null;
+            for (var i = 0; i < 2 && (i == 0 || a.Unsure); i++) a = await Cloud.Rpc("game_draw", ("p_count", count), ("p_seen", seen));
+            if (!a.Ok || !On) return (null, Problem(a));
+            Take(a.Data.At("save"));
+            Day(a.Data, true);
+            return (a.Data.List("drops").ConvertAll(x => new Drop { Grade = x.Int("grade"), Points = x.Int("points"), Item = x.Text("item") }), "");
+        }
+        /// <summary>服务器说的任务和券。还有没报上去的比赛、训练：手机上数的比较新，先不换。quiet：那一页自己会重画</summary>
+        static void Day(object data, bool quiet = false)
+        {
+            if (!On || data.At("daily") is not { } d || Save.Queue.Exists(q => q.Who == Save.Who && q.Do is "game_tally" or "game_drill")) return;
+            var was = Json.Write(Dailies.Written);
+            Save.TakeDaily(d);
+            if (!quiet && was != Json.Write(Dailies.Written)) app.Fresh();
+        }
+
         static void Take(object data)
         {
             if (On && data.Has("points")) Save.Take(data, false);

@@ -11,7 +11,7 @@ using System.Threading;
 namespace Badie.Sound
 {
     /// <summary>主线程交代的一件事</summary>
-    public enum Job { Voice, Firm, Drop, Claps, Master, Dip, Air, Play, Hush }
+    public enum Job { Voice, Firm, Drop, Claps, Master, Dip, Air, Play, Hush, Track, Under }
 
     public struct Order
     {
@@ -20,7 +20,8 @@ namespace Badie.Sound
         public Cue Cue;
         /// <summary>
         /// Firm：响度几倍、回声几倍。Claps：A = 多响。Master：A = 目标，B = 多快。Dip：A = 收几秒。
-        /// Air：A = 呼吸多响，B = 哪个音。Play：A = 多响。Hush：A = 几秒收完
+        /// Air：A = 呼吸多响，B = 哪个音。Play：A = 多响。Hush：A = 几秒收完。
+        /// Track：背景音乐换成 Song（空的 = 停），A = 多响，B = 几秒换完。Under：背景音乐让到 A 倍，B 秒以后再回来
         /// </summary>
         public float A, B;
         public Song Song;
@@ -211,6 +212,7 @@ namespace Badie.Sound
             }
             Music(ref playing);
             Music(ref leaving);
+            Backdrop();
             Volume();
             press.Run(outL, outR, Block);
             Interlocked.Exchange(ref done, done + Block);
@@ -267,6 +269,24 @@ namespace Badie.Sound
                     leaving.Pace = o.A / 3;
                     leaving.End = done + (long)(o.A * 1.5 * Rate);
                     playing = default;
+                    break;
+                case Job.Track:
+                    // 换下来的接着淡出去；一下子换好几次时，顶掉最轻的那个
+                    if (tune.Song != null)
+                    {
+                        var k = 0;
+                        for (var i = 1; i < fading.Length; i++) if (fading[i].Song == null || fading[k].Song != null && fading[i].Loud < fading[k].Loud) k = i;
+                        fading[k] = tune;
+                        fading[k].Goal = 0;
+                        fading[k].Pace = o.B / 3;
+                        fading[k].End = done + (long)(o.B * 1.6 * Rate);
+                    }
+                    if (o.Song == null) tune = default;
+                    // 同一首的另一种编法：从同一个地方接着放，拍子不断
+                    else tune = new Deck { Song = o.Song, Goal = o.A, Pace = o.B / 3, End = long.MaxValue, From = tune.Song != null && tune.Song.Id == o.Song.Id && tune.Song.Left.Length == o.Song.Left.Length ? tune.From : done };
+                    break;
+                case Job.Under:
+                    (low, lowEnd) = (o.A, Math.Max(lowEnd, done + (long)(o.B * (double)Rate)));
                     break;
             }
         }
@@ -396,7 +416,8 @@ namespace Badie.Sound
         /// <summary>正在放的、正在收的</summary>
         Deck playing, leaving;
 
-        void Music(ref Deck d)
+        void Music(ref Deck d) => Music(ref d, outL, outR);
+        void Music(ref Deck d, float[] outL, float[] outR)
         {
             if (d.Song == null) return;
             if (done >= d.End)
@@ -422,6 +443,33 @@ namespace Badie.Sound
             }
         }
 
+        // ———— 背景音乐：和庆祝的曲子分开。大声音来了就让一让
+
+        Deck tune;
+        readonly Deck[] fading = new Deck[3];
+        float under = 1, low = 1;
+        long lowEnd;
+        readonly float[] backL = new float[Block], backR = new float[Block];
+
+        void Backdrop()
+        {
+            var on = tune.Song != null;
+            foreach (var d in fading) on |= d.Song != null;
+            if (!on) return;
+            Array.Clear(backL, 0, Block);
+            Array.Clear(backR, 0, Block);
+            Music(ref tune, backL, backR);
+            for (var i = 0; i < fading.Length; i++) Music(ref fading[i], backL, backR);
+            var down = done < lowEnd;
+            var by = Toward(down ? 0.03f : 0.35f);
+            for (var i = 0; i < Block; i++)
+            {
+                under += ((down ? low : 1) - under) * by;
+                outL[i] += backL[i] * under;
+                outR[i] += backR[i] * under;
+            }
+        }
+
         // ———— 总音量
 
         float master = Full, goal = Full, pace = 0.03f;
@@ -437,10 +485,18 @@ namespace Badie.Sound
                     (goal, pace) = (Full, 0.012f);
                     by = Toward(pace);
                 }
-                outL[i] *= master;
-                outR[i] *= master;
+                outL[i] = Cap(outL[i] * master);
+                outR[i] = Cap(outR[i] * master);
                 master += (goal - master) * by;
             }
+        }
+
+        /// <summary>几样大声音撞在一起会超过喇叭的顶，超过八成的慢慢压住，不会破音</summary>
+        static float Cap(float v)
+        {
+            const float knee = 0.8f, room = 1 - knee;
+            var a = MathF.Abs(v);
+            return a <= knee ? v : MathF.Sign(v) * (knee + room * MathF.Tanh((a - knee) / room));
         }
 
         /// <summary>还没开始就先定好音量（一开始就是静音的）</summary>

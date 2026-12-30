@@ -21,6 +21,15 @@ namespace Badie.Rules
         /// <summary>杀球带的特效：flame bolt petal frost ink star，空的就是普通的。只好看，不影响球</summary>
         public string Burst = "";
         public int Price;
+        // ———— 下面这些只管长什么样，网页版没有
+        /// <summary>外形（Scene/Frames.cs）：box 方框，blade 破风，node 竹节，ears 猫耳，fang 尖牙，armor 护甲，fin 尾翼，plume 翎毛，flower 花，shard 冰晶，studs 灯泡，wing 翅膀，zig 闪电，horn 龙角，star 星星；空的是最平常的</summary>
+        public string Form = "";
+        /// <summary>花纹（Racket.shader）：spear halves slash candy brick scales crack flame petals brush facets nebula tabby bamboo tiles stripes；空的是上下两截换色</summary>
+        public string Print = "";
+        /// <summary>第三个颜色、会发亮的那个颜色</summary>
+        public string Third = "", Glow = "";
+        /// <summary>漆面：matte 哑光，metal 金属，pearl 珠光；空的是亮漆</summary>
+        public string Skin = "";
     }
 
     public sealed class Shoes
@@ -67,19 +76,49 @@ namespace Badie.Rules
 
     public static class KitRules
     {
-        /// <summary>三档：起步的一项不加；500 的有一头强、一头弱，加起来多 7；2500 的样样不弱，加起来多 22（七项一共）。手感差得多的是线和磅数（Strings.cs）。头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力</summary>
+        /// <summary>
+        /// 四档：普通的有一头强、一头弱，加起来多 7（只换样子的一项不加）；稀有多 14，史诗多 22，传说多 25（七项一共），一项最多 13。手感差得多的是线和磅数（Strings.cs）。
+        /// 新手完美杀球要在 230–260 公里：普通和稀有的力量最多加 2，十点力量就差 39 公里。
+        /// 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力
+        /// </summary>
         public static readonly Racket[] Rackets =
         {
-            new Racket { Id = "even", Name = "Balance", Line = "All-round", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Grip = "#ffffff", Price = 0 },
-            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. More power, slower defense.", Add = new Ratings { Power = 10, Defence = -3 }, Frame = "#e5383b", Accent = "#ffe36e", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Faster defense, less power.", Add = new Ratings { Defence = 10, Power = -3 }, Frame = "#8fcdf7", Accent = "#ffffff", Grip = "#ffffff", Price = 500 },
-            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. More control, less power.", Add = new Ratings { Touch = 10, Stamina = -3 }, Frame = "#7b5cff", Accent = "#ff9ac4", Grip = "#17140f", Price = 500 },
-            new Racket { Id = "whip", Name = "Whip", Line = "Flexible shaft. Easy depth, less control.", Add = new Ratings { Power = 5, Stamina = 6, Touch = -4 }, Frame = "#ff8a3d", Accent = "#17324d", Grip = "#ffc98f", Price = 500 },
-            new Racket { Id = "anvil", Name = "Anvil", Line = "Head-heavy. Big power, quick defense.", Add = new Ratings { Power = 13, Jump = 5, Touch = 3, Defence = 1 }, Frame = "#2b2733", Accent = "#ff7d6b", Grip = "#ff7d6b", Price = 2500 },
-            new Racket { Id = "dart", Name = "Dart", Line = "Super light. Fastest defense.", Add = new Ratings { Defence = 10, Speed = 6, Touch = 3, Craft = 3 }, Frame = "#ffffff", Accent = "#7b5cff", Grip = "#8fcdf7", Price = 2500 },
-            new Racket { Id = "quill", Name = "Quill", Line = "Best control", Add = new Ratings { Touch = 12, Craft = 7, Stamina = 3 }, Frame = "#1f8f88", Accent = "#ffe36e", Grip = "#ffffff", Price = 2500 },
-            new Racket { Id = "gold", Name = "Goldie", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Grip = "#17140f", Price = 800 },
-            new Racket { Id = "candy", Name = "Candy", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#9fe8c3", Grip = "#ff5f8f", Price = 800 },
+            new Racket { Id = "even", Name = "Balance", Line = "All-round", Add = new Ratings(), Frame = "#d4f33f", Accent = "#17140f", Grip = "#ffffff", Price = 0, Print = "slash", Third = "#ffffff" },
+            new Racket { Id = "hammer", Name = "Hammer", Line = "Head-heavy. More power, slower defense.", Add = new Ratings { Power = 2, Jump = 8, Defence = -3 }, Frame = "#e5383b", Accent = "#ffe36e", Grip = "#17140f", Price = 500, Form = "box" },
+            new Racket { Id = "feather", Name = "Feather", Line = "Head-light. Faster defense, less power.", Add = new Ratings { Defence = 10, Power = -3 }, Frame = "#8fcdf7", Accent = "#ffffff", Grip = "#ffffff", Price = 500, Form = "blade", Print = "spear", Third = "#3a78d8" },
+            new Racket { Id = "needle", Name = "Needle", Line = "Stiff shaft. More control, less power.", Add = new Ratings { Touch = 10, Stamina = -3 }, Frame = "#7b5cff", Accent = "#ff9ac4", Grip = "#17140f", Price = 500, Print = "slash", Third = "#ffffff" },
+            new Racket { Id = "whip", Name = "Whip", Line = "Flexible shaft. Easy depth, less control.", Add = new Ratings { Power = 2, Stamina = 8, Touch = -3 }, Frame = "#ff8a3d", Accent = "#17324d", Grip = "#ffc98f", Price = 500, Print = "spear", Third = "#ffe36e" },
+            new Racket { Id = "gold", Name = "Goldie", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ffc93c", Accent = "#ffffff", Grip = "#17140f", Price = 800, Skin = "metal" },
+            new Racket { Id = "candy", Name = "Candy", Line = "Same stats as Balance", Add = new Ratings(), Frame = "#ff9ac4", Accent = "#ffffff", Grip = "#9fe8c3", Price = 800, Print = "candy" },
+            new Racket { Id = "comet", Name = "Comet", Line = "Slim frame. Quicker feet.", Add = new Ratings { Speed = 8, Defence = 4, Stamina = 2 }, Frame = "#22348c", Accent = "#ffffff", Grip = "#ffffff", Price = 1200, Grade = 1, Form = "blade", Print = "spear", Third = "#ff5a36" },
+            new Racket { Id = "bamboo", Name = "Bamboo", Line = "Easy swing. Tires you less.", Add = new Ratings { Stamina = 9, Touch = 5 }, Frame = "#7cc04b", Accent = "#2f6b2f", Grip = "#d9b27a", Price = 1200, Grade = 1, Form = "node", Print = "bamboo", Third = "#f3e6a8", Skin = "matte" },
+            new Racket { Id = "brick", Name = "Brick", Line = "Solid frame. Good for blocking.", Add = new Ratings { Defence = 9, Stamina = 5 }, Frame = "#c8452f", Accent = "#f3dfc0", Grip = "#3a3447", Price = 1200, Grade = 1, Form = "box", Print = "brick", Third = "#96301f", Skin = "matte" },
+            new Racket { Id = "retro", Name = "Retro", Line = "A little of everything", Add = new Ratings { Power = 2, Touch = 4, Defence = 4, Stamina = 4 }, Frame = "#f3e3c3", Accent = "#c8452f", Grip = "#7a4a2a", Price = 1400, Grade = 1, Print = "stripes", Third = "#e8a33d", Skin = "matte" },
+            new Racket { Id = "tabby", Name = "Tabby", Line = "Playful. Better fakes.", Add = new Ratings { Craft = 8, Speed = 4, Touch = 2 }, Frame = "#ff9d3c", Accent = "#7a3412", Grip = "#fff3dc", Price = 1500, Grade = 1, Form = "ears", Print = "tabby", Third = "#ffc4cf" },
+            new Racket { Id = "viper", Name = "Viper", Line = "Sharp at the net", Add = new Ratings { Touch = 9, Craft = 5 }, Frame = "#1d9a5c", Accent = "#0c3326", Grip = "#d4f33f", Price = 1600, Grade = 1, Form = "fang", Print = "scales", Third = "#d4f33f" },
+            new Racket { Id = "neon", Name = "Neon", Line = "Fast and tricky", Add = new Ratings { Speed = 6, Craft = 5, Touch = 3 }, Frame = "#1d1733", Accent = "#ff2e93", Grip = "#22e6ff", Price = 1800, Grade = 1, Form = "blade", Print = "halves", Third = "#22e6ff" },
+            new Racket { Id = "disco", Name = "Disco", Line = "Lively. Great for fakes.", Add = new Ratings { Craft = 10, Speed = 7, Jump = 5 }, Frame = "#d6d9ea", Accent = "#ff4fb0", Grip = "#2b2240", Price = 4000, Grade = 2, Burst = "star", Form = "studs", Print = "tiles", Third = "#5ad1ff", Skin = "metal", Glow = "#ffffff" },
+            new Racket { Id = "blossom", Name = "Blossom", Line = "Light and soft. Saves stamina.", Add = new Ratings { Stamina = 8, Touch = 8, Craft = 6 }, Frame = "#ffd3e2", Accent = "#ff5c98", Grip = "#ffffff", Price = 4000, Grade = 2, Burst = "petal", Form = "flower", Print = "petals", Third = "#fff4f8", Skin = "pearl", Glow = "#ffd23c" },
+            new Racket { Id = "anvil", Name = "Anvil", Line = "Head-heavy. Big power, quick defense.", Add = new Ratings { Power = 13, Jump = 5, Touch = 3, Defence = 1 }, Frame = "#2b2733", Accent = "#ff5a2a", Grip = "#ff7d6b", Price = 4500, Grade = 2, Burst = "flame", Form = "armor", Print = "crack", Third = "#6b647c", Skin = "metal", Glow = "#ffc23c" },
+            new Racket { Id = "dart", Name = "Dart", Line = "Super light. Quick defense.", Add = new Ratings { Defence = 10, Speed = 6, Touch = 3, Craft = 3 }, Frame = "#ffffff", Accent = "#7b5cff", Grip = "#8fcdf7", Price = 4500, Grade = 2, Burst = "bolt", Form = "fin", Print = "slash", Third = "#3ad0ff", Skin = "pearl", Glow = "#e9ff5a" },
+            new Racket { Id = "quill", Name = "Quill", Line = "Great control", Add = new Ratings { Touch = 12, Craft = 7, Stamina = 3 }, Frame = "#1f8f88", Accent = "#0f2f3a", Grip = "#ffffff", Price = 4500, Grade = 2, Burst = "ink", Form = "plume", Print = "brush", Third = "#ffe36e", Glow = "#fff6c9" },
+            new Racket { Id = "glacier", Name = "Glacier", Line = "Rock steady. Very quick defense.", Add = new Ratings { Defence = 12, Touch = 6, Stamina = 4 }, Frame = "#bfeaff", Accent = "#3f8fe0", Grip = "#2b5fa8", Price = 5000, Grade = 2, Burst = "frost", Form = "shard", Print = "facets", Third = "#ffffff", Skin = "pearl", Glow = "#e4fdff" },
+            new Racket { Id = "galaxy", Name = "Galaxy", Line = "Calm. Nothing gets past.", Add = new Ratings { Defence = 12, Touch = 7, Craft = 6 }, Frame = "#221a6b", Accent = "#c23bff", Grip = "#2a1f6b", Price = 8000, Grade = 3, Burst = "star", Form = "star", Print = "nebula", Third = "#35c6ff", Glow = "#fff0a8" },
+            new Racket { Id = "storm", Name = "Storm", Line = "The fastest one. Hits hard.", Add = new Ratings { Speed = 12, Power = 8, Defence = 5 }, Frame = "#24186e", Accent = "#8a4dff", Grip = "#17140f", Price = 8500, Grade = 3, Burst = "bolt", Form = "zig", Print = "crack", Third = "#12d8ff", Glow = "#fff36b" },
+            new Racket { Id = "jade", Name = "Jade Dragon", Line = "Best control", Add = new Ratings { Touch = 13, Craft = 8, Stamina = 4 }, Frame = "#0f7a63", Accent = "#f2c94c", Grip = "#123f38", Price = 8500, Grade = 3, Burst = "ink", Form = "horn", Print = "scales", Third = "#46e6ac", Skin = "metal", Glow = "#c8ffe6" },
+            new Racket { Id = "phoenix", Name = "Phoenix", Line = "Huge smashes, high jumps", Add = new Ratings { Power = 12, Jump = 8, Speed = 5 }, Frame = "#d4202a", Accent = "#ff8a1e", Grip = "#7a0f1c", Price = 9000, Grade = 3, Burst = "flame", Form = "wing", Print = "flame", Third = "#ffe36e", Glow = "#ffd23c" },
+        };
+
+        /// <summary>特效叫什么</summary>
+        public static string BurstName(string burst) => burst switch
+        {
+            "flame" => "Flame smash",
+            "bolt" => "Lightning smash",
+            "petal" => "Petal smash",
+            "frost" => "Frost smash",
+            "ink" => "Ink smash",
+            "star" => "Star smash",
+            _ => "",
         };
 
         public static readonly Shoes[] AllShoes =

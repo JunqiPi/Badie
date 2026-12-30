@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Badie.Rules;
+using Badie.Scene;
 
 namespace Badie.Sound
 {
@@ -15,7 +16,9 @@ namespace Badie.Sound
         const float Level = 1.3f;
 
         public Mixer Mixer { get; private set; }
-        readonly Tape hits, steps, echo;
+        readonly Tape hits, steps, echo, ui;
+        /// <summary>按手机的采样率换好的 ui</summary>
+        Tape cues;
         readonly uint seed;
         int rate;
         /// <summary>挑哪一声、噪声从哪放起</summary>
@@ -23,9 +26,9 @@ namespace Badie.Sound
         bool muted;
 
         /// <summary>素材要 48000 的；rate 是手机实际在用的采样率</summary>
-        public Desk(int rate, Tape hits, Tape steps, Tape echo, uint seed, bool muted)
+        public Desk(int rate, Tape hits, Tape steps, Tape echo, uint seed, bool muted, Tape ui = null)
         {
-            (this.hits, this.steps, this.echo, this.seed, this.muted) = (hits, steps, echo, seed, muted);
+            (this.hits, this.steps, this.echo, this.ui, this.seed, this.muted) = (hits, steps, echo, ui, seed, muted);
             Tune(rate);
             Dice = new Dice(seed * 31 + 7);
         }
@@ -37,9 +40,11 @@ namespace Badie.Sound
             var next = new Mixer(rate, hits, steps, echo, seed) { Paused = Mixer?.Paused ?? false };
             next.Begin(muted ? 0 : Mixer.Full);
             Mixer = next;
+            cues = ui?.At(rate);
             ready = default;
             for (var i = 0; i < claps.Length; i++) claps[i] = new Claps();
             if (song != null) Start(song);
+            else if (tune != null) Mixer.Post(new Order { Job = Job.Track, Song = tune, A = tuneLoud, B = 0.3f });
         }
 
         public void Mute(bool on)
@@ -357,6 +362,8 @@ namespace Badie.Sound
 
         void Start(Song s)
         {
+            // 庆祝的曲子一响，背景音乐就停
+            Mixer.Post(new Order { Job = Job.Track, B = 0.15f });
             Volatile.Write(ref s.From, -1);
             Mixer.Post(new Order { Job = Job.Play, Song = s, A = loudness });
         }
@@ -368,6 +375,42 @@ namespace Badie.Sound
             if (song == null) return;
             song = null;
             Mixer.Post(new Order { Job = Job.Hush, A = fade });
+            if (tune != null) Mixer.Post(new Order { Job = Job.Track, Song = tune, A = tuneLoud, B = 0.8f });
+        }
+
+        // ———— 背景音乐
+
+        Song tune;
+        float tuneLoud;
+        /// <summary>换一首，空的 = 停。正放着庆祝的曲子就先记下，等它完了再响</summary>
+        public void Music(Song s, float loud, float fade)
+        {
+            if (tune == s && tuneLoud == loud) return;
+            (tune, tuneLoud) = (s, loud);
+            if (song == null) Mixer.Post(new Order { Job = Job.Track, Song = s, A = loud, B = Math.Max(0.05f, fade) });
+        }
+
+        // ———— 界面、转场、大时刻
+
+        readonly int[] took = new int[Cues.All.Length];
+        readonly double[] rang = new double[Cues.All.Length];
+        public void Play(Sfx what, float loud, float pitch)
+        {
+            if (muted || cues == null) return;
+            var k = (int)what;
+            var (_, level, cuts) = Cues.All[k];
+            // 同一声 0.045 秒里只响一次
+            var now = Mixer.Now;
+            if (rang[k] > 0 && now >= rang[k] && now - rang[k] < rate * 0.045) return;
+            rang[k] = Math.Max(1, now);
+            var i = cuts.Length == 1 ? 0 : (took[k] + 1 + (int)(Dice.Next() * (cuts.Length - 1))) % cuts.Length;
+            took[k] = i;
+            // 小声音每次高低差一点；带调子的大声音不许变，不然和曲子打架
+            var sung = level > 0.1f;
+            var speed = pitch * (sung ? 1 : 1 + ((float)Dice.Next() - 0.5f) * 0.07f);
+            var l = level * loud;
+            Play(new Cue { At = -1, Source = Source.Own, Tape = cues, From = cuts[i].From, Long = cuts[i].Long, Speed = speed, Env = Env.Flat(1), Left = l, Right = l });
+            if (level * loud > 0.2f) Mixer.Post(new Order { Job = Job.Under, A = 0.3f, B = Math.Min(2.4f, cuts[i].Long * 0.7f) });
         }
 
         /// <summary>音乐放到第几拍（0–16，耳朵听到的那一刻）；没在放 = null。delay：混音器算完到耳朵听到要几秒</summary>

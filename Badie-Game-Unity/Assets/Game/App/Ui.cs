@@ -105,6 +105,14 @@ namespace Badie.App
             style.flexShrink = 0;
         }
 
+        /// <summary>按下去响哪一声。没写就按大小挑</summary>
+        public Scene.Sfx? Voice;
+        public Slab Says(Scene.Sfx voice)
+        {
+            Voice = voice;
+            return this;
+        }
+        bool early;
         public Slab Press(Action on)
         {
             pressed = on;
@@ -112,6 +120,8 @@ namespace Badie.App
             {
                 if (!enabledSelf) return;
                 Down(true);
+                // 按下去就响，手指觉得快。能滑的单子里先不响：可能只是想滑
+                if (early = GetFirstAncestorOfType<ScrollView>() == null) App.Tap(this);
                 this.CapturePointer(e.pointerId);
                 e.StopPropagation();
             });
@@ -122,7 +132,7 @@ namespace Badie.App
                 this.ReleasePointer(e.pointerId);
                 e.StopPropagation();
                 if (!worldBound.Contains(e.position)) return;
-                App.Tap();
+                if (!early) App.Tap(this);
                 pressed?.Invoke();
             });
             RegisterCallback<PointerCaptureOutEvent>(_ => Down(false));
@@ -133,6 +143,7 @@ namespace Badie.App
         public bool Poke()
         {
             if (pressed == null || !enabledSelf) return false;
+            App.Tap(this);
             pressed();
             return true;
         }
@@ -141,7 +152,14 @@ namespace Badie.App
             if (down == on) return;
             down = on;
             if (Shape == null) style.translate = on ? new Translate(Drop.x * 0.7f + 1, Drop.y * 0.7f + 1) : new Translate(0, 0);
-            else style.scale = new Scale(on ? new Vector2(0.95f, 0.95f) : Vector2.one);
+            else if (on) style.scale = new Scale(new Vector2(0.94f, 0.94f));
+            // 松手弹一下。正在滑进来的就不弹，免得停在半路
+            else if (Ui.Moving(this)) style.scale = new Scale(Vector2.one);
+            else this.Play(0.2f, u =>
+            {
+                var k = Mathf.LerpUnclamped(0.94f, 1, Ui.Back(u, 2.6f));
+                style.scale = new Scale(new Vector2(k, k));
+            });
             MarkDirtyRepaint();
         }
 
@@ -410,6 +428,10 @@ namespace Badie.App
             step(0);
         }
         public static void Still(this VisualElement e) => moves.RemoveAll(m => m.On == e);
+        public static bool Moving(VisualElement e) => moves.Exists(m => m.On == e);
+        /// <summary>这一页开着 wait 秒以后做一件事（响一声、震一下）。页已经走了就不做</summary>
+        public static void After(this VisualElement page, float wait, Action what) =>
+            moves.Add(new Move { On = new VisualElement(), Long = Mathf.Max(0.001f, wait), Step = _ => { }, Done = () => { if (page.panel != null) what(); } });
         public static void Tick(float real)
         {
             for (var i = 0; i < moves.Count; i++)

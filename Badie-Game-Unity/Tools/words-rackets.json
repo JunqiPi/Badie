@@ -1,0 +1,8 @@
+{
+ "Flame smash": { "zh-Hans": "火焰杀球", "zh-Hant": "火焰殺球", "ja": "炎スマッシュ", "ko": "불꽃 스매시", "id": "Smes api", "ms": "Smesy api", "th": "ตบไฟ", "vi": "Đập lửa", "hi": "फ़ायर स्मैश" },
+ "Lightning smash": { "zh-Hans": "闪电杀球", "zh-Hant": "閃電殺球", "ja": "雷スマッシュ", "ko": "번개 스매시", "id": "Smes petir", "ms": "Smesy kilat", "th": "ตบสายฟ้า", "vi": "Đập sét", "hi": "बिजली स्मैश" },
+ "Petal smash": { "zh-Hans": "花瓣杀球", "zh-Hant": "花瓣殺球", "ja": "花びらスマッシュ", "ko": "꽃잎 스매시", "id": "Smes kelopak", "ms": "Smesy kelopak", "th": "ตบกลีบดอก", "vi": "Đập cánh hoa", "hi": "पंखुड़ी स्मैश" },
+ "Frost smash": { "zh-Hans": "冰霜杀球", "zh-Hant": "冰霜殺球", "ja": "氷スマッシュ", "ko": "서리 스매시", "id": "Smes es", "ms": "Smesy ais", "th": "ตบน้ำแข็ง", "vi": "Đập băng", "hi": "बर्फ़ स्मैश" },
+ "Ink smash": { "zh-Hans": "水墨杀球", "zh-Hant": "水墨殺球", "ja": "墨スマッシュ", "ko": "먹물 스매시", "id": "Smes tinta", "ms": "Smesy dakwat", "th": "ตบหมึก", "vi": "Đập mực", "hi": "स्याही स्मैश" },
+ "Star smash": { "zh-Hans": "星光杀球", "zh-Hant": "星光殺球", "ja": "星スマッシュ", "ko": "별빛 스매시", "id": "Smes bintang", "ms": "Smesy bintang", "th": "ตบดาว", "vi": "Đập sao", "hi": "सितारा स्मैश" }
+}

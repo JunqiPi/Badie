@@ -40,6 +40,14 @@ namespace Badie.Editor
                 UnityEngine.Debug.Log($"BADIE 假服务器记了一场 +{body.Int("p_points")}，现在 {points}");
                 return Paper();
             };
+            // 领取、抽奖给的点数和东西
+            On["fake_give"] = raw =>
+            {
+                var body = Json.Read(Json.Write(raw));
+                points += body.Int("points");
+                if (body.Text("item") != "") owned.Add(body.Text("item"));
+                return Paper();
+            };
             if (Asked("-flaky"))
             {
                 var (open_, cut) = (On["game_open"], 0);

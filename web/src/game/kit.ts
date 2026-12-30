@@ -13,24 +13,43 @@ export interface Racket {
   accent: string;
   grip: string;
   price: number;
+  /** 0 普通，1 稀有，2 史诗，3 传说 */
+  grade: number;
+  /** 杀球带的特效，空的就是普通的。只好看，不影响球。外形、花纹和特效只有手机版画，这里只有颜色 */
+  burst: '' | 'flame' | 'bolt' | 'petal' | 'frost' | 'ink' | 'star';
 }
 
 /**
- * 三档：起步的一项不加；500 的有一头强、一头弱，加起来多 7；2500 的样样不弱，加起来多 22（七项一共，不是每一项）。
+ * 四档：普通的有一头强、一头弱，加起来多 7（只换样子的一项不加）；稀有多 14，史诗多 22，传说多 25（七项一共，不是每一项），一项最多 13。
  * 再好的球拍也就差这么多，手感差得多的是线和磅数（strings.ts）。
+ * 新手完美杀球要在 230–260 公里：普通和稀有的力量最多加 2，十点力量就差 39 公里。
  * 头重的杀得重、防守慢半拍；头轻的反过来；中杆硬的准、软的省力
  */
 export const RACKETS: Racket[] = [
-  { id: 'even', name: 'Balance', line: 'All-round', add: {}, frame: '#d4f33f', accent: '#17140f', grip: '#ffffff', price: 0 },
-  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. More power, slower defense.', add: { power: 10, defence: -3 }, frame: '#e5383b', accent: '#ffe36e', grip: '#17140f', price: 500 },
-  { id: 'feather', name: 'Feather', line: 'Head-light. Faster defense, less power.', add: { defence: 10, power: -3 }, frame: '#8fcdf7', accent: '#ffffff', grip: '#ffffff', price: 500 },
-  { id: 'needle', name: 'Needle', line: 'Stiff shaft. More control, less power.', add: { touch: 10, stamina: -3 }, frame: '#7b5cff', accent: '#ff9ac4', grip: '#17140f', price: 500 },
-  { id: 'whip', name: 'Whip', line: 'Flexible shaft. Easy depth, less control.', add: { power: 5, stamina: 6, touch: -4 }, frame: '#ff8a3d', accent: '#17324d', grip: '#ffc98f', price: 500 },
-  { id: 'anvil', name: 'Anvil', line: 'Head-heavy. Big power, quick defense.', add: { power: 13, jump: 5, touch: 3, defence: 1 }, frame: '#2b2733', accent: '#ff7d6b', grip: '#ff7d6b', price: 2500 },
-  { id: 'dart', name: 'Dart', line: 'Super light. Fastest defense.', add: { defence: 10, speed: 6, touch: 3, craft: 3 }, frame: '#ffffff', accent: '#7b5cff', grip: '#8fcdf7', price: 2500 },
-  { id: 'quill', name: 'Quill', line: 'Best control', add: { touch: 12, craft: 7, stamina: 3 }, frame: '#1f8f88', accent: '#ffe36e', grip: '#ffffff', price: 2500 },
-  { id: 'gold', name: 'Goldie', line: 'Same stats as Balance', add: {}, frame: '#ffc93c', accent: '#ffffff', grip: '#17140f', price: 800 },
-  { id: 'candy', name: 'Candy', line: 'Same stats as Balance', add: {}, frame: '#ff9ac4', accent: '#9fe8c3', grip: '#ff5f8f', price: 800 },
+  { id: 'even', name: 'Balance', line: 'All-round', add: {}, frame: '#d4f33f', accent: '#17140f', grip: '#ffffff', price: 0, grade: 0, burst: '' },
+  { id: 'hammer', name: 'Hammer', line: 'Head-heavy. More power, slower defense.', add: { power: 2, jump: 8, defence: -3 }, frame: '#e5383b', accent: '#ffe36e', grip: '#17140f', price: 500, grade: 0, burst: '' },
+  { id: 'feather', name: 'Feather', line: 'Head-light. Faster defense, less power.', add: { defence: 10, power: -3 }, frame: '#8fcdf7', accent: '#ffffff', grip: '#ffffff', price: 500, grade: 0, burst: '' },
+  { id: 'needle', name: 'Needle', line: 'Stiff shaft. More control, less power.', add: { touch: 10, stamina: -3 }, frame: '#7b5cff', accent: '#ff9ac4', grip: '#17140f', price: 500, grade: 0, burst: '' },
+  { id: 'whip', name: 'Whip', line: 'Flexible shaft. Easy depth, less control.', add: { power: 2, stamina: 8, touch: -3 }, frame: '#ff8a3d', accent: '#17324d', grip: '#ffc98f', price: 500, grade: 0, burst: '' },
+  { id: 'gold', name: 'Goldie', line: 'Same stats as Balance', add: {}, frame: '#ffc93c', accent: '#ffffff', grip: '#17140f', price: 800, grade: 0, burst: '' },
+  { id: 'candy', name: 'Candy', line: 'Same stats as Balance', add: {}, frame: '#ff9ac4', accent: '#ffffff', grip: '#9fe8c3', price: 800, grade: 0, burst: '' },
+  { id: 'comet', name: 'Comet', line: 'Slim frame. Quicker feet.', add: { speed: 8, defence: 4, stamina: 2 }, frame: '#22348c', accent: '#ffffff', grip: '#ffffff', price: 1200, grade: 1, burst: '' },
+  { id: 'bamboo', name: 'Bamboo', line: 'Easy swing. Tires you less.', add: { stamina: 9, touch: 5 }, frame: '#7cc04b', accent: '#2f6b2f', grip: '#d9b27a', price: 1200, grade: 1, burst: '' },
+  { id: 'brick', name: 'Brick', line: 'Solid frame. Good for blocking.', add: { defence: 9, stamina: 5 }, frame: '#c8452f', accent: '#f3dfc0', grip: '#3a3447', price: 1200, grade: 1, burst: '' },
+  { id: 'retro', name: 'Retro', line: 'A little of everything', add: { power: 2, touch: 4, defence: 4, stamina: 4 }, frame: '#f3e3c3', accent: '#c8452f', grip: '#7a4a2a', price: 1400, grade: 1, burst: '' },
+  { id: 'tabby', name: 'Tabby', line: 'Playful. Better fakes.', add: { craft: 8, speed: 4, touch: 2 }, frame: '#ff9d3c', accent: '#7a3412', grip: '#fff3dc', price: 1500, grade: 1, burst: '' },
+  { id: 'viper', name: 'Viper', line: 'Sharp at the net', add: { touch: 9, craft: 5 }, frame: '#1d9a5c', accent: '#0c3326', grip: '#d4f33f', price: 1600, grade: 1, burst: '' },
+  { id: 'neon', name: 'Neon', line: 'Fast and tricky', add: { speed: 6, craft: 5, touch: 3 }, frame: '#1d1733', accent: '#ff2e93', grip: '#22e6ff', price: 1800, grade: 1, burst: '' },
+  { id: 'disco', name: 'Disco', line: 'Lively. Great for fakes.', add: { craft: 10, speed: 7, jump: 5 }, frame: '#d6d9ea', accent: '#ff4fb0', grip: '#2b2240', price: 4000, grade: 2, burst: 'star' },
+  { id: 'blossom', name: 'Blossom', line: 'Light and soft. Saves stamina.', add: { stamina: 8, touch: 8, craft: 6 }, frame: '#ffd3e2', accent: '#ff5c98', grip: '#ffffff', price: 4000, grade: 2, burst: 'petal' },
+  { id: 'anvil', name: 'Anvil', line: 'Head-heavy. Big power, quick defense.', add: { power: 13, jump: 5, touch: 3, defence: 1 }, frame: '#2b2733', accent: '#ff5a2a', grip: '#ff7d6b', price: 4500, grade: 2, burst: 'flame' },
+  { id: 'dart', name: 'Dart', line: 'Super light. Quick defense.', add: { defence: 10, speed: 6, touch: 3, craft: 3 }, frame: '#ffffff', accent: '#7b5cff', grip: '#8fcdf7', price: 4500, grade: 2, burst: 'bolt' },
+  { id: 'quill', name: 'Quill', line: 'Great control', add: { touch: 12, craft: 7, stamina: 3 }, frame: '#1f8f88', accent: '#0f2f3a', grip: '#ffffff', price: 4500, grade: 2, burst: 'ink' },
+  { id: 'glacier', name: 'Glacier', line: 'Rock steady. Very quick defense.', add: { defence: 12, touch: 6, stamina: 4 }, frame: '#bfeaff', accent: '#3f8fe0', grip: '#2b5fa8', price: 5000, grade: 2, burst: 'frost' },
+  { id: 'galaxy', name: 'Galaxy', line: 'Calm. Nothing gets past.', add: { defence: 12, touch: 7, craft: 6 }, frame: '#221a6b', accent: '#c23bff', grip: '#2a1f6b', price: 8000, grade: 3, burst: 'star' },
+  { id: 'storm', name: 'Storm', line: 'The fastest one. Hits hard.', add: { speed: 12, power: 8, defence: 5 }, frame: '#24186e', accent: '#8a4dff', grip: '#17140f', price: 8500, grade: 3, burst: 'bolt' },
+  { id: 'jade', name: 'Jade Dragon', line: 'Best control', add: { touch: 13, craft: 8, stamina: 4 }, frame: '#0f7a63', accent: '#f2c94c', grip: '#123f38', price: 8500, grade: 3, burst: 'ink' },
+  { id: 'phoenix', name: 'Phoenix', line: 'Huge smashes, high jumps', add: { power: 12, jump: 8, speed: 5 }, frame: '#d4202a', accent: '#ff8a1e', grip: '#7a0f1c', price: 9000, grade: 3, burst: 'flame' },
 ];
 
 export interface Shoes {

@@ -42,6 +42,8 @@ namespace Badie.App
             Save.Keep();
             return Task.FromResult("");
         }
+        public static Task<(Haul Got, string Wrong)> Claim() => Task.FromResult((Dailies.Claim(), ""));
+        public static Task<(System.Collections.Generic.List<Drop> Got, string Wrong)> Draw(int count) => Task.FromResult((Dailies.Draw(count), ""));
         /// <summary>第 k 项加一点</summary>
         public static Task<string> Train(int k, int cost)
         {

@@ -44,6 +44,13 @@ namespace Badie.App
         public int Purse { get; private set; }
         public int Smash, Rally, Earned;
         public bool NewSmash, NewRally;
+        /// <summary>杀球、网前拿了几分；打完以后每日任务照这份数</summary>
+        int smashes, nets;
+        public MatchStats Stats => new()
+        {
+            Won = Won, Mine = Match.Score(1), Theirs = Match.Score(-1), Target = Match.Target, Smashes = smashes, Nets = nets, Rally = Rally,
+            Online = Versus is { Way: Way.Casual or Way.Ranked },
+        };
         /// <summary>第一次打开打的那一分</summary>
         public readonly bool First;
         /// <summary>等级分：打之前、打之后</summary>
@@ -173,6 +180,8 @@ namespace Badie.App
 
         /// <summary>自己这一场怎么打的：报给服务器，别人会碰到照这个打的克隆体</summary>
         public readonly HabitLog Log = new();
+        /// <summary>有人差一分就赢：音乐推上去</summary>
+        public bool Edge;
         void On(GameEvent e)
         {
             var m = Match;
@@ -248,10 +257,15 @@ namespace Badie.App
                     hud.Quiet();
                     lesson = Intent.None;
                     Rally = Math.Max(Rally, e.Shots.Count);
+                    if (e.Side == 1 && e.Reason is Reason.Smash or Reason.JumpSmash or Reason.Body) smashes++;
+                    if (e.Side == 1 && e.Reason is Reason.Drop or Reason.Kill) nets++;
                     if (e.Side == -1) lost[e.Reason] = lost.TryGetValue(e.Reason, out var had) ? had + 1 : 1;
                     (recap, recapMine, recapText) = (save.Hints, e.Side == 1, WordsRules.Because(e.Reason));
                     Buzz.Point(recapMine);
-                    stage.Sound?.Tick(recapMine);
+                    stage.Sound?.Play(Sfx.Flap, recapMine ? 1 : 0.7f, recapMine ? 1.12f : 0.9f);
+                    var edge = Practice == null && m.MatchPoint != 0;
+                    if (edge && !Edge) stage.Sound?.Play(Sfx.Point);
+                    Edge = edge;
                     if (Math.Max(m.Score(1), m.Score(-1)) >= m.Target - 2) stage.Overture(Cheer(Won));
                     break;
                 case EventKind.Over:
@@ -337,6 +351,7 @@ namespace Badie.App
             save.Progress = next;
             save.Taught = true;
             save.Points += Earned;
+            Dailies.Played(Stats);
             if (Cup != null)
             {
                 Cup = CupRules.Played(Cup, mine, theirs);

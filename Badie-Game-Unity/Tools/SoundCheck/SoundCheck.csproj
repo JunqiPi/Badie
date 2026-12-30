@@ -16,7 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Assets/Game/Rules/*.cs" LinkBase="Rules" />
-    <Compile Include="../../Assets/Game/Sound/*.cs" Exclude="../../Assets/Game/Sound/Sound.cs" LinkBase="Sound" />
+    <Compile Include="../../Assets/Game/Sound/*.cs" Exclude="../../Assets/Game/Sound/Sound.cs;../../Assets/Game/Sound/Shelf.cs" LinkBase="Sound" />
+    <Compile Include="../../Assets/Game/Scene/Sfx.cs" LinkBase="Scene" />
     <None Include="scenes.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="sample.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('sample.json')" />
   </ItemGroup>

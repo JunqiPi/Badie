@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace Badie.Scene
 {
     /// <summary>球的拖尾、地上的影子、击球的爆花、时机圈、追光、彩纸。每帧重新铺两个网格：会被人和网挡住的，和画在最前面的</summary>
-    public sealed class Fx : IDisposable
+    public sealed partial class Fx : IDisposable
     {
         // 小图在第几张
         public const int Spot = 0, Pool = 1, Pops = 2, Rings = 8, Cross = 13, Stand = 14;
@@ -42,6 +42,7 @@ namespace Badie.Scene
                 Holder.AddComponent<MeshRenderer>().sharedMaterial = Material;
             }
 
+            public int Quads => count / 4;
             public void Quad(in Corner a, in Corner b, in Corner c, in Corner d)
             {
                 if (count + 4 > list.Length) return;
@@ -91,8 +92,9 @@ namespace Badie.Scene
             Add(Cross, Sprites.Marker(true, true));
             Add(Stand, Sprites.Marker(false, true));
             sheet.Apply(true, true);
-            under = new Layer("fx under", 900, 3100, CompareFunction.LessEqual, sheet);
+            under = new Layer("fx under", 1100, 3100, CompareFunction.LessEqual, sheet);
             over = new Layer("fx over", 64, 3200, CompareFunction.Always, sheet);
+            if (Rules.Style.Pop) Prepare();
         }
 
         /// <summary>小图大小不一，都缩放成一样大</summary>
@@ -126,10 +128,10 @@ namespace Badie.Scene
             on.Quad(K(0, 0), K(1, 0), K(0, 1), K(1, 1));
         }
         void Ground(Layer on, float x, float y, float z, float size, Vector4 c, float kind, float extra = 0) => Face(on, new Vector3(x, y, z), Vector3.right * size, Vector3.forward * size, c, kind, extra);
-        void Board(Layer on, Vector3 at, float size, float turn, Vector4 c, float kind)
+        void Board(Layer on, Vector3 at, float size, float turn, Vector4 c, float kind, float extra = 0)
         {
             float cos = Mathf.Cos(turn) * size, sin = Mathf.Sin(turn) * size;
-            Face(on, at, right * cos + up * sin, up * cos - right * sin, c, kind);
+            Face(on, at, right * cos + up * sin, up * cos - right * sin, c, kind, extra);
         }
 
         /// <summary>每帧第一件事：镜头在哪</summary>
@@ -155,13 +157,27 @@ namespace Badie.Scene
 
         public sealed class Trail
         {
-            internal readonly List<(Vector3 p, float t)> Points = new(64);
+            /// <summary>m：从出手到这里飞了多少米</summary>
+            internal readonly List<(Vector3 p, float t, float m)> Points = new(64);
             public Color Color = Color.white;
             public float Strength = 0.6f;
             /// <summary>秒：越快的球留得越短，不然满屏都是线</summary>
             public float Life = 0.26f;
-            public void Clear() => Points.Clear();
-            public void Add(Vector3 p, float now) => Points.Add((p, now));
+            /// <summary>杀球：哪一套特效的带子；-1 是普通球的淡线</summary>
+            public int Tone = -1;
+            internal float Seed;
+            float gone;
+            public void Clear()
+            {
+                Points.Clear();
+                gone = 0;
+                Seed = UnityEngine.Random.Range(0, 50);
+            }
+            public void Add(Vector3 p, float now)
+            {
+                if (Points.Count > 0) gone += Vector3.Distance(p, Points[^1].p);
+                Points.Add((p, now, gone));
+            }
         }
 
         public void Tail(Trail t, Vector3 p, float now, bool moving, float width)
@@ -169,6 +185,11 @@ namespace Badie.Scene
             var list = t.Points;
             if (moving) t.Add(p, now);
             while (list.Count > 0 && (now - list[0].t >= t.Life || list.Count > 48)) list.RemoveAt(0);
+            if (t.Tone >= 0)
+            {
+                Ribbon(t, now, width);
+                return;
+            }
             var n = list.Count;
             Corner a = default, b = default;
             for (var i = 0; i < n; i++)
@@ -237,7 +258,7 @@ namespace Badie.Scene
         struct Bit { public Pop Kind; public Vector3 P, V; public float T, Life, Size, Grow, Turn, Spin; public bool Flies; }
         readonly List<Bit> bits = new(48);
 
-        /// <summary>完美杀球打在球上的那一下</summary>
+        /// <summary>旧画风的完美杀球。新画风在 Fx.Smash.cs</summary>
         public void Smash(Vector3 p, Vector3 way, float size)
         {
             Burst(p, Pop.Smash, size, 0.26f);
@@ -251,6 +272,7 @@ namespace Badie.Scene
 
         public void Bursts(float dt)
         {
+            Smashes(dt);
             for (var i = bits.Count - 1; i >= 0; i--)
             {
                 var b = bits[i];
@@ -480,6 +502,7 @@ namespace Badie.Scene
             under.Dispose();
             over.Dispose();
             UnityEngine.Object.DestroyImmediate(sheet);
+            UnityEngine.Object.DestroyImmediate(shapes);
         }
     }
 }

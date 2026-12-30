@@ -31,7 +31,7 @@ namespace Badie.App
         {
             if (icon == "chevronLeft") Up = on;
             // 新界面：返回是一支奶白的箭头，走的时候斜片扫过
-            if (App.Fancy && icon == "chevronLeft") return Flair.Link(Flair.Sign("back", 36), () => App.Sweep(on), 4);
+            if (App.Fancy && icon == "chevronLeft") return Flair.Link(Flair.Sign("back", 36), () => App.Sweep(on), 4).Says(Badie.Scene.Sfx.Back);
             return new Slab(Tone.White, 2, 3).Size(50, 44).With(new Icon(icon, 20)).Press(on);
         }
         /// <summary>页头的名字：新界面是剪报字</summary>
@@ -87,7 +87,11 @@ namespace Badie.App
                 Door(Say("Online"), () => app.Go(new Arena(app))),
 #endif
                 Door(Say("Locker"), () => app.Go(new Locker(app, 0))), Door(Say("Training"), app.Train), Door(Say("Tournament"), () => app.Go(new Cups(app))),
+                Door(Say("Quests"), () => app.Go(new Quests(app))), Door(Say("Draw"), () => app.Go(new Draws(app))),
             };
+            // 有能领的、有券：角上一个红点
+            if (Dailies.Due.Any) doors[^2].Add(Token.Dot(16).Pin(null, -6, 2));
+            if (Dailies.Book.tickets > 0) doors[^1].Add(Token.Dot(20, Dailies.Book.tickets).Pin(null, -8, 0));
             // 横着拿：分两行，别压着人的脚；字长的语言一行放不下，也分两行
             var me = Ui.Column(Ui.Row(name, rate.Gap(12)), Ui.Row(doors).Gap(top: 4, left: -4));
             me[1].style.flexWrap = Wrap.Wrap;
@@ -480,6 +484,7 @@ namespace Badie.App
             var switches = Ui.Column(
                 playing ? null : Account.Row(app),
                 Switch(Say("Sound"), !Save.Muted, () => Save.Muted = !Save.Muted),
+                Switch(Say("Music"), !Save.Quiet, () => Save.Quiet = !Save.Quiet),
                 Switch(Say("Vibration"), !Save.Still, () => Save.Still = !Save.Still),
                 Switch(Say("First person"), Save.FirstPerson, () => Save.FirstPerson = !Save.FirstPerson));
             // 怎么选落点：三选一

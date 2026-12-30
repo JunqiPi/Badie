@@ -161,6 +161,8 @@ namespace Badie.App
     public sealed class Rip : VisualElement
     {
         readonly List<VisualElement> bits = new();
+        /// <summary>几张纸片</summary>
+        public int Count => bits.Count;
         /// <summary>这几个字大概要多宽，几个字高</summary>
         public static float Wide(string s) => Ui.Width(s) * 1.22f + 0.1f;
         public static float Fit(string s, float size, float room) => Mathf.Min(size, room / Wide(s));
@@ -506,77 +508,111 @@ namespace Badie.App
             }
         });
 
-        /// <summary>一把大球拍，外面一圈奶白</summary>
+        /// <summary>
+        /// 一把大球拍：场上那支的画像，外面一圈是这一档的颜色。史诗以上的慢慢转，漆面会动。
+        /// h：拍子多高；占的地方是 h×0.385 宽，翅膀和角会伸到外面
+        /// </summary>
         public static VisualElement Racket(string id, float h, float turn)
         {
             var r = Rules.KitRules.RacketOf(id);
-            var k = h / 260;
-            var e = new Sketch(100 * k, h, p =>
+            var e = new VisualElement { pickingMode = PickingMode.Ignore }.Size(h * 0.385f, h);
+            e.style.flexShrink = 0;
+            var tall = h * Portrait.Room;
+            var wide = tall * Portrait.Shape;
+            var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(wide, tall).Pin((h * 0.385f - wide) / 2, (h - tall) / 2);
+            e.Add(pic);
+            e.style.rotate = new Rotate(turn);
+            var net = Rules.StringRules.CordOf(App.One.Save.Outfit.String).Color;
+            // 小图留着反复用；大图自己拍，离开这一页就还掉
+            var small = h < 200;
+            RenderTexture paper = null;
+            void Take() => Portrait.Take(paper, r, net, r.Grade < 2 ? -20 : -14 + 24 * Mathf.Sin(Time.realtimeSinceStartup * 0.9f));
+            pic.RegisterCallback<AttachToPanelEvent>(_ =>
             {
-                p.lineCap = LineCap.Butt;
-                void Oval(float rx, float ry, Color? fill, Color? line, float w, float from = 0, float to = 360)
+                var high = Mathf.Clamp(Mathf.RoundToInt(tall * pic.panel.scaledPixelsPerPoint), 32, 1500);
+                if (small) paper = Portrait.Still(r, net, high);
+                else
+                {
+                    if (!paper) paper = Portrait.Paper(high);
+                    Take();
+                }
+                pic.style.backgroundImage = Background.FromRenderTexture(paper);
+            });
+            if (small) return e;
+            pic.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (!paper) return;
+                pic.style.backgroundImage = StyleKeyword.None;
+                paper.Release();
+                UnityEngine.Object.DestroyImmediate(paper);
+                paper = null;
+            });
+            if (r.Grade > 1) pic.schedule.Execute(() =>
+            {
+                if (!paper) return;
+                Take();
+                pic.MarkDirtyRepaint();
+            }).Every(33);
+            return e;
+        }
+
+        /// <summary>大球拍背后那一团：这一档的颜色，带尖。传说的慢慢转</summary>
+        public static VisualElement Halo(int grade, float size)
+        {
+            var e = new Sketch(size, size, p =>
+            {
+                var tone = Tone.Of(Portrait.Tones[grade]);
+                foreach (var (k, a) in new[] { (1f, 0.16f), (0.72f, 0.24f) })
                 {
                     p.BeginPath();
-                    var n = Mathf.Max(8, Mathf.CeilToInt((to - from) / 8));
-                    for (var i = 0; i <= n; i++)
+                    for (var i = 0; i < 28; i++)
                     {
-                        var a = Mathf.Lerp(from, to, i / (float)n) * Mathf.Deg2Rad;
-                        var v = new Vector2(50 + Mathf.Cos(a) * rx, 60 + Mathf.Sin(a) * ry) * k;
+                        var r = size / 2 * k * (i % 2 == 1 ? 0.62f : 0.82f + 0.18f * Mathf.Abs(Mathf.Sin(i * 2.4f)));
+                        var v = new Vector2(size / 2 + Mathf.Cos(i * Mathf.PI / 14) * r, size / 2 + Mathf.Sin(i * Mathf.PI / 14) * r);
                         if (i == 0) p.MoveTo(v);
                         else p.LineTo(v);
                     }
-                    if (to - from >= 360) p.ClosePath();
-                    if (fill is { } f)
-                    {
-                        p.fillColor = f;
-                        p.Fill();
-                    }
-                    if (line is not { } l) return;
-                    p.strokeColor = l;
-                    p.lineWidth = w * k;
-                    p.lineJoin = LineJoin.Round;
-                    p.Stroke();
+                    p.ClosePath();
+                    p.fillColor = new Color(tone.r, tone.g, tone.b, a);
+                    p.Fill();
                 }
-                void Bar(float x0, float y0, float x1, float y1, Color tone, float w)
-                {
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(x0, y0) * k);
-                    p.LineTo(new Vector2(x1, y1) * k);
-                    p.strokeColor = tone;
-                    p.lineWidth = w * k;
-                    p.Stroke();
-                }
-                var (frame, trim, grip) = (Tone.Of(r.Frame), Tone.Of(r.Accent), Tone.Of(r.Grip));
-                if (trim == Hue.Ink) trim = Hue.Cream;
-                Oval(40, 50, Hue.Cream, Hue.Cream, 32);
-                Bar(50, 108, 50, 268, Hue.Cream, 36);
-                Oval(40, 50, Tone.Of("#3a3447"), null, 0);
-                for (var i = 0; i < 7; i++)
-                {
-                    var x = 20 + i * 10f;
-                    var y = 50 * Mathf.Sqrt(Mathf.Max(0, 1 - (x - 50) * (x - 50) / 1600));
-                    Bar(x, 60 - y, x, 60 + y, new Color(1, 1, 1, 0.85f), 2);
-                }
-                for (var i = 0; i < 8; i++)
-                {
-                    var y = 21 + i * 11.2f;
-                    var x = 40 * Mathf.Sqrt(Mathf.Max(0, 1 - (y - 60) * (y - 60) / 2500));
-                    Bar(50 - x, y, 50 + x, y, new Color(1, 1, 1, 0.85f), 2);
-                }
-                Oval(40, 50, null, Hue.Ink, 17);
-                Oval(40, 50, null, frame, 8);
-                Oval(40, 50, null, trim, 8, 195, 255);
-                Oval(40, 50, null, trim, 8, 15, 75);
-                Bar(50, 114, 50, 196, Hue.Ink, 14);
-                Bar(50, 114, 50, 196, Tone.Of("#e8e4f5"), 5);
-                Bar(50, 113, 50, 130, Hue.Ink, 22);
-                Bar(50, 116, 50, 127, frame, 13);
-                Bar(50, 184, 50, 260, Hue.Ink, 24);
-                Bar(50, 188, 50, 256, grip, 14);
-                for (var i = 0; i < 4; i++) Bar(43, 204 + i * 15, 57, 198 + i * 15, Hue.Ink, 3);
             });
-            e.style.rotate = new Rotate(turn);
+            if (grade > 2) e.schedule.Execute(() => e.style.rotate = new Rotate(Time.realtimeSinceStartup * 9 % 360)).Every(33);
             return e;
+        }
+
+        /// <summary>哪一档，带什么特效：一块斜纸条，后面跟几个字</summary>
+        public static VisualElement Mark(Rules.Racket r, float k)
+        {
+            var tone = Tone.Of(Portrait.Tones[r.Grade]);
+            var word = Ui.Text(T.Say(Rules.DrawRules.Names[r.Grade]), 30 * k, Hue.Ink, true);
+            word.style.whiteSpace = WhiteSpace.NoWrap;
+            var tag = new Slab(tone, 0) { Tilt = 0.16f }.Pad(24 * k, 4 * k).With(word);
+            tag.style.flexShrink = 0;
+            if (r.Burst == "") return Ui.Row(tag);
+            var burst = Ui.Text(T.Say(Rules.KitRules.BurstName(r.Burst)), 32 * k, tone, true);
+            burst.style.whiteSpace = WhiteSpace.NoWrap;
+            return Ui.Row(tag, burst.Gap(14 * k));
+        }
+    }
+
+    /// <summary>平时换页：手一点新的就在下面了，上面盖一层夜色，一眨眼淡掉</summary>
+    public sealed class Blink : VisualElement
+    {
+        public Blink()
+        {
+            this.Pin(0, 0, 0, 0);
+            pickingMode = PickingMode.Ignore;
+            style.backgroundColor = Hue.Night;
+            this.Show(false);
+        }
+        public void Run(Action middle)
+        {
+            this.Show(true);
+            style.opacity = 0.9f;
+            middle();
+            BringToFront();
+            this.Play(0.14f, u => style.opacity = 0.9f * (1 - u) * (1 - u), () => this.Show(false));
         }
     }
 

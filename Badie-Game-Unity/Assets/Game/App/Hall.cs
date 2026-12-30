@@ -76,17 +76,25 @@ namespace Badie.App
 #if !BADIE_CN
             doors.Add(("cup", Say("Leaderboard"), () => app.Go(new Arena(app))));
 #endif
+            // 上面一排：任务、抽奖
+            var news = new List<(string Sign, string Name, Action On)> { ("quests", Say("Quests"), () => app.Go(new Quests(app))), ("draw", Say("Draw"), () => app.Go(new Draws(app))) };
             var size = 30f;
             foreach (var d in doors) size = Mathf.Min(size, 138 / Ui.Width(d.Name));
-            var bar = Ui.Row();
-            foreach (var (sign, text, on) in doors)
+            foreach (var d in news) size = Mathf.Min(size, 138 / Ui.Width(d.Name));
+            // 有能领的、有券：角上一个红点
+            VisualElement Dot(string sign) => sign == "quests" && Dailies.Due.Any ? Token.Dot(34 * K) : sign == "draw" && Dailies.Book.tickets > 0 ? Token.Dot(42 * K, Dailies.Book.tickets) : null;
+            var (bar, over) = (Ui.Row(), Ui.Row());
+            news.AddRange(doors);
+            foreach (var (sign, text, on) in news)
             {
-                var face = Ui.Column(Flair.Sign(sign, 88 * K), Edged(text, size).Gap(top: 4 * K));
+                var face = Ui.Column(sign is "quests" or "draw" ? Token.Sign(sign, 88 * K) : Flair.Sign(sign, 88 * K), Edged(text, size).Gap(top: 4 * K));
                 face.style.alignItems = Align.Center;
-                bar.Add(Flair.Link(face.Size(138 * K), () => app.Sweep(on), 4 * K));
+                if (Dot(sign) is { } dot) face.Add(dot.Pin(null, -6 * K, 14 * K));
+                (sign is "quests" or "draw" ? over : bar).Add(Flair.Link(face.Size(138 * K), () => app.Sweep(on), 4 * K));
             }
             var foot = At(100, 0);
             All.Add(bar.Pin(Mathf.Max(foot.x, App.Safe.xMin - 8), null, null, 34 * H / 886));
+            All.Add(over.Pin(Mathf.Max(foot.x, App.Safe.xMin - 8), null, null, 34 * H / 886 + 150 * K));
 
             // 右边：打什么
             var (busy, found) = (false, "");
@@ -144,9 +152,9 @@ namespace Badie.App
                 go = new Slab(Hue.Yellow, 6 * K, 16 * K).Size(520 * K, 136 * K).With(Ui.Word(Say("Start match"), Ui.Fit(Say("Start match"), 76 * K, 430 * K))).Press(() => app.Sweep(() =>
                 {
                     // 还没捏过自己的人先捏
-                    if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("That’s me"), () => app.Sweep(app.Play)));
+                    if (Save.Outfit.Player == "you" && Save.Outfit.Face == "") app.Go(new Maker(app, true, Say("That’s me"), () => app.Sweep(app.Play, true)));
                     else app.Play();
-                }));
+                }, true));
             }
             All.Add(go.Pin(null, null, At(131, 0).x + Mathf.Max(0, W - App.Safe.xMax + 6 - At(125, 0).x), 62 * H / 886));
 
@@ -156,6 +164,8 @@ namespace Badie.App
             top.Slide(400 * K, 0, 0.26f, 0.12f);
             var i = 0;
             foreach (var d in bar.Children()) d.Slide(0, 260 * K, 0.26f, 0.16f + 0.04f * i++);
+            i = 0;
+            foreach (var d in over.Children()) d.Slide(-400 * K, 0, 0.26f, 0.24f + 0.05f * i++);
             i = 0;
             foreach (var t in tiles) t.Slide(700 * K, 0, 0.26f, 0.16f + 0.05f * i++);
             strip?.Slide(700 * K, 0, 0.26f, 0.32f);
@@ -204,7 +214,7 @@ namespace Badie.App
                 two = Put(new Rip(title[2..], 78 * K, Hue.OnInk, false, 8), 119, 232, -6);
             }
             else one = Put(new Rip(title, Rip.Fit(title, 90, 620) * K, Hue.Mixed, false, 6), fresh ? 125 : 215, 92, -6);
-            if (!fresh) Put(Flair.Link(Flair.Sign("back", 74 * K), Up = () => Leave(() => app.Sweep(() => app.Go(new Locker(app, 0)))), 14 * K), 105, 84);
+            if (!fresh) Put(Flair.Link(Flair.Sign("back", 74 * K), Up = () => Leave(() => app.Sweep(() => app.Go(new Locker(app, 0)))), 14 * K).Says(Sfx.Back), 105, 84);
             strip = new VisualElement { pickingMode = PickingMode.Ignore };
             Put(strip, 1040, 34, -2);
             body.Size(At(1800, 0).x - At(1024, 0).x, 548 * H / 886);
@@ -281,7 +291,7 @@ namespace Badie.App
             var me = Shoot(near, 760, 886);
             All.Add(me.Pin(At(40, 0).x, 0));
             Up = () => app.Sweep(() => app.Go(new Home(app)));
-            Put(Flair.Link(Flair.Sign("back", 74 * K), Up, 14 * K), 105, 34);
+            Put(Flair.Link(Flair.Sign("back", 74 * K), Up, 14 * K).Says(Sfx.Back), 105, 34);
             var title = Put(new Rip(Say("Locker"), Rip.Fit(Say("Locker"), 72, 420) * K, null, true, 5), 222, 48, -5);
             void Till(int short_) => Shop.Go(app, () => app.Go(new Locker(app, shelf, trying)), short_);
             var purse = Ui.Row(Flair.Coin(50 * K), Edged(Count(Save.Points), 42).Gap(12 * K));
@@ -291,7 +301,13 @@ namespace Badie.App
             Put(Backdrop.Tabs(names, shelf, Backdrop.Fit(names, 46 * K, 40 * K, At(900, 0).x), 40 * K, K, to => app.Go(new Locker(app, to, null, false), false)), 900, 26, -2);
 
             // 东西本身，画大
-            if (s.Key == "racket") Put(Flair.Racket(id, 520 * K, 20), 960, 148);
+            var grade = s.Key == "racket" ? KitRules.RacketOf(id).Grade : 0;
+            if (s.Key == "racket")
+            {
+                if (grade > 1) Put(Flair.Halo(grade, 640 * K), 770, 60);
+                Put(Flair.Racket(id, 500 * K, 20), 966, 136);
+                if (grade > 0) Put(Flair.Mark(KitRules.RacketOf(id), K), 1236, 101, -4);
+            }
             else if (s.Key == "player" && !self) Put(Pictures.Who(RosterRules.PlayerOf(id).Look, 300 * K, ""), 880, 176, -4);
             else if (!self)
             {
@@ -304,7 +320,8 @@ namespace Badie.App
             var line = s.Line(id);
             if (line != "" && !self)
             {
-                var l = Ui.Text(Say(line), 34 * K, Hue.Cream, true);
+                // 一行放不下就小一号，折成两行也碰不到下面的数
+                var l = Ui.Text(Say(line), (Ui.Width(Say(line)) * 34 > 530 ? 27 : 34) * K, Hue.Cream, true);
                 l.style.maxWidth = 540 * K;
                 Put(l, left + 8, 304, -4);
             }
@@ -347,9 +364,14 @@ namespace Badie.App
             list.contentContainer.Pad(12 * K, 0);
             list.contentContainer.style.alignItems = Align.Center;
             var chosen = 0;
+            // 球拍多，排成两行，少划几下
+            var two = s.Key == "racket";
+            var (cw, ch, pic, gap) = two ? (92f, 80f, 74f, 10f) : (108f, 114f, 88f, 12f);
+            VisualElement column = null;
             for (var i = 0; i < s.Ids.Length; i++)
             {
                 var x = s.Ids[i];
+                var rank = two ? KitRules.RacketOf(x).Grade : 0;
                 var (on, own, dressed) = (x == id, Save.Has(s, x), x == s.Worn(Save.Outfit));
                 if (on) chosen = i;
                 var cell = new Slab(Color.clear, 0)
@@ -368,8 +390,14 @@ namespace Badie.App
                             Box(0, Hue.Ink);
                         }
                         Box(on ? -5 * K : 0, on ? Hue.Yellow : own ? Hue.Cream : Tone.Of("#a59e92"));
+                        if (rank == 0) return;
+                        // 左上角折一个角，颜色是哪一档
+                        var (o, f) = (on ? 5 * K : 0, 26 * K);
+                        Paper.Path(p, new[] { new Vector2(o, o), new Vector2(o + f, o), new Vector2(o, o + f) });
+                        p.fillColor = Tone.Of(Portrait.Tones[rank]);
+                        p.Fill();
                     },
-                }.Size(108 * K, 114 * K).Gap(right: 12 * K).Press(() =>
+                }.Size(cw * K, ch * K).Gap(right: gap * K).Press(() =>
                 {
                     var next = Shelf.Copy(look);
                     s.Wear(next, x);
@@ -377,12 +405,14 @@ namespace Badie.App
                     app.Go(new Locker(app, shelf, next), false);
                 });
                 cell.style.rotate = new Rotate(new[] { -3, 3, -2, 4 }[i % 4]);
-                cell.Add(s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, 88 * K) : Pictures.Of(s, x, 88 * K));
-                if (dressed || !own) cell.Add(new Icon(dressed ? "check" : "lock", 30 * K).Pin(null, null, 4 * K, 4 * K));
-                list.Add(cell);
+                cell.Add(s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, pic * K) : Pictures.Of(s, x, pic * K));
+                if (dressed || !own) cell.Add(new Icon(dressed ? "check" : "lock", (two ? 24 : 30) * K).Pin(null, null, 4 * K, 4 * K));
+                if (!two) list.Add(cell);
+                else if (i % 2 == 0) list.Add(column = Ui.Column(cell));
+                else column.Add(cell.Gap(top: 10 * K));
             }
-            Put(list, 800, 668);
-            list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, chosen * 120 * K - room * 0.4f), 0));
+            Put(list, 800, two ? 676 : 668);
+            list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (two ? chosen / 2 : chosen) * (cw + gap) * K - room * 0.4f), 0));
 
             // 右下角那个按钮
             VisualElement go = null;

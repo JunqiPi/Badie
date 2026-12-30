@@ -121,6 +121,27 @@ namespace Badie.Editor
                             Add(shelf.Key + " " + id, () => new Locker(app, at, look));
                         }
                     break;
+                case "daily":
+                    Add("任务", () => new Quests(app, false));
+                    var haul = new Haul { Points = 1040, Tickets = 12 };
+                    haul.Items.AddRange(new[] { "shirt:bee", "win:dino", "racket:anvil" });
+                    Add("领到", () => new Quests(app, false, haul));
+                    Add("抽奖", () => new Draws(app, false));
+                    Add("概率", () => new Odds(app, false));
+                    var ten = new List<Drop>();
+                    for (var grade = 0; grade < 4; grade++)
+                    {
+                        var g = grade;
+                        foreach (var x in DrawRules.Pool(g))
+                        {
+                            Add("抽到 " + x, () => new Reveal(app, new List<Drop> { new Drop { Grade = g, Item = x } }, false));
+                            if (ten.Count < 3 * (g + 1) - 1) ten.Add(new Drop { Grade = g, Item = x });
+                        }
+                        Add("折点数 " + g, () => new Reveal(app, new List<Drop> { new Drop { Grade = g, Item = "", Points = DrawRules.Spare[g] } }, false));
+                    }
+                    if (ten.Count > 10) ten.RemoveRange(0, ten.Count - 10);
+                    Add("十连", () => new Reveal(app, ten, false));
+                    break;
 #if !BADIE_CN
                 case "net":
                     Add("登录", () => new SignIn(app, _ => { }));

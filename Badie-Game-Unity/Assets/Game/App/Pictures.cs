@@ -119,21 +119,11 @@ namespace Badie.App
                     var s = KitRules.ShirtOf(id);
                     return Tee(new Look { Shirt = s.Colour, Trim = s.Trim, Print = s.Print, Dye = s.Dye }, size);
                 case "racket":
-                    var r = KitRules.RacketOf(id);
-                    var e = new Sketch(size, size, p =>
-                    {
-                        void Line(string d, Color c, float w) => Ink.Draw(p, d, default, k, null, c, w);
-                        void Head(Color? fill, Color c, float w) => Ink.Draw(p, "M33.5 12.5A9.5 11.5 0 1 1 14.5 12.5A9.5 11.5 0 1 1 33.5 12.5Z", default, k, fill, c, w);
-                        Line("M24 24v13", Tone.Ink, 3.4f);
-                        Line("M24 28v4", Tone.Of(r.Frame), 2);
-                        Line("M24 35v11", Tone.Ink, 7);
-                        Line("M24 36v9", Tone.Of(r.Grip), 3.6f);
-                        Head(Color.white, Tone.Ink, 6);
-                        Head(null, Tone.Of(r.Frame), 2.8f);
-                        Line("M18.6 3A9.5 11.5 0 0 1 29.4 3M15 16A9.5 11.5 0 0 0 19 22.3M33 16A9.5 11.5 0 0 1 29 22.3", Tone.Of(r.Accent), 2.8f);
-                        Line("M20 4v17M24 2.5v20M28 4v17M16 9h16M15.5 13h17M16.5 17h15", new Color(0.09f, 0.08f, 0.06f, 0.55f), 0.7f);
-                    });
-                    e.style.rotate = new Rotate(38);
+                    var e = new VisualElement { pickingMode = PickingMode.Ignore }.Size(size, size);
+                    e.style.flexShrink = 0;
+                    // 斜着放，正好从一个角到另一个角
+                    var h = Mathf.Min(size * 1.14f, 199);
+                    e.Add(Flair.Racket(id, h, 38).Pin((size - h * 0.385f) / 2, (size - h) / 2));
                     return e;
                 case "shoes":
                     var f = KitRules.ShoesOf(id);

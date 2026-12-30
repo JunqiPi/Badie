@@ -21,6 +21,7 @@ namespace Badie.Editor
             Account();
             Online();
             Points();
+            Daily();
             Cloud.Fake = (path, body) =>
             {
                 var name = path.Split('?')[0];
@@ -32,6 +33,7 @@ namespace Badie.Editor
         static partial void Account();
         static partial void Online();
         static partial void Points();
+        static partial void Daily();
     }
 }
 #endif

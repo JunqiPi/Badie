@@ -192,10 +192,14 @@ test('球员和装备：越贵越强，装备有加就有减；联机拉平以�
     // 只换样子的一项都不加
     if (Object.keys(x.add).length) assert.ok(Object.values(x.add).some((n) => n < 0), x.id);
   }
-  // 好球拍比便宜的强一点，七项加起来最多差 25
+  // 好球拍比便宜的强一点，七项加起来最多差 25；史诗以上才有杀球特效，越贵的档次越高
   for (const x of RACKETS) {
     assert.ok(total(x.add) >= 0 && total(x.add) <= 25 && Math.max(0, ...Object.values(x.add)) <= 13, `${x.id} ${total(x.add)}`);
     if (Object.keys(x.add).length && x.price < 1000) assert.ok(Object.values(x.add).some((n) => n < 0) && total(x.add) <= 8, x.id);
+    assert.equal(x.burst !== '', x.grade > 1, x.id);
+    assert.equal(x.grade, x.price < 1000 ? 0 : x.price < 2000 ? 1 : x.price <= 5000 ? 2 : 3, x.id);
+    // 普通和稀有的力量加得少：新手拿着完美杀球也就 260 公里上下
+    if (x.grade < 2) assert.ok((x.add.power ?? 0) <= 2, x.id);
   }
   for (const p of ROSTER) assert.ok(Math.abs(overall(level(p.ratings, 82)) - 82) <= 1, p.id);
   // 平抑以后长处还在
@@ -224,7 +228,7 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
   const strings = read('20270111000000_game_strings');
   const kinds = new RegExp(strings.match(/check \(id ~ '([^']+)'\)/)![1]);
   // 后面的迁移改过价的，以后面的为准
-  const there = Object.fromEntries([first, read('20270105000000_game_points'), strings].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|string|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
+  const there = Object.fromEntries([first, read('20270105000000_game_points'), strings, read('20270116000000_game_rackets')].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|string|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
   for (const id of Object.keys(there)) assert.match(id, kinds);
   const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['string', STRINGS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);

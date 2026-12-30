@@ -36,11 +36,29 @@ namespace Badie.App
         /// <summary>横屏的新流程、新界面。竖着拿、旧画风还是原来那一套</summary>
         public bool Fancy => Style.Pop && Lying;
         Slash slash;
-        /// <summary>扫过去换一页</summary>
-        public void Sweep(Action middle)
+        Blink blink;
+        /// <summary>换一页。平时一眨眼就换好；big：进比赛、出成绩、升级这种大事才扫一片过去</summary>
+        public void Sweep(Action middle, bool big = false)
         {
-            if (Fancy) slash.Run(middle);
-            else middle();
+            if (!Fancy || slash.Busy && !big) middle();
+            else if (big)
+            {
+                if (!slash.Busy) Stage.Sound?.Play(Sfx.Sweep);
+                slash.Run(middle);
+            }
+            else blink.Run(middle);
+        }
+        Track tuned;
+        /// <summary>现在该放哪首</summary>
+        void Tune()
+        {
+            var now = Save.Quiet ? Track.None
+                : mode == Mode.Play ? entering ? Track.Versus : Bout.Edge || Bout.First ? Track.Point : Track.Match
+                : mode == Mode.Over ? page is null or Splash ? Track.None : page is Rise ? tuned : Track.Result
+                : page is Title ? Track.Title : page is Maker ? Track.Maker : page is Draws or Odds or Reveal ? Track.Draw : Track.Lobby;
+            if (now == tuned || Stage.Sound == null) return;
+            tuned = now;
+            Stage.Sound.Music(now, now is Track.None or Track.Point or Track.Versus ? 0.5f : 1.2f);
         }
         /// <summary>几级，还差多少：登录了听服务器的</summary>
         public int Rating =>
@@ -127,6 +145,7 @@ namespace Badie.App
             Apply();
             Backstage();
             root.Add(slash = new Slash());
+            root.Add(blink = new Blink());
 #if BADIE_CN
             // 实名认证过了才有首页
             RealName.Ask(Arrive);
@@ -148,7 +167,7 @@ namespace Badie.App
         public void Open()
         {
             if (Save.Drilled || Save.Progress.Last != "") Go(new Home(this));
-            else Go(new Maker(this, true, Say("That’s me"), () => Sweep(First), null, 1));
+            else Go(new Maker(this, true, Say("That’s me"), () => Sweep(First, true), null, 1));
         }
 
 #if UNITY_STANDALONE && !UNITY_EDITOR
@@ -229,10 +248,10 @@ namespace Badie.App
             if (mode == Mode.Play && Stage.View != view) Stage.Show(view);
         }
 
-        public static void Tap()
+        public static void Tap(Slab s)
         {
             Buzz.Tick(0.35f);
-            One.Stage.Sound?.Tick();
+            One.Stage.Sound?.Play(s.Voice ?? (s.layout.height > 90 || s.layout.width > 260 ? Sfx.Tap : Sfx.Soft));
         }
 
         // ———— 换页
@@ -246,6 +265,7 @@ namespace Badie.App
             page?.RemoveFromHierarchy();
             page = next;
             root.Add(next);
+            blink.BringToFront();
             slash.BringToFront();
             Stage.Lights = Fancy && next is Maker ? 0.12f : 1;
             // 刚弹出来的那句话留在最上面
@@ -294,7 +314,7 @@ namespace Badie.App
         {
             if (mode == Mode.Menu && page is Home) Stage.Wear(Save.Outfit);
             // 当作转了一次方向，下一帧重排
-            if (page is Home or Locker or Options) pixels = default;
+            if (page is Home or Locker or Options or Quests) pixels = default;
 #if !BADIE_CN
             if (page is Till or Passport) pixels = default;
 #endif
@@ -464,6 +484,7 @@ namespace Badie.App
             var old = Save.Best(id)[level - 1];
             scored = (hits, ((int)Save.Own[k], Save.Reps[k]), old > 0 && hits > old);
             Save.Practised(id, level, hits);
+            Dailies.Drilled();
             Sync.Practised(id, level, hits);
             Hud.Trained();
             Go(new Report(this, id, level, hits, scored.Was, scored.Record));
@@ -552,7 +573,7 @@ namespace Badie.App
                     decider = null;
                     Hud.Show(false);
                     Go(b.First ? b.Won ? new Gift(this) : new Lost(this, b) : b.Won || b.Cup != null || b.Versus != null ? new Splash(this, b, () => Sweep(() => Score(b))) : new Lost(this, b));
-                });
+                }, true);
                 return;
             }
             curtain = true;
@@ -572,7 +593,7 @@ namespace Badie.App
 
         public void Skip()
         {
-            if (entering && page is Faceoff) Sweep(Stage.Begin);
+            if (entering && page is Faceoff) Sweep(Stage.Begin, true);
             else if (entering) Stage.Begin();
             else if (curtain) curtainLeft = 0;
         }
@@ -663,6 +684,7 @@ namespace Badie.App
             }
             (page as Act)?.Step(real);
             Ui.Tick(real);
+            Tune();
         }
         static Rect Grown(Rect r, float by) => new(r.x - by, r.y - by, r.width + by * 2, r.height + by * 2);
 

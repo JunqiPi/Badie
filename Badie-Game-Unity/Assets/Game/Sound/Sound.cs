@@ -49,7 +49,7 @@ namespace Badie.Sound
         void Begin(bool muted)
         {
             Measure();
-            desk = new Desk(AudioSettings.outputSampleRate, Load("hits"), Load("steps"), Load("hall"), (uint)System.Environment.TickCount, muted);
+            desk = new Desk(AudioSettings.outputSampleRate, Load("hits"), Load("steps"), Load("hall"), (uint)System.Environment.TickCount, muted, Load("ui"));
             source = gameObject.AddComponent<AudioSource>();
             source.priority = 0;
             source.spatialBlend = 0;
@@ -136,8 +136,17 @@ namespace Badie.Sound
         public void Dance(string id, float beat, float loud) => desk.Dance(id, beat, loud);
         public void Hush() => desk.Hush();
         public float? Beat => (float?)desk?.Beat(delay);
-        public void Play(Sfx what, float loud = 1, float pitch = 1) { }
-        public void Music(Track what, float fade = 1.2f) { }
+        public void Play(Sfx what, float loud = 1, float pitch = 1) => desk.Play(what, loud, pitch);
+
+        readonly Shelf shelf = new Shelf();
+        Track track;
+        public void Music(Track what, float fade = 1.2f)
+        {
+            if (what == track) return;
+            track = what;
+            StopAllCoroutines();
+            StartCoroutine(shelf.Fetch(what, (song, loud) => desk.Music(song, loud, fade)));
+        }
         public void Coins() => desk.Coins();
         public void Strings(double mine, double foe) => desk.Strings(mine, foe);
         public void Pluck(double pitch, double length, float strength = 1) => desk.Pluck(pitch, length, strength);

@@ -272,6 +272,24 @@ namespace Badie.Editor
                     case "roll": (reel ??= new Reel()).Start($"{Arg("-out", "drive")}-{rest}", Arg("-ffmpeg", "ffmpeg")); break;
                     case "cut": reel?.Stop(); break;
                     case "shot": StartCoroutine(Shoot(rest)); left = 0.05f; break;
+                    // 杀球特效：smash 哪一套（plain、flame…）perfect|normal 时速 me|foe|here，film 名字 0,33,66 = 碰球后这些毫秒各拍一张
+                    case "smash":
+                    {
+                        var (k, st) = (rest.Split(' '), App.App.One.Stage);
+                        var mine = k.Length < 4 || k[3] != "foe";
+                        // here：不给地方，换衣间和抽奖页就是这么放的
+                        if (k.Length > 3 && k[3] == "here") st.ShowSmash(k[0] == "plain" ? "" : k[0], k[1] == "perfect", int.Parse(k[2]));
+                        else st.ShowSmash(k[0] == "plain" ? "" : k[0], k[1] == "perfect", int.Parse(k[2]), mine ? st.MeAt + new Vector3(0.25f, 2.6f, 0.5f) : new Vector3(0.7f, 2.6f, 4.9f), mine ? new Vector3(-2.2f, 0, 4.9f) : new Vector3(1.8f, 0, -2.9f));
+                        break;
+                    }
+                    // 换一支球拍接着打
+                    case "racket":
+                        App.App.One.Save.Outfit.Racket = rest;
+                        App.App.One.Stage.Wear(App.App.One.Save.Outfit);
+                        break;
+                    case "eyes": App.App.One.Save.FirstPerson = rest == "on"; break;
+                    case "cost": Cost(); break;
+                    case "film": StartCoroutine(Film(rest.Split(' ')[0], Array.ConvertAll(rest.Split(' ')[1].Split(','), int.Parse))); left = 1.4f; break;
                     case "tap":
                         if (!Robot.Tap(rest)) Debug.Log("BADIE 出错 没找到按钮 " + rest);
                         left = 0.05f;
@@ -314,6 +332,51 @@ namespace Badie.Editor
                     case "fit": StartCoroutine(Fit.Page(rest, eye)); break;
                     case "fitpages": StartCoroutine(Fit.Pages(rest, eye)); break;
                     case "fitnotes": StartCoroutine(Fit.Notes(eye)); break;
+                }
+            }
+
+            /// <summary>杀球特效一帧要多少时间、多少内存：七套各放一遍，和什么都没有的时候比</summary>
+            static void Cost()
+            {
+                var fx = new Badie.Scene.Fx();
+                var trail = new Badie.Scene.Fx.Trail();
+                fx.Look(Camera.allCameras[0]);
+                while (!fx.Warm()) System.Threading.Thread.Sleep(5);
+                float clock = 0;
+                (double ms, long bytes, int most) Run(bool on)
+                {
+                    var most = 0;
+                    var was = GC.GetAllocatedBytesForCurrentThread();
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    for (var i = 0; i < 7 * 60; i++)
+                    {
+                        clock += 1 / 60f;
+                        var (t, k) = (i % 60, i / 60);
+                        var at = new Vector3(0, Mathf.Max(0, 2.6f - t * 0.13f), -4 + t * 0.45f);
+                        if (on && t < 9) fx.Gather(new Vector3(0, 2.6f, -4), 0.15f - t / 60f, k);
+                        if (on && t == 9) { fx.Strike(new Vector3(0, 2.6f, -4), Vector3.forward, k, 1, true); trail.Clear(); trail.Tone = k; }
+                        if (on && t == 29) fx.Land(at, Vector3.forward, k, 1, true);
+                        if (on) fx.Tail(trail, at, clock, t is > 9 and < 29, 0.25f);
+                        fx.Bursts(1 / 60f);
+                        most = Mathf.Max(most, fx.Quads);
+                        fx.Send();
+                    }
+                    return (watch.Elapsed.TotalMilliseconds / 420, GC.GetAllocatedBytesForCurrentThread() - was, most);
+                }
+                Run(true);
+                var (off, on_) = (Run(false), Run(true));
+                Debug.Log($"BADIE 特效一帧 {on_.ms:0.000} 毫秒（没有特效 {off.ms:0.000}），七次杀球一共分配 {on_.bytes} 字节，最多 {on_.most} 片");
+                fx.Dispose();
+            }
+
+            System.Collections.IEnumerator Film(string name, int[] marks)
+            {
+                // 蓄力 0.15 秒 = 9 帧，碰球在第 9 帧
+                var now = 0;
+                foreach (var ms in marks)
+                {
+                    for (var to = 9 + Mathf.RoundToInt(ms * 0.06f); now < to; now++) yield return null;
+                    StartCoroutine(Shoot(name + "-" + ms));
                 }
             }
 

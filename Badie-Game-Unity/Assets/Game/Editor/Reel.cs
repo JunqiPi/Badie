@@ -19,7 +19,7 @@ namespace Badie.Editor
     sealed class Taped : ISound
     {
         static Tape Load(string name) => Tape.Read(Resources.Load<TextAsset>("sound/" + name).bytes);
-        public readonly Desk Desk = new(48000, Load("hits"), Load("steps"), Load("hall"), 7, false);
+        public readonly Desk Desk = new(48000, Load("hits"), Load("steps"), Load("hall"), 7, false, Load("ui"));
         public Taped() => Desk.Mixer.Offline = true;
 
         public void Suspend() => Desk.Mixer.Paused = true;
@@ -39,8 +39,28 @@ namespace Badie.Editor
         public void Dance(string id, float beat, float loud) => Desk.Dance(id, beat, loud);
         public void Hush() => Desk.Hush();
         public float? Beat => (float?)Desk.Beat(0);
-        public void Play(Sfx what, float loud = 1, float pitch = 1) { }
-        public void Music(Track what, float fade = 1.2f) { }
+        public void Play(Sfx what, float loud = 1, float pitch = 1)
+        {
+            // 对着画面查声画：第几秒响了什么
+            UnityEngine.Debug.Log($"BADIE 响 {Desk.Mixer.Now / 48000:0.000} {what} {loud:0.00}");
+            Desk.Play(what, loud, pitch);
+        }
+        readonly Shelf shelf = new();
+        Track track;
+        public void Music(Track what, float fade = 1.2f)
+        {
+            if (what == track) return;
+            track = what;
+            UnityEngine.Debug.Log($"BADIE 音乐 {Desk.Mixer.Now / 48000:0.000} {what}");
+            fetching = shelf.Fetch(what, (song, loud) => Desk.Music(song, loud, fade));
+        }
+        System.Collections.IEnumerator fetching;
+        /// <summary>曲子要空出主线程才读得进来：每一步看一眼</summary>
+        public void Step()
+        {
+            if (fetching != null && !fetching.MoveNext()) fetching = null;
+            Desk.Pump();
+        }
         public void Coins() => Desk.Coins();
         public void Strings(double mine, double foe) => Desk.Strings(mine, foe);
         public void Pluck(double pitch, double length, float strength = 1) => Desk.Pluck(pitch, length, strength);
@@ -80,7 +100,7 @@ namespace Badie.Editor
         /// <summary>每一步叫一次，录不录都要叫：声音得一直往前走</summary>
         public void Step()
         {
-            sound.Desk.Pump();
+            sound.Step();
             sound.Desk.Mixer.Render(ears, 2);
             if (film == null) return;
             tape.Write(MemoryMarshal.AsBytes(ears.AsSpan()));

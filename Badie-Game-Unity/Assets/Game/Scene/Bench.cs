@@ -135,7 +135,7 @@ namespace Badie.Scene
         /// <summary>换上哪支拍、哪种线、多少磅。没开始穿的时候，按已经穿好的样子摆着</summary>
         public void Set(Rules.Racket r, Cord c, int tension)
         {
-            racket.Paint(r.Frame, r.Accent, c.Color, r.Grip);
+            racket.Paint(r, c.Color);
             var ink = Scene.Paint.Of(c.Color);
             var colors = cord.GetVectorArray("_Colors");
             colors[0] = new Vector4(ink.r, ink.g, ink.b, 0.35f);
