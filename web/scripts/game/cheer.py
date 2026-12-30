@@ -104,10 +104,13 @@ def runs(on):
 # ———— 拍子、手臂会碰到的地方，和画面里用的一样
 BODY = [('RightLeg', 'RightShin', .092, 1), ('LeftLeg', 'LeftShin', .092, 1), ('RightShin', 'RightFoot', .062, 1), ('LeftShin', 'LeftFoot', .062, 1), ('Hips', 'Chest', .15, 1), ('Chest', 'Neck1', .12, 1), ('Neck2', 'Head', .115, 2.2)]
 PROBE = [(.1, 0), (.22, 0), (.36, .1), (.36, -.1), (.47, .11), (.47, -.11), (.6, 0)]
+# 离腿再远多少（米）：潮玩人物的裤腿和鞋比这里量的粗，站着的那段要让开
+ROOM = [0]
 def deep(P, pts, parts=BODY):
     """这些点扎进身体多深（米），逐帧取最深"""
     worst = np.zeros(len(P))
     for i, j, r, more in parts:
+        r += ROOM[0] if 'Leg' in i or 'Shin' in i else 0
         p0 = P[:, BI[i]][:, None]; ax = (P[:, BI[j]] - P[:, BI[i]])[:, None] * more; t = np.clip(((pts - p0) * ax).sum(-1) / (ax ** 2).sum(-1), 0, 1); worst = np.maximum(worst, (r - np.linalg.norm(pts - p0 - ax * t[..., None], axis=-1)).max(1))
     return worst
 def bat(R, P): h = BI['RightHand']; Rr = R[:, h] @ RQ; g = P[:, h] + R[:, h] @ grip; return np.stack([g + Rr[:, :, 1] * r + Rr[:, :, 0] * o for r, o in PROBE], 1)
@@ -141,14 +144,14 @@ def loop(d, bpm):
     # 脚原来在哪，记下来：骨盆放大以后脚还踩在原来的地方
     return Q, m + (hips - m) * w_, np.stack([P0[:, BI['RightToeBase']], P0[:, BI['LeftToeBase']]], 1), down
 def make(d):
-    parts = d.get('parts') or [d]; bpm = d['bpm']; w = round(d.get('join', .24) * FPS); L_ = []
+    ROOM[0] = d.get('room', 0); parts = d.get('parts') or [d]; bpm = d['bpm']; w = round(d.get('join', .24) * FPS); L_ = []
     for p in parts: k = p.get('times', 1); L_.append(tuple(np.concatenate([x] * k) for x in loop(p, bpm)))
     if len(L_) > 1:
         u = smooth(np.arange(1, w + 1) / (w + 1)); src_ = [tuple(x.copy() for x in q) for q in L_]
         for i, (R, h, b, g) in enumerate(L_): Rn, hn, bn, gn = src_[(i + 1) % len(L_)]; g[-w:] &= gn[-w:] & (np.linalg.norm(b[-w:] - bn[-w:], axis=2) < .03); R[-w:] = mix(R[-w:], Rn[-w:], u); h[-w:] = h[-w:] * (1 - u[:, None]) + hn[-w:] * u[:, None]; b[-w:] = b[-w:] * (1 - u[:, None, None]) + bn[-w:] * u[:, None, None]
     R, hips, balls, down = [np.concatenate([q[i] for q in L_]) for i in range(4)]; N = len(hips); beats = sum(p['beats'] * p.get('times', 1) for p in parts); on, most, goals = [], [], []
     for s, w_ in enumerate(('Right', 'Left')):
-        t, f = BI[w_ + 'ToeBase'], BI[w_ + 'Foot']; ball = balls[:, s].copy(); hold = down[:, s]; spot = [np.median(ball[r], 0) * [1, 0, 1] + [0, rest[t][1], 0] for r in runs(hold)]; R_ = runs(hold)
+        t, f = BI[w_ + 'ToeBase'], BI[w_ + 'Foot']; ball = balls[:, s].copy(); ball[:, 0] += d.get('apart', 0) * (1 if s else -1); hold = down[:, s]; spot = [np.median(ball[r], 0) * [1, 0, 1] + [0, rest[t][1], 0] for r in runs(hold)]; R_ = runs(hold)
         # 挪一步要有挪一步的时间：两次踩地离得远、又隔得太短，就早点抬、晚点落
         for i in range(len(R_)):
             j = (i + 1) % len(R_); far = np.linalg.norm(spot[j] - spot[i]); need = max(.15, far / 2.6) * FPS if far > .03 else 0; gap = (R_[j][0] - R_[i][-1]) % N - 1; cut = int(max(0, need - gap))
@@ -156,6 +159,7 @@ def make(d):
         off = np.zeros_like(ball); fixed = np.zeros(N, bool); on.append(R_)
         # 踩着的时候钉在一个地方；离地的时候把差的一点点匀过去，挪得远的要抬起来，不在地上蹭
         for r, c in zip(R_, spot): off[r] = c - ball[r]; fixed[r] = True; most.append(np.linalg.norm(ball[r] - c, axis=1).max())
+        if fixed.all(): ball = ball + off  # 一圈都踩着
         if fixed.any() and not fixed.all():
             k = np.nonzero(fixed)[0]; X = np.concatenate([k - N, k, k + N]); lo = X[np.searchsorted(X, np.arange(N), 'right') - 1]; hi = X[np.minimum(np.searchsorted(X, np.arange(N)), len(X) - 1)]; u = np.clip((np.arange(N) - lo) / np.maximum(1, hi - lo), 0, 1)[:, None]; own = ball + np.where(fixed[:, None], off, off[lo % N] * (1 - smooth(u)) + off[hi % N] * smooth(u)); A_, B_ = own[lo % N], own[hi % N]
             # 真人自己抬得够高就照他的；太低太急的，改成干净的一步
@@ -187,6 +191,7 @@ def make(d):
     for _ in range(4):
         P = fk(R, hips); pts = bat(R, P); push = np.zeros((N, 3))
         for i, j, size, more in BODY:
+            size += ROOM[0] if 'Leg' in i or 'Shin' in i else 0
             p0 = P[:, BI[i]][:, None]; ax = (P[:, BI[j]] - P[:, BI[i]])[:, None] * more; t = np.clip(((pts - p0) * ax).sum(-1) / (ax ** 2).sum(-1), 0, 1); out = pts - p0 - ax * t[..., None]; far = np.linalg.norm(out, axis=-1); k = (size - far).argmax(1); I = np.arange(N); push += out[I, k] / far[I, k][:, None] * np.maximum(0, size + .003 - far[I, k])[:, None]
         if np.linalg.norm(push, axis=1).max() < .004: break
         near = np.linalg.norm(push, axis=1); wide = np.max([np.roll(near, k) for k in range(-5, 6)], 0); goal = P[:, h] + gaussian_filter1d(push, 5, axis=0, mode='wrap') * np.clip(wide / np.maximum(1e-4, np.linalg.norm(gaussian_filter1d(push, 5, axis=0, mode='wrap'), axis=1)), 1, 2.2)[:, None]; own = R[:, h].copy(); limb(R, P, BI['RightArm'], BI['RightForeArm'], h, goal, R[:, BI['Chest']] @ np.array([-.5, -.7, -.4])); R[:, h] = own

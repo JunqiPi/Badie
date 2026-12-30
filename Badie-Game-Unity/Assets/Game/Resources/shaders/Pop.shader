@@ -134,6 +134,15 @@ Shader "Badie/Pop" {
                 o.at = mul(unity_MatrixVP, float4(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, 1));
                 o.z = o.at.w;
                 o.at = Inked(o.at, n, _Width * i.r.w, 0.5);
+            #if defined(_WEAR)
+                // 鞋是好几块叠起来的：描边往后退一点，只留最外面一圈，里面的不从缝里戳出来
+                float kind = floor(i.paint.w * 255 + 0.5);
+                if ((kind > 5.5 && kind < 10.5) || (kind > 11.5 && kind < 12.5)) {
+                    float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
+                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.22, 1));
+                    o.at.z = back.z / back.w * o.at.w;
+                }
+            #endif
                 return o;
             }
             float4 frag(Mid i) : SV_Target { return float4(Fog(BLACK, i.z), 1); }

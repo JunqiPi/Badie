@@ -86,6 +86,31 @@ namespace Badie.Rules
             return l;
         }
 
+        /// <summary>袜子、鞋舌和绑带：都得和鞋面分得开，不然鞋、袜子、脚看着化成一团。浅色的鞋配深袜子，深色的鞋配奶白袜子</summary>
+        static string Apart(Look look, bool sock)
+        {
+            var pale = Bright(look.Shoes) > 0.72;
+            if (sock && !pale) return "#fff6ee";
+            foreach (var x in sock ? new[] { look.Trim, look.Shorts, look.Accent, Plum } : new[] { look.Accent, look.Gum, look.Stripe, "#fc4f90", Plum })
+                if (!string.IsNullOrEmpty(x) && Bright(x) < 0.72 && Gap(x, look.Shoes) > 0.35) return x;
+            return Plum;
+        }
+        static (double R, double G, double B) Split(string hex)
+        {
+            var n = int.Parse(string.IsNullOrEmpty(hex) ? "ffffff" : hex.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            return ((n >> 16) / 255.0, ((n >> 8) & 255) / 255.0, (n & 255) / 255.0);
+        }
+        static double Bright(string hex)
+        {
+            var (r, g, b) = Split(hex);
+            return 0.3 * r + 0.59 * g + 0.11 * b;
+        }
+        static double Gap(string a, string b)
+        {
+            var (x, y) = (Split(a), Split(b));
+            return Math.Abs(x.R - y.R) * 0.5 + Math.Abs(x.G - y.G) + Math.Abs(x.B - y.B) * 0.5;
+        }
+
         /// <summary>衣服调色板的名字，次序照模型文件里 colours 那一行；这里给这个人每一格是什么颜色</summary>
         public static string Colour(Look look, string name)
         {
@@ -98,9 +123,10 @@ namespace Badie.Rules
                 case "pad": return look.Pad ?? (string.IsNullOrEmpty(look.Trim) ? Plum : look.Trim);
                 case "stripe": return look.Stripe ?? accent;
                 case "hose": return look.Hose ?? (look.Bottom != "skirt" ? "#fee3d0" : string.IsNullOrEmpty(look.Trim) ? Plum : look.Trim);
-                case "sock": case "sole": return "#fee3d0";
+                case "sole": return "#fee3d0";
+                case "sock": return Apart(look, true);
                 case "upper": return look.Shoes;
-                case "tongue": return "#fee7d6";
+                case "tongue": return Apart(look, false);
                 case "tread": return string.IsNullOrEmpty(look.Gum) ? accent : look.Gum;
                 case "patch": return "#fde134";
                 case "ink": return "#54244f";

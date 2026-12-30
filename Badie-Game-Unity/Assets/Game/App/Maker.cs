@@ -12,7 +12,7 @@ namespace Badie.App
     public sealed partial class Maker : Act
     {
         static readonly (string Name, Detail See)[] tabs = Style.Pop
-            ? new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Outfit", Detail.Player), ("Body", Detail.Player) }
+            ? new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Body", Detail.Player) }
             : new[] { ("Face", Detail.Face), ("Hair", Detail.Hair), ("Body", Detail.Player) };
         static readonly (string Name, int At)[] shapes = { ("Eyes", 3), ("Eyebrows", 4), ("Mouth", 5), ("Accessories", 6) };
 
@@ -70,7 +70,6 @@ namespace Badie.App
             // 在哪一页就只换哪一页的，别的页挑好的不动
             "Face" => Only(FeaturesRules.Shuffle(luck.NextDouble)),
             "Hair" => FeaturesRules.ShuffleHair(face, luck.NextDouble),
-            "Outfit" => FeaturesRules.ShuffleWear(face, luck.NextDouble),
             _ => FeaturesRules.ShuffleBody(face, luck.NextDouble),
         });
 
@@ -107,7 +106,7 @@ namespace Badie.App
                 ((Label)heads[i][0]).style.color = i == to ? Tone.Lime : Tone.Ink;
             }
             See(tabs[to].See);
-            Fill(tabs[to].Name switch { "Face" => Faces(), "Hair" => Hairs(), "Outfit" => Wears(), _ => Bodies() });
+            Fill(tabs[to].Name switch { "Face" => Faces(), "Hair" => Hairs(), _ => Bodies() });
         }
         void Fill(VisualElement e)
         {
@@ -260,31 +259,6 @@ namespace Badie.App
                 ((Label)b[0]).text = now() ? Say("On") : Say("Off");
             });
             return Ui.Row(Ui.Word(Say(name), 16, Say_).Grow(), b).Gap(top: 10);
-        }
-
-        // ———— 衣服
-
-        /// <summary>上衣一件、下装一件，随便搭</summary>
-        VisualElement Wears()
-        {
-            var page = Ui.Column();
-            page.Add(Small(Say("Tops")));
-            page.Add(Styles("tops", FeaturesRules.Tops.Length, () => face.Top, i =>
-            {
-                var next = face;
-                next.Top = i;
-                Set(next);
-                See(Detail.Shirt);
-            }));
-            page.Add(Small(Say("Bottoms")).Gap(top: 8));
-            page.Add(Styles("bottoms", FeaturesRules.Bottoms.Length, () => face.Bottom, i =>
-            {
-                var next = face;
-                next.Bottom = i;
-                Set(next);
-                See(Detail.Legs);
-            }));
-            return page;
         }
 
         /// <summary>一格一款的小图，横着滑</summary>

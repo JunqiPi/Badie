@@ -93,6 +93,8 @@ namespace Badie.Rules
         public int[] Body;
         /// <summary>上衣、下装（Tops、Bottoms 的第几款）和长不长睫毛</summary>
         public int Top, Bottom, Lash;
+        /// <summary>上衣、下装的颜色：0 = 原来那个，1… 是 Cloths 的第几个</summary>
+        public int Shirt, Shorts;
 
         /// <summary>脸上那几项</summary>
         public const int Count = 7;
@@ -206,6 +208,8 @@ namespace Badie.Rules
         /// <summary>潮玩画风的上衣和下装，每一款是一个模型文件（game/pop/wear/top-….bin、bottom-….bin）</summary>
         public static readonly string[] Tops = { "tee", "zip", "tank", "hood", "jersey", "vest", "jacket" };
         public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt", "puff", "puffpad", "pufftall", "widepad", "slacks" };
+        /// <summary>衣服能选的颜色</summary>
+        public static readonly string[] Cloths = { "#ffffff", "#3c2b50", "#e5383b", "#ff8a3d", "#ffd23f", "#0f9a6a", "#9fe8c3", "#8fcdf7", "#2f6bff", "#7b5cff", "#ff9ac4", "#fc4f90" };
         public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket" };
         public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Puffy shorts", "Puffy shorts, knee pads", "Puffy shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
         public static readonly string[] Extras = { "none", "glasses", "shades", "moustache", "beard", "freckles", "plaster", "blush" };
@@ -232,8 +236,10 @@ namespace Badie.Rules
         {
             var head = string.Join(".", new[] { f.Skin, f.Hair, f.Cut, f.Eyes, f.Brows, f.Mouth, f.Extra });
             var worn = f.Top != Face.Top || f.Bottom != Face.Bottom || f.Lash != Face.Lash;
-            if (!worn && f.Front < 0 && f.Back < 0 && f.Streak == 0 && Array.TrueForAll(f.Body, x => x == 10)) return head;
+            var dyed = f.Shirt != 0 || f.Shorts != 0;
+            if (!worn && !dyed && f.Front < 0 && f.Back < 0 && f.Streak == 0 && Array.TrueForAll(f.Body, x => x == 10)) return head;
             var all = $"{head}.{(f.Front < 0 ? 99 : f.Front)}.{(f.Back < 0 ? 99 : f.Back)}.{f.Streak}.{string.Join(".", f.Body)}";
+            if (dyed) return $"{all}.{f.Top}.{f.Bottom}.{f.Lash}.{f.Shirt}.{f.Shorts}";
             return worn ? $"{all}.{f.Top}.{f.Bottom}.{f.Lash}" : all;
         }
 
@@ -267,6 +273,7 @@ namespace Badie.Rules
                 return n < 0 ? or : n;
             }
             (f.Top, f.Bottom, f.Lash) = (More(0, Tops.Length, f.Top), More(1, Bottoms.Length, f.Bottom), More(2, 2, 0));
+            (f.Shirt, f.Shorts) = (More(3, Cloths.Length + 1, 0), More(4, Cloths.Length + 1, 0));
             return f;
         }
 
@@ -291,6 +298,9 @@ namespace Badie.Rules
             l.Streak = f.Streak == 0 ? null : Streaks[f.Streak];
             for (var i = 1; i < BodyCount; i++) l.Shape[(BodyPart)i] = f.Body[i] / 10.0 - 1;
             (l.Top, l.Bottom, l.Lash) = (Tops[f.Top], Bottoms[f.Bottom], f.Lash == 1);
+            // 深色上衣配亮领口，别的颜色领口照旧；粉的、红的裤子，裤边换成奶白
+            if (f.Shirt > 0) (l.Shirt, l.Trim) = (Cloths[f.Shirt - 1], f.Shirt == 2 ? "#ffd23f" : l.Trim);
+            if (f.Shorts > 0) (l.Shorts, l.Stripe) = (Cloths[f.Shorts - 1], f.Shorts is 3 or 4 or 11 or 12 ? "#fff1e2" : l.Stripe);
             l.Face = new Drawn { Eyes = Eyes[f.Eyes], Brows = Brows[f.Brows], Mouth = Mouths[f.Mouth], Extra = Extras[f.Extra] };
             return l;
         }

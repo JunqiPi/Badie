@@ -35,9 +35,8 @@ zipper = join(sweep(np.c_[ZIP + V(0, 0, .0005), np.full(9, .0072)], 18, flat=(V(
 arm_hole = both(cone(S + V(-.002, .012, 0), S + ad * .20, .052, .084)); neck_hole = ell((0, 1.408, -.030), (.056, .050, .062)); whole = join(lathe((0, 0, TZ), (0, 1, 0), LONG[:-3] + [(1.340, .092), (1.362, .070), (1.378, .040)], .81, .012), both(cone((.030, 1.350, -.050), (.090, 1.338, -.052), .034, .038)), k=.030); tank = cut(cut(whole, arm_hole, .006), neck_hole, .008)
 rim_ = lambda hole, w_: lambda P: smax(np.abs(whole(P)) - .0085, np.abs(hole(P)) - w_, .006)
 tank_trim = join(rim_(arm_hole, .0095), rim_(neck_hole, .0095))
-# 无袖高领：肩膀盖到头，袖窿从肩头外面切下去
-vest_hole = both(keep(cone(S, S + ad * .26, .074, .090), half(S - ad * .022, ad), k=.006)); vest_all = join(join(lathe((0, 0, TZ), (0, 1, 0), LONG, .81, .012), both(cone((.035, 1.352, -.050), S - ad * .005, .036, .046)), k=.034), both(keep(lambda P: skin_(P) - .0085, half(S + ad * .05, -ad), half(V(.060, 0, 0), V(1, 0, 0)), half(V(0, 1.24, 0), V(0, 1, 0)), half(V(0, 1.42, 0), V(0, -1, 0)), k=.010)), k=.012); vest = cut(vest_all, vest_hole, .006)
-vest_trim = lambda P: smax(np.abs(vest_all(P)) - .0080, np.abs(vest_hole(P)) - .0085, .006)
+# 无袖高领：身子和袖窿跟背心一样，只是不挖领口。以前肩膀贴着皮肤盖到头，手一垂就碎成一条条
+vest = cut(whole, arm_hole, .006); vest_trim = rim_(arm_hole, .0095)
 # 长袖外套：袖子一直到手腕，袖口收一圈
 W_ = L('Hand'); slv = lambda a, b, t: a * (1 - t) + b * t
 sleeve_long = both(cut(sweep([[*S0, .046], [*slv(S, E, .35), .060], [*slv(S, E, .8), .064], [*slv(E, W_, .15), .064], [*slv(E, W_, .55), .064], [*slv(E, W_, .74), .054], [*slv(E, W_, .80), .046]], 24, k=.0), half(slv(E, W_, .765), W_ - E), .004)); jacket = join(long_, sleeve_long, k=.030)

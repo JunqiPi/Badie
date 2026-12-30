@@ -287,7 +287,7 @@ namespace Badie.App
             var pink = Sheet(Hue.Pink, Paper.Print.Dots, 96, -80, -80, 760, -80, 560, 966, -80, 966);
             var ink = Sheet(Hue.Ink, Paper.Print.Words, 97, 850, -60, 2000, -60, 2000, 946, 650, 946);
             // 看鞋、看拍子的时候镜头凑近
-            var near = s.Key switch { "shoes" => new Shot { Far = 4f, Look = 0.46f, High = 0.5f, Turn = -18 }, "shirt" => new Shot { Far = 3.6f, Look = 0.66f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
+            var near = s.Key switch { "shoes" => new Shot { Far = 4f, Look = 0.46f, High = 0.5f, Turn = -18 }, "shirt" when look.Player == "you" => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f }, "shirt" => new Shot { Far = 3.6f, Look = 0.66f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
             var me = Shoot(near, 760, 886);
             All.Add(me.Pin(At(40, 0).x, 0));
             Up = () => app.Sweep(() => app.Go(new Home(app)));
@@ -300,6 +300,10 @@ namespace Badie.App
             var names = Array.ConvertAll(Shelf.All, x => Say(x.Name));
             Put(Backdrop.Tabs(names, shelf, Backdrop.Fit(names, 46 * K, 40 * K, At(900, 0).x), 40 * K, K, to => app.Go(new Locker(app, to, null, false), false)), 900, 26, -2);
 
+            // 自己的人：衣服的款式、颜色、图案都在这一页
+            var closet = s.Key == "shirt" && look.Player == "you";
+            if (closet) Closet(app, shelf);
+
             // 东西本身，画大
             var grade = s.Key == "racket" ? KitRules.RacketOf(id).Grade : 0;
             if (s.Key == "racket")
@@ -309,14 +313,14 @@ namespace Badie.App
                 if (grade > 0) Put(Flair.Mark(KitRules.RacketOf(id), K), 1236, 101, -4);
             }
             else if (s.Key == "player" && !self) Put(Pictures.Who(RosterRules.PlayerOf(id).Look, 300 * K, ""), 880, 176, -4);
-            else if (!self)
+            else if (!self && !closet)
             {
                 var plate = new Slab(Hue.Cream, 0) { Tilt = 0.06f }.Size(290 * K, 300 * K).With(Pictures.Of(s, id, 250 * K));
                 Put(plate, 880, 176, -4);
             }
             var says = s.Key == "player" ? self ? Bout.MyName(look) : Bout.NameOf(s.Title(id)) : Say(s.Title(id));
             var left = self ? 900f : 1230f;
-            var word = Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
+            VisualElement word = closet ? Put(P(Say("Pattern") + " · " + says, 30, Hue.Cream), 806, 612, -2) : Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
             var line = s.Line(id);
             if (line != "" && !self)
             {
@@ -333,7 +337,7 @@ namespace Badie.App
                 var grid = Train(app, shelf);
                 Put(grid.Size(At(900, 0).x), 890, 240);
             }
-            else if (s.Key != "win")
+            else if (s.Key != "win" && !closet)
             {
                 // 只写三条：这件东西改得最多的排前面
                 var add = s.Key switch { "racket" => KitRules.RacketOf(id).Add, "shoes" => KitRules.ShoesOf(id).Add, _ => default };
@@ -456,8 +460,92 @@ namespace Badie.App
             pink.Slide(-800 * K, 0, 0.22f, 0.05f);
             me.Slide(-700 * K, 100 * K, 0.26f, 0.1f);
             title.Slam(0.3f);
-            word.Slam(0.35f, 0.06f);
+            (word as Rip)?.Slam(0.35f, 0.06f);
             go?.Slide(700 * K, 0, 0.24f, 0.3f);
+        }
+
+        /// <summary>上衣、下装各挑一款，再各挑一个颜色。都不要钱，点了就换</summary>
+        void Closet(App app, int shelf)
+        {
+            var face = FeaturesRules.Unpack(Save.Outfit.Face);
+            void Wear(Features f, bool dye)
+            {
+                Save.Outfit.Face = FeaturesRules.Pack(f);
+                // 挑颜色就是不要图案了
+                if (dye) Save.Outfit.Shirt = "own";
+                Save.Keep();
+                app.Stage.Wear(Save.Outfit);
+                app.Stage.Sound?.Play(Sfx.Equip);
+                app.Go(new Locker(app, shelf, null, false), false);
+            }
+            void Box(MeshGenerationContext c, float w, float h, float by, Color fill)
+            {
+                Paper.Path(c.painter2D, new[] { new Vector2(-by, -by), new Vector2(w + by, -by), new Vector2(w + by, h + by), new Vector2(-by, h + by) });
+                c.painter2D.fillColor = fill;
+                c.painter2D.Fill();
+            }
+            VisualElement Cell(float w, float h, bool on, Color fill, Action press)
+            {
+                var e = new Slab(Color.clear, 0).Size(w * K, h * K).Press(press);
+                e.generateVisualContent = c =>
+                {
+                    var (x, y) = (e.layout.width, e.layout.height);
+                    if (on)
+                    {
+                        Box(c, x, y, 7 * K, Hue.Yellow);
+                        Box(c, x, y, 3 * K, Hue.Ink);
+                    }
+                    Box(c, x, y, 0, fill);
+                };
+                return e;
+            }
+            void Looks(string name, string sheet, int count, int now, float y, Action<int> pick)
+            {
+                Put(P(Say(name), 30, Hue.Cream), 850, y, -2);
+                var art = Resources.Load<Texture2D>("art/pop-" + sheet);
+                var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(At(1790, 0).x - At(836, 0).x, 122 * K);
+                list.contentContainer.Pad(12 * K, 0);
+                list.contentContainer.style.alignItems = Align.Center;
+                for (var i = 0; i < count; i++)
+                {
+                    var k = i;
+                    var cell = Cell(92, 92, i == now, i == now ? Hue.Yellow : Hue.Cream, () => pick(k)).Gap(right: 12 * K);
+                    var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(92 * K, 92 * K);
+                    pic.style.overflow = Overflow.Hidden;
+                    var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(i % 8) * 92 * K, -(i / 8) * 92 * K).Size(92 * 8 * K, 92 * K * art.height / 128f);
+                    all.style.backgroundImage = art;
+                    pic.Add(all);
+                    cell.Add(pic);
+                    list.Add(cell);
+                }
+                Put(list, 836, y + 36);
+                list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (now * 104 - 400) * K), 0));
+            }
+            void Dyes(string first, int now, float y, Action<int> pick)
+            {
+                var row = Ui.Row();
+                for (var i = 0; i <= FeaturesRules.Cloths.Length; i++)
+                {
+                    var k = i;
+                    row.Add(Cell(58, 58, i == now, Tone.Of(i == 0 ? first : FeaturesRules.Cloths[i - 1]), () => pick(k)).Gap(right: 11 * K));
+                }
+                Put(row, 850, y);
+            }
+            // 第一格是这个人本来的颜色
+            var bare = Shelf.Copy(Save.Outfit);
+            bare.Shirt = "own";
+            if (bare.Face != "")
+            {
+                var f = face;
+                f.Shirt = f.Shorts = 0;
+                bare.Face = FeaturesRules.Pack(f);
+            }
+            var own = CrewRules.Toy(RosterRules.LookOf(bare));
+            var plain = Save.Outfit.Shirt == "own";
+            Looks("Tops", "tops", FeaturesRules.Tops.Length, face.Top, 104, i => { face.Top = i; Wear(face, false); });
+            Dyes(own.Shirt, plain ? face.Shirt : -1, 264, i => { face.Shirt = i; Wear(face, true); });
+            Looks("Bottoms", "bottoms", FeaturesRules.Bottoms.Length, face.Bottom, 342, i => { face.Bottom = i; Wear(face, false); });
+            Dyes(own.Shorts, plain ? face.Shorts : -1, 502, i => { face.Shorts = i; Wear(face, true); });
         }
     }
 }
