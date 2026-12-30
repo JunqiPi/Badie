@@ -52,9 +52,9 @@ namespace Badie.Editor
             PlayerSettings.iOS.appleEnableAutomaticSigning = false;
             // 不用体感，别让它一直读传感器
             PlayerSettings.accelerometerFrequency = 0;
-            // 竖着、横着都能玩
+            // 只横着玩：新流程和界面都是横屏的
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
-            PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = true;
+            PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
 
             var options = new BuildPlayerOptions { scenes = new[] { "Assets/Game/Main.unity" }, locationPathName = to, target = BuildTarget.iOS, options = BuildOptions.None };

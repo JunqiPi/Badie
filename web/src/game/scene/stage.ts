@@ -893,7 +893,8 @@ export class Stage {
       const last = this.lastHit;
       // 最后那一拍是杀球：回放里也炸
       if (this.smash && last && heavy(last.shot.stroke) && V(last.p.x, last.p.y, last.p.z).distanceTo(reel.ball) < 0.8) {
-        this.struck = this.band = this.kinds[last.side === 1 ? 0 : 1];
+        this.struck = this.kinds[last.side === 1 ? 0 : 1];
+        this.band = 0;
         this.force = power(last.kmh);
         this.smash.strike(reel.ball, last.shot.v, this.struck, this.force, this.blast);
         // 来球的淡线也收掉：慢放里它要一秒才褪完，会和带子叠在一起
@@ -903,7 +904,7 @@ export class Stage {
       if (this.lastHit) this.o.sound?.hit({ ...this.lastHit, quality: 1 });
     }
     if (this.smash && this.struck >= 0 && reel.ball.y < 0.07) {
-      this.smash.land(reel.ball, reel.heading, this.struck, this.force, this.blast);
+      this.burst.pop({ x: reel.ball.x, y: 0.05, z: reel.ball.z }, 'floor', 0.5);
       this.struck = -1;
     }
     this.trail.update(reel.ball, this.clock, this.camera.position, this.band < 0, 0.022);
@@ -945,7 +946,9 @@ export class Stage {
       // 训练里教练一个接一个地杀，不用回回都亮相
       if (perfect && e.side === -1 && !calm && !match.coach?.stand && this.view !== 'watch') this.show('smash', -1, e.shot.stroke, e.kmh);
       // 新画风每一拍重杀都有特效：越快越大，完美的再大一档；什么样子看手里的球拍
-      this.struck = this.band = this.smash && hard && this.view !== 'watch' ? this.kinds[e.side === 1 ? 0 : 1] : -1;
+      this.struck = this.smash && hard && this.view !== 'watch' ? this.kinds[e.side === 1 ? 0 : 1] : -1;
+      // 球拍的特效只在出手那一下（用户 12-29 定的）：球后面是普通的白带，落地是普通的灰
+      this.band = this.struck < 0 ? -1 : 0;
       this.force = power(e.kmh);
       if (this.smash && this.struck >= 0) {
         this.smash.strike(e.p, e.shot.v, this.struck, this.force, perfect);
@@ -1002,8 +1005,7 @@ export class Stage {
       this.arena.net.strike(e.p.x, e.p.y, -1.6 * match.hitter);
       sound?.net(e.type === 'tape', e.p);
     } else if (e.type === 'bounce') {
-      if (this.smash && this.struck >= 0 && !match.multi) this.smash.land(e.p, this.dir, this.struck, this.force, this.blast);
-      else this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast ? 0.95 : 0.5);
+      this.burst.pop({ x: e.p.x, y: 0.05, z: e.p.z }, 'floor', this.blast && this.struck < 0 ? 0.95 : 0.5);
       if (this.blast && !match.multi) {
         if (this.struck < 0) this.shock.pop(e.p);
         if (!calm && this.view !== 'watch') this.trauma = Math.min(1, this.trauma + 0.35);

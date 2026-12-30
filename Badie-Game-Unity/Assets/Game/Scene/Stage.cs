@@ -845,14 +845,14 @@ namespace Badie.Scene
                     power = Power(k.Kmh);
                     fx.Strike(ball, World.Of(k.Shot.V), struck, power, blast);
                     trail.Clear();
-                    trail.Tone = struck;
+                    trail.Tone = 0;
                 }
                 else fx.Burst(ball, Pop.Clean, 0.7f);
                 if (lastHit is { } h) Sound?.Hit(h, true);
             }
             if (struck >= 0 && ball.y < 0.07f)
             {
-                fx.Land(ball, World.Of(reel.Heading), struck, power, blast);
+                fx.Burst(new Vector3(ball.x, 0.05f, ball.z), Pop.Floor, 0.5f);
                 struck = -1;
             }
             fx.Tail(trail, ball, clock, true, trail.Tone >= 0 ? 0.2f : 0.022f);
@@ -937,7 +937,8 @@ namespace Badie.Scene
                     }
                     // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的。只画这一拍的
                     trail.Clear();
-                    trail.Tone = struck;
+                    // 球拍的特效只在出手那一下（用户 12-29 定的）：球后面是普通的白带，落地是普通的灰
+                    trail.Tone = struck < 0 ? -1 : 0;
                     trail.Add(shuttle.transform.position, clock);
                     trail.Color = perfect ? Coral : hard || e.Shot.Intent == Intent.Attack ? Gold : e.Shot.Intent == Intent.Soft ? Lime : Sky;
                     trail.Strength = perfect ? 1 : hard ? 0.85f : 0.6f;
@@ -961,8 +962,7 @@ namespace Badie.Scene
                     Sound?.Net(e.Kind == EventKind.Tape, e.P);
                     break;
                 case EventKind.Bounce:
-                    if (struck >= 0 && !match.Multi) fx.Land(at, dir, struck, power, blast);
-                    else fx.Burst(new Vector3(at.x, 0.05f, at.z), Pop.Floor, blast ? 0.95f : 0.5f);
+                    fx.Burst(new Vector3(at.x, 0.05f, at.z), Pop.Floor, blast && struck < 0 ? 0.95f : 0.5f);
                     if (blast && !match.Multi)
                     {
                         if (struck < 0) fx.Shock(at);
@@ -1091,7 +1091,7 @@ namespace Badie.Scene
             fx.Calmly();
             show = new Showing { Kind = Fx.KindOf(burst), Perfect = perfect, Power = Power(kmh), From = a, To = b, Long = Mathf.Clamp(Vector3.Distance(a, b) / (kmh / 3.6f * 0.42f), 0.16f, 0.5f), Ball = shuttle.activeSelf };
             show.Trail.Clear();
-            show.Trail.Tone = show.Kind;
+            show.Trail.Tone = 0;
             show.Trail.Life = Mathf.Lerp(0.24f, 0.34f, show.Power) + (perfect ? 0.08f : 0);
         }
 
@@ -1115,7 +1115,7 @@ namespace Badie.Scene
             if (u >= 1 && !s.Down)
             {
                 s.Down = true;
-                fx.Land(s.To, way, s.Kind, s.Power, s.Perfect);
+                fx.Burst(s.To + Vector3.up * 0.05f, Pop.Floor, 0.5f);
             }
             var done = s.T > ShowLong;
             shuttle.SetActive(done ? s.Ball : s.T < Coiled + 0.9f);
