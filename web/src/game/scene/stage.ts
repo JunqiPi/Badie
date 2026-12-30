@@ -26,6 +26,7 @@ import { Stringer } from './stringer.ts';
 import { Reel } from './replay.ts';
 import { toy } from './crew.ts';
 import { CAST } from './pop.ts';
+import { Fire } from './fire.ts';
 import { glow, KINDS, kindOf, power, Smash } from './smash.ts';
 import { SUN, screen as paper } from './toon.ts';
 import { POP, SIZE } from '../style.ts';
@@ -115,6 +116,8 @@ export class Stage {
   private burst = new Burst();
   /** 新画风的杀球特效；老画风没有 */
   private smash: Smash | null = POP ? new Smash() : null;
+  /** 带火的球拍单独一套 */
+  private fire: Fire | null = POP ? new Fire() : null;
   /** 两个人的球拍各带哪一套特效（KINDS 里第几个）：自己、对手 */
   private kinds: [number, number] = [0, 0];
   /** 杀出去还没落地的球用哪一套，-1 是没有；多快，0–1 */
@@ -122,6 +125,7 @@ export class Stage {
   private force = 0;
   /** 球后面的带子是哪一套，-1 是普通球的淡线。球落地以后带子还要收完，所以和 struck 分开记 */
   private band = -1;
+  private slim = false;
   ring = new Ring();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.7);
   private o: StageOptions;
@@ -218,6 +222,7 @@ export class Stage {
     scene.add(this.shuttle, this.trail.mesh, ...this.swoosh.map((s) => s.mesh), this.spot.mesh, this.target.mesh, this.stand.mesh, this.lonely.group, this.paper.mesh, ...this.gauge.map((g) => g.mesh), this.shock.mesh, this.burst.group, this.ring.group, this.beam.group);
     if (this.smash) {
       scene.add(this.smash.group);
+      if (this.fire) scene.add(this.fire.group);
       // 挥拍的弧光垫在特效下面：和手机版一样先画，不然会横着盖住炸开的形状
       for (const s of this.swoosh) s.mesh.renderOrder = 0.05;
       // 网排在杀球特效后面画，特效才在网的后面。Group 的次序会带着整组走，不能动
@@ -262,6 +267,7 @@ export class Stage {
     this.blast = false;
     this.struck = this.band = -1;
     this.smash?.calm();
+    this.fire?.calm();
     this.me.reset();
     this.foe.reset();
     // 训练馆里没有观众
@@ -425,6 +431,7 @@ export class Stage {
     this.shuttle.visible = this.spot.mesh.visible = this.ring.group.visible = false;
     this.arena.net.group.visible = true;
     this.smash?.calm();
+    this.fire?.calm();
     this.trail.clear();
     this.swoosh.forEach((s) => (s.clear(), (s.mesh.visible = false)));
     this.gauge.forEach((g) => (g.mesh.visible = false));
@@ -702,6 +709,7 @@ export class Stage {
     this.arena?.dispose();
     this.cut.dispose();
     this.smash?.dispose();
+    this.fire?.dispose();
     this.renderer.dispose();
   }
 
@@ -773,6 +781,7 @@ export class Stage {
         for (const w of this.swoosh) w.clear();
         this.struck = this.band = -1;
         this.smash?.calm();
+        this.fire?.calm();
       }
     }
     this.clock += dt;
@@ -838,6 +847,8 @@ export class Stage {
     this.coil(smash);
     if (this.band >= 0) smash.ribbon(position, this.clock, match.phase === 'rally' && dt > 0, this.band, (0.2 + 0.07 * this.force) * (this.blast ? 1.3 : 1));
     smash.update(real);
+    this.fire?.look(this.camera);
+    this.fire?.update(real, this.clock);
   }
 
   /** 要杀球了：碰球前几笔墨往击球点收。对手的晚一点才出来，不替你报信 */
@@ -850,7 +861,11 @@ export class Stage {
       if (match.hitter === f.side || !swing || !contact || swing.t <= match.since) continue;
       if (!heavy(strokeFor(swing.intent, contact.p.y, Math.abs(contact.p.z), f.leap > 0))) continue;
       const wait = (swing.t - match.since) / (pace(match) * Math.max(0.2, this.speed)) + Math.max(0, this.stop);
-      if (i === 0 || wait < 0.08) smash.gather(contact.p, wait, this.kinds[i ? 1 : 0]);
+      const kind = this.kinds[i ? 1 : 0];
+      // 火不用收墨线：拍头快碰到球就着了
+      if (kind === 1) {
+        if (wait < 0.09) this.fire?.light(i, this.clock, 0.05);
+      } else if (i === 0 || wait < 0.08) smash.gather(contact.p, wait, kind);
     }
   }
 
@@ -858,8 +873,12 @@ export class Stage {
   private sweep(now: number, dt: number) {
     [this.me, this.foe].forEach((m, i) => {
       const s = this.swoosh[i];
-      s.mesh.visible = !(i === 0 && this.view === 'first');
-      s.update(m.figure.world(V(), 0.6), m.figure.world(V(), 0.36), now, dt);
+      const [tip, low] = [m.figure.world(V(), 0.6), m.figure.world(V(), 0.36)];
+      const shown = !(i === 0 && this.view === 'first');
+      if (shown) this.fire?.sweep(i, tip, low, now, dt);
+      // 着了火就不画那道白的
+      s.mesh.visible = shown && !this.fire?.lit(i, now);
+      s.update(tip, low, now, dt);
     });
   }
 
@@ -888,15 +907,17 @@ export class Stage {
     // 镜头先就位：特效的大小和朝向照它算
     reel.camera(this.camera, this.camera.aspect < 0.9);
     this.smash?.look(this.camera);
+    this.fire?.look(this.camera);
     this.smash?.ball(reel.ball, 0.06);
     if (struck) {
       const last = this.lastHit;
       // 最后那一拍是杀球：回放里也炸
       if (this.smash && last && heavy(last.shot.stroke) && V(last.p.x, last.p.y, last.p.z).distanceTo(reel.ball) < 0.8) {
         this.struck = this.kinds[last.side === 1 ? 0 : 1];
-        this.band = 0;
+        this.band = this.struck === 1 ? -1 : 0;
         this.force = power(last.kmh);
-        this.smash.strike(reel.ball, last.shot.v, this.struck, this.force, this.blast);
+        if (this.struck === 1) this.fire?.strike(last.side === 1 ? 0 : 1, reel.ball, last.shot.v, this.clock, this.force, this.blast);
+        else this.smash.strike(reel.ball, last.shot.v, this.struck, this.force, this.blast);
         // 来球的淡线也收掉：慢放里它要一秒才褪完，会和带子叠在一起
         this.trail.clear();
         this.smash.clearRibbon();
@@ -915,6 +936,7 @@ export class Stage {
     this.arena.stands.update(real * 0.4);
     this.burst.update(real * 0.45);
     this.smash?.update(real * 0.45);
+    this.fire?.update(real * 0.45, this.clock);
     this.ring.on = this.ring.group.visible = false;
     if (!reel.playing) {
       // 看完回放直接出结果
@@ -948,10 +970,11 @@ export class Stage {
       // 新画风每一拍重杀都有特效：越快越大，完美的再大一档；什么样子看手里的球拍
       this.struck = this.smash && hard && this.view !== 'watch' ? this.kinds[e.side === 1 ? 0 : 1] : -1;
       // 球拍的特效只在出手那一下（用户 12-29 定的）：球后面是普通的白带，落地是普通的灰
-      this.band = this.struck < 0 ? -1 : 0;
+      this.band = this.struck < 0 || this.struck === 1 ? -1 : 0;
       this.force = power(e.kmh);
       if (this.smash && this.struck >= 0) {
-        this.smash.strike(e.p, e.shot.v, this.struck, this.force, perfect);
+        if (this.struck === 1) this.fire?.strike(e.side === 1 ? 0 : 1, e.p, e.shot.v, this.clock, this.force, perfect);
+        else this.smash.strike(e.p, e.shot.v, this.struck, this.force, perfect);
         // 带特效的球拍还有自己的一声，垫在击球声下面
         const own = KINDS[this.struck];
         if (own) this.o.sound?.play(own, e.side === 1 ? 1 : 0.7);
@@ -982,15 +1005,17 @@ export class Stage {
       }
       // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的
       const tint = perfect ? '#ff7d6b' : hard || e.shot.intent === 'attack' ? '#ffd34d' : e.shot.intent === 'soft' ? '#d4f33f' : '#a8d8ff';
+      this.slim = this.struck === 1;
       // 尾巴只画这一拍的：不然来球那一段也跟着变色，看着像往回飞
       this.trail.clear();
-      this.trail.add(this.shuttle.position, this.clock);
+      this.trail.add(this.slim ? V(e.p.x, e.p.y, e.p.z) : this.shuttle.position, this.clock);
       if (this.smash) {
         this.smash.clearRibbon();
         // 带子从拍面上开始，这里只放第一点，还铺不出东西
         if (this.band >= 0) this.smash.ribbon(this.shuttle.position, this.clock, true, this.band, 0);
       }
-      this.trail.color.set(tint);
+      // 带火的那一拍，火在拍子上，球后面只留一道细白线
+      this.trail.color.set(this.slim ? '#fff6e8' : tint);
       this.trail.strength = perfect ? 1 : hard ? 0.85 : 0.6;
       this.swoosh[e.side === 1 ? 0 : 1].color.set(this.struck >= 0 ? glow(this.struck) : perfect ? '#ff7d6b' : e.side === 1 && match.hot && !match.demo ? '#d4f33f' : '#ffffff');
       this.trail.life = perfect ? 0.42 : hard ? 0.3 : e.shot.intent === 'deep' ? 0.6 : 0.34;
@@ -1132,7 +1157,7 @@ export class Stage {
 
     this.spot.mesh.visible = this.shuttle.visible;
     this.spot.update(p);
-    this.trail.update(this.shuttle.position, this.clock, this.camera.position, this.band < 0 && match.phase === 'rally' && dt > 0, (this.blast ? 0.11 : 0.035) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
+    this.trail.update(this.shuttle.position, this.clock, this.camera.position, this.band < 0 && match.phase === 'rally' && dt > 0, (this.slim ? 0.028 : this.blast ? 0.11 : 0.035) * clamp(this.camera.position.distanceTo(this.shuttle.position) / 3.4, 0.3, 1));
   }
 
   // ———— 相机
