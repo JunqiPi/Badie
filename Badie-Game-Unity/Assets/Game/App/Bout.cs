@@ -53,6 +53,8 @@ namespace Badie.App
         };
         /// <summary>第一次打开打的那一分</summary>
         public readonly bool First;
+        /// <summary>第一球喂高球的那一位。平常是 null</summary>
+        public readonly Opener Opener;
         /// <summary>等级分：打之前、打之后</summary>
         public int From { get; private set; }
         public int To { get; private set; }
@@ -121,7 +123,11 @@ namespace Badie.App
             });
             if (lesson) Match.Coach = Course = new Course(Match);
             // 第一球是 29 平：照规则谁拿下这一分谁赢，对方发球
-            if (first) Match.Restore(29, 29, -1);
+            if (first)
+            {
+                Match.Restore(29, 29, -1);
+                Match.Coach = Opener = new Opener(Match);
+            }
             // 断线回来的：接着刚才的比分
             if (versus?.Now is { } going) Match.Restore(going.Me, going.Foe, going.Mine ? 1 : -1);
             if (save.Taught || lesson || Live) learned.UnionWith(new[] { Intent.Deep, Intent.Attack, Intent.Soft });
@@ -332,8 +338,8 @@ namespace Badie.App
             var m = Match;
             if (First)
             {
-                // 第一球不算一场：赢了就算学会了
-                if (won) (save.Drilled, save.Taught, save.Rating) = (true, true, Math.Max(save.Rating, Levels.First));
+                // 第一球不算一场。只学了杀球的，下一场接着教另外两种
+                if (won) (save.Drilled, save.Taught, save.Rating) = (true, learned.Count >= 3, Math.Max(save.Rating, Levels.First));
                 save.Keep();
                 recap = false;
                 over(this);

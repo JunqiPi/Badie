@@ -17,6 +17,31 @@ namespace Badie.Rules
 
     public enum Took { None, Good, Again }
 
+    /// <summary>第一次打开打的那一分：对面一直喂高球，等你杀下去。杀下去了就不接，照常计分</summary>
+    public sealed class Opener : ICoach
+    {
+        readonly Match match;
+        public Opener(Match match) => this.match = match;
+        /// <summary>话说完了才发球。场上的人一直在动，不用停住画面等</summary>
+        public bool Ready = true;
+        public int Serves => -1;
+        public bool Multi => false;
+        public Toss? Toss() => null;
+        public Spot Stand => default;
+        public double Rest => 9;
+        public bool Counts => true;
+
+        public Feed? Feed(Vec? at)
+        {
+            if (at == null) return Ready ? High : (Feed?)null;
+            if (match.Shots.Count == 0) return High;
+            var last = match.Shots[match.Shots.Count - 1].Stroke;
+            return last == Stroke.Smash || last == Stroke.JumpSmash || last == Stroke.Kill ? (Feed?)null : High;
+        }
+        /// <summary>和新手关教杀球的那种一样：不到底线，够得着、压得下去</summary>
+        static Feed High => new Feed { Intent = Intent.Deep, Target = new Spot(0.4, 3.7), Deep = -1 };
+    }
+
     public sealed class Course : ICoach
     {
         /// <summary>一样东西这么多次没做对就先过去，不把人卡在这儿</summary>
@@ -53,6 +78,7 @@ namespace Badie.Rules
         public Toss? Toss() => null;
         public Spot Stand => default;
         public double Rest => 9;
+        public bool Counts => false;
 
         public Feed? Feed(Vec? at)
         {

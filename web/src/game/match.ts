@@ -282,6 +282,8 @@ export interface Coach {
   readonly stand?: Spot;
   /** 两球之间缓多少力气；不写 = 歇够 */
   readonly rest?: number;
+  /** 照常计分。练习不计 */
+  readonly counts?: boolean;
 }
 
 export class Match {
@@ -1445,13 +1447,13 @@ export class Match {
   }
 
   private point(to: Side, good: boolean, said?: Reason) {
-    if (!this.coach) this.score[to] += 1;
+    if (!this.coach || this.coach.counts) this.score[to] += 1;
     const reason = said ?? why(this.shots, to, good, this.settled, this.me, this.foe);
     if (this.online && !said) this.wires.push({ k: 'point', mine: to === 1, reason, score: [this.score[1], this.score[-1]] });
     this.server = to;
     this.phase = 'dead';
     // 练习：捡起来接着来，不看回放
-    this.wait = this.coach ? 1.1 : 3;
+    this.wait = this.coach && !this.coach.counts ? 1.1 : 3;
     for (const f of [this.me, this.foe]) {
       f.swing = null;
       f.hold = false;

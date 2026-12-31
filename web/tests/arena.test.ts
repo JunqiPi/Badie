@@ -231,7 +231,7 @@ test('价目表：数据库里的价钱和网页上的一样', () => {
   const strings = read('20270111000000_game_strings');
   const kinds = new RegExp(strings.match(/check \(id ~ '([^']+)'\)/)![1]);
   // 后面的迁移改过价的，以后面的为准
-  const there = Object.fromEntries([first, read('20270105000000_game_points'), strings, read('20270116000000_game_rackets')].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|string|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
+  const there = Object.fromEntries([first, read('20270105000000_game_points'), strings, read('20270116000000_game_rackets'), read('20270121000000_game_mascot')].flatMap((sql) => [...sql.matchAll(/\('((?:player|racket|string|shoes|shirt|win):[a-z-]+)', (\d+)\)/g)]).map((m) => [m[1], Number(m[2])]));
   for (const id of Object.keys(there)) assert.match(id, kinds);
   const here = Object.fromEntries(([['player', ROSTER], ['racket', RACKETS], ['string', STRINGS], ['shoes', SHOES], ['shirt', SHIRTS], ['win', CHEERS]] as const).flatMap(([k, list]) => list.filter((x) => x.price).map((x) => [`${k}:${x.id}`, x.price])));
   assert.deepEqual(there, here);

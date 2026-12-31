@@ -103,7 +103,7 @@ namespace Badie.App
 #endif
             var tiles = new List<VisualElement>();
 #if !BADIE_CN
-            var ranked = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Ranked"), 76, 250, Say("Level {n}", ("n", Levels.Of(app.Rating))), Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => Account.Ask(app, () => app.Net.Seek(Way.Ranked), true)), 131, 176);
+            var ranked = Right(Tile(520, 210, Tone.Of("#ff5a9d"), Say("Ranked"), 76, 250, Say("Level {n}", ("n", Levels.Of(app.Rating))), Bust("key-li", 232, 232, 274, 560 / 212f).Pin(null, null, -8 * K, 0), () => app.Speak("ranked", () => Account.Ask(app, () => app.Net.Seek(Way.Ranked), true))), 131, 176);
             var cups = Right(Tile(252, 150, Tone.Of("#ff8000"), Say("Tournament"), 44, 164, "", Flair.Sign("cup", 92 * K).Pin(null, -20 * K, 26 * K), () => app.Sweep(() => app.Go(new Cups(app)))), 399, 412);
             var friends = Right(Tile(252, 150, Tone.Of("#0fb5a6"), Say("Friend match"), 44, 120, "", Bust("key-boy", 134, 134, 176, 480 / 168f).Pin(null, null, -10 * K, 0), () => app.Sweep(() => app.Go(new Partners(app)))), 131, 412);
             tiles.AddRange(new[] { ranked, cups, friends });

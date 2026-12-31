@@ -19,6 +19,6 @@ namespace Badie.Rules
         }
 
         /// <summary>有头像小图的人（art/pop-people），从左到右，和 Crew.cs 的名单一样</summary>
-        public static readonly string[] Portraits = { "aino", "tom", "nok", "min-jun", "priya", "wei", "freja", "rafi", "haruka", "kai", "miao", "yang", "kirito", "cheng", "wayne", "anders", "zack", "li", "coach" };
+        public static readonly string[] Portraits = { "pip", "aino", "tom", "nok", "min-jun", "priya", "wei", "freja", "rafi", "haruka", "kai", "miao", "yang", "kirito", "cheng", "wayne", "anders", "zack", "li", "coach" };
     }
 }

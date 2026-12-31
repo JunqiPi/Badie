@@ -82,6 +82,7 @@ namespace Badie.Rules
 
     public sealed class Practice : ICoach
     {
+        public bool Counts => false;
         sealed class Rep
         {
             public Zone? Zone;

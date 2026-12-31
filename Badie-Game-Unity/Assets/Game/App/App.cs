@@ -67,6 +67,48 @@ namespace Badie.App
 #endif
             Save.Rating;
         Decider decider;
+        /// <summary>看板娘正在说话；她在的时候，手指不打球</summary>
+        Mascot talk;
+        /// <summary>看板娘说一段，说完（或者跳过、说过了）接着 then。true = 这次真的说了</summary>
+        public bool Speak(string id, Action then = null)
+        {
+            if (!Fancy || talk != null || !Mascot.Due(Save, id))
+            {
+                then?.Invoke();
+                return false;
+            }
+            Save.Told.Add(id);
+            Save.Keep();
+            Touches.Reset();
+            root.Add(talk = new Mascot(this, id, then));
+            slash.BringToFront();
+            return true;
+        }
+        /// <summary>说完了</summary>
+        public void Heard(Mascot who)
+        {
+            who.RemoveFromHierarchy();
+            if (talk == who) talk = null;
+            Touches.Reset();
+        }
+        /// <summary>第一次走到这一页：介绍一句。等页面自己滑完</summary>
+        void Introduce(Page here)
+        {
+            var id = here switch
+            {
+                Home => Save.Told.Contains("won") ? "lobby" : "hello",
+                Locker => "locker", Gym => Save.Guest ? "guest" : "gym", Cups => "cups", Quests => "quests", Draws => "draws",
+                _ => "",
+            };
+            // 刚打完第一球进大厅说的是 lobby；说过一种就不再说另一种
+            // 没登录说过的，登录了不再说一遍
+            if (id == "gym" && Save.Told.Contains("guest")) return;
+            if (id == "" || id == "lobby" && Save.Told.Contains("hello") || id == "hello" && Save.Told.Contains("lobby") || !Mascot.Due(Save, id)) return;
+            here.After(id is "lobby" or "hello" ? 0.7f : 0.45f, () =>
+            {
+                if (page == here && mode != Mode.Play) Speak(id);
+            });
+        }
 
         Camera eye;
         UIDocument sheet;
@@ -221,6 +263,13 @@ namespace Badie.App
             panel.scale = scale;
             Hud.Resize(Size, Safe, Lying);
             Net.Side.Resize(Size, Safe, Lying);
+            // 说到一半转了方向：停在同一句重排；竖过来就不说了
+            if (talk != null && !Fancy) talk.End();
+            else if (talk != null)
+            {
+                talk.RemoveFromHierarchy();
+                root.Add(talk = (Mascot)talk.Again());
+            }
 #if !BADIE_CN
             if (page is NetPage net) Go(net.Again(), false);
             else if (page is Desk d) Go(d.Again(), false);
@@ -265,6 +314,7 @@ namespace Badie.App
             page?.RemoveFromHierarchy();
             page = next;
             root.Add(next);
+            talk?.BringToFront();
             blink.BringToFront();
             slash.BringToFront();
             if (next is not Maker) Stage.EndPreview();
@@ -273,6 +323,7 @@ namespace Badie.App
             note?.BringToFront();
             if (!slide) Settle(next);
             if (next is not Strings) Stage.Stringing(null);
+            if (slide) Introduce(next);
             if (mode == Mode.Play) return;
             Stage.MakeRoom(next.Cover);
             // 站着自己人的那几页
@@ -509,6 +560,7 @@ namespace Badie.App
                 entering = false;
                 Hud.Playing(true);
                 Hud.Teaching(true);
+                Speak("course");
                 return;
             }
             // 同一个人再来一局就不再出场，断线回来的也不
@@ -518,6 +570,16 @@ namespace Badie.App
             {
                 Hud.Playing(true);
                 if (first) Hud.Board(false);
+                // 赛点那条滑进来以后她才开口；说完对面才发球
+                if (Bout.Opener is { } opener && Fancy && Mascot.Due(Save, "first"))
+                {
+                    opener.Ready = false;
+                    var it = Bout;
+                    decider.After(1.5f, () =>
+                    {
+                        if (Bout == it) Speak("first", () => opener.Ready = true);
+                    });
+                }
             }
             else if (Fancy)
             {
@@ -566,6 +628,19 @@ namespace Badie.App
             Hud.Nothing();
             var champion = b.Cup != null && CupRules.Place(b.Cup) == 1;
             curtainLeft = Stage.Celebrate(b.Won ? 1 : -1, b.Cheer(b.Won), champion ? b.Cup.Cup : null);
+            if (Fancy && b.First && Mascot.Due(Save, b.Won ? "won" : "lost"))
+            {
+                // 人在后面庆祝，她在前面说；说完才换页
+                Sweep(() =>
+                {
+                    decider?.RemoveFromHierarchy();
+                    decider = null;
+                    Hud.Show(false);
+                    Close();
+                    root.schedule.Execute(() => Speak(b.Won ? "won" : "lost", () => Sweep(() => Go(b.Won ? new Gift(this) : new Lost(this, b)), true))).StartingIn(700);
+                }, true);
+                return;
+            }
             if (Fancy)
             {
                 Sweep(() =>
@@ -601,6 +676,8 @@ namespace Badie.App
 
         public void Pause(bool on)
         {
+            // 她在说话：场上本来就停着没发球
+            if (talk != null) return;
             // 练完了，成绩卡已经在上面
             if (mode != Mode.Play || Bout == null || entering || page is Report) return;
             // 对面是真人：菜单开着，比赛照打
@@ -627,6 +704,11 @@ namespace Badie.App
         public void Back()
         {
             if (Native.Close()) return;
+            if (talk != null)
+            {
+                talk.End();
+                return;
+            }
             if (entering || curtain) Skip();
             else if (mode == Mode.Play && page == null) Pause(true);
             else if (page?.Up is { } up) up();
@@ -667,7 +749,7 @@ namespace Badie.App
                 if (Bout.Live && page != null) Bout.Pace(real);
                 else if (!entering && !Bout.Paused)
                 {
-                    Touches.Tick(Bout, scale, Size, Hud.Pad.Shown() ? Hud.Pad.worldBound : default, Hud.Leap.Shown() ? Hud.Leap.worldBound : default, Hud.Leap.Shown(), at => Net.Side.Blocks(at) || (Hud.Menu.Shown() && Grown(Hud.Menu.worldBound, 8).Contains(at)) || (Hud.Leave.Shown() && Grown(Hud.Leave.worldBound, 4).Contains(at)));
+                    if (talk == null) Touches.Tick(Bout, scale, Size, Hud.Pad.Shown() ? Hud.Pad.worldBound : default, Hud.Leap.Shown() ? Hud.Leap.worldBound : default, Hud.Leap.Shown(), at => Net.Side.Blocks(at) || (Hud.Menu.Shown() && Grown(Hud.Menu.worldBound, 8).Contains(at)) || (Hud.Leave.Shown() && Grown(Hud.Leave.worldBound, 4).Contains(at)));
                     Bout.Pace(real);
                 }
                 else if (!entering) Bout.Pace(real);

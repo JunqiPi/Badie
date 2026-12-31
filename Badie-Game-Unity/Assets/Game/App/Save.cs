@@ -24,6 +24,7 @@ namespace Badie.App
             public string who = "", nick = "", seen = "";
             public Owed[] queue = { };
             public DailyBook daily = new();
+            public string[] told = { };
         }
 
         /// <summary>还没报给服务器的一件事。断网时先记着，按先后补报</summary>
@@ -66,6 +67,8 @@ namespace Badie.App
         readonly int[] drills = new int[24];
         public readonly HashSet<string> Owned = new();
         public int Points, Target = 11, Tips, Aimed;
+        /// <summary>看板娘说过的那几段，每段只说一次。“*” = 都当说过了（自动测试用）</summary>
+        public readonly HashSet<string> Told = new();
         /// <summary>锦标赛：每一站正在打的（或者刚打完的）那次，关掉再开也在</summary>
         readonly List<Run> runs = new();
         /// <summary>每一站拿过几次冠军、最好第几</summary>
@@ -122,6 +125,7 @@ namespace Badie.App
             (Rating, Starter, Quiet) = (p.rating, p.starter ?? "", p.quiet);
             (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
             foreach (var x in p.queue) Queue.Add(x);
+            foreach (var x in p.told ?? new string[0]) Told.Add(x);
             if (p.daily is { quests: { } q, have: { Length: 3 }, taken: { Length: 3 }, gifts: { } } && (q.Length == 3 || p.daily.day < 0)) Daily = p.daily;
             (Drilled, Steer) = (p.drilled, p.steer == "slide" ? Steer.Slide : p.steer == "pad" ? Steer.Pad : Steer.Both);
         }
@@ -133,13 +137,15 @@ namespace Badie.App
             for (var i = 0; i < trained.Length; i++) trained[i] = (int)Trained[i];
             var owned = new string[Owned.Count];
             Owned.CopyTo(owned);
+            var told = new string[Told.Count];
+            Told.CopyTo(told);
             PlayerPrefs.SetString(slot, JsonUtility.ToJson(new Paper
             {
                 rating = Rating, starter = Starter, quiet = Quiet, open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
                 player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, plain = !Hints, hushed = !Feedback, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
-                who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(), daily = Daily,
+                who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(), daily = Daily, told = told,
             }));
             PlayerPrefs.Save();
             var now = Worn;

@@ -367,6 +367,8 @@ namespace Badie.Motion
 
         /// <summary>同上，换成场地坐标</summary>
         public V3 World(double reach) => Frame.Compose(RootAt, RootRot, RootScale).Apply(Sweet(reach / Style.Size));
+        /// <summary>头在世界里的位置：拍半身像用</summary>
+        public V3 HeadAt => Frame.Compose(RootAt, RootRot, RootScale).Apply(Pos[Bone.Head]);
 
         // ———— 布和头发：六个小弹簧，各追着身上的一个点
 

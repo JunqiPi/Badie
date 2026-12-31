@@ -289,6 +289,8 @@ namespace Badie.App
             if (string.IsNullOrEmpty(have)) return;
             var n = Array.ConvertAll(have.Split(','), s => int.Parse(s, CultureInfo.InvariantCulture));
             var save = new Save(slot) { Who = "pilot", Points = n[0], Taught = true, Drilled = true, Aimed = 9, Tips = 99 };
+            // 看板娘的话都当说过了；-tour 专门看她
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-tour") < 0) save.Told.Add("*");
             for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
             (save.Progress.Smash, save.Progress.Rally) = (214, 9);
             if (n.Length > 2) save.Target = n[2];

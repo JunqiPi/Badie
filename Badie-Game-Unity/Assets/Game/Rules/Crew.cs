@@ -21,6 +21,8 @@ namespace Badie.Rules
 
         public static readonly Dictionary<string, Look> Crew = new Dictionary<string, Look>
         {
+            // 看板娘
+            ["pip"] = Girl,
             // 巡回的九位对手
             ["aino"] = new Look { Skin = "#fec5a1", Hair = "#fee1a9", Front = "scallop", Back = "bell", Eye = "#3fae86", Top = "hood", Bottom = "puff", Lash = true, Shirt = "#8fe0a8", Trim = "#6e2668", Shorts = "#6e2668", Stripe = "#6e2668", Shoes = "#8fe0a8", Accent = "#8fe0a8", Height = 1.64, Face = Draw(eyes: "wide", brows: "worried", mouth: "smile", extra: "blush"), Shape = new Shape { Weight = 0.5, Legs = -0.5, Face = 0.6, Chin = -0.5, Neck = -0.4 } },
             ["tom"] = new Look { Skin = "#febc8f", Hair = "#8c4c3d", Front = "curls", Back = "afro", Eye = "#8c4c3d", Top = "zip", Bottom = "wide", Shirt = "#fe9d50", Trim = "#6f2669", Shorts = "#6f2669", Stripe = "#6f2669", Shoes = "#fe9d50", Accent = "#fe9d50", Height = 1.9, Face = Draw(eyes: "sleepy", brows: "thick", extra: "freckles"), Shape = new Shape { Weight = -0.45, Legs = 0.8, Reach = 0.6, Neck = 0.4, Face = -0.3, Shoulders = -0.5 } },

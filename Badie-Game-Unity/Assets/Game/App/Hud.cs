@@ -197,7 +197,8 @@ namespace Badie.App
             Note($"drill {d.Step} {d.Move} {d.Stroke} {d.Held}", () =>
             {
                 Seat(now.Step);
-                return card = new DrillCard(now, lying ? 210 : Mathf.Min(262, size.x - 190));
+                card = new DrillCard(now, lying ? 210 : Mathf.Min(262, size.x - 190));
+                return Mascot.Beside(card, "calm", 150);
             });
             card?.Got(d.Got);
         }
@@ -208,7 +209,7 @@ namespace Badie.App
             Note("pick", () =>
             {
                 Seat(Step.Pick);
-                return Steers.Pick(lying ? 440 : Mathf.Min(380, size.x - 30), on);
+                return Mascot.Beside(Steers.Pick(lying ? 440 : Mathf.Min(380, size.x - 30), on), "calm", 210);
             });
         }
         public void Learned(in Drill d, string name, Action play, Action again)
@@ -218,7 +219,7 @@ namespace Badie.App
             Note("learned", () =>
             {
                 Seat(Step.End);
-                return Steers.End(lying ? 420 : Mathf.Min(380, size.x - 30), name, play, again);
+                return Mascot.Beside(Steers.End(lying ? 420 : Mathf.Min(380, size.x - 30), name, play, again), "happy", 230);
             });
         }
 

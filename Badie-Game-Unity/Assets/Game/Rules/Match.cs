@@ -350,6 +350,8 @@ namespace Badie.Rules
         Spot Stand { get; }
         /// <summary>两球之间缓多少力气</summary>
         double Rest { get; }
+        /// <summary>照常计分（第一次打开打的那一分）。练习不计</summary>
+        bool Counts { get; }
     }
 
     /// <summary>三种打法各会打出什么球</summary>
@@ -2096,7 +2098,7 @@ namespace Badie.Rules
 
         void Point(int to, bool good, Reason? said)
         {
-            if (Coach == null)
+            if (Coach == null || Coach.Counts)
             {
                 if (to == 1) mine++;
                 else theirs++;
@@ -2106,7 +2108,7 @@ namespace Badie.Rules
             Server = to;
             Phase = Phase.Dead;
             // 练习：捡起来接着来，不看回放
-            Wait = Coach != null ? 1.1 : 3;
+            Wait = Coach != null && !Coach.Counts ? 1.1 : 3;
             Me.Swing = Foe.Swing = null;
             Me.Hold = Foe.Hold = false;
             events.Add(new GameEvent { Kind = EventKind.Point, Side = to, Reason = reason, Shots = Shots });

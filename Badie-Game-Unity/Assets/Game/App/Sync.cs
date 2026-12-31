@@ -344,6 +344,8 @@ namespace Badie.App
         {
             // 手机上看着够、服务器说不够：有几场还没报上去
             "not_enough_points" => Save.Queue.Exists(x => x.Points > 0) ? Say("Something went wrong. Try again in a moment.") : Say("Not enough points"),
+            // 服务器还没上这样东西的价钱
+            "unknown_item" => Say("Not on sale yet."),
             "invalid_credentials" => Say("Wrong email or password. If you used to sign in with an email code, tap “Forgot password?” to set one."),
             "email_not_confirmed" => Say("Confirm your email first: enter the code we sent when you signed up, or send a new one."),
             "email_address_invalid" => Say("That email address doesn’t look right."),

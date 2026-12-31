@@ -35,7 +35,7 @@ namespace Badie.Editor
         }
         internal static Look LookOf(Dictionary<string, string> o)
         {
-            var l = RosterRules.PlayerOf(o.TryGetValue("who", out var who) ? who : "you").Look.Copy();
+            var l = o.TryGetValue("who", out var who) && who == "girl" ? CrewRules.Girl.Copy() : RosterRules.PlayerOf(who ?? "you").Look.Copy();
             (l.Name, l.Number) = ("Test", "7");
             foreach (var (k, v) in o)
                 switch (k)
