@@ -279,7 +279,7 @@ namespace Badie.Scene
                     if (head) draft.More[v] = new Vector2((float)((p.Spots[k * 3] - skull.At.X) / skull.Scale), (float)((p.Spots[k * 3 + 1] - skull.At.Y) / skull.Scale));
                 }
             }
-            for (var i = 0; i < bind.Length; i++) bind[i] = Skin.Bind(figure.Rest[i < Figure.Count ? i : figure.Skeleton.Twists[i - Figure.Count].At]);
+            for (var i = 0; i < bind.Length; i++) bind[i] = Skin.Bind(figure.Bound(i));
         }
 
         /// <summary>这个人换过身材就照新的改；换过衣服整张重做，返回 true</summary>

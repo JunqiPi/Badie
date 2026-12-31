@@ -45,6 +45,16 @@ namespace Badie.Editor
                     case "streak": l.Streak = v; break;
                     case "top": l.Top = v; break;
                     case "bottom": l.Bottom = v; break;
+                    case "legwear": l.Legs = v; break;
+                    case "eye": l.Eye = v; break;
+                    case "shirt": l.Shirt = v; break;
+                    case "trim": l.Trim = v; break;
+                    case "shorts": l.Shorts = v; break;
+                    case "stripe": l.Stripe = v; break;
+                    case "hose": l.Hose = v; break;
+                    case "pad": l.Pad = v; break;
+                    case "shoes": l.Shoes = v; break;
+                    case "accent": l.Accent = v; break;
                     case "hair": l.Hair = v; break;
                     case "skin": l.Skin = v; break;
                     case "cut": l.Cut = v; break;

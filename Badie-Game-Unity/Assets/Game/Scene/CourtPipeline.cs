@@ -34,7 +34,9 @@ namespace Badie.Scene
     /// </summary>
     public class CourtPipeline : RenderPipeline
     {
-        static readonly ShaderTagId Court = new("Court"), Ink = new("Ink"), Cast = new("Cast");
+        static readonly ShaderTagId Court = new("Court"), Cast = new("Cast");
+        /// <summary>黑线：人的外轮廓（Rim）、里面的细线和别的东西的描边（Ink）</summary>
+        static readonly ShaderTagId[] Ink = { new("Rim"), new("Ink") };
         static readonly int ShadeId = Shader.PropertyToID("_ShadeMap"), MatrixId = Shader.PropertyToID("_ShadeMatrix"), SizeId = Shader.PropertyToID("_ShadeSize"),
             SunId = Shader.PropertyToID("_Sun"), HazeId = Shader.PropertyToID("_HazeColor"), RangeId = Shader.PropertyToID("_HazeRange"), PaperId = Shader.PropertyToID("_Paper"),
             HouseId = Shader.PropertyToID("_House"), GlassId = Shader.PropertyToID("_Glass"), MirrorId = Shader.PropertyToID("_Mirror"), MirrorDepth = Shader.PropertyToID("_MirrorDepth"), EyeId = Shader.PropertyToID("_WorldSpaceCameraPos"), FlipId = Shader.PropertyToID("_Flip"),

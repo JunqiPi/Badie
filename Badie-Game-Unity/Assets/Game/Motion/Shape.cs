@@ -57,6 +57,9 @@ namespace Badie.Motion
         public Skull Skull = Skull.Plain;
         /// <summary>比标准体型粗了多少（米）：躯干两侧、肚子、后背、大腿、小腿、上臂。手臂和拍子照这个让开</summary>
         public readonly double[] Thick = new double[6];
+        /// <summary>裙子一圈的点（腰、中间、裙边挨着放）；大腿多粗。潮玩人物才有</summary>
+        internal V3[] Hem;
+        internal double Thigh;
         /// <summary>身上的每一块，次序照 Shapes.Names；潮玩人物的照 Closet.Get</summary>
         public Fitted[] Parts { get; private set; }
         /// <summary>粗网格上每个点挪多少、法线转多少</summary>

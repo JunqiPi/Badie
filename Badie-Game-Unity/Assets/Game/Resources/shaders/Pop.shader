@@ -162,51 +162,37 @@ Shader "Badie/Pop" {
             }
             ENDHLSL
         }
+        // 黑线分两层。外轮廓：粗，往后推到整个人后面，只剩最外面一圈。里面的线：细，只退一两厘米，
+        // 贴着的两块（袖口和手臂、裙边和腿、衣领和脖子）中间不画，隔开了的（手臂挡在身前）才画。
+        // 以前每一块都描一样粗的一圈，叠在一起就成了一团黑，看着像穿模
         Pass {
-            // 黑描边：背面往外推几个像素。粗细按屏幕算，近了略粗、远了略细；远了也不细下去，比赛里人只有一百多像素高，黑边要看得见
+            Tags { "LightMode" = "Rim" }
+            Cull Front
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #define THICK 1.0
+            #define SHOE 0.25
+            #define BACK 0.25
+            #include "PopInk.hlsl"
+            ENDHLSL
+        }
+        Pass {
             Tags { "LightMode" = "Ink" }
             Cull Front
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            struct Mid { float4 at : SV_POSITION; float z : TEXCOORD0; };
-            Mid vert(In i) {
-                Mid o;
-                float3 n = normalize(mul((float3x3)unity_ObjectToWorld, i.n));
-                o.at = mul(unity_MatrixVP, float4(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, 1));
-                o.z = o.at.w;
-                float width = _Width * i.r.w;
-            #if defined(_HEAD)
-                // The tiny nose has its own back-facing triangles. Fade their ink in rest space.
-                float2 nose = (i.r.xy - float2(0, 1.573)) / float2(0.024, 0.022);
-                // 正面看不描，免得鼻子上爬黑线；侧面看照描，鼻子才有轮廓
-                float front = dot(n, normalize(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, float4(i.p, 1)).xyz));
-                if (i.r.z > 0.17) width *= lerp(1, smoothstep(0.75, 1.35, length(nose)), smoothstep(0.15, 0.45, front));
-            #endif
-                o.at = Inked(o.at, n, width, 0.5);
-            #if defined(_WEAR)
-                // 鞋是好几块叠起来的：描边往后退一点，只留最外面一圈，里面的不从缝里戳出来
-                float kind = floor(i.paint.w * 255 + 0.5);
-                if ((kind > 5.5 && kind < 10.5) || (kind > 11.5 && kind < 12.5)) {
-                    float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
-                    float3 way = normalize(p - _WorldSpaceCameraPos);
-                    // 退到地板底下就看不见了：贴着地的那一截不退
-                    float far = way.y < -0.01 ? clamp((p.y - 0.012) / -way.y, 0, 0.22) : 0.22;
-                    float4 back = mul(unity_MatrixVP, float4(p + way * far, 1));
-                    o.at.z = back.z / back.w * o.at.w;
-                }
-            #endif
+            #define THICK 0.52
+            #define SHOE 0.06
             #if defined(_HAIR) || defined(_PLAIN)
-                // 头发的墨线往后退一点：离得很近的两块之间不冒碎线，只留轮廓和真的隔开的那几道
-                {
-                    float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
-                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.008, 1));
-                    o.at.z = back.z / back.w * o.at.w;
-                }
+            #define BACK 0.012
+            #elif defined(_HEAD)
+            #define BACK 0.006
+            #else
+            #define BACK 0.018
             #endif
-                return o;
-            }
-            float4 frag(Mid i) : SV_Target { return float4(Fog(BLACK, i.z), 1); }
+            #include "PopInk.hlsl"
             ENDHLSL
         }
         Pass {

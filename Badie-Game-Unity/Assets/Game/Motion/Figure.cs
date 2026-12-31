@@ -54,6 +54,11 @@ namespace Badie.Motion
         /// <summary>握拍点：在握拍手自己的坐标里</summary>
         public readonly V3 Grip;
         public readonly Twist[] Twists;
+        /// <summary>裙骨从第几根开始（排在最后）；每条链子的末尾，也就是裙边在哪。没有裙骨就是空的</summary>
+        public readonly int HemFirst;
+        internal readonly V3[] Hem = new V3[0];
+        internal readonly double[] HemRadius;
+        internal readonly double HemSpeed, HemDamp, HemAir;
         /// <summary>体型数据；没有就人人一个身材</summary>
         public Shapes Shapes;
         /// <summary>潮玩人物的体型和衣橱</summary>
@@ -94,7 +99,18 @@ namespace Badie.Motion
                 }
             }
             Grip = head["grip"].V3;
-            Twists = new Twist[Names.Length - Figure.Count];
+            HemFirst = Array.FindIndex(Names, n => n.StartsWith("Skirt", StringComparison.Ordinal));
+            if (HemFirst < 0) HemFirst = Names.Length;
+            else
+            {
+                var hem = head["skirt"];
+                Hem = new V3[hem["ends"].Count];
+                for (var i = 0; i < Hem.Length; i++) Hem[i] = hem["ends"][i].V3;
+                HemRadius = new double[hem["radius"].Count];
+                for (var i = 0; i < HemRadius.Length; i++) HemRadius[i] = hem["radius"][i].Number;
+                (HemSpeed, HemDamp, HemAir) = (hem["speed"].Number, hem["damp"].Number, hem["air"].Number);
+            }
+            Twists = new Twist[HemFirst - Figure.Count];
             var states = new List<string>();
             for (var i = 0; i < Twists.Length; i++)
             {
@@ -172,6 +188,8 @@ namespace Badie.Motion
         public readonly double[] Thick;
         /// <summary>头发；没有头发数据就是 null</summary>
         public readonly Hair Hair;
+        /// <summary>裙子；没有裙骨就是 null</summary>
+        public readonly Skirt Skirt;
         /// <summary>晃过没有：没有的话（拍小图）头发直接垂好</summary>
         bool moving;
 
@@ -188,6 +206,7 @@ namespace Badie.Motion
             else if (skeleton.Shapes != null) Form = new Form(skeleton.Shapes);
             Thick = Form?.Thick ?? new double[6];
             if (skeleton.Hairs != null) Hair = new Hair(this);
+            if (skeleton.Hem.Length > 0 && skeleton.PopShapes != null) Skirt = new Skirt(this);
             Dress(look);
         }
 
@@ -198,6 +217,8 @@ namespace Badie.Motion
             var changing = Skeleton.Closet != null && Form.Wear(Skeleton.Closet.Get(look));
             if (changing) Clothed++;
             var reshaped = Reshape(look.Height, look.Shape, changing);
+            Skirt?.Wear(look.Bottom);
+            if (reshaped) Skirt?.Fit();
             if (Hair != null)
             {
                 var changed = Hair.Wear(look);
@@ -344,7 +365,11 @@ namespace Badie.Motion
                 }
                 TwistRot[i] = Rot[t.At] * Quat.Around(t.Axis, angle * t.Part);
             }
-            if (!moving) Hair?.Hang();
+            if (!moving)
+            {
+                Hair?.Hang();
+                Skirt?.Hang();
+            }
             Wrinkle();
             RacketAt = Skeleton.Grip.Turn(Rot[Bone.RightHand]) + Pos[Bone.RightHand];
         }
@@ -433,7 +458,11 @@ namespace Badie.Motion
                 Swaying[i] = back.ApplyFlat(lag * (s.Most / (s.Most + lag.Length)));
             }
             Hair?.Sway(dt);
+            Skirt?.Sway(dt);
         }
+
+        /// <summary>第 i 根骨头（照模型文件的次序）站姿时在哪</summary>
+        public V3 Bound(int i) => i < Count ? Rest[i] : i < Skeleton.HemFirst ? Rest[Skeleton.Twists[i - Count].At] : Skirt.Rest[i - Skeleton.HemFirst];
 
         static void Pull(ref double p, ref double v, double to, double pace, double speed, double h, int left)
         {

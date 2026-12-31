@@ -324,12 +324,14 @@ namespace Badie.App
                     var (mine, tried) = (FeaturesRules.Unpack(Save.Outfit.Face), FeaturesRules.Unpack(look.Face));
                     if (piece.StartsWith("top:")) mine.Top = tried.Top;
                     else if (piece.StartsWith("bottom:")) mine.Bottom = tried.Bottom;
+                    else if (piece.StartsWith("legs:")) mine.Legs = tried.Legs;
                     else
                     {
                         var dye = Array.IndexOf(FeaturesRules.FabricDyes, piece.Substring(4));
                         if (tried.Shirt == dye) mine.Shirt = dye;
                         if (tried.Shorts == dye) mine.Shorts = dye;
-                        Save.Outfit.Shirt = "own";
+                        if (tried.Hose == dye) mine.Hose = dye;
+                        if (part != 2) Save.Outfit.Shirt = "own";
                     }
                     Save.Outfit.Face = FeaturesRules.Pack(mine);
                 }
@@ -357,9 +359,11 @@ namespace Badie.App
             {
                 var preview = FeaturesRules.Unpack(look.Face);
                 says = piece.StartsWith("top:") ? Say(FeaturesRules.TopNames[preview.Top]) :
-                    piece.StartsWith("bottom:") ? Say(FeaturesRules.BottomNames[preview.Bottom]) : Say("Colors");
+                    piece.StartsWith("bottom:") ? Say(FeaturesRules.BottomNames[preview.Bottom]) :
+                    piece.StartsWith("legs:") ? Say(FeaturesRules.LegsNames[LegsAt(preview)]) : Say("Colors");
             }
-            VisualElement word = closet ? Put(P(piece == null ? Say("Pattern") + " · " + says : says, 30, Hue.Cream), 806, 612, -2) : Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
+            var covered = closet && part == 2 && FeaturesRules.LegsOf(CrewRules.Toy(RosterRules.LookOf(look))) == null;
+            VisualElement word = closet ? Put(P(covered ? Say("Hidden under long trousers") : piece == null ? Say("Pattern") + " · " + says : says, 30, covered ? Hue.Yellow : Hue.Cream), 806, 612, -2) : Put(new Rip(says, Rip.Fit(says, self ? 84 : 108, 1780 - left) * K, Hue.White, false, 4), left, self ? 128 : 150, -4);
             var line = s.Line(id);
             if (line != "" && !self)
             {
@@ -529,26 +533,40 @@ namespace Badie.App
             return Pictures.Frame(size, all);
         }
 
+        /// <summary>服装页开着哪一栏：上衣、下装、腿部</summary>
+        static int part;
+        /// <summary>腿上穿的是第几款；穿着长裤也照算，换回短裤就露出来</summary>
+        static int LegsAt(in Features f) => f.Legs > 0 ? f.Legs - 1 : Mathf.Max(0, Array.IndexOf(FeaturesRules.Legs, FeaturesRules.LegsWith(FeaturesRules.Bottoms[f.Bottom])));
+
         /// <summary>只试穿本次选中的单品。换选项时从已经拥有的穿搭出发。</summary>
         void Closet(App app, int shelf, Outfit look)
         {
             var face = FeaturesRules.Unpack(look.Face);
             var original = FeaturesRules.Unpack(Save.Outfit.Face);
-            void TryPiece(string key, int i, bool lower = false)
+            void TryPiece(string key, int i)
             {
                 var next = Shelf.Copy(Save.Outfit);
                 var f = original;
+                var item = FeaturesRules.Item(key, i);
                 if (key == "top") f.Top = i;
                 else if (key == "bottom") f.Bottom = i;
+                else if (key == "legs")
+                {
+                    // 下装本来配着的那款不用买
+                    var with = Array.IndexOf(FeaturesRules.Legs, FeaturesRules.LegsWith(FeaturesRules.Bottoms[f.Bottom]));
+                    f.Legs = i == with ? 0 : i + 1;
+                    if (i == with) item = "legs:" + FeaturesRules.Legs[0];
+                }
+                else if (part == 2) f.Hose = i;
                 else
                 {
                     next.Shirt = "own";
-                    if (lower) f.Shorts = i;
+                    if (part == 1) f.Shorts = i;
                     else f.Shirt = i;
                 }
                 next.Face = FeaturesRules.Pack(f);
                 app.Try(next, Shelf.All[shelf]);
-                app.Go(new Locker(app, shelf, next, false, FeaturesRules.Item(key, i)), false);
+                app.Go(new Locker(app, shelf, next, false, item), false);
             }
             void Lock(VisualElement cell, string key, int i, float size)
             {
@@ -577,57 +595,45 @@ namespace Badie.App
                 };
                 return e;
             }
-            void Looks(string name, string sheet, int count, int now, float y, Action<int> pick)
+            // 一栏的款式：两排，放不下就横着滑
+            void Looks(string key, int now, Func<int, bool> skip, Func<int, bool> free)
             {
-                Put(P(Say(name), 30, Hue.Cream), 850, y, -2);
-                var art = Resources.Load<Texture2D>("art/pop-" + sheet);
-                var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(At(1790, 0).x - At(836, 0).x, 122 * K);
-                list.contentContainer.Pad(12 * K, 0);
-                list.contentContainer.style.alignItems = Align.Center;
-                var bottoms = sheet == "bottoms";
-                var puffs = bottoms ? FeaturesRules.PuffOptions(id => Save.Owned.Contains(id)) : null;
-                var selected = 0;
-                for (var i = 0; i < count; i++)
+                var art = Resources.Load<Texture2D>("art/pop-" + (key == "legs" ? key : key + "s"));
+                const float side = 158, gap = 14;
+                var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(At(1790, 0).x - At(812, 0).x, (side * 2 + gap + 20) * K);
+                list.contentContainer.Pad(12 * K, 10 * K);
+                VisualElement column = null;
+                var (count, selected) = (0, 0);
+                for (var i = 0; i < FeaturesRules.Names(key).Length; i++)
                 {
                     var k = i;
-                    var next = i;
-                    if (bottoms && FeaturesRules.IsPuff(i))
-                    {
-                        if (FeaturesRules.Bottoms[i] != "puff") continue;
-                        // 一格展示。持有多个旧版时，再点同一格切换已购款。
-                        var at = Array.IndexOf(puffs, now);
-                        k = at < 0 ? puffs[0] : now;
-                        next = puffs[(at + 1) % puffs.Length];
-                    }
-                    var piece = bottoms ? "bottom:" + FeaturesRules.Bottoms[k] : "top:" + FeaturesRules.Tops[k];
-                    if (k != now && FeaturesRules.Retired(piece) && !Save.Owned.Contains(piece)) continue;
-                    if (k == now) selected = list.contentContainer.childCount;
-                    var cell = Cell(92, 92, k == now, k == now ? Hue.Yellow : Hue.Cream, () => pick(next)).Gap(right: 12 * K);
-                    var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(92 * K, 92 * K);
+                    if (skip(k)) continue;
+                    if (k == now) selected = count / 2;
+                    var cell = Cell(side, side, k == now, k == now ? Hue.Yellow : Hue.Cream, () => TryPiece(key, k));
+                    var pic = new VisualElement { pickingMode = PickingMode.Ignore }.Size(side * K, side * K);
                     pic.style.overflow = Overflow.Hidden;
-                    var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(k % 8) * 92 * K, -(k / 8) * 92 * K).Size(92 * 8 * K, 92 * K * art.height / 128f);
+                    var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-(k % 8) * side * K, -(k / 8) * side * K).Size(side * 8 * K, side * 8 * K * art.height / art.width);
                     all.style.backgroundImage = art;
                     pic.Add(all);
                     cell.Add(pic);
-                    Lock(cell, bottoms ? "bottom" : "top", k, 28);
-                    if (bottoms && FeaturesRules.IsPuff(k) && puffs.Length > 1)
-                        cell.Add(P((Array.IndexOf(puffs, k) + 1) + "/" + puffs.Length, 22, Hue.Ink).Pin(0, 0));
-                    list.Add(cell);
+                    if (!free(k)) Lock(cell, key, k, 38);
+                    if (count++ % 2 == 0) list.Add(column = Ui.Column(cell).Gap(right: gap * K));
+                    else column.Add(cell.Gap(top: gap * K));
                 }
-                Put(list, 836, y + 36);
-                list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (selected * 104 - 400) * K), 0));
+                Put(list, 812, 168);
+                list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (selected * (side + gap) - 400) * K), 0));
             }
-            void Dyes(string first, int now, float y, Action<int> pick)
+            void Dyes(string first, int now)
             {
                 var row = Ui.Row();
                 for (var i = 0; i <= FeaturesRules.Cloths.Length; i++)
                 {
                     var k = i;
-                    var cell = Cell(58, 58, i == now, Tone.Of(i == 0 ? first : FeaturesRules.Cloths[i - 1]), () => pick(k));
+                    var cell = Cell(58, 58, i == now, Tone.Of(i == 0 ? first : FeaturesRules.Cloths[i - 1]), () => TryPiece("dye", k));
                     Lock(cell, "dye", i, 22);
                     row.Add(cell.Gap(right: 11 * K));
                 }
-                Put(row, 850, y);
+                Put(row, 824, 532);
             }
             // 第一格是这个人本来的颜色
             var bare = Shelf.Copy(look);
@@ -635,15 +641,33 @@ namespace Badie.App
             if (bare.Face != "")
             {
                 var f = face;
-                f.Shirt = f.Shorts = 0;
+                f.Shirt = f.Shorts = f.Hose = 0;
                 bare.Face = FeaturesRules.Pack(f);
             }
             var own = CrewRules.Toy(RosterRules.LookOf(bare));
             var plain = look.Shirt == "own";
-            Looks("Tops", "tops", FeaturesRules.Tops.Length, face.Top, 104, i => TryPiece("top", i));
-            Dyes(own.Shirt, plain ? face.Shirt : -1, 264, i => TryPiece("dye", i));
-            Looks("Bottoms", "bottoms", FeaturesRules.Bottoms.Length, face.Bottom, 342, i => TryPiece("bottom", i));
-            Dyes(own.Shorts, plain ? face.Shorts : -1, 502, i => TryPiece("dye", i, true));
+            Put(Backdrop.Tabs(new[] { Say("Tops"), Say("Bottoms"), Say("Legs") }, part, 38 * K, 44 * K, K, to =>
+            {
+                part = to;
+                app.Go(new Locker(app, shelf, null, false), false);
+            }), 806, 100, -2);
+            // 旧款只给买过的人留着
+            bool Gone(string key, int i, int now) => i != now && FeaturesRules.Retired(FeaturesRules.Item(key, i)) && !Save.Owned.Contains(FeaturesRules.Item(key, i));
+            if (part == 0)
+            {
+                Looks("top", face.Top, i => Gone("top", i, face.Top), _ => false);
+                Dyes(own.Shirt, plain ? face.Shirt : -1);
+            }
+            else if (part == 1)
+            {
+                Looks("bottom", face.Bottom, i => Gone("bottom", i, face.Bottom), _ => false);
+                Dyes(own.Shorts, plain ? face.Shorts : -1);
+            }
+            else
+            {
+                Looks("legs", LegsAt(face), _ => false, i => FeaturesRules.Legs[i] == FeaturesRules.LegsWith(FeaturesRules.Bottoms[face.Bottom]));
+                Dyes(CrewRules.Colour(own, "hose"), face.Hose);
+            }
         }
     }
 }

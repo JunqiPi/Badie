@@ -95,6 +95,8 @@ namespace Badie.Rules
         public int Top, Bottom, Lash;
         /// <summary>上衣、下装的颜色：0 = 原来那个，1… 是 Cloths 的第几个</summary>
         public int Shirt, Shorts;
+        /// <summary>腿上穿什么：0 = 照下装配，1… 是 Legs 的第几款；和它的颜色</summary>
+        public int Legs, Hose;
 
         /// <summary>脸上那几项</summary>
         public const int Count = 7;
@@ -206,36 +208,42 @@ namespace Badie.Rules
         public static readonly string[] Brows = { "plain", "thick", "worried", "mono", "none" };
         public static readonly string[] Mouths = { "plain", "grin", "teeth", "tongue", "pout", "cat", "wobble" };
         /// <summary>潮玩画风的上衣和下装，每一款是一个模型文件（game/pop/wear/top-….bin、bottom-….bin）</summary>
-        public static readonly string[] Tops = { "tee", "zip", "tank", "hood", "jersey", "vest", "jacket" };
-        public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt", "puff", "puffpad", "pufftall", "widepad", "slacks" };
+        public static readonly string[] Tops = { "tee", "zip", "tank", "hood", "jersey", "vest", "jacket", "bomber", "shell", "slouch", "puffer", "armlet" };
+        public static readonly string[] Bottoms = { "bubble", "pants", "wide", "skirt", "puff", "puffpad", "pufftall", "widepad", "slacks", "belted", "swing" };
+        /// <summary>腿上穿的，跟哪条下装都能搭（game/pop/wear/legs-….bin）。长裤盖住了就不画</summary>
+        public static readonly string[] Legs = { "bare", "slouch", "long", "calf", "capri", "tights", "single", "pads", "longpads", "warmers" };
+        /// <summary>以前护膝、长袜是和短裤做在一起的，编号还留着：样子就是那条短裤</summary>
+        public static string Cut(string bottom) => bottom switch { "puffpad" or "pufftall" => "puff", "widepad" => "wide", _ => bottom };
+        /// <summary>这个人腿上穿什么；长裤里面看不见，是空的</summary>
+        public static string LegsOf(Look look) => look.Bottom is "pants" or "slacks" ? null : look.Legs ?? LegsWith(look.Bottom);
+        /// <summary>下装本来配的那一款，不用另外买</summary>
+        public static string LegsWith(string bottom) => bottom switch
+        {
+            "bubble" or "puffpad" => "pads", "widepad" => "longpads", "wide" or "pufftall" or null => "long", "skirt" => "tights", "swing" => "warmers", _ => "slouch"
+        };
+        /// <summary>贴着腿的那几款：压力裤、小腿套</summary>
+        public static bool Tight(string legs) => legs is "calf" or "capri" or "tights" or "single";
         /// <summary>衣服能选的颜色</summary>
         public static readonly string[] Cloths = { "#ffffff", "#3c2b50", "#e5383b", "#ff8a3d", "#ffd23f", "#0f9a6a", "#9fe8c3", "#8fcdf7", "#2f6bff", "#7b5cff", "#ff9ac4", "#fc4f90" };
         // 与云端 game_items 对齐。染料买一次，上下装共用。0 是原色，1 是白色。
         public static readonly string[] FabricDyes = { "base", "white", "plum", "red", "orange", "gold", "jade", "mint", "ice", "blue", "violet", "pink", "rose" };
-        public static readonly int[] TopPrices = { 0, 0, 350, 650, 500, 850, 1100 };
-        public static readonly int[] BottomPrices = { 400, 0, 300, 0, 500, 750, 950, 650, 600 };
+        public static readonly int[] TopPrices = { 0, 0, 350, 650, 500, 850, 1100, 1500, 1300, 800, 950, 900 };
+        public static readonly int[] BottomPrices = { 400, 0, 300, 0, 500, 750, 950, 650, 600, 650, 550 };
+        public static readonly int[] LegsPrices = { 0, 0, 150, 200, 250, 300, 400, 350, 450, 500 };
         public static readonly int[] DyePrices = { 0, 0, 100, 100, 100, 150, 150, 200, 200, 250, 300, 350, 400 };
-        // 旧版下装编号也用于存档、图集和云端库存，不能删除或重排。
-        public static bool IsPuff(int i) => Bottoms[i] is "puff" or "puffpad" or "pufftall";
         /// <summary>不再卖的款：买过的、正穿着的还在，别人看不到</summary>
-        public static bool Retired(string piece) => piece is "top:jersey" or "top:vest" or "bottom:widepad";
-        public static int[] PuffOptions(Func<string, bool> owned)
+        public static bool Retired(string piece) => piece is "top:jersey" or "top:vest" or "bottom:widepad" or "bottom:puffpad" or "bottom:pufftall";
+        public static string[] Names(string group) => group switch
         {
-            var ids = Array.FindAll(new[] { "puff", "puffpad", "pufftall" }, id => owned("bottom:" + id));
-            if (ids.Length == 0) ids = new[] { "puff" };
-            return Array.ConvertAll(ids, id => Array.IndexOf(Bottoms, id));
-        }
-
-        public static string Item(string group, int index) => group + ":" + (group switch
-        {
-            "top" => Tops, "bottom" => Bottoms, "dye" => FabricDyes, _ => throw new ArgumentException(group)
-        })[index];
+            "top" => Tops, "bottom" => Bottoms, "legs" => Legs, "dye" => FabricDyes, _ => throw new ArgumentException(group)
+        };
+        public static string Item(string group, int index) => group + ":" + Names(group)[index];
         public static int Cost(string item)
         {
             var i = item.IndexOf(':');
             var (names, prices) = item.Substring(0, i) switch
             {
-                "top" => (Tops, TopPrices), "bottom" => (Bottoms, BottomPrices), "dye" => (FabricDyes, DyePrices),
+                "top" => (Tops, TopPrices), "bottom" => (Bottoms, BottomPrices), "legs" => (Legs, LegsPrices), "dye" => (FabricDyes, DyePrices),
                 _ => throw new ArgumentException(item)
             };
             return prices[Array.IndexOf(names, item.Substring(i + 1))];
@@ -249,10 +257,13 @@ namespace Badie.Rules
             f.Bottom = Keep("bottom", f.Bottom, Face.Bottom);
             f.Shirt = Keep("dye", f.Shirt, 0);
             f.Shorts = Keep("dye", f.Shorts, 0);
+            if (f.Legs > 0) f.Legs = Keep("legs", f.Legs - 1, -1) + 1;
+            f.Hose = Keep("dye", f.Hose, 0);
             return Pack(f);
         }
-        public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket" };
-        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Sport shorts", "Sport shorts, knee pads", "Sport shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
+        public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket", "Bomber jacket", "Windbreaker", "Sweatshirt", "Puff-sleeve top", "Arm-sleeve top" };
+        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Sport shorts", "Sport shorts, knee pads", "Sport shorts, long socks", "Wide shorts, knee pads", "Straight trousers", "Belted shorts", "Flared skirt" };
+        public static readonly string[] LegsNames = { "Ankle socks", "Slouch socks", "Long socks", "Calf sleeves", "Cropped tights", "Compression tights", "One-leg tights", "Knee pads", "Long socks, knee pads", "Leg warmers" };
         public static readonly string[] Extras = { "none", "glasses", "shades", "moustache", "beard", "freckles", "plaster", "blush" };
 
         /// <summary>脸上第几项有几个可以挑</summary>
@@ -277,9 +288,11 @@ namespace Badie.Rules
         {
             var head = string.Join(".", new[] { f.Skin, f.Hair, f.Cut, f.Eyes, f.Brows, f.Mouth, f.Extra });
             var worn = f.Top != Face.Top || f.Bottom != Face.Bottom || f.Lash != Face.Lash;
-            var dyed = f.Shirt != 0 || f.Shorts != 0;
+            var legs = f.Legs != 0 || f.Hose != 0;
+            var dyed = f.Shirt != 0 || f.Shorts != 0 || legs;
             if (!worn && !dyed && f.Front < 0 && f.Back < 0 && f.Streak == 0 && Array.TrueForAll(f.Body, x => x == 10)) return head;
             var all = $"{head}.{(f.Front < 0 ? 99 : f.Front)}.{(f.Back < 0 ? 99 : f.Back)}.{f.Streak}.{string.Join(".", f.Body)}";
+            if (legs) return $"{all}.{f.Top}.{f.Bottom}.{f.Lash}.{f.Shirt}.{f.Shorts}.{f.Legs}.{f.Hose}";
             if (dyed) return $"{all}.{f.Top}.{f.Bottom}.{f.Lash}.{f.Shirt}.{f.Shorts}";
             return worn ? $"{all}.{f.Top}.{f.Bottom}.{f.Lash}" : all;
         }
@@ -315,6 +328,7 @@ namespace Badie.Rules
             }
             (f.Top, f.Bottom, f.Lash) = (More(0, Tops.Length, f.Top), More(1, Bottoms.Length, f.Bottom), More(2, 2, 0));
             (f.Shirt, f.Shorts) = (More(3, Cloths.Length + 1, 0), More(4, Cloths.Length + 1, 0));
+            (f.Legs, f.Hose) = (More(5, Legs.Length + 1, 0), More(6, Cloths.Length + 1, 0));
             return f;
         }
 
@@ -339,6 +353,7 @@ namespace Badie.Rules
             l.Streak = f.Streak == 0 ? null : Streaks[f.Streak];
             for (var i = 1; i < BodyCount; i++) l.Shape[(BodyPart)i] = f.Body[i] / 10.0 - 1;
             (l.Top, l.Bottom, l.Lash) = (Tops[f.Top], Bottoms[f.Bottom], f.Lash == 1);
+            l.Legs = f.Legs == 0 ? null : Legs[f.Legs - 1];
             // 深色上衣配亮领口，别的颜色领口照旧；粉的、红的裤子，裤边换成奶白
             if (f.Shirt > 0) (l.Shirt, l.Trim) = (Cloths[f.Shirt - 1], f.Shirt == 2 ? "#ffd23f" : l.Trim);
             if (f.Shorts > 0) (l.Shorts, l.Stripe) = (Cloths[f.Shorts - 1], f.Shorts is 3 or 4 or 11 or 12 ? "#fff1e2" : l.Stripe);
@@ -355,6 +370,7 @@ namespace Badie.Rules
                 11 => ("#fff1e2", "#532650", "#532650"),
                 _ => ("#341942", "#ffbf59", "#ffd367")
             };
+            if (f.Hose > 0) l.Hose = Cloths[f.Hose - 1];
             l.Face = new Drawn { Eyes = Eyes[f.Eyes], Brows = Brows[f.Brows], Mouth = Mouths[f.Mouth], Extra = Extras[f.Extra] };
             return l;
         }

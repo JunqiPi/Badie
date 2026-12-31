@@ -8,6 +8,7 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 from hairlib import nz, sm
 from popkit import *
+from scipy.sparse import csr_matrix
 
 OUT = 'public/game/pop'; WORK = os.environ.get('POPWORK', '.pop')
 DRAFT = 'draft' in sys.argv   # 试形状时用：格子粗一点，不做省面数的那一档
@@ -29,6 +30,11 @@ def skeleton():
     for b in old['bones'][23:]: A[b['name']] = A[b['name'].split('~')[0]]
     return A
 A = skeleton(); L = lambda n: A['Left' + n]; mir = V(-1, 1, 1)
+# 裙骨：腰上一圈 12 条，每条两节，会被大腿顶开、跑起来往后飘（Skirt.cs / skirt.ts 每帧算）。排在所有骨头后面，不改别的编号
+SK_N, SK_Y, SK_R, SK_F = 12, (.958, .880, .758), (.130, .178, .230), (.84, .80, .86)
+def skirt_at(k, j): a = k * 2 * np.pi / SK_N; return V(np.sin(a) * SK_R[j], SK_Y[j], -.048 + np.cos(a) * SK_R[j] * SK_F[j])
+SKIRT = [f'Skirt~{k}~{j}' for k in range(SK_N) for j in range(2)]
+for n in SKIRT: A[n] = skirt_at(*map(int, n.split('~')[1:])); I[n] = len(NAMES); NAMES.append(n)
 def both(f):
     """左边做好，右边照镜子"""
     return lambda P: f(np.c_[np.abs(P[:, 0]), P[:, 1:]])
@@ -284,16 +290,23 @@ def shapes(names, tag, pieces=None):
 def job(tag, k):
     """在另一个进程里：形状是函数，传不过去，按名字找"""
     if tag == 'body': return raw(PIECES[k])
-    import popwear; return raw(popwear.PIECES[k])
+    import popwear
+    if k not in popwear.PIECES: import popstreet   # 新的几款在另一个文件里，读进来就登记上了
+    return raw(popwear.PIECES[k])
 
 
 COLOURS = ['shirt', 'collar', 'shorts', 'stripe', 'pad', 'sock', 'upper', 'tongue', 'sole', 'tread', 'patch', 'ink', 'heel', 'hose']
 NEAR = lambda P: np.min([f(P) for f in body_all], 0)
+def evened(T, v, rounds=4):
+    """遮蔽沿着表面抹匀：一个点一个点算出来的，单个点会冒黑点、边上会成锯齿"""
+    n = len(v); e = np.r_[T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]; g = csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)); g = g + g.T; g.data[:] = 1; d = np.maximum(np.asarray(g.sum(1)).ravel(), 1)
+    for _ in range(rounds): v = .4 * v + .6 * (g @ v) / d
+    return v
 class Wear:
     """衣服、鞋全在一块网格里，每个点记着用调色板的第几格：画一次就够"""
     def __init__(s): s.p = []
     def add(s, colour, m, line=.9, inside=None, own=None):
-        X, N, T, W = m; P = np.zeros((len(X), 4)); P[:, 1] = shade_(X, N); in_ = inside(X, N) if inside else np.zeros(len(X)); P[:, 1] = np.where(in_ > .5, .02, P[:, 1])
+        X, N, T, W = m; P = np.zeros((len(X), 4)); P[:, 1] = shade_(X, N); P[:, 1] = evened(T, P[:, 1]); in_ = inside(X, N) if inside else np.zeros(len(X)); P[:, 1] = np.where(in_ > .5, .02, P[:, 1])
         P[:, 2] = open_(own or NEAR, X, N) * (in_ < .5); P[:, 3] = COLOURS.index(colour) / 255; s.p.append((X, N, T, P, np.full(len(X), line) * (1 - .9 * in_), W))
     def draw(s, f, lines, w, width):
         for l in lines: X, N, T = stroke(f, l, width); P = np.zeros((len(X), 4)); P[:, 1] = .6; P[:, 3] = COLOURS.index('ink') / 255; s.p.append((X, N, T, P, np.zeros(len(X)), w(X)))
@@ -311,12 +324,12 @@ def pick(M, *names): return [k for k in M if k in names]
 def write(path, parts, **more):
     """部件文件：骨头和身体一样，网页里和鞋子拼成一块"""
     os.makedirs(os.path.dirname(path), exist_ok=True); return pack(path, dict(pop=1, bones=BONES, moving=23, grip=old['grip'], colours=COLOURS, **more), parts, None if DRAFT else .34)
-BONES = [dict(name=n, parent=b['parent'], at=A[n].round(5).tolist()) for n, b in zip(NAMES, old['bones'])]
+BONES = [dict(name=n, parent=old['bones'][i]['parent'] if i < len(old['bones']) else 0, at=A[n].round(5).tolist()) for i, n in enumerate(NAMES)]
 ab = lambda X: np.c_[np.abs(X[:, 0]), X[:, 1:]]
 def flesh(m, W, hid, near):
     """皮肤：衣服里面看不见的不要"""
     X, N, T = m; ok = ~hid[T].all(1); u_, k = np.unique(T[ok], return_inverse=True); X, N, W, T = X[u_], N[u_], W[u_], k.reshape(-1, 3)
-    P = np.zeros((len(X), 4)); P[:, 1] = shade_(X, N); P[:, 2] = open_(near, X, N)
+    P = np.zeros((len(X), 4)); P[:, 1] = evened(T, shade_(X, N)); P[:, 2] = open_(near, X, N)
     for s in ('Left', 'Right'): P[:, 3] = np.maximum(P[:, 3], .7 * np.exp(-(ln(X - A[s + 'ForeArm'] - V(0, 0, -.03)) / .035) ** 2)); P[:, 3] = np.maximum(P[:, 3], .55 * sm((ln(X - A[s + 'Hand']) - .075) / .05) * (ln(X - A[s + 'Hand']) < .2))
     return X, N, T, P, np.full(len(X), .85), W
 
@@ -329,14 +342,19 @@ def body():
     for k, c, l in (('shank', 'tread', .6), ('upper', 'upper', .9), ('tongue', 'tongue', .7), ('patch', 'patch', .6), ('heelcap', 'heel', .7)): wear.add(c, got(k, w_shoe), l)
     # 脖子和手臂。腿跟着裤子走，在 popwear.py 里。领口最低的是背心，照它来藏：别的上衣领口里也不会缺一截脖子
     X = M['skin'][0]; from popwear import tank; hid = (tank(X) < -.004) & (np.abs(X[:, 0]) < .13); near_ = lambda Q: np.minimum(NEAR(Q), skin_(Q)); up_ = ((ab(X) - S) @ ad < .095) & (np.abs(X[:, 0]) > .055) & (X[:, 1] < 1.40); skin = flesh(M['skin'], w_skin(X), hid | up_, near_)
+    # 从袖口往上的手臂单独一块：长袖盖着的时候不画。小臂比袖子还粗的地方会从袖子里顶出来
+    e_ = A['LeftForeArm']; h_ = A['LeftHand']; f_ = nz(h_ - e_); reach = lambda X: ((ab(X) - e_) @ f_ < ln(h_ - e_) * .80) & (np.abs(X[:, 0]) > .13)
     # 下巴落在脖子上的影子：一段匀的深浅，交界是一条顺的弧。按遮蔽算出来的一格一格，边上会歪
-    X = skin[0]; m = (np.abs(X[:, 0]) < .07) & (X[:, 1] > 1.34); skin[3][m, 1] = .6 - .62 * np.clip((X[m, 1] + .30 * np.clip(X[m, 2] + .04, 0, 1) - 1.392) / .055, 0, 1)
+    X = skin[0]; m = (np.abs(X[:, 0]) < .085) & (X[:, 1] > 1.300); skin[3][m, 1] = np.clip(.16 - 6 * (X[m, 1] + .30 * np.clip(X[m, 2] + .04, 0, 1) - 1.434), 0, .9)
     # 肩膀单独一块：袖子盖着的时候不画，免得从衣服里顶出来
     T_ = M['skin'][2]; X_, N_s, _ = M['skin']; shoulders = flesh((X_, N_s, T_[(up_)[T_].all(1)]), w_skin(X_), tank(ab(X_)) < -.003, near_)
+    q = reach(skin[0])[skin[2]].all(1)
+    def some(p, T): k = np.unique(T); to = np.zeros(len(p[0]), int); to[k] = np.arange(len(k)); return (p[0][k], p[1][k], to[T], *(x[k] for x in p[3:]))
+    arms, skin = some(skin, skin[2][q]), some(skin, skin[2][~q])
     X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); q = sm((.178 - np.abs(HP[0] + (X[:, 0] - HP[0]) / HS)) / .02)[:, None] * .92; N = nz(N * (1 - q) + nz(grad(big(skull), X, .008)) * q); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
     hd = (X, N, T, P, np.full(len(X), .95), W); t2 = time.time()
-    top_ = dict(base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
-    print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')
+    top_ = dict(skirt=dict(ends=[skirt_at(k, 2).round(5).tolist() for k in range(SK_N)], radius=[0, .010, .012], speed=15, damp=.42, air=1.5), base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
+    print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, arms=arms, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')
 
 
 if __name__ == '__main__': body()

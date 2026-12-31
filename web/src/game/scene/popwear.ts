@@ -64,7 +64,7 @@ export class Closet {
     const lite = [this.few ?? this.shoes, ...pieces.map((p) => p.lite.get('wear') ?? p.parts.get('wear')!)];
     const wear = join(full, full.map((g) => g.index));
     // 露在外面的皮肤：下装带着腿，没袖子的上衣再加肩膀
-    const bare = [/^(tank|vest)/.test(key) ? this.shoulders : undefined, pieces[1].parts.get('legs')].filter((g) => g !== undefined);
+    const bare = [/^(tank|vest|slouch|armlet)/.test(key) ? this.shoulders : undefined, pieces[1].parts.get('legs')].filter((g) => g !== undefined);
     const few = [bare.includes(this.shoulders!) ? this.shoulders : undefined, pieces[1].lite.get('legs') ?? pieces[1].parts.get('legs')].filter((g) => g !== undefined);
     const legs = bare.length ? join(bare, bare.map((g) => g.index)) : null;
     const out = { wear, wearLite: sharing(wear, join(full, lite.map((g) => g.index)).index!), legs, legsLite: legs && sharing(legs, join(bare, few.map((g) => g.index)).index!) };

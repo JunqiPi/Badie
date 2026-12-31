@@ -96,6 +96,7 @@ namespace Badie.Scene
                 if (k.part == "head" || pop && k.part == "hair") m.SetTexture("_Face", facePaper);
                 if (k.part is "shirt" or "wear") m.SetTexture("_Plate", platePaper);
                 m.SetShaderPassEnabled("Ink", k.ink);
+                m.SetShaderPassEnabled("Rim", k.ink);
                 m.SetShaderPassEnabled("Cast", k.cast);
                 made[k.part] = m;
                 own.Add(m);
@@ -324,6 +325,7 @@ namespace Badie.Scene
             for (var i = 0; i < Figure.Count; i++) bones[i].SetLocalPositionAndRotation(World.Of(f.Pos[i]), World.Of(f.Rot[i]));
             var twists = f.Skeleton.Twists;
             for (var i = 0; i < twists.Length; i++) bones[Figure.Count + i].SetLocalPositionAndRotation(World.Of(f.Pos[twists[i].At]), World.Of(f.TwistRot[i]));
+            if (f.Skirt is { On: true } skirt) for (var i = 0; i < skirt.Pos.Length; i++) bones[f.Skeleton.HemFirst + i].SetLocalPositionAndRotation(World.Of(skirt.Pos[i]), World.Of(skirt.Rot[i]));
             crown.SetLocalPositionAndRotation(World.Of(f.Crown(f.Skeleton.Own[Bone.Head])), bones[Bone.Head].localRotation);
             var used = 0;
             foreach (var l in f.Hair.Worn) for (var i = 1; i < l.Pos.Length; i++) strands[used++].SetLocalPositionAndRotation(World.Of(l.Pos[i]), World.Of(l.Rot[i]));

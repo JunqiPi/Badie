@@ -1,5 +1,5 @@
 // 潮玩人物的衣橱和体型。
-// 衣橱：上衣一件、下装一件，用到才读，和鞋子拼成一块（画一次）。
+// 衣橱：上衣一件、下装一件、腿上一件，用到才读，和鞋子拼成一块（画一次）。
 // 体型：不用数据文件。每根骨头挪到哪、变粗多少直接算，模型上的点按自己跟哪几根骨头走来变。
 //
 // 对应网页版的 popwear.ts
@@ -16,19 +16,21 @@ namespace Badie.Motion
         readonly Func<string, Model> file;
         readonly Dictionary<string, Part[]> made = new Dictionary<string, Part[]>();
 
-        /// <summary>file：按名字（top-…、bottom-…）拿一件衣服</summary>
+        /// <summary>file：按名字（top-…、bottom-…、legs-…）拿一件衣服</summary>
         public Closet(Model body, Func<string, Model> file) => (this.body, this.file) = (body, file);
 
         /// <summary>穿上这一身以后身上有哪几块：皮肤、头、衣服鞋子，有露出来的腿和肩膀就再加一块（用皮肤的颜色）</summary>
         public Part[] Get(Look look)
         {
-            string top = look.Top ?? "zip", bottom = look.Bottom ?? "wide", key = top + "/" + bottom;
+            string top = look.Top ?? "zip", bottom = FeaturesRules.Cut(look.Bottom ?? "wide"), legs = FeaturesRules.LegsOf(look), key = top + "/" + bottom + "/" + legs;
             if (made.TryGetValue(key, out var parts)) return parts;
-            Model a = file("top-" + top), b = file("bottom-" + bottom);
-            var list = new List<Part> { body["skin"], body["head"], Join("wear", body["wear"], a["wear"], b["wear"]) };
-            // 没袖子的上衣露肩膀；下装自己带着露出来的那截腿
-            var shoulders = top is "tank" or "vest" ? body["shoulders"] : null;
-            if (shoulders != null || b["legs"] != null) list.Add(Join("legs", shoulders, b["legs"]));
+            Model a = file("top-" + top), b = file("bottom-" + bottom), c = legs == null ? null : file("legs-" + legs);
+            var list = new List<Part> { body["skin"], body["head"], Join("wear", body["wear"], a["wear"], b["wear"], c?["wear"]) };
+            // 没袖子的上衣露肩膀；下装带着短上衣底下露出来的腰，腿上那件带着露出来的腿
+            var shoulders = top is "tank" or "vest" or "slouch" or "armlet" ? body["shoulders"] : null;
+            // 长袖里面的手臂不画：袖子比小臂只大一点，弯起来会从里面顶出来
+            var arms = top is "bomber" or "shell" or "slouch" or "puffer" or "jacket" ? null : body["arms"];
+            if (shoulders != null || arms != null || b["legs"] != null || c?["legs"] != null) list.Add(Join("legs", shoulders, arms, b["legs"], c?["legs"]));
             return made[key] = list.ToArray();
         }
 
@@ -94,6 +96,8 @@ namespace Badie.Motion
 
         /// <summary>鞋比做好的大多少</summary>
         const double Shoe = 1.28;
+        /// <summary>脖子缩短多少（米）</summary>
+        const double Short = 0.030;
         /// <summary>手臂的皮肤离骨头多远（米）</summary>
         const double Skin = 0.044;
 
@@ -118,6 +122,9 @@ namespace Badie.Motion
             var trunk = 1 - 0.06 * legs;
             var up = (leg - 1) * (at[Bone.LeftLeg].Y - at[Bone.LeftFoot].Y);
             foreach (var i in spine) now[i] = new V3(at[i].X, at[Bone.Hips].Y + up + (at[i].Y - at[Bone.Hips].Y) * trunk, at[i].Z);
+            // 脖子短一截：头大身子小，脖子一长就显得头是插在上面的
+            now[Bone.Neck2] -= new V3(0, Short / 2, 0);
+            now[Bone.Head] -= new V3(0, Short, 0);
             var wide = 0.010 + 0.05 * shoulders + 0.018 * big + 0.012 * fat;
             var hipWide = 0.014 * hips + 0.012 * fat;
             for (var side = 0; side < 2; side++)
@@ -183,12 +190,28 @@ namespace Badie.Motion
             double belly = Of(Bone.Spine1).Thick - 1, upper = Of(Bone.RightArm).Thick - 1;
             (into.Thick[0], into.Thick[1], into.Thick[2]) = (0.12 * belly, 0.1 * belly, 0.1 * belly);
             (into.Thick[3], into.Thick[4], into.Thick[5]) = (0.07 * (Of(Bone.RightLeg).Thick - 1), 0.05 * (Of(Bone.RightShin).Thick - 1), 0.04 * upper);
+            // 裙子跟着胯放大
+            if (bones.Hem.Length > 0)
+            {
+                var n = bones.Hem.Length;
+                into.Hem ??= new V3[n * 3];
+                for (var i = 0; i < n * 3; i++) into.Hem[i] = Carry(Bone.Hips, i % 3 == 2 ? bones.Hem[i / 3] : at[bones.HemFirst + i / 3 * 2 + i % 3]);
+                into.Thigh = 0.070 * Of(Bone.RightLeg).Thick;
+            }
             double face = Unit(shape.Face), jaw = Unit(shape.Jaw), chin = Unit(shape.Chin);
             foreach (var p in into.Parts)
             {
                 if (p.Part.Name == "head") Head(p, into.Skull, face, jaw, chin);
                 else Carve(p);
             }
+        }
+
+        /// <summary>站姿时长在骨头 bone 上的一个点，换了身材以后在哪</summary>
+        V3 Carry(int bone, in V3 p)
+        {
+            ref readonly var q = ref way[bone];
+            var d = p - q.From;
+            return q.To + d * q.Thick + q.Axis * (V3.Dot(d, q.Axis) * (q.Long - q.Thick));
         }
 
         static void Head(Fitted p, in Skull skull, double face, double jaw, double chin)

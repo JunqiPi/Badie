@@ -125,7 +125,7 @@ namespace Badie.Rules
                 case "shorts": return look.Shorts;
                 case "pad": return look.Pad ?? (string.IsNullOrEmpty(look.Trim) ? Plum : look.Trim);
                 case "stripe": return look.Stripe ?? accent;
-                case "hose": return look.Hose ?? (look.Bottom != "skirt" ? "#fee3d0" : string.IsNullOrEmpty(look.Trim) ? Plum : look.Trim);
+                case "hose": return look.Hose ?? (look.Legs == null && look.Bottom == "skirt" && !string.IsNullOrEmpty(look.Trim) ? look.Trim : FeaturesRules.Tight(FeaturesRules.LegsOf(look)) ? Plum : "#fee3d0");
                 case "sole": return "#fee3d0";
                 case "sock": return Apart(look, true);
                 case "upper": return look.Shoes;
