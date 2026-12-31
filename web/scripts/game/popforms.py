@@ -39,10 +39,10 @@ class Blade:
 
 
 class Mass:
-    """几片刃（和头皮层 cap）融成一整块。k 融得多开（米）；big 法线照多圆的大形算、占几成；goal 留多少三角形；line 外轮廓的墨；gap 发缝半宽（毫米）；cuts 挖掉的形状；lines 另外指定几条发缝"""
+    """几片刃（和头皮层 cap）融成一整块。k 融得多开（米）；big 法线照多圆的大形算、占几成；goal 留多少三角形；line 外轮廓的墨；gap 发缝半宽（毫米）；cuts 挖掉的形状；lines 另外指定几条发缝；dry 夹缝深处不勾墨（尖刺的根挤在一起，墨线会从谷底冒出碎点）"""
     chains = True
-    def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26, lines=()):
-        s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft; s.lines = lines
+    def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26, lines=(), dry=False):
+        s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft; s.lines = lines; s.dry = dry
         s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm6', *([np.round(np.concatenate(lines), 4).tolist()] if len(lines) else []))).encode()).hexdigest()[:12]
     def mixed(s, P, k):
         d = None if s.cap is None else s.cap(P)
