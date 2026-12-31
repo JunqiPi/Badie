@@ -462,6 +462,12 @@ namespace Badie.Rules
             f.Brows = Of(random, 2);
             f.Mouth = CalmMouths[Of(random, CalmMouths.Length)];
             f.Extra = CalmExtras[Of(random, CalmExtras.Length)];
+            // 额头不光着：没刘海、往后梳的换成有刘海的，配不上的后发一起换掉。莫西干自己前面就垂着几缕
+            if (Fronts[f.Front] is "none" or "slick" && Backs[f.Back] != "mohawk")
+            {
+                f.Front = 1 + Of(random, Array.IndexOf(Fronts, "slick") - 1);
+                if (Fits(Backs[f.Back]) != null) f.Back = Array.IndexOf(Backs, "short");
+            }
             return f;
         }
 
