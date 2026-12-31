@@ -35,6 +35,11 @@ interface Move {
   hop?: [number, number];
   /** 发球：拿球的手离击球点多远（米） */
   hand?: number;
+  /** 头顶球：人到位、拍子举好、两脚踩稳的那一刻；身子还动得多厉害、手举得够不够（越小越像在等球，9 = 不是头顶球） */
+  hold?: number;
+  loose?: number;
+  /** 发球：收完拍到下次起跳，拍子举着多久（秒） */
+  wave?: number;
 }
 
 /** 没有球打的时候的真人动作：wait 等对方发球，serve 自己准备发球，after 一分结束后走开 */
@@ -193,6 +198,8 @@ interface Cue {
   go: [number, number];
   /** 这一段里身子几乎没动的时间占几成 */
   still: number;
+  /** 从这里到这一段结束，拍子举着多久（秒） */
+  wave: number;
   /** 姿势：骨盆高、朝向、速度，两只脚踝和握拍手离骨盆多远 */
   f: Float32Array;
 }
@@ -200,14 +207,47 @@ const asHome = (c: Cue): Move => ({ s: c.m.s, g: 'home', k: c.m.k, t: [c.t, c.t,
 
 const yawOf = (q: THREE.Quaternion) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 const cueBook = new WeakMap<MoveLibrary, Cue[]>();
+/** 头顶球在哪一刻等：击球前 0.38 到 0.8 秒里，身子最慢、脚踩得最稳、拍子已经举起来的那一刻 */
+function poise(lib: MoveLibrary, a: Athlete, pose: Pose, m: Move) {
+  m.hold = m.t[1] - 0.4;
+  m.loose = 9;
+  if (m.h < 1.5 || m.k === 'dive' || m.g === 'serve') return;
+  const s = lib.streams[m.s];
+  const [ex, ez] = hipAt(s, m.t[1]);
+  const down = (side: 0 | 1, t: number) => s.plants[side].some((p) => t >= p[0] && t <= p[1]);
+  for (let k = 19; k <= 40; k++) {
+    const t = m.t[1] - k * 0.02;
+    if (t < m.t[0] + 0.2) break;
+    const [x0, z0] = hipAt(s, t - 0.04);
+    const [x1, z1] = hipAt(s, t + 0.04);
+    sample(s, t, pose);
+    pose.q.forEach((q, i) => a.rot[i].copy(q));
+    a.pos[0].copy(pose.hips);
+    a.chain(a.base);
+    const loose = Math.hypot(x1 - x0, z1 - z0) / 0.08 + Math.max(0, Math.hypot(ex - (x0 + x1) / 2, ez - (z0 + z1) / 2) - 0.2) * 3 + (down(0, t) ? 0 : 0.6) + (down(1, t) ? 0 : 0.6) + Math.max(0, a.pos[B.Chest].y + 0.05 - a.pos[B.RightHand].y) * 6;
+    if (loose >= m.loose) continue;
+    m.loose = loose;
+    m.hold = t;
+  }
+}
 /** 把每一段比赛里“打完到下次起跳”和“往网前跑”的脚步，按 0.05 秒切成起点。整个动作库只算一次 */
 function cuesOf(lib: MoveLibrary, a: Athlete): Cue[] {
   const known = cueBook.get(lib);
   if (known) return known;
   const out: Cue[] = [];
   const pose = new Pose();
+  // 这一刻拍子是不是举着：握拍的手高过胸口，或者拍头竖到下巴以上。真人打完回位从来不这样
+  const raised = (s: Stream, t: number) => {
+    sample(s, t, pose);
+    pose.q.forEach((q, i) => a.rot[i].copy(q));
+    a.pos[0].copy(pose.hips);
+    a.chain(a.base);
+    const [hand, chest] = [a.pos[B.RightHand].y, a.pos[B.Chest].y];
+    return hand > chest || hand + va.set(0, lib.reach, 0).applyQuaternion(qa.copy(a.rot[B.RightHand]).multiply(lib.racket)).y > chest + 0.3 ? 1 : 0;
+  };
   const add = (m: Move, from: number, end: number, hop: boolean, away = false) => {
     const s = lib.streams[m.s];
+    const high: number[] = [];
     sample(s, end, pose);
     const [ex, ez] = [pose.hips.x, pose.hips.z];
     // 从后往前数：到这一段结尾，有几成时间慢过每秒 0.45 米
@@ -217,7 +257,10 @@ function cuesOf(lib: MoveLibrary, a: Athlete): Cue[] {
       const [x, z] = [pose.hips.x, pose.hips.z];
       sample(s, t, pose);
       slow.push(Math.hypot(x - pose.hips.x, z - pose.hips.z) < 0.0225 ? 1 : 0);
+      high.push(raised(s, t));
     }
+    // 启动步那一截也不举
+    if (hop) for (let k = 0; k < 6; k++) high.push(raised(s, end + k * 0.05));
     let k0 = 0;
     for (let t = from; t < end - 0.16; t += 0.05, k0++) {
       sample(s, t + 0.02, pose);
@@ -232,10 +275,16 @@ function cuesOf(lib: MoveLibrary, a: Athlete): Cue[] {
       const f = new Float32Array(13);
       f.set([pose.hips.y, yawOf(pose.q[0]), (x1 - x0) / 0.04, (z1 - z0) / 0.04]);
       [B.RightFoot, B.LeftFoot, B.RightHand].forEach((b, k) => f.set([a.pos[b].x - a.pos[0].x, a.pos[b].y, a.pos[b].z - a.pos[0].z], 4 + k * 3));
-      out.push({ m, t, end, hop, away, still: slow.slice(k0).reduce((n, x) => n + x, 0) / Math.max(1, slow.length - k0), go: [ex - pose.hips.x, ez - pose.hips.z], f });
+      out.push({ m, t, end, hop, away, still: slow.slice(k0).reduce((n, x) => n + x, 0) / Math.max(1, slow.length - k0), wave: high.slice(k0).reduce((n, x) => n + x, 0) * 0.05, go: [ex - pose.hips.x, ez - pose.hips.z], f });
     }
   };
   for (const m of lib.moves) {
+    poise(lib, a, pose, m);
+    if (m.g === 'serve' && m.t[2] > 0) {
+      let up = 0;
+      for (let t = m.t[1] + 0.2; t < m.t[2]; t += 0.05) up += raised(lib.streams[m.s], t);
+      m.wave = up * 0.05;
+    }
     if (m.k === 'dive' || m.g === 'serve') continue;
     if (m.t[2] > 0) add(m, m.t[1] + 0.16, m.t[2] - HOP, true);
     // 从后场跑回来，和往网前跑是同一种步子：借上网的前半段，拍子还没伸出去
@@ -260,6 +309,11 @@ class Play {
   d2 = V();
   target = V();
   sweet = V();
+  /** 多挪的那段路到这一刻走完：高球是举好拍等球的时候，别的球是碰球的时候 */
+  set: number;
+  /** 举好拍等球那一刻，比碰球时少挪多少：等的地方离击球的地方最多 NEAR 这么远，不会等完了又跑一大步 */
+  private press = V();
+  private there = V();
   hit = false;
   /** 离得远，一直跑到对手快出手 */
   run = false;
@@ -276,7 +330,13 @@ class Play {
     this.stream = lib.streams[move.s];
     this.tau = this.from = tau;
     const [, tc, t1, end] = move.t;
-    this.way = this.travel(tau, tc);
+    this.set = (move.loose ?? 9) < 9 && move.hold! > tau + 0.05 ? move.hold! : tc;
+    if (this.set < tc) {
+      const [ax, az] = hipAt(this.stream, this.set);
+      const [bx, bz] = hipAt(this.stream, tc);
+      this.press.set(bx - ax, 0, bz - az).multiplyScalar(Math.max(0, 1 - NEAR / Math.max(0.01, Math.hypot(bx - ax, bz - az))));
+    }
+    this.way = this.travel(tau, this.set);
     this.back = this.travel(tc, t1 > 0 ? t1 : end);
     this.own = who(this.stream.id) === 3;
     const { plants } = this.stream;
@@ -307,9 +367,10 @@ class Play {
   shift(t: number, out: THREE.Vector3) {
     const tc = this.move.t[1];
     if (t <= tc) {
-      const u = clamp((t - this.from) / Math.max(0.01, tc - this.from));
+      const u = clamp((t - this.from) / Math.max(0.01, this.set - this.from));
+      if (t > this.set) return out.copy(this.d1).addScaledVector(this.press, 1 - smooth((t - this.set) / Math.max(0.01, tc - this.set)));
       // 鱼跃：匀着过去。全挤在脚离地的那一小截里，人就像闪过去的
-      return out.lerpVectors(this.d0, this.d1, this.move.k === 'dive' ? 0.2 * this.along(this.way, u) + 0.8 * u : this.along(this.way, u));
+      return out.lerpVectors(this.d0, this.there.copy(this.d1).add(this.press), this.move.k === 'dive' ? 0.2 * this.along(this.way, u) + 0.8 * u : this.along(this.way, u));
     }
     return out.lerpVectors(this.d1, this.d2, this.along(this.back, (t - tc) / Math.max(0.01, this.until - tc)));
   }
@@ -503,8 +564,31 @@ const BLEND = 0.26;
 const HOP = 0.3;
 /** 回位时挑脚下一直在动的：几乎不动的片段加多少价 */
 const STILL = 0.9;
+/** 去接球的脚步：一段真人动作至少要这么长（秒），短了每秒加多少价；刚用过的那段再用一遍加多少价——免得同一小截来回放，步子迈不开、人却在平移 */
+const WHOLE = 0.8;
+const CHOP = 6;
+const LOOP = 3;
+/** 离该回的地方这么近就算到了；到了还在动的片段加多少价；往回跑多快（米/秒） */
+const HOME = 0.5;
+const CALM = 1.5;
+const HOMING = 3.6;
 /** 跑动最慢放到几成速度：再慢就像在水里走 */
 const SLOW = 0.82;
+/** 高球：人到位、拍子举好了，多出来的时间都用在这一刻，放这么慢 */
+const CREEP = 0.12;
+/** 打完回位，拍子放在身前：举着拍子的脚步，每秒加多少价 */
+const WAVE = 10;
+/** 高球：举着拍等的地方，离击球的地方最多这么远（米） */
+const NEAR = 0.25;
+/** 跑到位以后，从“举好拍”之前这么久接上（秒） */
+const READY = 0.14;
+/** 高球：小跑多快（米/秒）；照自己的步子跑，快过这么多、一步迈成原来的几倍就嫌贵；等着的时候身子不稳，每秒多贵；先跑一段要赶得很，多贵；刚用过的片段多贵 */
+const JOG = 2.4;
+const TROT = 3.4;
+const WIDE = 1.3;
+const LOOSE = 0.2;
+const RUSH = 4;
+const AGAIN = 1.8;
 /** 玩家还没挥：停在击球前这么久的姿势（拍子已经架满） */
 const LOADED = 0.115;
 /** 上身探出去最快多快（米/秒） */
@@ -565,6 +649,21 @@ function toward(here: THREE.Vector3, x: number, z: number, rest: number) {
   // 离得远就不能干站着：再怎么也先走掉一截
   const k = Math.min(far > 0.7 ? 0.55 : 1, rest / Math.max(1e-6, far));
   return V(x + dx * k, 0, z + dz * k);
+}
+/** 借这一段从 a 到 b 的步子走 way 米：跑得最急的那一截有多快（米/秒）；一步要迈成原来的几倍 */
+function pacing(s: Stream, a: number, b: number, way: number): [number, number] {
+  const n = 20;
+  let [px, pz] = hipAt(s, a);
+  let [all, most, p1, p2, p3] = [0, 0, 0, 0, 0];
+  for (let i = 1; i <= n; i++) {
+    const [x, z] = hipAt(s, a + ((b - a) * i) / n);
+    const d = Math.hypot(x - px, z - pz);
+    [px, pz] = [x, z];
+    all += d;
+    most = Math.max(most, d + p1 + p2 + p3);
+    [p3, p2, p1] = [p2, p1, d];
+  }
+  return [((most / Math.max(0.01, all)) * way) / Math.max(0.01, ((b - a) * 4) / n), way / Math.max(0.35, all)];
 }
 const same = (a: Spot | null, b: Spot | null) => (a === null || b === null ? a === b : a.r === b.r && a.d === b.d);
 
@@ -776,7 +875,8 @@ export class Mover {
 
   // ———— 挑片段
 
-  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number, leap: boolean) {
+  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number, leap: boolean, glide: boolean) {
+    this.leading = false;
     let best: Move | null = null;
     let low = Infinity;
     for (const m of this.lib.moves) {
@@ -790,28 +890,43 @@ export class Mover {
       const gz = goal.z - m.at[2] - here.z;
       const tall = goal.y - m.h;
       // 够高了往下补容易，不够高往上补难。自己站着打的那几拍量过：高二十厘米以内拍面都够得到球，再高就差得远
-      let cost = kind + Math.abs(tall) * 2.4 + (m.jump > 0.05 ? Math.max(0, tall - 0.1) * 2 : own ? Math.max(0, tall - 0.2) * 10 : Math.max(0, tall - 0.1) * 6) + Math.max(0, tall - 0.55) * 8 + Math.hypot(gx - m.go[0], gz - m.go[1]) * 1.05;
-      // 挪到头也够不着的，不挑
+      let cost = kind + Math.abs(tall) * 2.4 + (m.jump > 0.05 ? Math.max(0, tall - 0.1) * 2 : own ? Math.max(0, tall - 0.2) * 10 : Math.max(0, tall - 0.1) * 6) + Math.max(0, tall - 0.55) * 8;
       const miss = Math.hypot(gx - m.go[0], gz - m.go[1]);
-      cost += Math.max(0, miss - most * (m.k === 'dive' ? FLY : 1)) * 5;
-      cost += Math.abs(Math.log(need / Math.max(0.25, have))) * 0.9;
-      // 片段短、要多挪的又远，就会像被拖着走：超过每秒一米就很贵
-      cost += Math.max(0, miss / Math.max(0.15, Math.min(have, need / SLOW)) - 1) * 0.9;
+      const loose = m.loose ?? 9;
+      // 一段放到底：要多挪多远（挪到头也够不着的，不挑）、时间合不合适。片段短、要多挪的又远，就会像被拖着走：超过每秒一米就很贵
+      let chase = miss * 1.05 + Math.max(0, miss - most * (m.k === 'dive' ? FLY : 1)) * 5 + Math.max(0, miss / Math.max(0.15, Math.min(have, need / SLOW)) - 1) * 0.9;
+      chase += loose < 9 && have > need ? (have - need) * loose * LOOSE : Math.abs(Math.log(need / Math.max(0.25, have))) * 0.9;
+      let ahead = false;
+      if (glide && loose < 9) {
+        // 高球：先借别人的脚步跑到球底下，再接这一段举着拍等。只看等得稳不稳，不看它自己跑了多远
+        const way = Math.hypot(gx, gz);
+        const time = have - (m.t[1] - m.hold! + READY);
+        if (time > 0.3) {
+          const walk = 0.45 + Math.max(0, time - way / JOG - 0.2) * loose * LOOSE + Math.max(0, way / time - 2.6) * RUSH;
+          // 自己的步子要跑得很赶、迈得很大才到得了，也算贵
+          const [quick, wide] = pacing(this.lib.streams[m.s], Math.max(m.t[0], m.t[1] - have * 1.32), m.hold!, way);
+          chase += Math.max(0, wide - WIDE) * 2 + Math.max(0, quick - Math.max(TROT, way / time)) * 0.6;
+          ahead = walk < chase;
+          if (ahead) chase = walk;
+        }
+      }
+      cost += chase;
       cost += Math.abs(m.pos[1] + m.go[1] + m.at[2] - goal.z) * 0.08;
       if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 1.6) * 0.25;
       // 挑启动步看得清的
       cost += 0.4 * (1 - Math.min(1, m.hop![0] / 0.14)) + 0.4 * (1 - Math.min(1, m.hop![1] / 0.16));
       if (hard && m.k === 'bhdrop') cost += 0.4;
       // 跳不跳是定好的：要跳就挑跳得明显的，不跳就挑脚下稳的
-      if (goal.y > 1.95) cost += leap ? Math.max(0, 0.3 - m.jump) * 6 : Math.max(0, m.jump - 0.1) * 4;
+      if (goal.y > 1.95) cost += leap ? Math.max(0, 0.25 - m.jump) * 6 : Math.max(0, m.jump - 0.1) * 4;
       // 进攻型和控制型的人，动作不一样
       cost += this.strange(m.s, 1);
       const used = this.recent.indexOf(m);
       // 自己的就那么几拍，轮着来，别老是同一拍
-      if (used >= 0) cost += own ? 1 - used * 0.1 : 0.55 - used * 0.06;
+      if (used >= 0) cost += own || loose < 9 ? AGAIN - used * AGAIN * 0.1 : 0.55 - used * 0.06;
       if (cost < low) {
         low = cost;
         best = m;
+        this.leading = ahead;
       }
     }
     if (best) {
@@ -894,7 +1009,7 @@ export class Mover {
   /** 正在演哪一段、放多快：检查动作时看 */
   get playing() {
     const p = this.play;
-    return p ? `${p.move.g}/${p.move.k} ×${p.rate.toFixed(1)} 换了${this.seamAt.toFixed(2)} 到${(p.tau - p.move.t[1]).toFixed(2)}/${(p.until - p.move.t[1]).toFixed(2)}` : '';
+    return p ? `${p.move.g}/${p.move.k}-${p.stream.id} ×${p.rate.toFixed(1)} 换了${this.seamAt.toFixed(2)} 到${(p.tau - p.move.t[1]).toFixed(2)}/${(p.until - p.move.t[1]).toFixed(2)}` : '';
   }
 
   /** 这一段比真人多拖了多快（米/秒）：跑去、回位。检查动作时看 */
@@ -970,7 +1085,9 @@ export class Mover {
     // 跑到一半决定起跳，也要重新挑
     const ball = match.hitAt + (f.leap ? 0.0005 : 0);
     if (!receiving || this.seen === ball) return;
-    if (this.lead.ball === ball && f.contact && !f.swing && match.since < this.lead.until) {
+    // 电脑一起跑就想好了怎么打，那不算在挥：离碰球还早，接着跑
+    const free = !f.swing || f.swing.t - match.since > LAST;
+    if (this.lead.ball === ball && f.contact && free && match.since < this.lead.until) {
       // 这一段走完了，还没到时候：再走一段
       if (this.play!.tau >= this.play!.until - 0.02 && this.lead.until - match.since > 0.14) this.walk(this.lead.to, this.lead.until - match.since, false);
       return;
@@ -990,14 +1107,34 @@ export class Mover {
     const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
     const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1) / SIZE;
-    const m = this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0);
+    const ready = fresh ? undefined : this.lead.move;
+    const m = ready ?? this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0, fresh && !!c && free);
+    const high = m.loose! < 9 && !!c;
+    this.lead.move = undefined;
     const [gx, gz] = [goal.x - m.at[0], goal.z - m.at[2]];
-    // 要跑一段的球，不放录像里站着没动的那个开头
-    const set = Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0];
+    // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
+    const set = ready ? m.hold! - READY : Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0];
     const need = m.t[1] - set;
     const spare = have - need / 0.9;
+    if (this.leading && free) {
+      // 高球：一口气跑到球底下，剩下的时间举着拍等
+      const [hx, hz] = hipAt(this.lib.streams[m.s], m.hold!);
+      const [tx, tz] = hipAt(this.lib.streams[m.s], m.t[1]);
+      const under = V(gx, 0, gz).sub(V(tx - hx, 0, tz - hz).clampLength(0, NEAR));
+      const way = vb.copy(under).sub(here).setY(0).length();
+      const tail = m.t[1] - m.hold! + READY;
+      // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步
+      if (have - tail > (fresh ? 0.3 : 0.6)) {
+        const run = clamp(way / JOG + 0.2, 0.3, have - tail);
+        if (this.walk(under, run, false)) {
+          this.seen = -1;
+          this.lead = { ball, until: match.since + run, to: under, move: m };
+          return;
+        }
+      }
+    }
     // 离得远：这一段自己走得太少，全靠拖就成了一步滑过去。先借真人跑动的步子赶一段，最后这点时间再接挥拍
-    if (fresh && c && !f.swing && m.k !== 'dive' && have > LAST + 0.3 && Math.hypot(gx - here.x - m.go[0], gz - here.z - m.go[1]) > DRAGGED * have) {
+    if (fresh && c && free && m.k !== 'dive' && have > LAST + 0.3 && Math.hypot(gx - here.x - m.go[0], gz - here.z - m.go[1]) > DRAGGED * have) {
       const s = this.lib.streams[m.s];
       const a = hipAt(s, Math.max(set, m.t[1] - LAST));
       const b = hipAt(s, m.t[1]);
@@ -1009,7 +1146,7 @@ export class Mover {
         return;
       }
     }
-    if (fresh && c && !f.swing && m.k !== 'dive' && spare > 0.26) {
+    if (fresh && c && free && m.k !== 'dive' && !high && spare > 0.26) {
       // 球飞得高：不慢放，先走过去一部分，剩下的留给挥拍那一拍自己走
       this.recent.shift();
       this.seen = -1;
@@ -1101,7 +1238,7 @@ export class Mover {
     const limbs = [B.RightFoot, B.LeftFoot, B.RightHand].map((b) => V(a.pos[b].x - a.pos[0].x, a.pos[b].y, a.pos[b].z - a.pos[0].z));
     // 真人打完是马上跑回去，不会匀着时间慢慢挪
     const distance = need.length();
-    const quick = home ? Math.min(T, Math.max(0.3, distance / 2.8)) : T;
+    const quick = home ? Math.min(T, Math.max(0.3, distance / HOMING)) : T;
     const fit = (go: [number, number], long: number, hop: boolean) => {
       const last = (hop || !home || run) && T - long < 0.2;
       const time = last ? T : long;
@@ -1109,7 +1246,7 @@ export class Mover {
       const part = Math.min(1, time / quick);
       const drag = Math.hypot(need.x * part - go[0], need.z * part - go[1]) / time;
       if ((!last && T - long < 0.14) || rate > 1.35) return Infinity;
-      return drag * 1.1 + Math.max(0, drag - 0.7) * 4 + Math.abs(Math.log(rate)) * 0.9 + (last ? 0 : 0.12 + Math.max(0, 0.45 - long) * 1.2);
+      return drag * 1.1 + Math.max(0, drag - 0.7) * 4 + Math.abs(Math.log(rate)) * 0.9 + (last ? (home && !run ? 0 : Math.max(0, Math.min(T, WHOLE) - long) * CHOP) : 0.12 + (home && !run ? Math.max(0, 0.45 - long) * 1.2 : Math.max(0, WHOLE - long) * CHOP));
     };
     let best: Cue | null = null;
     let low = Infinity;
@@ -1121,8 +1258,9 @@ export class Mover {
       const go: [number, number] = [ex - this.pose.hips.x, ez - this.pose.hips.z];
       const near = this.cues.find((c) => c.m === p.move && c.hop && c.t >= p.tau - 0.03);
       const still = near ? near.still : 0;
-      low = fit(go, p.until - HOP - p.tau, true) - 0.15 + still * STILL;
-      best = { m: p.move, t: p.tau, end: p.until - HOP, hop: true, away: false, still, go, f: new Float32Array(0) };
+      const wave = near ? near.wave : p.move.g === 'serve' ? p.move.wave! : 0;
+      low = fit(go, p.until - HOP - p.tau, true) - 0.15 + (distance > HOME ? still * STILL : (1 - still) * CALM) + wave * WAVE;
+      best = { m: p.move, t: p.tau, end: p.until - HOP, hop: true, away: false, still, wave, go, f: new Float32Array(0) };
     }
     for (const c of this.cues) {
       // 跑出去接球的那几步，只有要赶远路时才借
@@ -1134,9 +1272,11 @@ export class Mover {
       const turn = Math.abs(Math.atan2(Math.sin(q[1] - yaw), Math.cos(q[1] - yaw)));
       cost += Math.abs(q[0] - hy) * 1.4 + turn * 0.6 + Math.hypot(q[2] - vx, q[3] - vz) * 0.24;
       for (let k = 0; k < 3; k++) cost += Math.hypot(q[4 + k * 3] - limbs[k].x, (q[5 + k * 3] - limbs[k].y) * 1.3, q[6 + k * 3] - limbs[k].z) * (k < 2 ? 0.9 : 0.35);
-      if (home) cost += c.still * STILL;
+      // 离得远挑脚下一直在动的；已经到了就站稳等着，不加小碎步
+      if (home) cost += distance > HOME ? c.still * STILL : (1 - c.still) * CALM;
+      cost += c.wave * WAVE;
       const used = this.stepped.indexOf(c.m);
-      if (used >= 0) cost += 0.5 - used * 0.08;
+      if (used >= 0) cost += home ? 0.5 - used * 0.08 : LOOP - used * 0.2 * LOOP;
       cost += this.strange(c.m.s, 0.3);
       if (cost < low) {
         low = cost;
@@ -1176,7 +1316,9 @@ export class Mover {
   }
   private stepped: Move[] = [];
   /** 去接高球：时间比一拍动作长，先用真人的脚步走一段，到 until（这一球飞了多久）再接挥拍那一拍 */
-  private lead = { ball: -1, until: 0, to: V() };
+  private lead: { ball: number; until: number; to: THREE.Vector3; move?: Move } = { ball: -1, until: 0, to: V() };
+  /** 刚挑的这一拍要不要先跑一段 */
+  private leading = false;
 
   private stroll() {
     const here = this.shown[0].hips;
@@ -1267,7 +1409,15 @@ export class Mover {
       const rest = tc - p.tau;
       // 动作还停在上一格：要走的时间是“剩下的”再加这一格，不然越近算得越快，最后一格会猛冲
       let k = rest / (Math.max(0, at - match.since) + dt);
-      if (left > 0.4 && rest > 0.36) k = clamp((rest - 0.34) / (left + dt - 0.34), SLOW, 1.7);
+      if (left > 0.4 && rest > 0.36) {
+        k = clamp((rest - 0.34) / (left + dt - 0.34), SLOW, 1.7);
+        // 高球：照真人的速度跑到位，多出来的时间举着拍等，到点了再原速打
+        if ((p.move.loose ?? 9) < 9 && k < 1) {
+          const spare = left + dt - rest;
+          const way = p.move.hold! - 0.06 - p.tau;
+          k = way > 0 ? clamp(way / (way + spare * 0.4), SLOW, 1) : 1 - (1 - CREEP) * smooth(spare / 0.16);
+        }
+      }
       if (sw && !match.demo && f.side === 1) k = clamp(k, 0.3, 5);
       p.rate += (k - p.rate) * (sw ? 1 : Math.min(1, dt * Math.max(14, 5 / left)));
       let next = p.tau + p.rate * dt;
@@ -1307,6 +1457,11 @@ export class Mover {
       // 玩家改了站位：收完拍就掉头往那边去，不等这一段走完。不然人往一边走，规则里的他早到另一边了
       if (p.tau > tc + (p.move.g === 'home' ? 0 : 0.2) && this.routed === p && !same(f.wish, this.wish) && feet) free = true;
       const time = left ?? (match.flight ? match.flight.end - match.since : 0);
+      // 已经回到位了：站稳等着，不再一段接一段地倒小碎步。手上这一段不带启动步的，等对手快出手了再接一段带的
+      if (free && p.move.g === 'home' && same(f.wish, this.wish) && !(p.move.t[2] > 0 ? false : left !== null && time < HOP + 0.4)) {
+        const b = match.bound(f, time);
+        if (this.spot(b.r, b.d, V()).sub(this.shown[0].hips).setY(0).length() < HOME) free = false;
+      }
       if (free && time > BRAKE + 0.12) {
         this.recover(match, f, time);
         if (this.play !== p) return this.pace(dt, match, f);

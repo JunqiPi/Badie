@@ -17,6 +17,10 @@ namespace Badie.Motion
         /// <summary>片段的场地位置 → 现在的场地位置：开始、击球、回位三处的差</summary>
         public V3 D0, D1, D2;
         public V3 Target, Sweet;
+        /// <summary>多挪的那段路到这一刻走完：高球是举好拍等球的时候，别的球是碰球的时候</summary>
+        public double Set;
+        /// <summary>举好拍等球那一刻，比碰球时少挪多少：等的地方离击球的地方最多 Step0 这么远，不会等完了又跑一大步</summary>
+        V3 press;
         /// <summary>球打出去了</summary>
         public bool Hit;
         /// <summary>离得远，一直跑到对手快出手</summary>
@@ -29,10 +33,12 @@ namespace Badie.Motion
         bool own;
 
         const int Parts = 24;
+        /// <summary>高球：举着拍等的地方，离击球的地方最多这么远（米）</summary>
+        internal const double Step0 = 0.25;
         /// <summary>片段里走了多少路，用来分摊误差：走得快的时候多分</summary>
         readonly double[] way = new double[Parts + 1], back = new double[Parts + 1];
         /// <summary>等待、走开、回位临时拼的那一拍</summary>
-        readonly Move draft = new Move();
+        readonly Move draft = new Move { Loose = 9 };
 
         public void Begin(int id, MoveLibrary lib, Move move, double tau)
         {
@@ -46,7 +52,16 @@ namespace Badie.Motion
             Serving = move.Kind == "serve";
             own = Clip.Who == 3;
             Land = own ? Landing(move.T1) : 0.3;
-            Travel(tau, move.T1, way);
+            Set = move.Loose < 9 && move.Hold > tau + 0.05 ? move.Hold : move.T1;
+            press = default;
+            if (Set < move.T1)
+            {
+                Clip.Walk(Set, out var ax, out var az);
+                Clip.Walk(move.T1, out var bx, out var bz);
+                var go = Hypot(bx - ax, bz - az);
+                press = new V3(bx - ax, 0, bz - az) * Max(0, 1 - Step0 / Max(0.01, go));
+            }
+            Travel(tau, Set, way);
             Travel(move.T1, move.T2 > 0 ? move.T2 : move.T3, back);
         }
 
@@ -149,9 +164,10 @@ namespace Badie.Motion
             var tc = Move.T1;
             if (t <= tc)
             {
-                var u = Clamp01((t - From) / Max(0.01, tc - From));
+                var u = Clamp01((t - From) / Max(0.01, Set - From));
                 // 鱼跃：匀着过去。全挤在脚离地的那一小截里，人就像闪过去的
-                return V3.Lerp(D0, D1, Move.Dive ? 0.2 * Along(way, u) + 0.8 * u : Along(way, u));
+                if (t > Set) return D1 + press * (1 - Smooth((t - Set) / Max(0.01, tc - Set)));
+                return V3.Lerp(D0, D1 + press, Move.Dive ? 0.2 * Along(way, u) + 0.8 * u : Along(way, u));
             }
             return V3.Lerp(D1, D2, Along(back, (t - tc) / Max(0.01, Until - tc)));
         }

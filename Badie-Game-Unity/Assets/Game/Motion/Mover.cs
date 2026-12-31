@@ -42,8 +42,18 @@ namespace Badie.Motion
         const double Hop = MoveLibrary.HopTime;
         /// <summary>回位时挑脚下一直在动的：几乎不动的片段加多少价</summary>
         const double StillCost = 0.9;
+        /// <summary>去接球的脚步：一段真人动作至少要这么长（秒），短了每秒加多少价；刚用过的那段再用一遍加多少价——免得同一小截来回放，步子迈不开、人却在平移</summary>
+        const double Whole = 0.8, Chop = 6, Loop = 3;
+        /// <summary>离该回的地方这么近就算到了</summary>
+        const double Home = 0.5;
+        /// <summary>回到位了还在动的片段加多少价；往回跑多快（米/秒）</summary>
+        const double Calm = 1.5, Homing = 3.6;
         /// <summary>跑动最慢放到几成速度：再慢就像在水里走</summary>
         const double Slow = 0.82;
+        /// <summary>高球：人到位、拍子举好了，多出来的时间都用在这一刻，放这么慢</summary>
+        const double Creep = 0.12;
+        /// <summary>打完回位，拍子放在身前：举着拍子的脚步，每秒加多少价</summary>
+        const double WaveCost = 10;
         /// <summary>玩家还没挥：停在击球前这么久的姿势（拍子已经架满）</summary>
         const double Loaded = 0.115;
         /// <summary>身子最快多快（米/秒）、起动刹车最猛多猛（米/秒²）：动作库里的真人最快 5.5、最猛 40，再留一点余地</summary>
@@ -260,6 +270,13 @@ namespace Badie.Motion
         /// <summary>去接高球：时间比一拍动作长，先用真人的脚步走一段，到 Until（这一球飞了多久）再接挥拍那一拍</summary>
         double leadBall = -1, leadUntil;
         V3 leadTo;
+        Move leadMove;
+        /// <summary>刚挑的这一拍要不要先跑一段</summary>
+        bool leading;
+        /// <summary>跑到位以后，从“举好拍”之前这么久接上（秒）</summary>
+        const double Ready0 = 0.14;
+        /// <summary>高球：小跑多快（米/秒）；照自己的步子跑，快过这么多、一步迈成原来的几倍就嫌贵；等着的时候身子不稳，每秒多贵；先跑一段要赶得很，多贵；刚用过的片段多贵</summary>
+        const double Jog = 2.4, Trot = 3.4, Wide = 1.3, LooseCost = 0.2, Rush = 4, Again = 1.8;
         /// <summary>能用的等待动作，挑的时候临时用</summary>
         readonly Rest[] pool, longer, owns;
 
@@ -446,8 +463,9 @@ namespace Badie.Motion
 
         // ———— 挑片段
 
-        Move Choose(in V3 goal, double[] want, double have, in V3 here, double after, bool hard, double most, bool leap)
+        Move Choose(in V3 goal, double[] want, double have, in V3 here, double after, bool hard, double most, bool leap, bool glide)
         {
+            leading = false;
             Move best = null;
             var low = double.PositiveInfinity;
             foreach (var m in lib.Moves)
@@ -468,28 +486,45 @@ namespace Badie.Motion
                 var miss = Hypot(gx - m.GoX, gz - m.GoZ);
                 // 够高了往下补容易，不够高往上补难。自己站着打的那几拍量过：高二十厘米以内拍面都够得到球，再高就差得远
                 var lift = m.Jump > 0.05 ? Max(0, tall - 0.1) * 2 : own ? Max(0, tall - 0.2) * 10 : Max(0, tall - 0.1) * 6;
-                var cost = kind + Abs(tall) * 2.4 + lift + Max(0, tall - 0.55) * 8 + miss * 1.05;
-                // 挪到头也够不着的，不挑
-                cost += Max(0, miss - most * (m.Dive ? Fly : 1)) * 5;
-                cost += Abs(Log(need / Max(0.25, have))) * 0.9;
-                // 片段短、要多挪的又远，就会像被拖着走：超过每秒一米就很贵
-                cost += Max(0, miss / Max(0.15, Min(have, need / Slow)) - 1) * 0.9;
+                var cost = kind + Abs(tall) * 2.4 + lift + Max(0, tall - 0.55) * 8;
+                // 一段放到底：要多挪多远（挪到头也够不着的，不挑）、时间合不合适。片段短、要多挪的又远，就会像被拖着走：超过每秒一米就很贵
+                var chase = miss * 1.05 + Max(0, miss - most * (m.Dive ? Fly : 1)) * 5 + Max(0, miss / Max(0.15, Min(have, need / Slow)) - 1) * 0.9;
+                chase += m.Loose < 9 && have > need ? (have - need) * m.Loose * LooseCost : Abs(Log(need / Max(0.25, have))) * 0.9;
+                var ahead = false;
+                if (glide && m.Loose < 9)
+                {
+                    // 高球：先借别人的脚步跑到球底下，再接这一段举着拍等。只看等得稳不稳，不看它自己跑了多远
+                    var tail = m.T1 - m.Hold + Ready0;
+                    var way = Hypot(gx, gz);
+                    var time = have - tail;
+                    if (time > 0.3)
+                    {
+                        var walk = 0.45 + Max(0, time - way / Jog - 0.2) * m.Loose * LooseCost + Max(0, way / time - 2.6) * Rush;
+                        // 自己的步子要跑得很赶、迈得很大才到得了，也算贵
+                        var pace = Pacing(lib.Clips[m.S], Max(m.T0, m.T1 - have * 1.32), m.Hold, way, out var wide);
+                        chase += Max(0, wide - Wide) * 2 + Max(0, pace - Max(Trot, way / time)) * 0.6;
+                        ahead = walk < chase;
+                        if (ahead) chase = walk;
+                    }
+                }
+                cost += chase;
                 cost += Abs(m.PosZ + m.GoZ + m.At.Z - goal.Z) * 0.08;
                 if (after > 0) cost += (m.T2 > 0 ? Abs(Log((m.T2 - m.T1) / after)) : 1.6) * 0.25;
                 // 挑启动步看得清的
                 cost += 0.4 * (1 - Min(1, m.Hop / 0.14)) + 0.4 * (1 - Min(1, m.NextHop / 0.16));
                 if (hard && m.Flick) cost += 0.4;
                 // 跳不跳是定好的：要跳就挑跳得明显的，不跳就挑脚下稳的
-                if (goal.Y > 1.95) cost += leap ? Max(0, 0.3 - m.Jump) * 6 : Max(0, m.Jump - 0.1) * 4;
+                if (goal.Y > 1.95) cost += leap ? Max(0, 0.25 - m.Jump) * 6 : Max(0, m.Jump - 0.1) * 4;
                 // 进攻型和控制型的人，动作不一样
                 cost += Strange(m.S, 1);
                 var used = recent.Find(m);
                 // 自己的就那么几拍，轮着来，别老是同一拍
-                if (used >= 0) cost += own ? 1 - used * 0.1 : 0.55 - used * 0.06;
+                if (used >= 0) cost += own || m.Loose < 9 ? Again - used * Again * 0.1 : 0.55 - used * 0.06;
                 if (cost < low)
                 {
                     low = cost;
                     best = m;
+                    leading = ahead;
                 }
             }
             if (best != null) recent.Add(best);
@@ -568,7 +603,7 @@ namespace Badie.Motion
         }
 
         /// <summary>正在演哪一段、放多快：检查动作时看</summary>
-        public string Playing => play == null ? "" : $"{play.Move.Group}/{play.Move.Kind} ×{play.Rate:F1} 换了{seamAt:F2} 到{play.Tau - play.Move.T1:F2}/{play.Until - play.Move.T1:F2}";
+        public string Playing => play == null ? "" : $"{play.Move.Group}/{play.Move.Kind}-{play.Clip.Id} ×{play.Rate:F1} 换了{seamAt:F2} 到{play.Tau - play.Move.T1:F2}/{play.Until - play.Move.T1:F2}";
 
         /// <summary>这一段比真人多拖了多快（米/秒）：跑去、回位。没在打球是 false。检查动作时看</summary>
         public bool Drag(out int clip, out double go, out double back)
@@ -607,7 +642,9 @@ namespace Badie.Motion
             var ball = match.HitAt + (f.Leap != 0 ? 0.0005 : 0);
             if (!receiving || seen == ball) return;
             var here = now.Hips;
-            if (leadBall == ball && f.Contact != null && f.Swing == null && match.Since < leadUntil)
+            // 电脑一起跑就想好了怎么打，那不算在挥：离碰球还早，接着跑
+            var free = f.Swing == null || f.Swing.Value.T - match.Since > Last;
+            if (leadBall == ball && f.Contact != null && free && match.Since < leadUntil)
             {
                 // 这一段走完了，还没到时候：再走一段
                 if (play.Tau >= play.Until - 0.02 && leadUntil - match.Since > 0.14) Walk(leadTo, leadUntil - match.Since, false);
@@ -630,13 +667,38 @@ namespace Badie.Motion
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
             var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1) / Rules.Style.Size;
-            var m = Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0);
-            // 要跑一段的球，不放录像里站着没动的那个开头
-            var set0 = Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0;
+            var m = first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free) : leadMove;
+            var high = m.Loose < 9 && able;
+            // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
+            var set0 = !first && leadMove != null ? m.Hold - Ready0 : Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0;
+            leadMove = null;
             var need = m.T1 - set0;
             var spare = have - need / 0.9;
             // 离得远：这一段自己走得太少，全靠拖就成了一步滑过去。先借真人跑动的步子赶一段，最后这点时间再接挥拍
-            if (first && able && f.Swing == null && !m.Dive && have > Last + 0.3)
+            if (leading && free)
+            {
+                // 高球：一口气跑到球底下，剩下的时间举着拍等
+                lib.Clips[m.S].Walk(m.Hold, out var hx, out var hz);
+                lib.Clips[m.S].Walk(m.T1, out var tx, out var tz);
+                var under = new V3(goal.X - m.At.X, 0, goal.Z - m.At.Z) - new V3(tx - hx, 0, tz - hz).ClampLength(0, Play.Step0);
+                var way = (under - here).Flat().Length;
+                var tail = m.T1 - m.Hold + Ready0;
+                // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步
+                if (have - tail > (first ? 0.3 : 0.6))
+                {
+                    var run = Clamp(way / Jog + 0.2, 0.3, have - tail);
+                    if (Walk(under, run, false))
+                    {
+                        leadMove = m;
+                        seen = -1;
+                        leadBall = ball;
+                        leadUntil = match.Since + run;
+                        leadTo = under;
+                        return;
+                    }
+                }
+            }
+            if (first && able && free && !m.Dive && have > Last + 0.3)
             {
                 double gx = goal.X - m.At.X - here.X, gz = goal.Z - m.At.Z - here.Z;
                 if (Hypot(gx - m.GoX, gz - m.GoZ) > Dragged * have)
@@ -657,7 +719,7 @@ namespace Badie.Motion
                     }
                 }
             }
-            if (first && able && f.Swing == null && !m.Dive && spare > 0.26)
+            if (first && able && free && !m.Dive && !high && spare > 0.26)
             {
                 // 球飞得高：不慢放，先走过去一部分，剩下的留给挥拍那一拍自己走
                 recent.Drop();
@@ -684,6 +746,26 @@ namespace Badie.Motion
             q.D2 = q.D1;
             // 刚从地上爬起来：接得慢一点
             Cut(q, here.Y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : Blend);
+        }
+
+        /// <summary>借这一段从 a 到 b 的步子走 way 米：跑得最急的那一截有多快（米/秒）；wide = 一步要迈成原来的几倍</summary>
+        static double Pacing(Clip clip, double a, double b, double way, out double wide)
+        {
+            const int n = 20;
+            clip.Walk(a, out var px, out var pz);
+            double all = 0, most = 0;
+            double p1 = 0, p2 = 0, p3 = 0;
+            for (var i = 1; i <= n; i++)
+            {
+                clip.Walk(a + (b - a) * i / n, out var x, out var z);
+                var d = Hypot(x - px, z - pz);
+                (px, pz) = (x, z);
+                all += d;
+                most = Max(most, d + p1 + p2 + p3);
+                (p3, p2, p1) = (p2, p1, d);
+            }
+            wide = way / Max(0.35, all);
+            return most / Max(0.01, all) * way / Max(0.01, (b - a) * 4 / n);
         }
 
         /// <summary>这一拍录像里的人从什么时候开始真的动了</summary>
@@ -814,7 +896,7 @@ namespace Badie.Motion
             if ((!end && T - length < 0.14) || rate > 1.35) return double.PositiveInfinity;
             var part = Min(1, time / quick);
             var drag = Hypot(needX * part - goX, needZ * part - goZ) / time;
-            return drag * 1.1 + Max(0, drag - 0.7) * 4 + (end ? Abs(Log(rate)) * 0.9 : 0) + (end ? 0 : 0.12 + Max(0, 0.45 - length) * 1.2);
+            return drag * 1.1 + Max(0, drag - 0.7) * 4 + (end ? Abs(Log(rate)) * 0.9 : 0) + (end ? home ? 0 : Max(0, Min(T, Whole) - length) * Chop : 0.12 + (home ? Max(0, 0.45 - length) * 1.2 : Max(0, Whole - length) * Chop));
         }
 
         /// <summary>用真人的脚步走到 to，一共有 T 秒。home = 回位：最后要接上启动步；run = 离得远，来不及做启动步，一直跑</summary>
@@ -830,7 +912,7 @@ namespace Badie.Motion
             V3 right = Off(a, Bone.RightFoot), left = Off(a, Bone.LeftFoot), grip = Off(a, Bone.RightHand);
             // 真人打完是马上跑回去，不会匀着时间慢慢挪
             var distance = need.Length;
-            var quick = home ? Min(T, Max(0.3, distance / 2.8)) : T;
+            var quick = home ? Min(T, Max(0.3, distance / Homing)) : T;
             Move best = null;
             double bestT = 0, bestEnd = 0, bestX = 0, bestZ = 0;
             var bestHop = false;
@@ -843,14 +925,15 @@ namespace Badie.Motion
                 p.Clip.Sample(p.Tau, pose);
                 bestX = ex - pose.Hips.X;
                 bestZ = ez - pose.Hips.Z;
-                double still = 0;
+                double still = 0, wave = p.Move.Group == Group.Serve ? p.Move.Wave : 0;
                 for (var i = p.Move.CueFrom; i < p.Move.CueTo; i++)
                 {
                     if (!(cues[i].T >= p.Tau - 0.03)) continue;
                     still = cues[i].Still;
+                    wave = cues[i].Wave;
                     break;
                 }
-                low = Fit(need.X, need.Z, bestX, bestZ, p.Until - Hop - p.Tau, true, home, T, quick) - 0.15 + still * StillCost;
+                low = Fit(need.X, need.Z, bestX, bestZ, p.Until - Hop - p.Tau, true, home, T, quick) - 0.15 + (distance > Home ? still * StillCost : (1 - still) * Calm) + wave * WaveCost;
                 // 发球那段录像的后半截是真人扑下去接下一拍，这里没有那一拍，别跟着趴下去
                 if (a.Skeleton.Pop && p.Move.Group == Group.Serve)
                 {
@@ -884,9 +967,11 @@ namespace Badie.Motion
                 cost += Hypot(q.RightX - right.X, (q.RightY - right.Y) * 1.3, q.RightZ - right.Z) * 0.9;
                 cost += Hypot(q.LeftX - left.X, (q.LeftY - left.Y) * 1.3, q.LeftZ - left.Z) * 0.9;
                 cost += Hypot(q.HandX - grip.X, (q.HandY - grip.Y) * 1.3, q.HandZ - grip.Z) * 0.35;
-                if (home) cost += q.Still * StillCost;
+                // 离得远挑脚下一直在动的；已经到了就站稳等着，不加小碎步
+                if (home) cost += (distance > Home ? q.Still * StillCost : (1 - q.Still) * Calm);
+                cost += q.Wave * WaveCost;
                 var used = stepped.Find(q.M);
-                if (used >= 0) cost += 0.5 - used * 0.08;
+                if (used >= 0) cost += home ? 0.5 - used * 0.08 : Loop - used * 0.2 * Loop;
                 cost += Strange(q.M.S, 0.3);
                 if (cost < low)
                 {
@@ -1036,6 +1121,8 @@ namespace Badie.Motion
                 // 玩家改了站位：收完拍就掉头往那边去，不等这一段走完。不然人往一边走，规则里的他早到另一边了
                 if (p.Tau > tc + (home ? 0 : 0.2) && routed == p.Id && !Same(f.Wish, wish) && (feet[0].Down || feet[1].Down)) free = true;
                 var time = known ? left : match.Flight != null ? match.Flight.End - match.Since : 0;
+                // 已经回到位了：站稳等着，不再一段接一段地倒小碎步。手上这一段不带启动步的，等对手快出手了再接一段带的
+                if (free && home && Same(f.Wish, wish) && !(hop ? false : known && time < Hop + 0.4) && (Spot(match.Bound(f, time)) - now.Hips).Flat().Length < Home) free = false;
                 if (free && time > Brake + 0.12)
                 {
                     Recover(match, f, time);
@@ -1106,7 +1193,17 @@ namespace Badie.Motion
             var rest = tc - p.Tau;
             // 动作还停在上一格：要走的时间是“剩下的”再加这一格，不然越近算得越快，最后一格会猛冲
             var k = rest / (Max(0, at - match.Since) + dt);
-            if (left > 0.4 && rest > 0.36) k = Clamp((rest - 0.34) / (left + dt - 0.34), Slow, 1.7);
+            if (left > 0.4 && rest > 0.36)
+            {
+                k = Clamp((rest - 0.34) / (left + dt - 0.34), Slow, 1.7);
+                // 高球：照真人的速度跑到位，多出来的时间举着拍等，到点了再原速打
+                if (p.Move.Loose < 9 && k < 1)
+                {
+                    var spare = left + dt - rest;
+                    var way = p.Move.Hold - 0.06 - p.Tau;
+                    k = way > 0 ? Clamp(way / (way + spare * 0.4), Slow, 1) : 1 - (1 - Creep) * Smooth(spare / 0.16);
+                }
+            }
             if (swinging && human) k = Clamp(k, 0.3, 5);
             p.Rate += (k - p.Rate) * (swinging ? 1 : Min(1, dt * Max(14, 5 / left)));
             var to = p.Tau + p.Rate * dt;

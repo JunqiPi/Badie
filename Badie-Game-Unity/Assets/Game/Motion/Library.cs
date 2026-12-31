@@ -81,7 +81,7 @@ namespace Badie.Motion
             for (var t = a; t < b; t += 0.01) if (!Down(Plants[0], t) && !Down(Plants[1], t)) n++;
             return n / 100.0;
         }
-        static bool Down(double[] side, double t)
+        internal static bool Down(double[] side, double t)
         {
             for (var i = 0; i < side.Length; i += 2) if (t >= side[i] && t <= side[i + 1]) return true;
             return false;
@@ -154,6 +154,10 @@ namespace Badie.Motion
         internal bool Dive, Flick;
         /// <summary>这一拍自己的回位脚步，在 MoveLibrary 的脚步表里从第几个到第几个</summary>
         internal int CueFrom, CueTo;
+        /// <summary>头顶球：人到位、拍子举好、两脚踩稳的那一刻；身子还动得多厉害、手举得够不够（越小越像在等球）</summary>
+        internal double Hold, Loose;
+        /// <summary>发球：收完拍到下次起跳，拍子举着多久（秒）</summary>
+        internal double Wave;
     }
 
     public enum RestKind { Wait, Serve, After }
@@ -183,6 +187,8 @@ namespace Badie.Motion
         public double GoX, GoZ;
         /// <summary>这一段里身子几乎没动的时间占几成</summary>
         public double Still;
+        /// <summary>从这里到这一段结束，拍子举着多久（秒）</summary>
+        public double Wave;
         /// <summary>姿势：骨盆高、朝向、速度，两只脚踝和握拍手离骨盆多远。网页存的是 32 位，这里也一样</summary>
         public float Hip, Yaw, Vx, Vz;
         /// <summary>从这里到这一段结束，胯最低到哪</summary>
@@ -319,6 +325,13 @@ namespace Badie.Motion
             foreach (var m in Moves)
             {
                 m.CueFrom = m.CueTo = list.Count;
+                Settle(a, pose, m);
+                if (m.Group == Group.Serve && m.T2 > 0)
+                {
+                    var up = 0;
+                    for (var t = m.T1 + 0.2; t < m.T2; t += 0.05) up += Raised(a, pose, Clips[m.S], t);
+                    m.Wave = up * 0.05;
+                }
                 if (m.Dive || m.Group == Group.Serve) continue;
                 if (m.T2 > 0) Cut(list, a, pose, m, m.T1 + 0.16, m.T2 - HopTime, true, false);
                 m.CueTo = list.Count;
@@ -333,6 +346,42 @@ namespace Badie.Motion
             return Cues = list.ToArray();
         }
 
+        /// <summary>头顶球在哪一刻等：击球前 0.38 到 0.8 秒里，身子最慢、脚踩得最稳、拍子已经举起来的那一刻</summary>
+        void Settle(Figure a, Posture pose, Move m)
+        {
+            m.Hold = m.T1 - 0.4;
+            m.Loose = 9;
+            if (m.H < 1.5 || m.Dive || m.Group == Group.Serve) return;
+            var s = Clips[m.S];
+            s.Walk(m.T1, out var ex, out var ez);
+            for (var k = 19; k <= 40; k++)
+            {
+                var t = m.T1 - k * 0.02;
+                if (t < m.T0 + 0.2) break;
+                s.Walk(t - 0.04, out var x0, out var z0);
+                s.Walk(t + 0.04, out var x1, out var z1);
+                s.Sample(t, pose);
+                Array.Copy(pose.Q, a.Rot, Figure.Count);
+                a.Pos[0] = pose.Hips;
+                a.Chain(a.Skeleton.At);
+                var loose = Hypot(x1 - x0, z1 - z0) / 0.08 + Max(0, Hypot(ex - (x0 + x1) / 2, ez - (z0 + z1) / 2) - 0.2) * 3 + (Clip.Down(s.Plants[0], t) ? 0 : 0.6) + (Clip.Down(s.Plants[1], t) ? 0 : 0.6) + Max(0, a.Pos[Bone.Chest].Y + 0.05 - a.Pos[Bone.RightHand].Y) * 6;
+                if (loose >= m.Loose) continue;
+                m.Loose = loose;
+                m.Hold = t;
+            }
+        }
+
+        /// <summary>这一刻拍子是不是举着：握拍的手高过胸口，或者拍头竖到下巴以上。真人打完回位从来不这样</summary>
+        int Raised(Figure a, Posture pose, Clip s, double t)
+        {
+            s.Sample(t, pose);
+            Array.Copy(pose.Q, a.Rot, Figure.Count);
+            a.Pos[0] = pose.Hips;
+            a.Chain(a.Skeleton.At);
+            double hand = a.Pos[Bone.RightHand].Y, chest = a.Pos[Bone.Chest].Y;
+            return hand > chest || hand + new V3(0, Reach, 0).Turn(a.Rot[Bone.RightHand] * Racket).Y > chest + 0.3 ? 1 : 0;
+        }
+
         void Cut(List<Cue> list, Figure a, Posture pose, Move m, double from, double end, bool hop, bool away)
         {
             var s = Clips[m.S];
@@ -341,6 +390,7 @@ namespace Badie.Motion
             // 从后往前数：到这一段结尾，有几成时间慢过每秒 0.45 米
             var slow = new List<int>();
             var hips = new List<float>();
+            var high = new List<int>();
             for (var t = from; t < end - 0.02; t += 0.05)
             {
                 s.Sample(t + 0.05, pose);
@@ -348,7 +398,11 @@ namespace Badie.Motion
                 s.Sample(t, pose);
                 hips.Add((float)pose.Hips.Y);
                 slow.Add(Hypot(x - pose.Hips.X, z - pose.Hips.Z) < 0.0225 ? 1 : 0);
+                high.Add(Raised(a, pose, s, t));
             }
+            // 启动步那一截也不举
+            if (hop)
+                for (var k = 0; k < 6; k++) high.Add(Raised(a, pose, s, end + k * 0.05));
             var k0 = 0;
             for (var t = from; t < end - 0.16; t += 0.05, k0++)
             {
@@ -363,12 +417,14 @@ namespace Badie.Motion
                 a.Chain(a.Skeleton.At);
                 var still = 0;
                 for (var k = k0; k < slow.Count; k++) still += slow[k];
+                var wave = 0;
+                for (var k = k0; k < high.Count; k++) wave += high[k];
                 var dip = (float)pose.Hips.Y;
                 for (var k = k0; k < hips.Count; k++) dip = Math.Min(dip, hips[k]);
                 V3 hip = a.Pos[0], right = a.Pos[Bone.RightFoot], left = a.Pos[Bone.LeftFoot], hand = a.Pos[Bone.RightHand];
                 list.Add(new Cue
                 {
-                    M = m, T = t, End = end, Hop = hop, Away = away, Still = still / Max(1, slow.Count - k0), GoX = ex - pose.Hips.X, GoZ = ez - pose.Hips.Z,
+                    M = m, T = t, End = end, Hop = hop, Away = away, Still = still / Max(1, slow.Count - k0), Wave = wave * 0.05, GoX = ex - pose.Hips.X, GoZ = ez - pose.Hips.Z,
                     Hip = (float)pose.Hips.Y, Dip = dip, Yaw = (float)YawOf(pose.Q[0]), Vx = (float)((x1 - x0) / 0.04), Vz = (float)((z1 - z0) / 0.04),
                     RightX = (float)(right.X - hip.X), RightY = (float)right.Y, RightZ = (float)(right.Z - hip.Z),
                     LeftX = (float)(left.X - hip.X), LeftY = (float)left.Y, LeftZ = (float)(left.Z - hip.Z),

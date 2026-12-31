@@ -57,6 +57,11 @@ sealed class Track
         BodyZ.Add(bz);
     }
 
+    /// <summary>拍头多高：握拍的手加上拍杆</summary>
+    public static Quat Racket;
+    public static double Reach;
+    public double Tip(int i) => Hand[i] + new V3(0, Reach, 0).Turn(Rot[i][Bone.RightHand] * Racket).Y;
+
     public double Apart(int i, int j) => Math.Sqrt((X[i] - X[j]) * (X[i] - X[j]) + (Z[i] - Z[j]) * (Z[i] - Z[j]));
     /// <summary>身子多快，米/秒：前后各看两格</summary>
     public double Speed(int i) => i < 2 || i + 2 >= Count ? 0 : Apart(i + 2, i - 2) * Hz / 4;
@@ -153,10 +158,18 @@ sealed class Take
     /// <summary>落地几次；两次落地之间身子最多挪了多远</summary>
     public int Steps;
     public double Stride;
+    public int StrideAt;
     /// <summary>打完以后：多久开始挪、一共挪了多远、离该回的地方还差多远</summary>
     public double Leave = -1, Back = -1;
     /// <summary>对手出手前后两脚一起离地多久</summary>
     public double Hop;
+    /// <summary>打完收了拍（0.45 秒以后）到对手出手：握拍的手举过胸口多久（秒）；身子走的路比直着走多多少（米）；落地几次</summary>
+    public double Waved = -1, Roam = -1;
+    /// <summary>同一段时间里，拍头竖得比胸口高出三十厘米（到下巴）以上多久</summary>
+    public double Upright;
+    public int After;
+    /// <summary>对手出手 0.3 秒以后，离击球的站位还有三十厘米以上却慢过每秒 0.9 米：一共多久（秒）；举起拍子又放下：多久（秒）</summary>
+    public double Halt, Fake;
     public double Seconds => (Hit - From) / Track.Hz;
 
     public void Measure()
@@ -221,10 +234,27 @@ sealed class Take
         {
             if (!(t.Firm(0, i) && !t.Firm(0, i - 1)) && !(t.Firm(1, i) && !t.Firm(1, i - 1)) && i != Hit) continue;
             if (i != Hit) Steps++;
-            Stride = Math.Max(Stride, t.Apart(i, land));
+            if (t.Apart(i, land) > Stride) (Stride, StrideAt) = (t.Apart(i, land), i);
             land = i;
         }
+        for (var i = From + (int)(0.3 * Track.Hz); i < Hit; i++) if (To(i) > 0.3 && t.Speed(i) < 0.9) Halt += 1 / Track.Hz;
+        var final = Hit;
+        while (final > From && t.Hand[final] > t.Chest[final]) final--;
+        for (var i = From; i < final; i++) if (t.Hand[i] > t.Chest[i] + (Kind == "over" ? 0 : 0.12)) Fake += 1 / Track.Hz;
         for (var i = Math.Max(0, From - 6); i <= Math.Min(t.Count - 1, From + 15); i++) if (!t.Firm(0, i) && !t.Firm(1, i)) Hop += 1 / Track.Hz;
+        var calm = Hit + (int)(0.45 * Track.Hz);
+        if (Next > calm + 0.3 * Track.Hz && Next <= t.Count)
+        {
+            Waved = Roam = 0;
+            for (var i = calm; i < Next; i++)
+            {
+                if (t.Hand[i] > t.Chest[i]) Waved += 1 / Track.Hz;
+                if (t.Tip(i) > t.Chest[i] + 0.3) Upright += 1 / Track.Hz;
+                Roam += t.Apart(i, i - 1);
+                if ((t.Firm(0, i) && !t.Firm(0, i - 1)) || (t.Firm(1, i) && !t.Firm(1, i - 1))) After++;
+            }
+            Roam -= t.Apart(calm, Next - 1);
+        }
         if (Next > Hit)
         {
             Back = 0;
@@ -257,9 +287,23 @@ static class GaitCheck
         bones.PopShapes = new PopShapes(bones);
         bones.Closet = closet = new Closet(new Model(body), (n) => new Model(Pop("wear/" + n)));
         moves = new MoveLibrary(File.ReadAllBytes(Path.Combine(folder, "moves.bin")));
+        (Track.Racket, Track.Reach) = (moves.Racket, moves.Reach);
         _ = new Mover(new Figure(bones, Dress(null)), moves);
 
         var real = Real();
+        if (Environment.GetEnvironmentVariable("GAIT_MOVES") != null)
+        {
+            foreach (var m in moves.Moves)
+            {
+                if (m.Group == Group.Serve || m.Group == Group.Other) continue;
+                var c = moves.Clips[m.S];
+                c.Walk(m.T1, out var x1, out var z1);
+                var t = m.T1;
+                for (; t > m.T0; t -= 0.02) { c.Walk(t, out var x, out var z); if (Math.Sqrt((x - x1) * (x - x1) + (z - z1) * (z - z1)) > 0.35) break; }
+                Console.WriteLine($"MOVE {m.Group} {m.Kind} {c.Id} 长 {m.T1 - m.T0:F2} 走 {Math.Sqrt(m.GoX * m.GoX + m.GoZ * m.GoZ):F2} 到位后 {m.T1 - t:F2} 松 {m.Loose:F2} 等 {m.Hold - m.T1:F2} 跳 {m.Jump:F2} 回 {(m.T2 > 0 ? m.T2 - m.T1 : -1):F2}");
+            }
+            return 0;
+        }
         var limit = new Limits(real);
         limit.Say();
         if (args.Length > 2)
@@ -313,7 +357,7 @@ static class GaitCheck
                 Console.WriteLine($"—— {t.Track.Id} {t.Kind} 球在 ({t.BallX:F2}, {t.BallZ:F2}) 高 {t.High:F2}，飞 {t.Have:F2} 秒，拼 {t.Burst:F2}，拍面离球 {t.Miss:F2}");
                 var from = Math.Max(0, t.Since >= 0 ? t.Since : t.From - 30);
                 for (var i = from; i <= Math.Min(t.Track.Count - 1, t.Hit + 3); i += Environment.GetEnvironmentVariable("GAIT_STEP") is string gs ? int.Parse(gs) : 3)
-                    Console.WriteLine($"  {(i - t.From) / Track.Hz,6:F2}{(i <= t.From && i > t.From - 3 ? "*" : i <= t.Hit && i > t.Hit - 3 ? "!" : " ")} 人 ({t.Track.X[i],5:F2},{t.Track.Z[i],5:F2}) 规则 ({t.Track.BodyX[i],5:F2},{t.Track.BodyZ[i],5:F2}) 差 {Math.Sqrt(Math.Pow(t.Track.X[i] - t.Track.BodyX[i], 2) + Math.Pow(t.Track.Z[i] - t.Track.BodyZ[i], 2)):F2} 速 {t.Track.Speed(i),4:F1} 踩 {(t.Track.Firm(0, i) ? "右" : "·")}{(t.Track.Firm(1, i) ? "左" : "·")} {t.Track.Note[i]}");
+                    Console.WriteLine($"  {(i - t.From) / Track.Hz,6:F2}{(i <= t.From && i > t.From - 3 ? "*" : i <= t.Hit && i > t.Hit - 3 ? "!" : " ")} 人 ({t.Track.X[i],5:F2},{t.Track.Z[i],5:F2}) 规则 ({t.Track.BodyX[i],5:F2},{t.Track.BodyZ[i],5:F2}) 差 {Math.Sqrt(Math.Pow(t.Track.X[i] - t.Track.BodyX[i], 2) + Math.Pow(t.Track.Z[i] - t.Track.BodyZ[i], 2)):F2} 速 {t.Track.Speed(i),4:F1} 手 {t.Track.Hand[i] - t.Track.Chest[i],5:F2} 踩 {(t.Track.Firm(0, i) ? "右" : "·")}{(t.Track.Firm(1, i) ? "左" : "·")} {t.Track.Note[i]}");
             }
         if (args.Length > 1) Dump(args[1], all.Concat(real.Takes), limit);
         return 0;
@@ -569,17 +613,21 @@ static class GaitCheck
             l.Sort();
             return $"{At(l, 0.5):F2}/{At(l, 0.9):F2}/{At(l, 0.99):F2}";
         }
+        double Share(Func<Take, bool> which, Func<Take, bool> bad) => 100.0 * takes.Count((t) => which(t) && bad(t)) / Math.Max(1, takes.Count(which));
+        Console.WriteLine($"  打完以后（收了拍到对手出手）：手举过胸口 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Waved)} 秒，举过 0.15 秒以上的 {Share((t) => t.Waved >= 0 && !t.Dive, (t) => t.Waved > 0.15):F1}%；拍头竖过下巴 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Upright)} 秒，0.15 秒以上的 {Share((t) => t.Waved >= 0 && !t.Dive, (t) => t.Upright > 0.15):F1}%；多走 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Roam)} 米；落脚 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.After)} 次");
+        foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("飞了 0.9 秒以上的头顶球", (t) => t.Kind == "over" && t.Seconds > 0.9), ("飞了 0.9 秒以上的低球", (t) => !t.Dive && t.Kind != "over" && t.Seconds > 0.9) })
+            Console.WriteLine($"  {what} {takes.Count(which)}：没到位却磨蹭 {M(which, (t) => t.Halt)} 秒，0.25 秒以上的 {Share(which, (t) => t.Halt > 0.25):F1}%；到位等 {M(which, (t) => t.Set)} 秒，举着拍等 {M(which, (t) => t.Raised)} 秒；举了又放下 0.1 秒以上的 {Share(which, (t) => t.Fake > 0.1):F1}%");
         Console.WriteLine($"  跑一米以上的（中位/九成/最差一成里的一成）：起动 {M((t) => t.Far > 1, (t) => t.Late)} 秒，最快 {M((t) => t.Far > 1, (t) => t.Top)}，最后 0.3 秒 {M((t) => t.Far > 1, (t) => t.Rush)}，之前 {M((t) => t.Far > 1 && t.Before >= 0, (t) => t.Before)}，到位等 {M((t) => t.Far > 1, (t) => t.Set)} 秒，和规则里的人差 {M((t) => t.Far > 1, (t) => t.Split)} 米，步数 {M((t) => t.Far > 1, (t) => t.Steps)}，启动步腾空 {M((t) => true, (t) => t.Hop)} 秒，走反 {M((t) => true, (t) => t.Astray)} 米，拍面离球 {M((t) => true, (t) => t.Miss * 100)} 厘米");
     }
 
     static void Dump(string file, IEnumerable<Take> takes, Limits o)
     {
         using var w = new StreamWriter(file, false, new UTF8Encoding(true));
-        w.WriteLine("who,game,clock,kind,human,have,far,planned,late,astray,rush,before,top,push,pushat,stall,ask,askfirst,lost,away,miss,rest,behind,split,wish,ball,high,set,raised,steps,stride,leave,back,hop,burst,react,spare,stretch,dive,fooled,flags,note");
+        w.WriteLine("who,game,clock,kind,human,have,far,planned,late,astray,rush,before,top,push,pushat,stall,ask,askfirst,lost,away,miss,rest,behind,split,wish,ball,high,set,raised,steps,stride,leave,back,hop,burst,react,spare,stretch,dive,fooled,waved,roam,after,halt,fake,flags,note");
         foreach (var t in takes)
         {
             var flags = string.Join("|", Checks.Select((c, i) => (c, i)).Where((x) => x.c.Counts(t, o) && x.c.Bad(t, o)).Select((x) => x.i));
-            w.WriteLine(string.Join(",", t.Who, t.Track.Id, $"{t.Track.Clock[t.From]:F2}", t.Kind, t.Human ? 1 : 0, $"{t.Seconds:F2}", $"{t.Far:F2}", $"{t.Planned:F2}", $"{t.Late:F2}", $"{t.Astray:F2}", $"{t.Rush:F2}", $"{t.Before:F2}", $"{t.Top:F2}", $"{t.Push:F1}", $"{t.PushAt:F2}", $"{t.Stall:F2}", $"{t.Ask:F2}", $"{t.AskFirst:F2}", t.Lost ? 1 : 0, $"{t.Away:F2}", $"{t.Miss:F3}", $"{t.Rest:F2}", $"{t.Behind:F2}", $"{t.Split:F2}", t.Wish ? 1 : 0, $"{t.Ball:F2}", $"{t.High:F2}", $"{t.Set:F2}", $"{t.Raised:F2}", t.Steps, $"{t.Stride:F2}", $"{t.Leave:F2}", $"{t.Back:F2}", $"{t.Hop:F2}", $"{t.Burst:F2}", $"{t.React:F2}", $"{t.Spare:F2}", $"{t.Stretch:F2}", t.Dive ? 1 : 0, t.Fooled ? 1 : 0, flags, (t.Track.Note[Math.Max(t.From, t.Hit - 1)] + $"｜偏 {(t.Hit - t.AstrayAt) / Track.Hz:F2} " + t.Track.Note[Math.Max(t.From, t.AstrayAt)]).Replace(',', ' ')));
+            w.WriteLine(string.Join(",", t.Who, t.Track.Id, $"{t.Track.Clock[t.From]:F2}", t.Kind, t.Human ? 1 : 0, $"{t.Seconds:F2}", $"{t.Far:F2}", $"{t.Planned:F2}", $"{t.Late:F2}", $"{t.Astray:F2}", $"{t.Rush:F2}", $"{t.Before:F2}", $"{t.Top:F2}", $"{t.Push:F1}", $"{t.PushAt:F2}", $"{t.Stall:F2}", $"{t.Ask:F2}", $"{t.AskFirst:F2}", t.Lost ? 1 : 0, $"{t.Away:F2}", $"{t.Miss:F3}", $"{t.Rest:F2}", $"{t.Behind:F2}", $"{t.Split:F2}", t.Wish ? 1 : 0, $"{t.Ball:F2}", $"{t.High:F2}", $"{t.Set:F2}", $"{t.Raised:F2}", t.Steps, $"{t.Stride:F2}", $"{t.Leave:F2}", $"{t.Back:F2}", $"{t.Hop:F2}", $"{t.Burst:F2}", $"{t.React:F2}", $"{t.Spare:F2}", $"{t.Stretch:F2}", t.Dive ? 1 : 0, t.Fooled ? 1 : 0, $"{t.Waved:F2}", $"{t.Roam:F2}", t.After, $"{t.Halt:F2}", $"{t.Fake:F2}", flags, (t.Track.Note[Math.Max(t.From, t.Hit - 1)] + $"｜步 {(t.Hit - t.StrideAt) / Track.Hz:F2} " + t.Track.Note[Math.Max(t.From, Math.Min(t.StrideAt, t.Hit - 1))]).Replace(',', ' ')));
         }
     }
 
