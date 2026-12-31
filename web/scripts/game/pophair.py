@@ -189,7 +189,7 @@ def make(name, over=1.):
         elif getattr(it, 'dip', None): lo, hi = split(X, N, T, W, it.dip(X)); put_('hair', *lo); put_('tip', *hi)
         elif it.tip and it.tip < 1 and it.part == 'hair': lo, hi = split(X, N, T, W, t - it.tip - .10 * ang); put_('hair', *lo); put_('tip', *hi)
         else: put_(it.part, X, N, T, W)
-    for it, X, N, T in RIB: P = np.zeros((len(X), 4)); parts.setdefault('hair', []).append((X, N, T, P, np.zeros(len(X)), swung(it, X)))   # 发缝：遮蔽写 0，画的时候就是一条深色的线
+    for it, X, N, T in RIB: P = np.zeros((len(X), 4)); parts.setdefault(it.part, []).append((X, N, T, P, np.zeros(len(X)), swung(it, X)))   # 发缝（跟着自己那一层走，没刘海才露的那几片藏起来时一起藏）：遮蔽写 0，画的时候就是一条深色的线
     def all_(ps): n = np.cumsum([0] + [len(p[0]) for p in ps]); return tuple(np.concatenate([p[i] + n[j] if i == 2 else p[i] for j, p in enumerate(ps)]) for i in range(6))
     out = {k: all_(parts[k]) for k in ('hair', 'tip', 'tie', 'clip', 'under', 'top') if k in parts}; holes = 0 if DRAFT or name.startswith('front') else bare({k: v for k, v in out.items() if k != 'top'}); out = {k: (grow(v[0]), *v[1:]) for k, v in out.items()}; os.makedirs(f'{OUT}/hair', exist_ok=True)
     n_ = sum(len(v[2]) for v in out.values())
