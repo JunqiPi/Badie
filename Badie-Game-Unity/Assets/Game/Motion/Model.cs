@@ -32,6 +32,8 @@ namespace Badie.Motion
         public V3 End;
         public double[] Radius;
         public double Speed, Damp, Air;
+        /// <summary>和第几条连成一片（总排在自己前面），-1 是自己甩自己的</summary>
+        public int By = -1;
     }
 
     public sealed class Model
@@ -75,6 +77,7 @@ namespace Badie.Motion
                 {
                     var o = h["links"][i];
                     var l = Links[i] = new Link { Bones = new int[o["bones"].Count], End = o["end"].V3, Radius = new double[o["radius"].Count], Speed = o["speed"].Number, Damp = o["damp"].Number, Air = o["air"].Number };
+                    if (o["by"] != null) l.By = o["by"].Int;
                     for (var k = 0; k < l.Bones.Length; k++) l.Bones[k] = o["bones"][k].Int;
                     for (var k = 0; k < l.Radius.Length; k++) l.Radius[k] = o["radius"][k].Number;
                 }

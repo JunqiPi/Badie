@@ -113,6 +113,8 @@ def scalps(items):
 
 # ———— 会甩的骨头链
 class Chain:
+    """by：和哪条连成一片（只在 App 里起作用），弯腰时才不会各往一边滑、把中间那片绷直了从背里穿过去"""
+    by = None
     def __init__(s, pts, radius, speed=30., damp=.45, air=.4): s.P = np.asarray(pts, float); s.radius, s.speed, s.damp, s.air = radius, speed, damp, air
     def along(s, X):
         """每个点走到第几节（0 是发根那一点）"""
@@ -144,9 +146,10 @@ def make(name, over=1.):
     for it in items:
         for c in ([b.chain for b in (*it.blades, *it.more)] if isinstance(it, Mass) else [it.chain]):
             if c is not None and c not in chains: chains.append(c)
+    deep = lambda c: 0 if c.by is None else 1 + deep(c.by); chains.sort(key=deep)   # 牵着别人的排在后面
     every = [i for i in items if i.part != 'top']; bones = [dict(name='Head', parent=-1, at=A['Head'].round(5).tolist())]; links = []; first = {}
     for c in chains:
-        first[id(c)] = len(bones); k = len(c.P) - 1; g = grow(c.P); bones += [dict(name=f'c{len(links)}{i}', parent=0 if not i else len(bones) + i - 1, at=g[i].round(5).tolist()) for i in range(k)]; links.append(dict(bones=list(range(first[id(c)], first[id(c)] + k)), end=g[k].round(5).tolist(), radius=[0, *[r / 100 for r in c.radius]], speed=c.speed, damp=c.damp, air=c.air))
+        first[id(c)] = len(bones); k = len(c.P) - 1; g = grow(c.P); bones += [dict(name=f'c{len(links)}{i}', parent=0 if not i else len(bones) + i - 1, at=g[i].round(5).tolist()) for i in range(k)]; links.append(dict(bones=list(range(first[id(c)], first[id(c)] + k)), end=g[k].round(5).tolist(), radius=[0, *[r / 100 for r in c.radius]], speed=c.speed, damp=c.damp, air=c.air, **({} if c.by is None else dict(by=chains.index(c.by)))))
     if not DRAFT or 'fine' in sys.argv:   # 面数有富余就把锁切得更细，轮廓更圆
         rough = sum(2 * i.n * i.m for i in items if isinstance(i, (Lock, Ball))) * .78 + sum(i.goal for i in items if isinstance(i, (Scalp, Solid, Mass))) * .7; k = float(np.clip(np.sqrt((MOST[name[:4]] * .95) / rough), .7, 1.5)) * over
         for i in items:

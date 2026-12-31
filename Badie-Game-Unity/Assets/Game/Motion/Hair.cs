@@ -27,6 +27,12 @@ namespace Badie.Motion
             Rot = new Quat[model.Bones.Length];
             Array.Fill(Rot, Quat.Identity);
             Chains = Array.ConvertAll(model.Links, (l) => new Chain(l, model, pop));
+            foreach (var c in Chains)
+            {
+                if (!pop || c.Link.By < 0) continue;
+                c.Strand.By = Chains[c.Link.By].Strand;
+                c.Still.By = Chains[c.Link.By].Still;
+            }
         }
     }
 

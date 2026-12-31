@@ -40,6 +40,14 @@ namespace Badie.Motion
         /// 开着就按发根现在离身体多远算起，越往发梢越要在身体外面
         /// </summary>
         internal bool Soft;
+
+        /// <summary>
+        /// 同一片头发里挨着的那条链（没有就是空）。披着的头发是连成一片的：各甩各的，一弯腰就往两边滑开，
+        /// 中间被绷直，从背里穿过去。牵着就不会离得比静止时远太多。那一条要先走
+        /// </summary>
+        internal Strand By;
+        /// <summary>最多拉开到静止时的几倍</summary>
+        const double Give = 1.2;
         double[] room = new double[0];
 
         /// <summary>现在的位置（世界坐标）和速度；上一步、这一步离“跟着头走”差多少；上一步的“跟着头走”在哪</summary>
@@ -188,10 +196,21 @@ namespace Badie.Motion
                     var q = p[i] + move * Step;
                     Fit(ref q, b, far, r);
                     if (i > 1) Unkink(ref q, b, p[i - 2], far, r, w, was);
+                    if (By != null && i < By.At.Length)
+                    {
+                        // 和身体一样，旁边那条给的是这一帧末尾的位置
+                        var gap = q + ahead - By.p[i];
+                        double most = V3.Distance(At[i], By.At[i]) * size * Give, now_ = gap.Length;
+                        if (now_ > most)
+                        {
+                            q -= gap * (1 - most / now_);
+                            Fit(ref q, b, far, r);
+                        }
+                    }
                     w = r;
                     was = far;
                     move = new V3((q.X - p[i].X) / Step, (q.Y - p[i].Y) / Step, (q.Z - p[i].Z) / Step);
-                    for (var round = 0; round < 2; round++)
+                    for (var round = 0; round < (Soft ? 4 : 2); round++)
                     {
                         var touched = false;
                         for (var c = 0; c < count * Capsule; c += Capsule)
