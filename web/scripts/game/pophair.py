@@ -129,7 +129,7 @@ MIR = lambda pts: [p * V(-1, 1, 1) if isinstance(p, np.ndarray) else (-p[0], *p[
 def ink_(it, X, t, d, line):
     """墨线粗细：埋进别的头发里的点不勾（不然交界处冒出一截一截的碎线），根上细、尖上收。头皮层贴着皮肤的边也不勾：那条线会离开头发浮在脖子上"""
     w = line * sm((d + .004) / .005)
-    if isinstance(it, Scalp): return w * sm((skull(X) - .003) / .006)
+    if isinstance(it, Scalp): az, el, _ = polar(X); return w * sm((it.inside(az, el) - 2.5) / 4) * sm((skull(X) - .003) / .004)
     return w * np.interp(t, [0, .10, .72, 1], [.35, 1, 1, .60]) if isinstance(it, Lock) and not it.end else w
 
 
