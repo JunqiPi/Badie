@@ -94,7 +94,10 @@ float Shine(float3 n, float3 v, float rough) {
 /// 黑描边：背面往外推 px 个像素（近了略粗、远了略细）。at 是裁剪空间的位置，n 是场地坐标的法线
 float4 Inked(float4 at, float3 n, float px, float least) {
     float2 dir = normalize(mul((float3x3)unity_MatrixVP, n).xy * _Paper.xy + 1e-6);
-    at.xy += dir * px * clamp(3.2 / at.w, least, 1.7) * _HazeRange.z * 2 * _Paper.zw * at.w;
+    // 近了按真实尺寸算，9 毫米封顶：特写里也还是一条细而顺的线。远了留个底，比赛里的人只有一百多像素高，边不能没有
+    float one = length(unity_MatrixVP[1].xyz) * _Paper.y * 0.5 / at.w, base = px * _HazeRange.z;
+    float wide = clamp(0.009 * px / 6.08 * one, base * min(least, 0.72) * 0.72, base * 1.25);
+    at.xy += dir * wide * 2 * _Paper.zw * at.w;
 #if UNITY_REVERSED_Z
     at.z -= 0.0002 * at.w;
 #else

@@ -6,6 +6,7 @@ import gzip, json, os, struct, subprocess
 import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import reverse_cuthill_mckee
+from scipy.spatial import cKDTree
 from hairlib import fan, nz, planes, sm
 from lod import lod
 
@@ -134,6 +135,20 @@ def settle(f, X, T, h=.0012):
     for _ in range(3): g = grad(f, X); X = X - np.clip(f(X) / np.maximum((g * g).sum(1), .05), -.003, .003)[:, None] * g
     N = nz(grad(f, X, h)); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T[ln(c) > 1e-10]
     return X, N, T
+
+
+# ———— 法线：匀一匀，再照细网格反推粗网格每个点该写多少
+def even(T, A, k):
+    e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); G = csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(A), len(A))); G = G.multiply(1 / np.maximum(np.asarray(G.sum(1)), 1)).tocsr()
+    for _ in range(k): A = A * .5 + (G @ A) * .5
+    return A
+def fitted(rough, X, T, k=.12):
+    """三角形大了，点上的法线插值出来和真的面对不上，明暗交界就一折一折。每个三角形里取几点算真法线，反过来解点上该写多少"""
+    B = np.array([[4, 1, 1], [1, 4, 1], [1, 1, 4], [2, 2, 2], [3, 3, 0], [0, 3, 3], [3, 0, 3]], float) / 6; c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); w = np.sqrt(np.repeat(ln(c) / 2 + 1e-9, len(B))); w /= w.mean(); P = np.einsum('ij,tjk->tik', B, X[T]).reshape(-1, 3); tree = cKDTree(rough[0])
+    def look(P): d, i = tree.query(P, 5); return nz((rough[1][i] / (d + 5e-4)[..., None]).sum(1))
+    M = look(P); N = look(X); n = len(X); r = np.arange(len(P))
+    A_ = csr_matrix(((np.tile(B, (len(T), 1)) * w[:, None]).ravel(), (np.repeat(r, 3), np.repeat(T, len(B), 0).ravel())), (len(P), n)); from scipy.sparse.linalg import splu
+    d = np.asarray(A_.multiply(A_).sum(0)).ravel(); from scipy.sparse import diags; D = diags(d * k + 1e-6); return nz(splu((A_.T @ A_ + D).tocsc()).solve(A_.T @ (M * w[:, None]) + D @ N))
 
 
 # ———— 打包：和 athlete.bin 第 3 版一样

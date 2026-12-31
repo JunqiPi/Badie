@@ -1,0 +1,107 @@
+"""头发的大形：几片宽刃（Blade）融成一整个雕塑（Mass），再取表面。
+
+原来一根一根锁各是一片曲面、叠在头皮壳上：每根各勾各的边，接缝处的墨线就断断续续，暗部也碎成一块一块。
+现在一个 Mass 只有一个外皮：外轮廓一圈墨，里面的发缝另外做一条两头尖的细带子（seam），粗细自己定。
+法线照“磨圆了的大形”算，明暗交界就是顺着发束走的一条整线。"""
+import hashlib, os
+import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.spatial import cKDTree
+from pop import *
+
+SEG = 34
+class Blade:
+    """一片刃：沿一条线走，宽 wide、厚 thick（半径，厘米），中间最胖，末尾收尖。
+    fat 走到几成最胖；root 根上几成宽；end 末尾留几成宽（0 是尖的）；sharp 收尖的快慢（大＝尖得晚、像铲子，小＝匕首）；
+    p 截面的方圆（2 椭圆，3 是扁平带倒角）；wrap 横截面顺着头弯多少；dip 从几成开始是挑染；seam 要不要勾发缝；bend 截面往一边歪（棱偏左偏右）"""
+    def __init__(s, pts, wide, thick=None, fat=.40, root=.45, end=0., sharp=2.0, p=2.5, roll=0., wrap=None, out=None, chain=None, dip=None, seam=1., on_=None, eye=None):
+        s.pts = [q if isinstance(q, np.ndarray) else on_(*q) for q in pts]; s.w, s.h = wide / 100, (thick if thick is not None else wide * .55) / 100; s.p, s.chain, s.dip, s.seam = p, chain, dip, seam
+        s.args = (np.round(np.array(s.pts), 5).tolist(), wide, thick, fat, root, end, sharp, p, roll, wrap, None if out is None else list(map(float, out)), None if eye is None else list(map(float, eye)), seam); n = SEG + 1
+        s.C = C = curve(np.array(s.pts, float), n); t = np.linspace(0, 1, n); s.wrap = (1.7 if out is None and eye is None else 0.) if wrap is None else wrap
+        a, b = np.clip(t / fat, 0, 1), np.clip((t - fat) / (1 - fat), 0, 1); up = root + (1 - root) * np.sin(a * np.pi / 2)
+        down = end + (1 - end) * (1 - b ** sharp); cap_ = np.sqrt(np.clip(1 - np.clip((t - .90) / .10, 0, 1) ** 2, 0, 1)) if end else 1.
+        s.rw = np.maximum(np.where(t < fat, up, down) * cap_, .02); s.rh = np.maximum(np.where(t < fat, .55 + .45 * np.sin(a * np.pi / 2), 1 - (1 - end * .85) * b ** (sharp * 1.5)) * cap_, .05)
+        s.D = D = nz(np.gradient(C, axis=0)); O = C - (HC - V(0, .03, 0) if eye is None else eye) if out is None else np.tile(np.asarray(out, float), (n, 1)); N = nz(O - (O * D).sum(1)[:, None] * D); S = np.cross(D, N)
+        c, k = np.cos(np.radians(roll)), np.sin(np.radians(roll)); s.N, s.S = N * c + S * k, S * c - N * k; s.mid = C.mean(0); s.far = ln(C - s.mid).max() + max(s.w, s.h)
+    def at(s, P):
+        """每个点：走到几成、横着偏几成半宽、到面的距离"""
+        d2 = np.full(len(P), 1e9); I = np.zeros(len(P), int); F = np.zeros(len(P))
+        near_ = cKDTree(s.C).query(P)[1]   # 先找最近的一节，再看它两边那两段
+        for o in (0, -1): j = np.clip(near_ + o, 0, SEG - 1); a_ = s.C[j]; d = s.C[j + 1] - a_; t = np.clip(((P - a_) * d).sum(1) / ((d * d).sum(1) + 1e-12), 0, 1); q = P - a_ - t[:, None] * d; e = (q * q).sum(1); m = e < d2; d2[m] = e[m]; I[m] = j[m]; F[m] = t[m]
+        mix = lambda A: A[I] * (1 - F)[:, None] + A[I + 1] * F[:, None]; q = P - mix(s.C); N, S = mix(s.N), mix(s.S); x, y0 = (q * S).sum(1), (q * N).sum(1); z = np.sqrt(np.maximum((q * q).sum(1) - x * x - y0 * y0, 0)); y = y0 + s.wrap * x * x
+        w = s.w * (s.rw[I] * (1 - F) + s.rw[I + 1] * F); h = s.h * (s.rh[I] * (1 - F) + s.rh[I + 1] * F); p = s.p; a, b, c = np.abs(x) / w + 1e-9, np.abs(y) / h + 1e-9, z / np.minimum(w, h) + 1e-9; g = (a ** p + b ** p + c ** p) ** (1 / p)
+        k = g ** (1 - p); G = np.sqrt((k * a ** (p - 1) / w) ** 2 + (k * b ** (p - 1) / h) ** 2 + (k * c ** (p - 1) / np.minimum(w, h)) ** 2); d = np.maximum((g - 1) / np.maximum(G, 1e-6), -np.minimum(w, h)); return (I + F) / SEG, x / w, d
+    def __call__(s, P):
+        out = ln(P - s.mid) - s.far; m = out < .05
+        for i in range(0, m.sum(), 40000): j = np.flatnonzero(m)[i:i + 40000]; out[j] = s.at(P[j])[2]
+        return out
+
+
+class Mass:
+    """几片刃（和头皮层 cap）融成一整块。k 融得多开（米）；big 法线照多圆的大形算、占几成；goal 留多少三角形；line 外轮廓的墨；gap 发缝半宽（毫米）；cuts 挖掉的形状"""
+    chains = True
+    def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26):
+        s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft
+        s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm3')).encode()).hexdigest()[:12]
+    def mixed(s, P, k):
+        d = None if s.cap is None else s.cap(P)
+        for b in (*s.blades, *s.more): e = b(P); d = e if d is None else smin(d, e, k)
+        for c in s.cuts: d = smax(d, -c(P), .003)
+        return d
+    def __call__(s, P): return s.mixed(P, s.k)
+    def box(s):
+        X = np.concatenate([b.C for b in s.blades] + [q.c[None] for q in s.more]); m = max([max(b.w, b.h) for b in s.blades] + [.02]) + .03; lo, hi = X.min(0) - m, X.max(0) + m
+        for q in s.more: lo, hi = np.minimum(lo, q.c - q.r.max() - .03), np.maximum(hi, q.c + q.r.max() + .03)
+        if s.cap is not None: lo, hi = np.minimum(lo, HC - V(.26, .27, .25)), np.maximum(hi, HC + V(.26, .29, .26))
+        return lo, hi
+    def fine(s, h): lo, hi = s.box(); X, N, T = nets(s, lo, hi, h); ok = (skull(X)[T] > -.008).any(1); T = T[ok]; u, T = np.unique(T, return_inverse=True); return X[u], N[u], T.reshape(-1, 3)
+    def normals(s, X):
+        """近的一层（发束自己的鼓）掺上大形的一层：发缝里不脏，明暗交界是整线"""
+        N = nz(grad(s, X, .0035)); f = lambda P: s.mixed(P, s.big); B = nz(grad(f, X, .006)); return nz(N * (1 - s.mix) + B * s.mix)
+    def seams(s, X, N, T):
+        """发缝：相邻两片刃在表面上相遇的那条线 → 一条贴着面的细带子，两头尖"""
+        B_ = [*s.blades, *s.more]
+        if s.gap <= 0 or len(B_) < 2: return []
+        F = np.stack([b(X) for b in B_]); i = F.argmin(0); e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); a, b = i[e[:, 0]], i[e[:, 1]]; m = (a != b); e, a, b = e[m], a[m], b[m]; r = np.arange(len(X)); near_ = F.min(0) < .012; out = []
+        for p in range(len(B_)):
+            for q in range(p + 1, len(B_)):
+                if not (getattr(B_[p], 'seam', 1) and getattr(B_[q], 'seam', 1)): continue
+                j = ((a == p) & (b == q) | (a == q) & (b == p)) & near_[e].all(1)
+                if j.sum() < 12: continue
+                u, v = e[j].T; g = F[p] - F[q]; t = (g[u] / (g[u] - g[v] + 1e-12))[:, None]; M = X[u] * (1 - t) + X[v] * t
+                # 相连的点归成一条一条
+                L = csr_matrix((np.ones(0), (np.zeros(0, int), np.zeros(0, int))), (len(M), len(M))); from scipy.sparse.csgraph import connected_components, minimum_spanning_tree, dijkstra
+                k = cKDTree(M).query_pairs(s.h * 2.2, output_type='ndarray')
+                if not len(k): continue
+                G = csr_matrix((ln(M[k[:, 0]] - M[k[:, 1]]) + 1e-6, (k[:, 0], k[:, 1])), (len(M), len(M))); _, lab = connected_components(G, False)
+                for c in np.unique(lab):
+                    w = np.flatnonzero(lab == c)
+                    if len(w) < 10: continue
+                    H = G[w][:, w]; H = H + H.T; d = dijkstra(H, indices=0); A_ = int(np.argmax(np.where(np.isinf(d), -1, d))); d = dijkstra(H, indices=A_); long_ = d.max()
+                    if long_ < .035: continue
+                    n = int(np.clip(long_ / .016, 5, 22)); z = np.linspace(0, long_, n); Q = np.stack([(M[w] * np.exp(-((d - y) / (long_ / n * .8)) ** 2)[:, None]).sum(0) / np.exp(-((d - y) / (long_ / n * .8)) ** 2).sum() for y in z])
+                    out.append(ribbon(s, Q, s.gap * min(1., .35 + long_ / .16)))
+        return [r for r in out if r is not None]
+def ribbon(f, Q, w):
+    """一条贴着面的带子：Q 是中线，w 半宽，两头收尖"""
+    for _ in range(3): g = grad(f, Q); Q = Q - np.clip(f(Q) / np.maximum((g * g).sum(1), .05), -.004, .004)[:, None] * g
+    n = len(Q); Q[1:-1] = Q[1:-1] * .5 + (Q[2:] + Q[:-2]) * .25; N = nz(grad(f, Q, .006)); D = nz(np.gradient(Q, axis=0)); S = np.cross(D, N); t = np.linspace(0, 1, n); r = w * np.sin(np.pi * np.clip(t * .92 + .04, 0, 1)) ** .7; C = Q + N * .0022
+    X = np.concatenate([C - S * r[:, None], C + S * r[:, None]]); i = np.arange(n - 1); T = np.concatenate([np.stack([i, i + 1, i + n], 1), np.stack([i + 1, i + n + 1, i + n], 1)]); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * np.tile(N, (2, 1))[T[:, 0]]).sum() > 0 else T[:, ::-1]
+    return X, np.concatenate([N, N]), T
+def rough_(a):
+    """细网格、发缝；法线在细网格上匀过，暗部的边才是一条顺的线"""
+    s, h = a; X, N, T = s.fine(h); return X, nz(even(T, s.normals(X), int(s.soft * (.0058 / h) ** 2))), T, s.seams(X, N, T)
+def sculpt(items, draft, pool):
+    """大形：取细网格 → 描发缝 → Blender 省三角形 → 放回表面。形状没变就用上次的"""
+    d = f'{popkit_work()}/mass'; os.makedirs(d, exist_ok=True); h = lambda s: s.h * (1.25 if draft else 1.); path = lambda s: f'{d}/{s.key}{"d" if draft else ""}.npz'; need = {s.key: s for s in items if not os.path.exists(path(s))}
+    if not need: return
+    raw_ = dict(zip(need, pool.map(rough_, [(s, h(s)) for s in need.values()]))); rib = {k: v[3] for k, v in raw_.items()}; small = fewer({k: (v[0], v[2]) for k, v in raw_.items()}, {k: s.goal for k, s in need.items()}, d)
+    for _ in pool.map(done_, [(s, raw_[k], small[k], path(s)) for k, s in need.items()]): pass
+def done_(a):
+    """省完三角形：点放回表面，法线拟合，存起来"""
+    s, raw_, small, path = a; X, N, T = settle(s, *small); N = fitted(raw_, X, T); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * N[T].sum(1)).sum() > 0 else T[:, ::-1]; o = dict(X=X, N=N, T=T, n=len(raw_[3]))
+    for i, (a, b, e) in enumerate(raw_[3]): o[f'a{i}'], o[f'b{i}'], o[f'e{i}'] = a, b, e
+    np.savez(path, **o)
+def popkit_work(): return WORK
+def sculpted(s, draft):
+    z = np.load(f'{WORK}/mass/{s.key}{"d" if draft else ""}.npz'); return z['X'], z['N'], z['T'], [(z[f'a{i}'], z[f'b{i}'], z[f'e{i}']) for i in range(int(z['n']))]

@@ -73,6 +73,13 @@ Shader "Badie/Pop" {
             #endif
                 o.at = mul(unity_MatrixVP, float4(o.p, 1));
                 o.z = o.at.w;
+            #if defined(_HAIR) || defined(_PLAIN)
+                // 发缝那条带子往镜头这边挪 7 毫米，不会被头发的面吃掉一截一截
+                if (_Gloss > 0 && i.paint.y < 0.03) {
+                    float4 front = mul(unity_MatrixVP, float4(o.p + normalize(_WorldSpaceCameraPos - o.p) * 0.007, 1));
+                    o.at.z = front.z / front.w * o.at.w;
+                }
+            #endif
                 return o;
             }
 
@@ -97,9 +104,15 @@ Shader "Badie/Pop" {
                 float3 shade = _Shade.rgb;
                 float light = dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.28;
                 float lit = smoothstep(0.50, 0.56, light);
+            #if defined(_WEAR)
+                // 衣服也一样：遮蔽只占一点点，领口和腋下的影子边不起毛
+                lit = smoothstep(0.50, 0.54, dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.10);
+            #endif
             #if defined(_HAIR) || defined(_PLAIN)
                 // 头发：明暗交界是一刀切的一条线，不跟着遮蔽走（遮蔽一粗一细，边上会起毛）
-                if (_Gloss > 0) lit = Edge(dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.05 - 0.50, 0.008);
+                if (_Gloss > 0) lit = Edge(dot(n, _Sun) * 0.5 + 0.5 - 0.47, 0.008);
+                // 发缝：带子上的遮蔽写的是 0，单独一档深色
+                float seam = _Gloss > 0 && i.paint.y < 0.03 ? 1 : 0;
             #endif
                 // 暗的那一档里再沉一层，交界处柔一点，不是一刀切
                 float deep = 1 - smoothstep(0.16, 0.34, light);
@@ -114,7 +127,10 @@ Shader "Badie/Pop" {
                 float s1 = dot(n, normalize(h1)), s2 = dot(n, normalize(h1 + float3(0, 0.62, 0)));
                 float shine = Edge(s1 - 0.925, 0.004) * Edge(0.935 - s2, 0.004);
                 shine *= smoothstep(0.34, 0.46, i.paint.y) * lit * _Gloss;
-                c = lerp(c, saturate(base * 1.18 + 0.20), shine);
+                // 亮光带着头发自己的颜色：深色头发不泛灰
+                float3 glow = lerp(base / max(max(base.r, base.g), max(base.b, 0.05)), 1, 0.35);
+                c = lerp(c, saturate(base * 1.25 + glow * (0.10 + 0.22 * max(max(base.r, base.g), base.b))), shine);
+                c = lerp(c, base * shade * shade * 0.42, seam);
             #endif
                 float open = i.paint.z;
             #if defined(_HEAD)
@@ -158,6 +174,9 @@ Shader "Badie/Pop" {
                 float2 s = mul((float3x3)unity_MatrixV, n).xy;
                 float edge = 1 - max(0, dot(n, v)), side = abs(s.x) + 0.35 * max(0, s.y);
                 float rim = smoothstep(0.46, 0.80, edge) * smoothstep(0.30, 0.80, side) * open;
+            #if defined(_HAIR) || defined(_PLAIN)
+                rim *= 1 - seam;
+            #endif
                 c = lerp(c, (s.x < 0 ? _RimLeft.rgb : _RimRight.rgb) * (0.45 + 0.75 * max(max(base.r, base.g), base.b)), rim * 0.72);
             #if defined(_HAIR)
                 // 睫毛盖在头发上面：只取图里最深的那部分
@@ -200,6 +219,14 @@ Shader "Badie/Pop" {
                     // 退到地板底下就看不见了：贴着地的那一截不退
                     float far = way.y < -0.01 ? clamp((p.y - 0.012) / -way.y, 0, 0.22) : 0.22;
                     float4 back = mul(unity_MatrixVP, float4(p + way * far, 1));
+                    o.at.z = back.z / back.w * o.at.w;
+                }
+            #endif
+            #if defined(_HAIR) || defined(_PLAIN)
+                // 头发的墨线往后退一点：离得很近的两块之间不冒碎线，只留轮廓和真的隔开的那几道
+                {
+                    float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
+                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.014, 1));
                     o.at.z = back.z / back.w * o.at.w;
                 }
             #endif

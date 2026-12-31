@@ -201,7 +201,9 @@ def w_skin(X):
     W = np.zeros((len(X), len(NAMES))); n = (np.abs(X[:, 0]) < .075) & (X[:, 1] > 1.2); a = ~n & (np.abs(X[:, 0]) > np.interp(X[:, 1], [.75, .95, 1.2], [.26, .26, .12])); l = ~n & (X[:, 1] < 1.04) & (np.abs(X[:, 0]) < .27); a = ~n & ~l
     spine(X, W, n, 1.); armw(X, W, a, 1.); legw(X, W, l, 1.); return W
 def w_shirt(X):
-    W = np.zeros((len(X), len(NAMES))); ax = np.c_[np.abs(X[:, 0]), X[:, 1:]]; t = (ax - S) @ ad; arm_ = sm((t + .045) / .12) * sm((ax[:, 0] - .070) / .05) * sm((.150 - ln(ax - S - t[:, None] * ad)) / .045); cl = sm((ax[:, 0] - .045) / .07) * sm((X[:, 1] - 1.20) / .10) * (1 - arm_) * .7; every = np.ones(len(X), bool)
+    W = np.zeros((len(X), len(NAMES))); ax = np.c_[np.abs(X[:, 0]), X[:, 1:]]; t = (ax - S) @ ad; arm_ = sm((t + .045) / .12) * sm((ax[:, 0] - .070) / .05) * sm((.150 - ln(ax - S - t[:, None] * ad)) / .045)
+    # 腋下往下，贴着身子的那一面归身子：跟着手臂走的话，手一放下腰侧就陷进去，露出里面的裤子
+    side = ln(np.c_[ax[:, 0], (ax[:, 2] - TZ) / .81]) - np.interp(X[:, 1], [1.10, 1.15, 1.19, 1.24, 1.285], [.136, .139, .135, .121, .110]); arm_ = arm_ * (1 - sm((1.27 - X[:, 1]) / .07) * (1 - sm((side - .006) / .030))); cl = sm((ax[:, 0] - .045) / .07) * sm((X[:, 1] - 1.20) / .10) * (1 - arm_) * .7; every = np.ones(len(X), bool)
     for s in ('Left', 'Right'):
         q = (X[:, 0] > 0) == (s == 'Left'); twist(W, q, s + 'Arm', seg(X, s + 'Arm', s + 'ForeArm'), arm_); put(W, q, s + 'Shoulder', cl)
     # 上衣最多跟到脖子根，不跟着头转
@@ -255,7 +257,9 @@ def shapes(names, tag, pieces=None):
     """取表面（几个进程一起）→ 省三角形 → 点放回表面、算法线"""
     Q = pieces or PIECES
     with ProcessPoolExecutor(4) as pool: got = {k: f.result() for k, f in [(k, pool.submit(job, tag, k)) for k in names]}
-    os.makedirs(f'{WORK}/{tag}', exist_ok=True); m = fewer({k: (v[0], v[2]) for k, v in got.items()}, {k: Q[k][4] for k in names}, f'{WORK}/{tag}'); return {k: settle(Q[k][0], *m[k]) for k in names}
+    os.makedirs(f'{WORK}/{tag}', exist_ok=True); m = fewer({k: (v[0], v[2]) for k, v in got.items()}, {k: Q[k][4] for k in names}, f'{WORK}/{tag}'); out = {}
+    for k in names: X, N, T = settle(Q[k][0], *m[k]); rough = (got[k][0], nz(even(got[k][2], got[k][1], 9 if pieces else 3)), got[k][2]); out[k] = (X, fitted(rough, X, T), T)   # 衣服的影子边要顺，手和鞋的棱留着
+    return out
 def job(tag, k):
     """在另一个进程里：形状是函数，传不过去，按名字找"""
     if tag == 'body': return raw(PIECES[k])
