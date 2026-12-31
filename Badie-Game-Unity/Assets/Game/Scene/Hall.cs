@@ -18,10 +18,24 @@ namespace Badie.Scene
         readonly GraphicsBuffer seats;
         readonly Mesh fan, stick;
         readonly Material fans, sticks, boards, pennants;
+        /// <summary>只有霓虹馆才有的东西</summary>
+        readonly List<GameObject> arena = new();
+        readonly (Color, Color, Color, Color, Color) lights = (Light.SunLight, Light.SkyLight, Light.EarthLight, Light.Air, Light.Dusk);
+        readonly MeshFilter near;
+        readonly Mesh full, bare;
+        Room room;
         readonly int all;
         int sat;
 
         static readonly int Cheer = Shader.PropertyToID("_Cheer"), Theirs = Shader.PropertyToID("_Theirs"), Lime = Shader.PropertyToID("_Lime"), Bulge = Shader.PropertyToID("_Bulge");
+        static readonly int Mat = Shader.PropertyToID("_CourtMat"), Apron = Shader.PropertyToID("_CourtApron"), Ground = Shader.PropertyToID("_CourtGround"), Line = Shader.PropertyToID("_CourtLine"),
+            Lamp = Shader.PropertyToID("_CourtLamp"), Floor = Shader.PropertyToID("_CourtFloor"), House = Shader.PropertyToID("_CourtRoom");
+
+        /// <summary>现在用哪块场地。只管这台手机上看到的，联网时各看各的</summary>
+        public static CourtLook Court = KitRules.Courts[0];
+        /// <summary>是不是普通场地：没有看台、观众、裁判</summary>
+        public static bool Plain => Court != KitRules.Courts[0];
+        CourtLook laid;
 
         public Hall(Props props, Func<string, Texture2D> picture)
         {
@@ -40,10 +54,20 @@ namespace Badie.Scene
                 o.transform.SetParent(Root.transform, false);
                 o.AddComponent<MeshFilter>().sharedMesh = mesh;
                 o.AddComponent<MeshRenderer>().sharedMaterial = m;
+                if (name is not ("near" or "tape" or "net")) arena.Add(o);
                 return o;
             }
             Put("far", Make("Badie/Hall", m => { m.SetShaderPassEnabled("Cast", false); m.SetShaderPassEnabled("Ink", false); }));
-            Put("near", Make("Badie/Hall", m => m.SetShaderPassEnabled("Ink", false)));
+            near = Put("near", Make("Badie/Hall", m => m.SetShaderPassEnabled("Ink", false))).GetComponent<MeshFilter>();
+            // 普通场地没有那一圈挡板：把挡板的架子从近处这片里挑掉
+            (full, bare) = (near.sharedMesh, UnityEngine.Object.Instantiate(near.sharedMesh));
+            own.Add(bare);
+            var (points, keep) = (bare.vertices, new List<int>());
+            var three = bare.triangles;
+            static bool Fence(Vector3 p) => Mathf.Abs(Mathf.Abs(p.x) - 6.12f) < 0.2f || Mathf.Abs(Mathf.Abs(p.z) - 9.72f) < 0.2f;
+            for (var i = 0; i < three.Length; i += 3)
+                if (!(Fence(points[three[i]]) && Fence(points[three[i + 1]]) && Fence(points[three[i + 2]]))) keep.AddRange(new[] { three[i], three[i + 1], three[i + 2] });
+            bare.triangles = keep.ToArray();
             if (Style.Pop)
             {
                 // 窗外的夜景、灯带、带描边的裁判
@@ -111,6 +135,7 @@ namespace Badie.Scene
             Fill(1);
             Wear("#ff7d6b");
             Shader.SetGlobalVector(Bulge, Vector4.zero);
+            Lay();
         }
 
         /// <summary>一个人一列，从上到下：在哪和朝哪、多大、衣服、皮肤、头发</summary>
@@ -129,10 +154,34 @@ namespace Badie.Scene
             return t;
         }
 
-        static Vector4 Firm(string color)
+        /// <summary>换场地：霓虹馆是看台、灯带、挡板那一整套；普通场地把它们收起来，换上自己的房子、地面和灯光</summary>
+        void Lay()
+        {
+            laid = Court;
+            var plain = Plain;
+            room?.Dispose();
+            room = plain ? new Room(laid) : null;
+            room?.Root.transform.SetParent(Root.transform, false);
+            foreach (var o in arena) o.SetActive(!plain);
+            near.sharedMesh = plain ? bare : full;
+            // 霓虹馆不盖颜色：给 0，着色器走原来那一路
+            Shader.SetGlobalVector(Mat, plain ? Firm(laid.Mat) : default);
+            Shader.SetGlobalFloat(Floor, laid.Floor switch { "wood" => 1, "vinyl" => 2, _ => 0 });
+            Shader.SetGlobalVector(House, new Vector4(laid.Wide, laid.Deep, laid.Lit, laid.Next));
+            (Light.SunLight, Light.SkyLight, Light.EarthLight, Light.Air, Light.Dusk) = lights;
+            if (!plain) return;
+            Shader.SetGlobalVector(Apron, Firm(laid.Apron));
+            Shader.SetGlobalVector(Ground, Firm(laid.Ground));
+            Shader.SetGlobalVector(Line, Firm(laid.Line));
+            Shader.SetGlobalVector(Lamp, Firm(laid.Lamp));
+            (Light.SunLight, Light.SkyLight, Light.EarthLight) = (Paint.Of("#fff8ec") * 2.7f, Paint.Of("#fbf7ff") * 1.8f, Paint.Of(laid.Apron) * 2.4f);
+            (Light.Air, Light.Dusk) = (new Color(0.026f, 0.024f, 0.030f), Paint.Of(laid.Dusk));
+        }
+
+        static Vector4 Firm(string color, float w = 1)
         {
             Vector4 c = Paint.Of(color);
-            c.w = 1;
+            c.w = w;
             return c;
         }
 
@@ -175,7 +224,8 @@ namespace Badie.Scene
         /// <summary>每帧画之前叫一次</summary>
         public void Draw()
         {
-            if (sat == 0) return;
+            if (laid != Court) Lay();
+            if (sat == 0 || Plain) return;
             var all = new Bounds(Vector3.zero, Vector3.one * 60);
             Graphics.RenderMeshPrimitives(new RenderParams(fans) { worldBounds = all }, fan, 0, sat);
             Graphics.RenderMeshPrimitives(new RenderParams(sticks) { worldBounds = all }, stick, 0, sat * 2);
@@ -184,6 +234,8 @@ namespace Badie.Scene
         public void Dispose()
         {
             seats?.Dispose();
+            room?.Dispose();
+            (Light.SunLight, Light.SkyLight, Light.EarthLight, Light.Air, Light.Dusk) = lights;
             foreach (var o in own) UnityEngine.Object.DestroyImmediate(o);
             UnityEngine.Object.DestroyImmediate(Root);
         }

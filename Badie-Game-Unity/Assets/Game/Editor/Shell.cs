@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using Badie.App;
 using Badie.Rules;
+using Badie.Scene;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -307,6 +308,7 @@ namespace Badie.Editor
                         App.App.One.Save.Outfit.Racket = rest;
                         App.App.One.Stage.Wear(App.App.One.Save.Outfit);
                         break;
+                    case "court": Hall.Court = KitRules.CourtOf(App.App.One.Save.Outfit.Court = rest); break;
                     case "eyes": App.App.One.Save.FirstPerson = rest == "on"; break;
                     case "cost": Cost(); break;
                     case "film": StartCoroutine(Film(rest.Split(' ')[0], Array.ConvertAll(rest.Split(' ')[1].Split(','), int.Parse))); left = 1.4f; break;

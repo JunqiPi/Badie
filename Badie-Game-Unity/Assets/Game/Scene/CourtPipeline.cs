@@ -22,9 +22,9 @@ namespace Badie.Scene
         public static float Ink = 0;
         /// <summary>单独拍一个人：没有影子</summary>
         public static bool Plain;
-        /// <summary>太阳、天光、地面反上来的光、余光、灯照不到的地方：两种场馆各一套</summary>
+        /// <summary>太阳、天光、地面反上来的光、余光、灯照不到的地方：两种场馆各一套；普通场地由 Hall.Lay 换</summary>
         public static readonly bool Neon = Rules.Style.Pop;
-        public static readonly Color SunLight = Paint.Of(Neon ? "#ffeef8" : "#fff3dc") * 2.7f, SkyLight = Neon ? Paint.Of("#e4dcff") * 1.75f : Paint.Of("#fdf8ff") * 1.7f,
+        public static Color SunLight = Paint.Of(Neon ? "#ffeef8" : "#fff3dc") * 2.7f, SkyLight = Neon ? Paint.Of("#e4dcff") * 1.75f : Paint.Of("#fdf8ff") * 1.7f,
             EarthLight = Neon ? Paint.Of("#5a6cff") * 1.75f : Paint.Of("#6fae93") * 1.7f, Air = Neon ? new(0.014f, 0.011f, 0.036f) : new(0.026f, 0.026f, 0.026f), Dusk = Neon ? new(0.34f, 0.24f, 0.52f) : new(0.13f, 0.11f, 0.27f);
     }
 

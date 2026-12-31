@@ -1,0 +1,8 @@
+{
+ "Courts": { "zh-Hans": "场地", "zh-Hant": "場地", "ja": "コート", "ko": "코트", "id": "Lapangan", "ms": "Gelanggang", "th": "คอร์ต", "vi": "Sân", "hi": "कोर्ट" },
+ "Neon arena": { "zh-Hans": "霓虹馆", "zh-Hant": "霓虹館", "ja": "ネオンアリーナ", "ko": "네온 경기장", "id": "Arena neon", "ms": "Arena neon", "th": "สนามนีออน", "vi": "Nhà thi đấu neon", "hi": "नियॉन एरिना" },
+ "School gym": { "zh-Hans": "学校体育馆", "zh-Hant": "學校體育館", "ja": "学校の体育館", "ko": "학교 체육관", "id": "Gedung olahraga sekolah", "ms": "Dewan sekolah", "th": "โรงยิมโรงเรียน", "vi": "Nhà thể chất trường học", "hi": "स्कूल का जिम" },
+ "Badminton club": { "zh-Hans": "羽毛球馆", "zh-Hant": "羽球館", "ja": "バドミントンクラブ", "ko": "배드민턴 클럽", "id": "Klub badminton", "ms": "Kelab badminton", "th": "สโมสรแบดมินตัน", "vi": "Câu lạc bộ cầu lông", "hi": "बैडमिंटन क्लब" },
+ "Community center": { "zh-Hans": "社区活动中心", "zh-Hant": "社區活動中心", "ja": "公民館", "ko": "주민센터", "id": "Balai warga", "ms": "Dewan komuniti", "th": "ศูนย์ชุมชน", "vi": "Nhà văn hóa", "hi": "सामुदायिक केंद्र" },
+ "Training hall": { "zh-Hans": "训练馆", "zh-Hant": "訓練館", "ja": "練習場", "ko": "훈련장", "id": "Pusat latihan", "ms": "Dewan latihan", "th": "โรงฝึกซ้อม", "vi": "Phòng tập", "hi": "ट्रेनिंग हॉल" }
+}

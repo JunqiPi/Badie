@@ -14,7 +14,7 @@ namespace Badie.App
             public string starter = "";
             public int rating, open = 1, smash, rally, wins, losses, days, target = 11, points, tips, aimed;
             public int[] beaten = { };
-            public string last = "", player = "you", racket = "even", cord = "house", shoes = "court", shirt = "own", win = "monkey", face = "", view = "behind", steer = "both";
+            public string last = "", player = "you", racket = "even", cord = "house", shoes = "court", shirt = "own", win = "monkey", face = "", court = "neon", view = "behind", steer = "both";
             public string[] owned = { };
             public int[] trained = new int[Ratings.Count], reps = new int[Ratings.Count], drills = new int[24];
             public bool taught, muted, still, drilled, plain, hushed, quiet;
@@ -113,7 +113,7 @@ namespace Badie.App
             if (text == "") return;
             var p = JsonUtility.FromJson<Paper>(text);
             Progress = new Progress { Open = p.open, Smash = p.smash, Rally = p.rally, Wins = p.wins, Losses = p.losses, Days = p.days, Last = p.last, Beaten = new List<int>(p.beaten) };
-            Outfit = new Outfit { Player = p.player, Racket = p.racket, String = StringRules.CordOf(p.cord).Id, Tension = StringRules.Pounds(p.tension), Shoes = p.shoes, Shirt = p.shirt, Win = p.win, Face = p.face };
+            Outfit = new Outfit { Player = p.player, Racket = p.racket, String = StringRules.CordOf(p.cord).Id, Tension = StringRules.Pounds(p.tension), Shoes = p.shoes, Shirt = p.shirt, Win = p.win, Face = p.face, Court = KitRules.CourtOf(p.court).Id };
             for (var i = 0; i < Ratings.Count && i < p.trained.Length; i++) Trained[i] = p.trained[i];
             for (var i = 0; i < Reps.Length && i < p.reps.Length; i++) Reps[i] = p.reps[i];
             for (var i = 0; i < drills.Length && i < p.drills.Length; i++) drills[i] = p.drills[i];
@@ -142,7 +142,7 @@ namespace Badie.App
             PlayerPrefs.SetString(slot, JsonUtility.ToJson(new Paper
             {
                 rating = Rating, starter = Starter, quiet = Quiet, open = g.Open, smash = g.Smash, rally = g.Rally, wins = g.Wins, losses = g.Losses, days = g.Days, last = g.Last, beaten = g.Beaten.ToArray(),
-                player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, face = Outfit.Face ?? "",
+                player = Outfit.Player, racket = Outfit.Racket, cord = Outfit.String, tension = Outfit.Tension, shoes = Outfit.Shoes, shirt = Outfit.Shirt, win = Outfit.Win, court = Outfit.Court, face = Outfit.Face ?? "",
                 points = Points, target = Target, tips = Tips, aimed = Aimed, taught = Taught, muted = Muted, still = Still, plain = !Hints, hushed = !Feedback, view = FirstPerson ? "first" : "behind", drilled = Drilled, steer = Steer == Steer.Slide ? "slide" : Steer == Steer.Pad ? "pad" : "both",
                 owned = owned, trained = trained, reps = Reps, drills = drills, runs = runs.ToArray(), trophies = Trophies.ToArray(),
                 who = Who, nick = Nick, seen = Seen, queue = Queue.ToArray(), daily = Daily, told = told,
@@ -155,7 +155,7 @@ namespace Badie.App
         }
 
         /// <summary>身上这一套，写成给服务器的样子</summary>
-        public string Worn => Json.Write(Json.Of(("p_outfit", Json.Of(("player", Outfit.Player), ("racket", Outfit.Racket), ("string", Outfit.String), ("tension", Outfit.Tension), ("shoes", Outfit.Shoes), ("shirt", Outfit.Shirt), ("win", Outfit.Win), ("face", Outfit.Face ?? "")))));
+        public string Worn => Json.Write(Json.Of(("p_outfit", Json.Of(("player", Outfit.Player), ("racket", Outfit.Racket), ("string", Outfit.String), ("tension", Outfit.Tension), ("shoes", Outfit.Shoes), ("shirt", Outfit.Shirt), ("win", Outfit.Win), ("court", Outfit.Court), ("face", Outfit.Face ?? "")))));
 
         static readonly string[] abilities = { "power", "speed", "stamina", "touch", "defence", "craft", "jump" };
         public static string Ability(int k) => abilities[k];
@@ -196,7 +196,7 @@ namespace Badie.App
                 Outfit = new Outfit
                 {
                     Player = RosterRules.PlayerOf(Or("player", Outfit.Player)).Id, Racket = KitRules.RacketOf(Or("racket", Outfit.Racket)).Id, Shoes = KitRules.ShoesOf(Or("shoes", Outfit.Shoes)).Id,
-                    Shirt = KitRules.ShirtOf(Or("shirt", Outfit.Shirt)).Id, Win = KitRules.CheerOf(Or("win", Outfit.Win)).Id, Face = FeaturesRules.Allowed(Or("face", Outfit.Face ?? ""), Owned.Contains),
+                    Shirt = KitRules.ShirtOf(Or("shirt", Outfit.Shirt)).Id, Win = KitRules.CheerOf(Or("win", Outfit.Win)).Id, Court = KitRules.CourtOf(Or("court", Outfit.Court)).Id, Face = FeaturesRules.Allowed(Or("face", Outfit.Face ?? ""), Owned.Contains),
                     String = StringRules.CordOf(Or("string", Outfit.String)).Id, Tension = StringRules.Pounds(o.Num("tension", Outfit.Tension)),
                 };
                 // 手机上捏过脸、账号里还没有：让它存上去
@@ -291,7 +291,9 @@ namespace Badie.App
             new() { Key = "shoes", Name = "Shoes", Ids = Array.ConvertAll(KitRules.AllShoes, x => x.Id), Title = id => KitRules.ShoesOf(id).Name, Line = id => KitRules.ShoesOf(id).Line, Price = id => KitRules.ShoesOf(id).Price, Worn = o => o.Shoes, Wear = (o, id) => o.Shoes = id, Detail = Scene.Detail.Shoes },
             new() { Key = "shirt", Name = "Outfit", Ids = Array.ConvertAll(KitRules.Shirts, x => x.Id), Title = id => KitRules.ShirtOf(id).Name, Line = _ => "", Price = id => KitRules.ShirtOf(id).Price, Worn = o => o.Shirt, Wear = (o, id) => o.Shirt = id, Detail = Scene.Detail.Shirt },
             new() { Key = "win", Name = "Emotes", Ids = Array.ConvertAll(KitRules.Cheers, x => x.Id), Title = id => KitRules.CheerOf(id).Name, Line = id => KitRules.CheerOf(id).Line, Price = id => KitRules.CheerOf(id).Price, Worn = o => o.Win, Wear = (o, id) => o.Win = id, Detail = Scene.Detail.Win },
+            // 场地排最后：别处按第几格打开更衣室，前面的不能挪。镜头借用看全身的那个
+            new() { Key = "court", Name = "Courts", Ids = Array.ConvertAll(KitRules.Courts, x => x.Id), Title = id => KitRules.CourtOf(id).Name, Line = _ => "", Price = id => KitRules.CourtOf(id).Price, Worn = o => o.Court, Wear = (o, id) => o.Court = id, Detail = Scene.Detail.Player },
         };
-        public static Outfit Copy(Outfit o) => new() { Player = o.Player, Racket = o.Racket, String = o.String, Tension = o.Tension, Shoes = o.Shoes, Shirt = o.Shirt, Win = o.Win, Face = o.Face };
+        public static Outfit Copy(Outfit o) => new() { Player = o.Player, Racket = o.Racket, String = o.String, Tension = o.Tension, Shoes = o.Shoes, Shirt = o.Shirt, Win = o.Win, Face = o.Face, Court = o.Court };
     }
 }

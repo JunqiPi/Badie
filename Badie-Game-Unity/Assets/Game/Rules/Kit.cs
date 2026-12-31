@@ -64,9 +64,26 @@ namespace Badie.Rules
         public int Price;
     }
 
+    /// <summary>场地。只换样子，不影响球；联网时各看各的</summary>
+    public sealed class CourtLook
+    {
+        public string Id, Name;
+        /// <summary>场内、场边那一圈、再往外的地面、场地线。球是白的，前三个都不能太浅</summary>
+        public string Mat, Apron, Ground, Line;
+        /// <summary>墙和灯的颜色</summary>
+        public string Wall, Lamp;
+        /// <summary>地面：mat 地胶，wood 木地板，vinyl 带碎点的塑胶</summary>
+        public string Floor = "mat";
+        /// <summary>房子（Scene/Rooms.cs）：半宽、半长、多高、灯多高，旁边那片场隔多远（0 = 只有一片）</summary>
+        public float Wide, Deep, High, Lit, Next;
+        /// <summary>远处沉成什么颜色、场地外面的地暗成什么颜色</summary>
+        public string Air, Dusk;
+        public int Price;
+    }
+
     public sealed class Outfit
     {
-        public string Player = "you", Racket = "even", Shoes = "court", Shirt = "own", Win = "monkey";
+        public string Player = "you", Racket = "even", Shoes = "court", Shirt = "own", Win = "monkey", Court = "neon";
         /// <summary>球拍上穿的线和磅数</summary>
         public string String = "house";
         public int Tension = StringRules.Usual;
@@ -159,6 +176,16 @@ namespace Badie.Rules
             new Cheer { Id = "strut", Name = "Strut", Line = "", Price = 150 },
         };
 
+        /// <summary>第一块是原来的霓虹馆，颜色写在着色器里。别的四块是普通地方，各有各的房子</summary>
+        public static readonly CourtLook[] Courts =
+        {
+            new CourtLook { Id = "neon", Name = "Neon arena", Mat = "#0b839c", Apron = "#352375", Ground = "#352375", Line = "#ffffff", Lamp = "#ff70d0", Price = 0 },
+            new CourtLook { Id = "school", Name = "School gym", Mat = "#c48c50", Apron = "#ad7440", Ground = "#ad7440", Line = "#ffffff", Lamp = "#fff1d0", Floor = "wood", Wide = 9.6f, Deep = 13.4f, High = 8.4f, Lit = 6.6f, Air = "#e9c896", Dusk = "#e6d3c4", Price = 500 },
+            new CourtLook { Id = "club", Name = "Badminton club", Mat = "#17955c", Apron = "#0f6e4c", Ground = "#0f6e4c", Line = "#ffffff", Lamp = "#e8f4ff", Wide = 14.6f, Deep = 12.6f, High = 8, Lit = 6.4f, Next = 9.2f, Air = "#4b86a6", Dusk = "#c4ccdf", Price = 500 },
+            new CourtLook { Id = "community", Name = "Community center", Mat = "#2f86a0", Apron = "#a5674a", Ground = "#a5674a", Line = "#fff3c4", Lamp = "#ffe2b0", Floor = "vinyl", Wide = 9, Deep = 12.8f, High = 6.8f, Lit = 6.2f, Air = "#d98f5c", Dusk = "#e0c0b0", Price = 600 },
+            new CourtLook { Id = "training", Name = "Training hall", Mat = "#ad3944", Apron = "#692838", Ground = "#3b3547", Line = "#ffffff", Lamp = "#fff6ea", Wide = 9.4f, Deep = 13, High = 7.8f, Lit = 6.2f, Air = "#413b50", Dusk = "#b9b2cc", Price = 600 },
+        };
+
         // 没有的 id 一律给第一个
         public static Racket RacketOf(string id)
         {
@@ -176,6 +203,12 @@ namespace Badie.Rules
         {
             foreach (var x in Shirts) if (x.Id == id) return x;
             return Shirts[0];
+        }
+
+        public static CourtLook CourtOf(string id)
+        {
+            foreach (var x in Courts) if (x.Id == id) return x;
+            return Courts[0];
         }
 
         public static Cheer CheerOf(string id)

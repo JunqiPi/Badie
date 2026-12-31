@@ -13,7 +13,7 @@ namespace Badie.App
         public static readonly Color Ink = Of("#17140f"), Cream = Of("#fffbf2"), Paper = Of("#f5efe2"), White = Of(Rules.Style.Pop ? "#fff6e8" : "#ffffff"), Lime = Of(Rules.Style.Pop ? "#ffd322" : "#d4f33f"), Coral = Of(Rules.Style.Pop ? "#ff5a9d" : "#ff7d6b"), Butter = Of("#ffe36e"), Sky = Of("#a8d8ff"),
             Peach = Of("#ffc98f"), Mint = Of("#8fe3b0"), Pink = Of("#ff9ac4"), Lavender = Of("#cdbcff"), Soft = Of("#5b554b"), Pale = Of("#ede6d8");
         /// <summary>小球场的底色：霓虹场馆是蓝场，原来的是绿场</summary>
-        public static Color Court => Of(Rules.Style.Pop ? "#0b86b8" : "#1fa97b");
+        public static Color Court => Of(Badie.Scene.Hall.Plain ? Badie.Scene.Hall.Court.Mat : Rules.Style.Pop ? "#0b86b8" : "#1fa97b");
         public static Color Of(string hex) => ColorUtility.TryParseHtmlString(hex, out var c) ? c : Color.magenta;
         /// <summary>色块下面那条边：黄配橙，奶油配紫，别的压暗一点；原来那一套是墨色</summary>
         public static Color Lip(Color c)

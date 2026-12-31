@@ -360,7 +360,7 @@ namespace Badie.Scene
                     Target.Set(null);
                     stand.Set(null);
                     house = 0;
-                    Sound?.Crowd(0.85f, true);
+                    if (!Hall.Plain) Sound?.Crowd(0.85f, true);
                     e.On?.Invoke(0);
                 }
                 clock += real;
@@ -396,7 +396,7 @@ namespace Badie.Scene
                 Target.Set(null);
                 stand.Set(null);
                 house = 0;
-                Sound?.Crowd(shot == 1 ? 0.85f : 0.3f, shot == 1);
+                if (!Hall.Plain) Sound?.Crowd(shot == 1 ? 0.85f : 0.3f, shot == 1);
                 e.On?.Invoke(shot);
             }
             clock += real;
@@ -605,8 +605,10 @@ namespace Badie.Scene
         void Lamps()
         {
             Light.House = house;
-            Light.Range = new Vector2(3.4f + 12.6f * house, 9.5f + 36.5f * house);
-            Light.Haze = Color.Lerp(new Color32(0x08, 0x05, 0x12, 255), Style.Pop ? new Color32(0x2a, 0x11, 0x58, 255) : new Color32(0x23, 0x1c, 0x42, 255), house);
+            Light.Range = Hall.Plain ? new Vector2(3.4f + 20.6f * house, 9.5f + 70 * house) : new Vector2(3.4f + 12.6f * house, 9.5f + 36.5f * house);
+            ColorUtility.TryParseHtmlString(Hall.Court.Air ?? "#2a1158", out var air);
+            Camera.backgroundColor = Hall.Plain ? air : Style.Pop ? new Color32(0x15, 0x08, 0x33, 255) : new Color32(0x0d, 0x0a, 0x18, 255);
+            Light.Haze = Color.Lerp(new Color32(0x08, 0x05, 0x12, 255), Hall.Plain ? air : Style.Pop ? new Color32(0x2a, 0x11, 0x58, 255) : new Color32(0x23, 0x1c, 0x42, 255), house);
         }
 
         // ———— 镜头怎么摆
@@ -1059,7 +1061,7 @@ namespace Badie.Scene
                     foe.Mover.React(e.Side == -1, match.Clock, cheer);
                     var thrill = Mathf.Clamp01(0.45f + e.Shots.Count * 0.035f);
                     Hall.Roar(thrill);
-                    if (!demo) Sound?.Crowd(Mathf.Lerp(0.65f, 1f, thrill), e.Side == 1);
+                    if (!demo && !Hall.Plain) Sound?.Crowd(Mathf.Lerp(0.65f, 1f, thrill), e.Side == 1);
                     break;
                 }
             }
@@ -1497,7 +1499,8 @@ namespace Badie.Scene
             var close = party != null || entry != null || reel.Playing || View == View.Locker;
             foe.Person.Lite = !close;
             me.Person.Lite = !close && !strong;
-            signs.Shown = !Drilling && (Camera.aspect < 0.9f || View == View.Watch);
+            signs.Fans = !Hall.Plain;
+            signs.Shown = !Drilling && !Hall.Plain && (Camera.aspect < 0.9f || View == View.Watch);
             // 霓虹场馆的后墙是一圈窗：转播机位退到窗外面去了，窗框和夜景会挡住球场，离镜头近的这一截不画（画面里最近的地面在七米以外）
             Camera.nearClipPlane = Style.Pop && View == View.Behind && Camera.transform.position.z < -13 ? Lying(Camera) ? 6 : Camera.aspect < 0.9f ? 3 : 4.5f : 0.06f;
             Camera.ResetProjectionMatrix();

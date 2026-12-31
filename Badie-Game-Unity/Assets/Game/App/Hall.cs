@@ -51,6 +51,8 @@ namespace Badie.App
         void Lobby()
         {
             var app = App;
+            // 试过没买的场地，回到大厅就换回自己的那块
+            Badie.Scene.Hall.Court = KitRules.CourtOf(Save.Outfit.Court);
             var overall = (int)RatingsRules.Overall(RosterRules.RatingsOf(Save.Outfit, Save.Trained));
             // 左上：头像、名字、总评
             var shot = app.Stage.Selfie();
@@ -280,16 +282,20 @@ namespace Badie.App
             var app = App;
             var s = Shelf.All[shelf];
             var look = trying ?? Shelf.Copy(Save.Outfit);
+            Badie.Scene.Hall.Court = KitRules.CourtOf(look.Court);
             var id = s.Worn(look);
             var (have, worn) = (Save.Has(s, id), id == s.Worn(Save.Outfit));
             var self = s.Key == "player" && id == "you";
-            Wash(new Color(Hue.Night.r, Hue.Night.g, Hue.Night.b, 0.5f));
-            var pink = Sheet(Hue.Pink, Paper.Print.Dots, 96, -80, -80, 760, -80, 560, 966, -80, 966);
+            // 挑场地的时候左边不铺纸、不压暗，直接看后面真的场馆
+            var venue = s.Key == "court";
+            if (venue) Cover = new Vector2(0.56f, 0);
+            if (!venue) Wash(new Color(Hue.Night.r, Hue.Night.g, Hue.Night.b, 0.5f));
+            var pink = venue ? null : Sheet(Hue.Pink, Paper.Print.Dots, 96, -80, -80, 760, -80, 560, 966, -80, 966);
             var ink = Sheet(Hue.Ink, Paper.Print.Words, 97, 850, -60, 2000, -60, 2000, 946, 650, 946);
             // 看鞋、看拍子的时候镜头凑近
             var near = s.Key switch { "shoes" => new Shot { Far = 4f, Look = 0.46f, High = 0.5f, Turn = -18 }, "shirt" when look.Player == "you" => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f }, "shirt" => new Shot { Far = 3.6f, Look = 0.66f, High = 0.6f }, _ => new Shot { Far = 4.7f, Look = 0.55f, High = 0.48f } };
-            var me = Shoot(near, 760, 886);
-            All.Add(me.Pin(At(40, 0).x, 0));
+            var me = venue ? null : Shoot(near, 760, 886);
+            if (me != null) All.Add(me.Pin(At(40, 0).x, 0));
             Up = () => app.Sweep(() => app.Go(new Home(app)));
             Put(Flair.Link(Flair.Sign("back", 74 * K), Up, 14 * K).Says(Sfx.Back), 105, 34);
             var title = Put(new Rip(Say("Locker"), Rip.Fit(Say("Locker"), 72, 420) * K, null, true, 5), 222, 48, -5);
@@ -340,13 +346,13 @@ namespace Badie.App
                 if (grade > 0) Put(Flair.Mark(KitRules.RacketOf(id), K), 1236, 101, -4);
             }
             else if (s.Key == "player" && !self) Put(Shoot(new Shot { Once = true, Far = 1.62f, Look = 0.91f, High = 0.92f }, 300, 300), 880, 176, -4);
-            else if (!self && !closet)
+            else if (!self && !closet && !venue)
             {
-                var plate = new Slab(Hue.Cream, 0) { Tilt = 0.06f }.Size(290 * K, 300 * K).With(Pictures.Of(s, id, 250 * K));
+                var plate = new Slab(Hue.Cream, 0) { Tilt = 0.06f }.Size(290 * K, 300 * K).With(Thing(s, id, 250 * K));
                 Put(plate, 880, 176, -4);
             }
             var says = s.Key == "player" ? self ? Bout.MyName(look) : Bout.NameOf(s.Title(id)) : Say(s.Title(id));
-            var left = self ? 900f : 1230f;
+            var left = self || venue ? 900f : 1230f;
             if (piece != null)
             {
                 var preview = FeaturesRules.Unpack(look.Face);
@@ -409,14 +415,15 @@ namespace Badie.App
             if (self) Right(Flair.Link(Ui.Row(new Icon("pencil", 34 * K, Hue.Yellow).Gap(right: 10 * K), P(Say("Edit look"), 38, Hue.Yellow)), () => app.Sweep(() => app.Go(new Maker(app, false, Say("Done"), () => app.Sweep(() => app.Go(new Locker(app, 0)))))), 12 * K), 125, 138);
 
             // 一排小样：横着滑
-            var room = At(1300, 0).x - At(800, 0).x;
-            var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(room, 176 * K);
+            // 场地就几块：照片放大，一排摆开
+            var room = At(venue ? 1860 : 1300, 0).x - At(800, 0).x;
+            var list = Ui.Scroll(ScrollViewMode.Horizontal).Size(room, (venue ? 260 : 176) * K);
             list.contentContainer.Pad(12 * K, 0);
             list.contentContainer.style.alignItems = Align.Center;
             var chosen = 0;
             // 球拍多，排成两行，少划几下
             var two = s.Key == "racket";
-            var (cw, ch, pic, gap) = two ? (92f, 80f, 74f, 10f) : (108f, 114f, 88f, 12f);
+            var (cw, ch, pic, gap) = two ? (92f, 80f, 74f, 10f) : venue ? (186f, 186f, 160f, 18f) : (108f, 114f, 88f, 12f);
             VisualElement column = null;
             for (var i = 0; i < s.Ids.Length; i++)
             {
@@ -455,14 +462,14 @@ namespace Badie.App
                     app.Go(new Locker(app, shelf, next), false);
                 });
                 cell.style.rotate = new Rotate(new[] { -3, 3, -2, 4 }[i % 4]);
-                cell.Add(s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, pic * K) : Pictures.Of(s, x, pic * K));
+                cell.Add(s.Key == "player" && x == "you" && Save.Outfit.Player == "you" && app.Stage.Selfie() is { } shot ? Pictures.Me(shot, pic * K) : Thing(s, x, pic * K));
                 if (dressed || !own) cell.Add(new Icon(dressed ? "check" : "lock", (two ? 24 : 30) * K).Pin(null, null, 4 * K, 4 * K));
                 if (!two) list.Add(cell);
                 else if (i % 2 == 0) list.Add(column = Ui.Column(cell));
                 else column.Add(cell.Gap(top: 10 * K));
             }
-            Put(list, 800, two ? 676 : 668);
-            list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (two ? chosen / 2 : chosen) * (cw + gap) * K - room * 0.4f), 0));
+            Put(list, 800, two ? 676 : venue ? 366 : 668);
+            if (!venue) list.schedule.Execute(() => list.scrollOffset = new Vector2(Mathf.Max(0, (two ? chosen / 2 : chosen) * (cw + gap) * K - room * 0.4f), 0));
 
             // 右下角那个按钮
             VisualElement go = null;
@@ -505,11 +512,21 @@ namespace Badie.App
                 });
             }
             if (!Live) return;
-            pink.Slide(-800 * K, 0, 0.22f, 0.05f);
-            me.Slide(-700 * K, 100 * K, 0.26f, 0.1f);
+            pink?.Slide(-800 * K, 0, 0.22f, 0.05f);
+            me?.Slide(-700 * K, 100 * K, 0.26f, 0.1f);
             title.Slam(0.3f);
             (word as Rip)?.Slam(0.35f, 0.06f);
             go?.Slide(700 * K, 0, 0.24f, 0.3f);
+        }
+
+        /// <summary>一件东西的小图。场地的是照片（art/pop-courts，Editor/Courts.cs 拍的），从左到右和 KitRules.Courts 一样</summary>
+        static VisualElement Thing(Shelf s, string id, float size)
+        {
+            if (s.Key != "court") return Pictures.Of(s, id, size);
+            var i = Array.FindIndex(KitRules.Courts, x => x.Id == id);
+            var all = new VisualElement { pickingMode = PickingMode.Ignore }.Pin(-i * size, 0).Size(size * KitRules.Courts.Length, size);
+            all.style.backgroundImage = Resources.Load<Texture2D>("art/pop-courts");
+            return Pictures.Frame(size, all);
         }
 
         /// <summary>只试穿本次选中的单品。换选项时从已经拥有的穿搭出发。</summary>

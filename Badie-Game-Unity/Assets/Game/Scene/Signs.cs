@@ -51,6 +51,8 @@ namespace Badie.Scene
 
         /// <summary>大屏正好在比分条后面，两份比分叠在一起：打的时候可以不显示</summary>
         public bool Shown { set { if (holder.activeSelf != value) holder.SetActive(value); } }
+        /// <summary>球迷举的横幅：没有看台的场地收起来</summary>
+        public bool Fans { set { if (hung.activeSelf != value) hung.SetActive(value); } }
 
         /// <summary>a 为 −1：正在玩，比分在界面上已经有了，这里只写谁对谁</summary>
         public bool Show(string title, string left, string right, int a, int b, string accent, int serving)

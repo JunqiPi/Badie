@@ -392,6 +392,7 @@
 - **iPhone 游戏**（`Badie-Game-Unity/`，2026-12-28，单独的 App，真机工程在 CI 上编过了，还没装到真机、App ID 和 App Store Connect 上的 App 2026-12-29 建好了；怎么上架见 `docs/iphone-game.md`）：Unity 6000.4.7f1，规则、动作、画面、声音、界面都已经从网页搬过来，首页 → 捏人 → 出场 → 比赛 → 成绩单能走通，竖屏、横屏、iPad 都排过。新手关、训练、锦标赛（三站、对阵图、奖杯）、球线和穿线机也都有了，规则和网页逐拍对过（`Tools/RulesCheck`），声音也逐段对过（`Tools/SoundCheck`）。登录和云存档（`App/Account.cs`、`App/Sync.cs`，照 `gameSave.ts`，断网先记着再补报）、联机（`App/Realtime.cs`、`Room.cs`、`Ranks.cs`，和网页玩家互打）、内购（`App/Shop.cs`、`Shop.swift`，见 `docs/iap.md`）、图标、开屏、隐私清单、10 种语言的商店页也都有了。
   - 界面截图 `Shell.Drive` 加 `-fake` 是接假服务器（`Editor/Fakes*.cs`）；`-star 脸/球衣/球鞋` 是商店图里那个人。
   - 没在真机上试过的：苹果登录、人机验证、沙盒买点数、切后台和锁屏时的联机、点链接打开 App。TestFlight 装上以后先走这几样。Google 登录先藏着（`Account.Google`）。
+  - 场地：更衣室最后一栏，霓虹馆免费，另外四块（学校体育馆、羽毛球馆、社区活动中心、训练馆）用点数买。每块的颜色和尺寸在 `Rules/Kit.cs`，房子用代码搭在 `Scene/Rooms.cs`；改了用 `Editor/Courts.cs` 拍图、重拍小图。价目在迁移 `20270120…`，没上线前点购买会提示“还没上架”。
   - 程序分 `Rules / Motion / Draw / Scene / Sound / App` 六块；画面是自写的管线 `CourtPipeline`；界面用 UI Toolkit、全部写在代码里。改了网页的规则或动作，这边要照着改，然后跑 `Tools/RulesCheck`、`Tools/MotionCheck`（`dotnet run -c Release`）：指纹一样才算搬对。
   - 数据和译文从网页抄：`Make.Setup`（用 `-batchmode -executeMethod Badie.Editor.Make.Setup` 跑）、`node Tools/words.mjs`、`node Tools/sound.mjs`。
   - **编辑器里好的，打包后不一定好**：继承 `ScriptableObject` 的类要单独一个同名文件，不然打包后三维全黑；直接画到屏幕上时上下是反的（`_Flip`）。所以每次大改都要用 `Shell.Build` 打一个 Windows 版真的点一遍（`-measure` 每两秒记一次帧数，`-quiet` 不出声）。

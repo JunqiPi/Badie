@@ -64,7 +64,7 @@ namespace Badie.Editor
             PlayerSettings.companyName = "Badie";
             PlayerSettings.productName = "Badie Game";
             EditorSettings.serializationMode = SerializationMode.ForceText;
-            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("boards-pop", TextureWrapMode.Clamp), ("skyline", TextureWrapMode.Clamp), ("faces", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp), ("hair-fronts", TextureWrapMode.Clamp), ("hair-backs", TextureWrapMode.Clamp), ("pop-fronts", TextureWrapMode.Clamp), ("pop-backs", TextureWrapMode.Clamp), ("pop-tops", TextureWrapMode.Clamp), ("pop-bottoms", TextureWrapMode.Clamp), ("pop-people", TextureWrapMode.Clamp) })
+            foreach (var (name, wrap) in new[] { ("boards", TextureWrapMode.Clamp), ("boards-pop", TextureWrapMode.Clamp), ("skyline", TextureWrapMode.Clamp), ("faces", TextureWrapMode.Clamp), ("pennants", TextureWrapMode.Clamp), ("word", TextureWrapMode.Clamp), ("hair-fronts", TextureWrapMode.Clamp), ("hair-backs", TextureWrapMode.Clamp), ("pop-fronts", TextureWrapMode.Clamp), ("pop-backs", TextureWrapMode.Clamp), ("pop-tops", TextureWrapMode.Clamp), ("pop-bottoms", TextureWrapMode.Clamp), ("pop-people", TextureWrapMode.Clamp), ("pop-courts", TextureWrapMode.Clamp) })
             {
                 var im = (TextureImporter)AssetImporter.GetAtPath($"Assets/Game/Resources/art/{name}.png");
                 im.sRGBTexture = true;
