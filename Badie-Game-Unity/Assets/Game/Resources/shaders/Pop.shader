@@ -6,6 +6,7 @@ Shader "Badie/Pop" {
         _Color ("Color", Vector) = (1,1,1,1)
         _Shade ("Shade", Vector) = (0.62,0.37,0.55,1)
         [HideInInspector] _Flip ("Flip", Float) = 1
+        _Gloss ("Hair", Float) = 0
         [HideInInspector] _Width ("Ink width", Float) = 6.08
     }
     HLSLINCLUDE
@@ -22,7 +23,7 @@ Shader "Badie/Pop" {
     float4 _Dye;
     float4 _Colours[14];
     float4 _Eye;       // 脸那张图的中心在头上多高、一边多少米
-    float _Print, _Flip, _Width;
+    float _Print, _Flip, _Width, _Gloss;
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float4 paint : COLOR; float4 r : TEXCOORD0; float2 more : TEXCOORD1; };
     ENDHLSL
@@ -73,6 +74,9 @@ Shader "Badie/Pop" {
                 return o;
             }
 
+            // 一条干净的边：不管远近都只有一个像素多宽，soft 是最宽能多宽
+            float Edge(float x, float soft) { return smoothstep(-0.5, 0.5, x / max(fwidth(x) * 1.4, soft)); }
+
             float4 frag(Mid i) : SV_Target {
                 float3 n = normalize(i.n), v = normalize(_WorldSpaceCameraPos - i.p);
             #if defined(_WEAR)
@@ -91,6 +95,10 @@ Shader "Badie/Pop" {
                 float3 shade = _Shade.rgb;
                 float light = dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.28;
                 float lit = smoothstep(0.50, 0.56, light);
+            #if defined(_HAIR) || defined(_PLAIN)
+                // 头发：明暗交界是一刀切的一条线，不跟着遮蔽走（遮蔽一粗一细，边上会起毛）
+                if (_Gloss > 0) lit = Edge(dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.05 - 0.50, 0.008);
+            #endif
                 // 暗的那一档里再沉一层，交界处柔一点，不是一刀切
                 float deep = 1 - smoothstep(0.16, 0.34, light);
                 float3 c = lerp(base * shade, base, lit);
@@ -98,6 +106,14 @@ Shader "Badie/Pop" {
                 // 亮的那一档里也有一点深浅，像喷枪扫过；挨着别的东西的地方再暗一点
                 c *= lerp(0.90, 1.03, smoothstep(0.46, 0.95, light));
                 c *= lerp(shade * 0.4 + 0.5, 1, smoothstep(0.12, 0.56, i.paint.y));
+            #if defined(_HAIR) || defined(_PLAIN)
+                // 每块锁上一弯亮光：一个圆减去靠上的另一个圆，剩下一道月牙；边是齐的
+                float3 h1 = _Sun * 0.55 + v * 0.8 + float3(0, 0.62, 0);
+                float s1 = dot(n, normalize(h1)), s2 = dot(n, normalize(h1 + float3(0, 0.62, 0)));
+                float shine = Edge(s1 - 0.925, 0.004) * Edge(0.935 - s2, 0.004);
+                shine *= smoothstep(0.34, 0.46, i.paint.y) * lit * _Gloss;
+                c = lerp(c, saturate(base * 1.18 + 0.20), shine);
+            #endif
                 float open = i.paint.z;
             #if defined(_HEAD)
                 // 五官自己不分明暗，在暗处也看得清

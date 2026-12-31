@@ -4,7 +4,10 @@
 坐标是没放大的头（pop.py 的 skull），出文件前一起过 big() / grow()。
 
 做法：头皮一层薄壳（scalp，照发际线），上面长几大块胖锁（lock：一头圆、一头尖）。每块锁是单独一片曲面，
-叠在一起的地方自然有一道缝，外面的墨线也一块一块勾。款式都在 STYLES 里，每款几行。"""
+叠在一起的地方自然有一道缝，外面的墨线也一块一块勾。款式都在 STYLES 里，每款几行。
+
+STYLES 里写的是大锁；groom() 照 GROOM 那张表给宽的大锁分一个叉，再补后颈和鬓角的尖。细碎的一律不加：远看是脏，近看是断线。
+高光不在这儿，在 Pop.shader 里按法线画。"""
 import os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -13,69 +16,11 @@ from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import map_coordinates, spline_filter
 from pop import *
 
-# ———— 最早的两款（front-doll、back-horns）：帽子一样的后发 + 三块齐刘海 + 两条鬓角 + 两根翘起来的粗马尾
-cap_ = supe((0, 1.652, -.012), (.252, .226, .238), (2.25, 2.1, 2.2)); front_ = supe((0, 1.656, .004), (.226, .230, .222), (2.4, 2.15, 2.45))
-opening = lambda P: smax(-(P[:, 2] - np.interp(P[:, 1], [1.40, 1.56, 1.63, 1.74, 1.80], [-.050, -.030, .010, .075, .110])), P[:, 1] - 1.775, .02)
-crease = lambda P: .013 * np.exp(-(P[:, 0] / .009) ** 2) * sm((.02 - P[:, 2]) / .1)
-cap = lambda P: smax(cap_(P) + crease(P), -opening(P), .012)
-cap = keep(cap, lambda P: 1.442 + .030 * np.clip((P[:, 2] + .24) / .24, 0, 1) - P[:, 1], k=.030)
-XY = lambda P: P[:, :2]
-def lock(pts, r, out=0., k=.012, zlo=.0): R = poly(pts, r); return lambda P: smax(smax(front_(P) - out + .65 * np.clip(P[:, 1] - 1.768, 0, 1), R(XY(P)), k), zlo - P[:, 2], .004)
-fringe = [lock([(-.100, 1.812), (-.112, 1.676), (-.186, 1.652), (-.206, 1.730), (-.170, 1.800)], .006, .002),
-          lock([(-.094, 1.806), (-.073, 1.678), (.047, 1.686), (.036, 1.816), (-.03, 1.85)], .006, .009),
-          lock([(.044, 1.812), (.072, 1.690), (.148, 1.682), (.166, 1.740), (.120, 1.810)], .006, .003)]
-def side(s):
-    """鬓角：贴着头侧面的一片，前头收成一个尖，扫到脸颊上"""
-    o = supe((0, 1.652, .000), (.244, .226, .224), (2.3, 2.1, 2.3)); R = poly([(.115, 1.815), (.168, 1.700), (.166, 1.630), (.146, 1.572), (.100, 1.524), (.178, 1.548), (.244, 1.600), (.296, 1.662), (.330, 1.750), (.260, 1.825)], .006)
-    return lambda P: smax(smax(o(P) + .30 * np.clip(P[:, 1] - 1.755, 0, 1), R(np.c_[np.arctan2(P[:, 0] * s, P[:, 2] + .02) * .2, P[:, 1]]), .014), skull(P) * -1 - .030, .010)
-sides = [side(1), side(-1)]
-TAIL = np.array([[.148, 1.822, -.030, .046], [.192, 1.866, -.036, .074], [.262, 1.856, -.044, .096], [.334, 1.782, -.052, .096], [.372, 1.684, -.056, .074], [.342, 1.598, -.052, .045], [.284, 1.578, -.044, .019], [.243, 1.603, -.038, .002]])
-tail = both(sweep(TAIL, 40, flat=(V(0, 0, 1), .86), k=0)); tie = both(turned(supe((0, 0, 0), (.030, .072, .066), 2.3), (.156, 1.834, -.031), nz(V((.80, .60, -.05), (-.60, .80, 0), (.04, .03, 1)))))
-def pin(f, x, y, turn, out):
-    """别在头发上：找到表面上那一点，顺着表面的朝向立一块板"""
-    z = np.linspace(.30, 0, 600); P = np.c_[np.full(600, x), np.full(600, y), z]; p = P[np.argmax(f(P) < 0)]; n = nz(grad(f, p[None]))[0]; a = nz(np.cross(V(0, 1, 0), n)); b = np.cross(n, a); c, s = np.cos(turn), np.sin(turn); return p + n * out, np.stack([a * c + b * s, b * c - a * s, n])
-CLIP = turned(lambda P: smax(star((0, 0), .060, 0, .54, .007)(P[:, :2]), np.abs(P[:, 2]) - .013, .011), *pin(fringe[0], -.146, 1.768, .16, .010))
-
-PIECES = {
-    'fringe0': (big(fringe[0]), *HEADBOX((-.28, 1.50, -.03), (.28, 1.92, .27)), .0050, 900), 'fringe1': (big(fringe[1]), *HEADBOX((-.28, 1.50, -.03), (.28, 1.92, .27)), .0050, 1100), 'fringe2': (big(fringe[2]), *HEADBOX((-.28, 1.50, -.03), (.28, 1.92, .27)), .0050, 900),
-    'side0': (big(sides[0]), *HEADBOX((-.03, 1.48, -.16), (.29, 1.92, .27)), .0050, 1500), 'side1': (big(sides[1]), *HEADBOX((-.29, 1.48, -.16), (.03, 1.92, .27)), .0050, 1500),
-    'clip': (big(CLIP), *HEADBOX((-.26, 1.66, .02), (-.03, 1.88, .27)), .0036, 700), 'cap': (big(cap), *HEADBOX((-.29, 1.39, -.29), (.29, 1.92, .27)), .0068, 3600), 'tail': (big(tail), *HEADBOX((-.49, 1.53, -.18), (.49, 2.0, .10)), .0064, 7000), 'tie': (big(tie), *HEADBOX((-.27, 1.72, -.13), (.27, 1.94, .07)), .0050, 1100),
-}
-
-
-HAIR = list(PIECES)
-def raw(name): f, lo, hi, h, _ = PIECES[name]; return nets(f, lo, hi, h * FINE)
-def shapes(names, tag):
-    with ProcessPoolExecutor(3) as pool: got = dict(zip(names, pool.map(raw, names)))
-    os.makedirs(f'{WORK}/{tag}', exist_ok=True); m = fewer({k: (v[0], v[2]) for k, v in got.items()}, {k: PIECES[k][4] for k in names}, f'{WORK}/{tag}'); return {k: settle(PIECES[k][0], *m[k]) for k in names}
-def project(line, X):
-    """离曲线最近的地方：走到几成（0…1）、在曲线外侧多远"""
-    best = np.full(len(X), 1e9); s = np.zeros(len(X)); off = np.zeros(len(X)); n = len(line) - 1
-    for i in range(n):
-        d = line[i + 1] - line[i]; t = np.clip((X - line[i]) @ d / (d @ d), 0, 1); q = X - line[i] - t[:, None] * d; l = ln(q); m = l < best; best[m] = l[m]; s[m] = (i + t[m]) / n; off[m] = q[m] @ np.cross(nz(d), V(0, 0, 1))
-    return s, off
-def classic(only):
-    """最早做的两款：洋娃娃刘海、冲天双马尾。形状定了，不再改"""
-    t0 = time.time(); M = shapes(HAIR, 'hair'); every = [big(f) for f in (cap, *fringe, *sides, tail, tie, skull)] + [shirt]; os.makedirs(f'{OUT}/hair', exist_ok=True); lite = None if DRAFT else .34
-    def ao(X, N):
-        o = np.zeros(len(X))
-        for d, k in ((.012, .7), (.03, .7), (.07, .5)): o += k * np.clip(1 - np.min([f(X + N * d) for f in every], 0) / d, 0, 1.2)
-        return np.clip(.6 - .30 * np.clip(o - .25, 0, 2), .05, .6)
-    def done(X, N, T, W, line=1.): P = np.zeros((len(X), 4)); P[:, 1] = ao(X, N); P[:, 2] = open_(lambda Q: np.min([f(Q) for f in every], 0), X, N); return X, N, T, P, np.full(len(X), line), W
-    def both_(ps): n = np.cumsum([0] + [len(p[0]) for p in ps]); return tuple(np.concatenate([p[i] + n[j] if i == 2 else p[i] for j, p in enumerate(ps)]) for i in range(6))
-    one = lambda k, line, wide=1: done(*M[k], np.eye(wide)[np.zeros(len(M[k][0]), int)], line)
-    b = [dict(name='Head', parent=-1, at=A['Head'].round(5).tolist())]
-    if 'front-doll' in only: print('front-doll', pack(f'{OUT}/hair/front-doll.bin', dict(bones=b, moving=1), dict(hair=both_([one(k, .85) for k in ('fringe0', 'fringe1', 'fringe2', 'side0', 'side1')]), clip=one('clip', .8)), lite))
-    # 马尾：发圈里面那一截跟着头，外面三节会甩
-    links = []; bones = list(b); line = grow(curve(TAIL, 40)[:, :3]); at_ = V(5, 14, 23, 33); stops = line[at_.astype(int)]
-    for s, x in (('a', 1), ('b', -1)):
-        first = len(bones); bones += [dict(name=f'{s}{i}', parent=0 if not i else first + i - 1, at=(stops[i] * V(x, 1, 1)).round(5).tolist()) for i in range(3)]; links.append(dict(bones=[first, first + 1, first + 2], end=(stops[3] * V(x, 1, 1)).round(5).tolist(), radius=[0, .03, .03, .02], speed=34., damp=.45, air=.35))
-    X, N, T = M['tail']; s, off = project(line, np.c_[np.abs(X[:, 0]), X[:, 1:]]); k = np.interp(s * 39, at_, [0, 1, 2, 3]) - .5; W = np.zeros((len(X), 7)); base = np.where(X[:, 0] > 0, 1, 4); r = np.arange(len(X)); j = np.clip(np.floor(k).astype(int), 0, 1); f = np.clip(k - j, 0, 1); own = sm((s - .06) / .14); W[r, base + j] += (1 - f) * own; W[r, base + j + 1] += f * own; W[:, 0] = 1 - own
-    sign = np.sign(off[np.argmax(np.abs(X[:, 0]))]); a, tip = split(X, N, T, W, s - .65 + 1.3 * off * sign)
-    if 'back-horns' in only: print('back-horns', pack(f'{OUT}/hair/back-horns.bin', dict(bones=bones, moving=1, links=links), dict(hair=both_([one('cap', 1., 7), done(*a)]), tip=done(*tip), tie=one('tie', .9, 7)), lite), f'{time.time() - t0:.0f} 秒')
-
-
-
+def relax(T, A, k):
+    """跟旁边的点匀一匀：遮蔽、法线一个点一个样的话，明暗交界会起毛"""
+    e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); n = np.bincount(e[:, 0], minlength=len(A)); A = np.asarray(A, float)
+    for _ in range(k): B = np.zeros_like(A); np.add.at(B, e[:, 0], A[e[:, 1]]); q = np.maximum(n, 1); B = B / (q[:, None] if A.ndim > 1 else q); A = np.where((n > 0)[:, None] if A.ndim > 1 else n > 0, A * .5 + B * .5, A)
+    return A
 # ———— 新的一套。头上的位置写成 (方位, 仰角, 离头皮多高)：方位 0 是正前、90 是自己的左耳、180 是后脑勺，仰角 90 是头顶；高和粗细都是厘米
 _az, _el = np.meshgrid(np.radians(np.arange(-180, 181, 2.)), np.radians(np.arange(-90, 91, 2.)), indexing='ij'); _D = np.stack([np.sin(_az) * np.cos(_el), np.sin(_el), np.cos(_az) * np.cos(_el)], -1).reshape(-1, 3); _lo, _hi = np.zeros(len(_D)), np.full(len(_D), .4)
 for _ in range(30): _m = (_lo + _hi) / 2; _in = skull(HC + _D * _m[:, None]) < 0; _lo, _hi = np.where(_in, _m, _lo), np.where(_in, _hi, _m)
@@ -89,12 +34,13 @@ def on(az, el, h):
 
 
 class Lock:
-    """一块胖锁：沿一条线，开头圆、中间最胖、末尾收成尖。
+    """一块胖锁：沿一条线，开头圆、中间最胖、末尾收成尖。横截面是两边收薄的叶子（扁的锁），一样粗的（脏辫）还是圆的。
+    sharp：收尖的快慢，大过 2.3 就是故意收圆的尖。kids：groom() 能不能在上面再长小锁。
     pts：头上的位置（方位, 仰角, 高），也可以直接给坐标（V(x, y, z)，米）；wide 半宽、thick 半厚（厘米）；fat 走到几成最胖；end 末尾留几成粗（0 是尖）；
     tip：从几成开始是发梢；roll：绕自己拧多少度；chain：跟哪条骨头链；wrap：横截面顺着头弯多少"""
     def __init__(s, pts, wide, thick=None, fat=.36, end=0., tip=.70, roll=0., chain=None, part='hair', root=.0, n=14, m=12, line=1., sharp=1.7, out=None, wrap=None):
-        s.wrap = (1.7 if out is None else 0.) if wrap is None else wrap; s.part, s.tip, s.chain, s.n, s.m, s.line = part, tip, chain, n, m, line; C = np.array([p if isinstance(p, np.ndarray) else on(*p) for p in pts], float); s.C = curve(C, 60); w, h = wide / 100, (thick if thick is not None else wide * .62) / 100
-        t = np.linspace(0, 1, 60); a = np.clip(t / fat, 0, 1); b = np.clip((t - fat) / (1 - fat), 0, 1); up = root + (1 - root) * np.sqrt(np.clip(1 - (1 - a) ** 2, 0, 1)); down = end + (1 - end) * (1 - b ** sharp)
+        s.wrap = (1.7 if out is None else 0.) if wrap is None else wrap; s.part, s.tip, s.chain, s.n, s.m, s.line = part, tip, chain, n, m + m % 2, line; s.fat, s.end, s.sharp, s.kids = fat, end, sharp, True; C = np.array([p if isinstance(p, np.ndarray) else on(*p) for p in pts], float); s.C = curve(C, 60); w, h = wide / 100, (thick if thick is not None else wide * .62) / 100; s.leaf = 1 + .28 * float(np.clip((.95 - h / w) / .35, 0, 1))
+        t = np.linspace(0, 1, 60); a = np.clip(t / fat, 0, 1); b = np.clip((t - fat) / (1 - fat), 0, 1); up = root + (1 - root) * np.clip(1 - (1 - a) ** 2, 0, 1) ** .58; down = end + (1 - end) * np.clip(1 - b ** sharp, 0, 1) ** (1. if end else .82 if sharp > 2.3 else 1.14)
         if end: down = down * np.sqrt(np.clip(1 - np.clip((t - .93) / .07, 0, 1) ** 2, 0, 1))
         s.r = np.where(t < fat, up, down); D = nz(np.gradient(s.C, axis=0)); O = s.C - (HC - V(0, .03, 0)) if out is None else np.tile(np.asarray(out, float), (60, 1)); N = nz(O - (O * D).sum(1)[:, None] * D); S = np.cross(D, N)
         c, k = np.cos(np.radians(roll)), np.sin(np.radians(roll)); s.N, s.S = N * c + S * k, S * c - N * k; s.D, s.w, s.h = D, w, h; s.mid = s.C.mean(0); s.far = ln(s.C - s.mid).max() + max(w, h)
@@ -104,14 +50,14 @@ class Lock:
             Q = P[m]; best = np.full(len(Q), 1e9)
             for i in range(0, 57, 3):
                 j = min(i + 3, 59); a, b = s.C[i], s.C[j]; d = b - a; t = np.clip((Q - a) @ d / (d @ d + 1e-12), 0, 1)[:, None]; q = Q - a - t * d; N = s.N[i] * (1 - t) + s.N[j] * t; S = s.S[i] * (1 - t) + s.S[j] * t; r = np.maximum(s.r[i] + (s.r[j] - s.r[i]) * t[:, 0], .02)
-                x, y0 = (q * S).sum(1), (q * N).sum(1); y = y0 + s.wrap * x * x; z = np.sqrt(np.maximum((q * q).sum(1) - x * x - y0 * y0, 0)); u = np.sqrt((x / s.w) ** 2 + (y / s.h) ** 2 + (z / s.h) ** 2) / r; e = (u - 1) * min(s.w, s.h) * r
+                x, y0 = (q * S).sum(1), (q * N).sum(1); y = y0 + s.wrap * x * x; z = np.sqrt(np.maximum((q * q).sum(1) - x * x - y0 * y0, 0)); x2 = (x / s.w / r) ** 2; y2 = ((y / s.h) ** 2 + (z / s.h) ** 2) / r ** 2; e = np.maximum(np.sqrt(x2 + y2) - 1, (np.sqrt(x2 + y2 ** (1 / s.leaf)) - 1) * s.leaf) * min(s.w, s.h) * r   # 叶子形的面，远处按椭圆算
                 if not i: e = np.maximum(e, (a - Q) @ nz(d))   # 发根那头是平的，不往后多算
                 best = np.minimum(best, e)
             out[m] = best
         return out
     def mesh(s):
-        t = np.linspace(0, 1, s.n + 1); t = np.sort(np.r_[t[1:-1], .03, .975]); g = np.arange(60) / 59; at = lambda F, t: np.stack([np.interp(t, g, F[:, k]) for k in range(3)], 1); a = np.arange(s.m) * 2 * np.pi / s.m
-        def X(t, a): r = np.interp(t, g, s.r)[:, None]; x = r * np.cos(a)[:, None] * s.w; return at(s.C, t) + x * at(s.S, t) + (r * np.sin(a)[:, None] * s.h - s.wrap * x * x) * at(s.N, t)
+        t = np.linspace(0, 1, s.n + 1); t = np.sort(np.r_[t[1:-1], .03, .975, [.955, .992] if s.end > .4 else []]); g = np.arange(60) / 59; at = lambda F, t: np.stack([np.interp(t, g, F[:, k]) for k in range(3)], 1); a = np.arange(s.m) * 2 * np.pi / s.m
+        def X(t, a): r = np.interp(t, g, s.r)[:, None]; x = r * np.cos(a)[:, None] * s.w; y = np.sin(a)[:, None]; y = np.sign(y) * np.abs(y) ** s.leaf; return at(s.C, t) + x * at(s.S, t) + (r * y * s.h - s.wrap * x * x) * at(s.N, t)
         tt, aa = np.repeat(t, s.m), np.tile(a, len(t)); P = X(tt, aa); N = nz(np.cross(X(tt, aa + .02) - X(tt, aa - .02), X(np.minimum(tt + .012, 1), aa) - X(np.maximum(tt - .012, 0), aa))); k = len(t)
         i = np.arange((k - 1) * s.m); j = i // s.m * s.m + (i + 1) % s.m; T = np.concatenate([np.stack([i, j, i + s.m], 1), np.stack([j, j + s.m, i + s.m], 1)]); A, B = len(P), len(P) + 1; r = np.arange(s.m); r2 = (r + 1) % s.m; T = np.concatenate([T, np.stack([r2, r, r * 0 + A], 1), np.stack([r + (k - 1) * s.m, r2 + (k - 1) * s.m, r * 0 + B], 1)])
         P = np.concatenate([P, s.C[:1], s.C[-1:]]); N = np.concatenate([N, -s.D[:1], s.D[-1:]]); t = np.r_[tt, 0, 1]; ang = np.r_[np.cos(aa), 0, 0]
@@ -182,6 +128,68 @@ def pair(pts, *a, **k):
     c = k.pop('chain', None); c = c if isinstance(c, tuple) else (c, c); return [Lock(pts, *a, chain=c[0], **k), Lock(MIR(pts), *a, chain=c[1], **k)]
 
 
+# ———— 梳理：宽的大锁分叉，补后颈和鬓角，算墨线粗细
+def aim(s, O):
+    """让一块锁的外面朝着 O（每个点一个方向）"""
+    s.N = nz(O - (O * s.D).sum(1)[:, None] * s.D); s.S = np.cross(s.D, s.N); return s
+def over(f, pts, wide, thick):
+    """贴着一个形状的面压一块锁：pts 是（方位, 仰角），从头心往外找最外面那一层"""
+    a = np.radians(np.array(pts, float)); D = np.stack([np.sin(a[:, 0]) * np.cos(a[:, 1]), np.sin(a[:, 1]), np.cos(a[:, 0]) * np.cos(a[:, 1])], 1)
+    return Lock([cast(f, HC, d, .5) for d in D], wide, thick, fat=.42, tip=None, root=.15, n=10, m=8)
+def strand(L, side, t0, t1, a, b, spread, wide, thick, end=0., n=10, m=8):
+    """长在大锁 L 面上的小锁：从 L 的 t0 走到 t1，离中线从 a 到 b（几成半宽），末尾再往外岔 spread；wide、thick 是 L 的几成。
+    根埋在大锁里；靠外的那条边露出来、靠里的埋进去，所以一块小锁只勾一道干净的墨线"""
+    g = np.linspace(0, 1, 60); u = np.linspace(0, 1, 8); t = t0 + (t1 - t0) * u; at = lambda F, t: np.stack([np.interp(t, g, F[:, k]) for k in range(3)], 1)
+    r = np.interp(t, g, L.r); x = L.w * (r * (a + (b - a) * u) + spread * sm((u - .5) / .5)); hc = thick * L.h
+    face = L.h * r * np.clip(1 - (x / np.maximum(L.w * r, 1e-4)) ** 2, 0, 1) ** (L.leaf / 2); y = face * (.3 + .7 * sm(u / .3)) - .35 * hc * (1 - u * u) - L.wrap * x * x
+    q = None if L.tip is None else max(.02, (L.tip - t0) / (t1 - t0)); q = None if q is None or q > .97 else q
+    P = at(L.C, t) + side * x[:, None] * at(L.S, t) + y[:, None] * at(L.N, t)
+    s = Lock(list(P), wide * L.w * 100, hc * 100, fat=.44, end=end, tip=q, chain=L.chain, part=L.part, root=.15, n=n, m=m, line=L.line * .85, sharp=min(L.sharp, 1.7), wrap=L.wrap)
+    s.kids = False
+    if getattr(L, 'dip', None): s.dip = L.dip
+    return aim(s, at(L.N, t0 + (t1 - t0) * g))
+def nape(h, part):
+    """后颈一排往下收的尖、耳朵前面一对鬓角：发际线是长出来的，不是一刀切的帽子边"""
+    k = dict(fat=.34, tip=None, part=part, line=.7, n=8, m=6)
+    return [Lock([(180, -22, h * .5), (180, -38, h), (180, -52, h * .8)], 3.4, 1.1, **k), *pair([(156, -20, h * .5), (159, -36, h), (163, -49, h * .8)], 3.0, 1.0, **k),
+            *pair([(134, -16, h * .5), (138, -31, h), (144, -45, h * .8)], 2.6, .9, **k), *pair([(70, 10, h * .5), (68, -6, h), (69, -23, h * .8)], 1.9, .8, **k)]
+
+
+# 每款怎么梳。fork：半宽几厘米以上的大锁分一个叉；nape：后颈和鬓角 (高, 部件)
+LONG = (1.6, 'hair')
+GROOM = {
+    'front-crumb': dict(fork=4.7), 'front-airy': dict(fork=4.0), 'front-blunt': dict(fork=6.0), 'front-mshape': dict(fork=4.4), 'front-wings': dict(fork=6.0),
+    'front-curtain': dict(fork=5.5), 'front-comma': dict(fork=5.5), 'front-side': dict(fork=4.4), 'front-sweep': dict(fork=5.6), 'front-tendrils': dict(fork=6.0),
+    'front-crop': dict(), 'front-spiky': dict(fork=5.0), 'front-pomp': dict(fork=5.0), 'front-slick': dict(fork=4.8), 'front-curls': dict(fork=5.8),
+    'front-notch': dict(fork=4.4), 'front-scallop': dict(fork=6.6), 'front-flick': dict(fork=5.0), 'front-tower': dict(),
+    'back-buzz': dict(), 'back-fade': dict(fork=5.4), 'back-block': dict(fork=6.4), 'back-flat': dict(), 'back-short': dict(fork=6.0, nape=LONG),
+    'back-wolf': dict(fork=5.2), 'back-mohawk': dict(), 'back-curls': dict(fork=7.0), 'back-afro': dict(), 'back-dreads': dict(nape=LONG),
+    'back-bob': dict(fork=9.0), 'back-lob': dict(fork=7.2), 'back-long': dict(fork=6.2), 'back-wave': dict(fork=6.4), 'back-half': dict(fork=5.8),
+    'back-low': dict(fork=7.0), 'back-pony': dict(fork=7.0), 'back-sidepony': dict(fork=6.3), 'back-twin': dict(fork=5.7),
+    'back-braid': dict(fork=6.0), 'back-braids': dict(), 'back-bun': dict(), 'back-lowbun': dict(), 'back-buns': dict(),
+    'back-bell': dict(), 'back-spiky': dict(fork=6.0, nape=LONG), 'back-tower': dict(), 'back-knot': dict(), 'back-sidebun': dict(),
+    'back-wild': dict(), 'back-mane': dict(fork=7.0), 'back-quiff': dict(fork=6.0),
+}
+def groom(name, items):
+    """大锁不动，后面接上小锁。左右成对的大锁，小锁也是对称的；分叉朝脸外面或者朝上，不往眼睛上盖"""
+    c = dict(dict(fork=99., nape=None), **GROOM.get(name, {})); o = []
+    for L in items:
+        if not isinstance(L, Lock) or not L.kids or L.part not in ('hair', 'tip') or ln(np.diff(L.C, axis=0)).sum() < .09: continue
+        w = L.w * 100 + 1e-6; side = 1 if L.S[34] @ V(-1 if L.C[30][0] < -.005 else 1, .6, 0) >= 0 else -1
+        if 0 < L.end < .4 or w < c['fork']: continue   # 梳进发圈的不分
+        if L.end: continue   # 齐的不分：叠一层像手指
+        if L.sharp > 2.3: o.append(strand(L, side, .24, .80, .20, .45, 0., .46, .52))      # 圆的：压在面上，不岔出去
+        else: o.append(strand(L, side, .26, .92, .15, .52, .34, .48, .62))                     # 尖的：末尾岔成两个尖
+    return [*items, *o, *(nape(*c['nape']) if c['nape'] else [])]
+
+
+def ink_(it, X, t, d, line):
+    """墨线粗细：埋进别的头发里的点不勾（不然交界处冒出一截一截的碎线），根上细、尖上收。头皮层贴着皮肤的边也不勾：那条线会离开头发浮在脖子上"""
+    w = line * sm((d + .004) / .005)
+    if isinstance(it, Scalp): return w * sm((skull(X) - .003) / .006)
+    return w * np.interp(t, [0, .10, .72, 1], [.35, 1, 1, .60]) if isinstance(it, Lock) and not it.end else w
+
+
 def bare(parts):
     """从头里往外看，发际线里面有几个方向碰不到头发（漏头皮）"""
     X = np.concatenate([v[0][v[2]] for v in parts.values()]).astype(np.float32) - HC.astype(np.float32); az, el = np.meshgrid(np.arange(-180, 180, 2.), np.arange(-60, 90, 2.)); az, el = az.ravel(), el.ravel(); k = np.random.default_rng(1).random(len(az)) < np.cos(np.radians(el)); az, el = az[k], el[k]; k = Scalp(HAIRLINE).inside(az, el) > 3.5; az, el = np.radians(az[k]), np.radians(el[k])
@@ -191,7 +199,7 @@ def bare(parts):
 MOST = dict(fron=4500, back=9000)   # 全档最多几个三角形
 def make(name, over=1.):
     """把一款拼好、上遮蔽、挂骨头、打包"""
-    t0 = time.time(); items = STYLES[name](); chains = []; X_, parts = [], {}
+    t0 = time.time(); items = groom(name, STYLES[name]()); chains = []; X_, parts = [], {}
     for it in items:
         if it.chain is not None and it.chain not in chains: chains.append(it.chain)
     every = [i for i in items if i.part != 'top']; bones = [dict(name='Head', parent=-1, at=A['Head'].round(5).tolist())]; links = []; first = {}
@@ -200,24 +208,25 @@ def make(name, over=1.):
     if not DRAFT or 'fine' in sys.argv:   # 面数有富余就把锁切得更细，轮廓更圆
         rough = sum(2 * i.n * i.m for i in items if isinstance(i, (Lock, Ball))) * .78 + sum(i.goal for i in items if isinstance(i, (Scalp, Solid))) * .7; k = float(np.clip(np.sqrt((MOST[name[:4]] * .95) / rough), .7, 1.5)) * over
         for i in items:
-            if isinstance(i, (Lock, Ball)): i.n, i.m = round(i.n * k), round(i.m * k)
+            if isinstance(i, (Lock, Ball)): i.n, i.m = max(5, round(i.n * k)), max(6, 2 * round(i.m * k / 2))   # 一圈是双数，两条薄边上才都有点
     B_ = len(bones); base = Scalp(HAIRLINE) if name.startswith('front') else None
     def near(P, but=None): return np.min([f(P) for f in (*[e for e in every if e is not but], skull, *([base] if base else []))], 0)
     for it in items:
-        if isinstance(it, (Scalp, Solid)): z = np.load(f'{WORK}/scalp/{it.key}.npz'); X, N, T = z['X'], z['N'], z['T']; t = ang = np.zeros(len(X)); line = .8
+        if isinstance(it, (Scalp, Solid)): z = np.load(f'{WORK}/scalp/{it.key}.npz'); X, N, T = z['X'], z['N'], z['T']; N = nz(relax(T, N, 8 if isinstance(it, Solid) else 5)) if isinstance(it, Scalp) or isinstance(it, Solid) and it.part != 'clip' and it.f is not flat_f else N; t = ang = np.zeros(len(X)); line = .8
         else: X, N, T, t, ang = it.mesh(); line = it.line
         # 埋在别的头发里、整片都看不见的三角形不要
-        hid = near(X, it) < (-.012 if isinstance(it, (Scalp, Solid)) else -.0035); k_ = np.flatnonzero(hid[T].all(1)); Y = X[T[k_]]; k_ = k_[(near(np.concatenate([Y.mean(1), (Y[:, 0] + Y[:, 1]) / 2, (Y[:, 1] + Y[:, 2]) / 2, (Y[:, 2] + Y[:, 0]) / 2]), it).reshape(4, -1) < -.002).all(0)] if len(k_) else k_; T = np.delete(T, k_, 0)
+        d_ = near(X, it); hid = d_ < (-.012 if isinstance(it, (Scalp, Solid)) else -.0035); k_ = np.flatnonzero(hid[T].all(1)); Y = X[T[k_]]; k_ = k_[(near(np.concatenate([Y.mean(1), (Y[:, 0] + Y[:, 1]) / 2, (Y[:, 1] + Y[:, 2]) / 2, (Y[:, 2] + Y[:, 0]) / 2]), it).reshape(4, -1) < -.002).all(0)] if len(k_) else k_; T = np.delete(T, k_, 0)
         if not len(T): continue
         W = np.zeros((len(X), B_))
         if it.chain is None: W[:, 0] = 1
         else: k = len(it.chain.P) - 1; u = it.chain.along(X); b = first[id(it.chain)]; v = u - .5; j = np.floor(v).astype(int); f = v - j; own = sm(u / .5); r = np.arange(len(X)); W[r, b + np.clip(j, 0, k - 1)] += (1 - f) * own; W[r, b + np.clip(j + 1, 0, k - 1)] += f * own; W[:, 0] += 1 - own
         u_, k_ = np.unique(T, return_inverse=True); X, N, W, t, ang, T = X[u_], N[u_], W[u_], t[u_], ang[u_], k_.reshape(-1, 3)
+        W = np.c_[W, ink_(it, X, t, d_[u_], line)]   # 墨线粗细跟着权重一起过 split，put_ 里再拆开
         def put_(part, X, N, T, W):
             if not len(T): return
             o = np.zeros(len(X)); every_ = near if it.part != 'top' else (lambda P: np.minimum(near(P), it(P)))
             for d, w in ((.012, .7), (.03, .7), (.07, .5)): o += w * np.clip(1 - every_(X + N * d) / d, 0, 1.2)
-            P = np.zeros((len(X), 4)); P[:, 1] = np.clip(.6 - .30 * np.clip(o - .25, 0, 2), .05, .6); P[:, 2] = open_(every_, X, N); parts.setdefault(part, []).append((X, N, T, P, np.full(len(X), line), W))
+            P = np.zeros((len(X), 4)); P[:, 1] = np.clip(.6 - .30 * np.clip(o - .25, 0, 2), .05, .6); P[:, 2] = open_(every_, X, N); P[:, 1] = relax(T, P[:, 1], 16 if isinstance(it, Scalp) else 3); W[:, -1] *= sm((P[:, 1] - .16) / .16) if isinstance(it, Solid) else 1; parts.setdefault(part, []).append((X, N, T, P, W[:, -1], W[:, :-1]))
         if getattr(it, 'dip', None): lo, hi = split(X, N, T, W, it.dip(X)); put_('hair', *lo); put_('tip', *hi)
         elif it.tip and it.tip < 1 and it.part == 'hair': lo, hi = split(X, N, T, W, t - it.tip - .10 * ang); put_('hair', *lo); put_('tip', *hi)
         else: put_(it.part, X, N, T, W)
@@ -225,10 +234,10 @@ def make(name, over=1.):
     out = {k: all_(parts[k]) for k in ('hair', 'tip', 'tie', 'clip', 'under', 'top') if k in parts}; holes = 0 if DRAFT or name.startswith('front') else bare({k: v for k, v in out.items() if k != 'top'}); out = {k: (grow(v[0]), *v[1:]) for k, v in out.items()}; os.makedirs(f'{OUT}/hair', exist_ok=True)
     n_ = sum(len(v[2]) for v in out.values())
     if not DRAFT and n_ > MOST[name[:4]] and over > .6: return make(name, over * np.sqrt(MOST[name[:4]] * .96 / n_))
-    kb, info = pack(f'{OUT}/hair/{name}.bin', dict(bones=bones, moving=1, links=links), out, None if DRAFT else .34); return name, kb, sum(i[1] for i in info.values()), {k: i[1] for k, i in info.items()}, '' if DRAFT or name.startswith('front') else f'漏 {holes}', round(time.time() - t0, 1)
+    kb, info = pack(f'{OUT}/hair/{name}.bin', dict(bones=bones, moving=1, links=links), out, None if DRAFT else .34); return name, kb, '超面数！' if n_ > MOST[name[:4]] else '', sum(i[1] for i in info.values()), {k: i[1] for k, i in info.items()}, '' if DRAFT or name.startswith('front') else f'漏 {holes}', round(time.time() - t0, 1)
 
 # ———— 款式。每款几行：头皮一层 + 几块胖锁
-HAIRLINE = [(0, 40), (30, 41), (48, 34), (57, 16), (64, -8), (69, -20), (75, -14), (84, -6), (106, -8), (118, -30), (136, -42), (180, -46)]
+HAIRLINE = [(0, 38.5), (12, 40.5), (30, 41.5), (48, 34), (57, 16), (64, -8), (69, -20), (75, -14), (84, -6), (106, -8), (118, -30), (136, -42), (158, -46), (168, -45), (180, -48)]   # 额头正中一个小尖，后颈中间一个尖
 STYLES = {}
 def style(name):
     def add(f): STYLES[name] = f; return f
@@ -274,7 +283,7 @@ def bun(c, r, turn=0., up=(0, 1, 0)):
     """丸子：一颗球，外面盘着几块胖锁"""
     c, u = np.asarray(c, float), nz(np.asarray(up, float)); a = nz(np.cross(u, V(0, 0, 1) if abs(u[2]) < .9 else V(1, 0, 0))); b = np.cross(u, a); o = [Ball(c, r * .92, n=8, m=12)]
     for i in range(3):
-        g = np.radians(turn + i * 120 + np.linspace(0, 185, 6)); e = np.radians(np.linspace(-38, 62, 6)); P = [c + ((a * np.cos(x) + b * np.sin(x)) * np.cos(y) + u * np.sin(y)) * r * .0088 for x, y in zip(g, e)]; o.append(Lock(P, r * .52, r * .30, fat=.45, tip=.72, out=None, n=12, m=10, root=.2)); L_ = o[-1]; O = L_.C - c; L_.N = nz(O - (O * L_.D).sum(1)[:, None] * L_.D); L_.S = np.cross(L_.D, L_.N)
+        g = np.radians(turn + i * 120 + np.linspace(0, 185, 6)); e = np.radians(np.linspace(-38, 62, 6)); P = [c + ((a * np.cos(x) + b * np.sin(x)) * np.cos(y) + u * np.sin(y)) * r * .0088 for x, y in zip(g, e)]; o.append(Lock(P, r * .52, r * .30, fat=.45, tip=.72, out=None, n=12, m=10, root=.2)); L_ = o[-1]; L_.kids = False; O = L_.C - c; L_.N = nz(O - (O * L_.D).sum(1)[:, None] * L_.D); L_.S = np.cross(L_.D, L_.N)
     return o
 def plait(pts, w0, w1, knots, chain=None, out=(0, 0, -1)):
     """辫子：一节一节，左右两瓣交叉压着，末尾一个发圈、一撮发梢"""
@@ -340,6 +349,24 @@ def _(): return [under(), crown(1.8, [(0, 50), (40, 48), (70, 36), (100, 30), (1
 def _(): return [under(), crown(2.2), *[Lock([(*WH, 1.0), (a, 54, 5.8), (a, 30, 6.4), (a, e, 4.6)], w, 3.8, fat=.55, end=.55, tip=.80) for a, e, w in ((180, 6, 7.2), (142, 9, 7.0), (-142, 7, 7.0), (105, 14, 7.0), (-105, 12, 7.0), (72, 20, 6.4), (-72, 20, 6.4))], *back_top(3.2)]
 def flat_f(P):
     comb = sum(np.exp(-((P[:, 0] - x) / .0085) ** 2) for x in (-.135, -.045, .045, .135)); return smax(supe((0, 1.808, -.014), (.222, .176, .200), (6, 8, 6))(P) + .012 * comb, 1.725 + .052 * sm((P[:, 2] - .02) / .12) - P[:, 1], .022)
+def star_(X):
+    """星星发夹：别在右边额角的头发上，顺着头的弯立着"""
+    p = on(-39, 44, 7.2); n = nz(p - (HC - V(0, .02, 0))); a = nz(np.cross(V(0, 1, 0), n)); b = np.cross(n, a); c, s_ = np.cos(.16), np.sin(.16); return turned(lambda P: smax(star((0, 0), .060, 0, .54, .007)(P[:, :2]), np.abs(P[:, 2]) - .013, .011), p, np.stack([a * c + b * s_, b * c - a * s_, n]))(X)
+@style('front-doll')
+def _():
+    """洋娃娃刘海：三大块齐刘海，中间最宽；两边鬓角像镰刀一样弯到脸颊；一颗星星"""
+    q = on(-39, 44, 7.2); return [Lock([(0, 87, 1.), (0, 54, 5.0), (0, 30, 5.6), (0, 13.0, 4.2)], 8.6, 3.0, fat=.55, end=.90, tip=None), *pair([(24, 87, 1.), (40, 54, 4.4), (40, 30, 4.8), (38, 13.5, 3.4)], 6.6, 2.8, fat=.55, end=.86, tip=None),
+        *pair([(90, 86, 1.), (72, 48, 5.2), (75, 12, 5.8), (66, -18, 5.0), (47, -36, 2.6)], 7.0, 3.2, fat=.46, tip=None, sharp=1.5, n=17), Solid('star', star_, tuple(q - .085), tuple(q + .085), .0036, 700, 'clip')]
+@style('back-horns')
+def _():
+    """冲天双马尾：中缝两边梳上去，两根粗的往外翻，末尾往里勾"""
+    o = [full()]
+    for x in (1, -1):
+        r = V(.150 * x, 1.826, -.031); p = [V(.196 * x, 1.872, -.036), V(.268 * x, 1.868, -.044), V(.338 * x, 1.790, -.052), V(.374 * x, 1.690, -.056), V(.372 * x, 1.590, -.052), V(.334 * x, 1.520, -.044)]; c = Chain([V(.165 * x, 1.845, -.032), V(.268 * x, 1.862, -.044), V(.352 * x, 1.760, -.054), V(.345 * x, 1.600, -.052)], (3, 3, 2), 34, .45, .35)
+        o += [*parted(r, x), ring_(V(.160 * x, 1.842, -.032), V(.80 * x, .60, -.05), 6.4, .5)]
+        for dz, w, l, h in ((0, 9.4, 1., 0), (.052, 6.6, .90, -.012), (-.052, 6.6, .84, -.012)):
+            Q = np.array([r] + [q_ + V(0, h, dz * k) for q_, k in zip(p, (.3, .8, 1.1, 1.2, 1.3, 1.5))]); C = curve(Q, 60)[:int(60 * l)]; o.append(Lock([C[int(i)] for i in np.linspace(0, len(C) - 1, 7)], w, w * .82, fat=.40, tip=.60, chain=c, n=18, root=.28, sharp=1.9, out=(0, 0, 1)))
+    return o
 @style('back-flat')
 def _(): return [under(.6), Solid('flat', flat_f, (-.26, 1.69, -.25), (.26, 2.02, .22), .0080, 3400)]
 @style('back-short')
@@ -362,12 +389,8 @@ def _(): return [under(), crown(),
     *pair([(152, 32, 1.5), (130, 10, 6.2), (115, -8, 6.4), (104, -15, 9.4), (98, -13, 13.5)], 6.4, 4.4, fat=.44, tip=.70, sharp=1.5),
     Lock([(164, 22, 1.5), (172, 0, 6.4), (180, -20, 6.6), (-170, -31, 9), (-160, -32, 13)], 7.0, 4.8, fat=.44, tip=.70, sharp=1.5), *back_top(3.0)]
 PUFF = [Ball(on(a, e, 3.6), r) for a, e, r in ((0, 88, 14.5), (0, 50, 9.6), (46, 48, 11), (-46, 48, 11), (100, 48, 13.5), (-100, 48, 13.5), (156, 48, 13), (-156, 48, 13), (72, 16, 10), (-72, 16, 10), (110, 10, 13), (-110, 10, 13), (152, 6, 12.5), (-152, 6, 12.5), (180, 24, 11.5), (120, -24, 7.6), (-120, -24, 7.6), (156, -30, 8.4), (-156, -30, 8.4), (180, -36, 6.4))]
-def afro_f(P):
-    d = PUFF[0](P)
-    for b in PUFF[1:]: d = smin(d, b(P), .004)
-    return d
 @style('back-afro')
-def _(): return [full(2.0), Solid('afro' + repr([(*b.c.round(3), *b.r.round(3)) for b in PUFF]), afro_f, (-.46, 1.36, -.48), (.46, 2.24, .36), .012, 6000), Lock([V(.000, 1.990, -.030), V(-.026, 2.075, -.022), V(-.012, 2.150, -.012), V(.050, 2.182, -.004), V(.112, 2.160, .002), V(.132, 2.105, .004)], 5.6, 4.6, fat=.50, sharp=1.8, tip=None, n=20, root=.55)]
+def _(): return [full(2.0), *PUFF, Lock([V(.000, 1.990, -.030), V(-.026, 2.075, -.022), V(-.012, 2.150, -.012), V(.050, 2.182, -.004), V(.112, 2.160, .002), V(.132, 2.105, .004)], 5.6, 4.6, fat=.50, sharp=1.8, tip=None, n=20, root=.55)]
 @style('back-dreads')
 def _():
     o = [full(1.0)]
@@ -396,7 +419,7 @@ def _():
 def _():
     c = [Chain([at_(s * 158, 21, 1.60), at_(s * 156, 22, 1.44), at_(s * 156, 22, 1.28), at_(s * 154, 25, 1.12)], (2, 2.5, 2.5), 24, .5, .5) for s in (1, -1)]; o = [full()]
     for a, w, k, y in ((180, 7.4, 1, 1.10), (147, 7.4, -1, 1.13), (213, 7.4, 1, 1.13), (113, 7.0, -1, 1.20), (247, 7.0, 1, 1.20)): b = 180 + (a - 180) * .80; h = 1.52 - y; o.append(Lock([(*WH, .8), (a, 48, 4.2), (a - 3 * k, 12, 5.4), at_(a - 5 * k, 22.5, 1.52), at_(b + 6 * k, 21.5, 1.52 - h * .34), at_(b - 1 * k, 24.5, 1.52 - h * .66), at_(b + 9 * k, 25.5, y + .03), at_(b + 22 * k, 30, y + .02)], w, 4.2, chain=c[0 if a < 181 else 1], fat=.62, tip=.80, n=24, sharp=2.2))
-    return o + [*pair([(*WH, .8), (86, 44, 5.0), (78, 10, 5.4), at_(82, 25.5, 1.51), at_(78, 24.5, 1.44), at_(88, 28.5, 1.395), at_(97, 32, 1.40)], 6.4, 3.8, fat=.5, tip=.8, n=20, sharp=2.0), *back_top()]
+    return o + [*pair([(*WH, .8), (86, 44, 5.0), (78, 10, 5.4), at_(82, 25.5, 1.51), at_(82, 25.0, 1.43), at_(87, 27.5, 1.365), at_(95, 32.5, 1.335)], 6.4, 3.8, fat=.5, tip=.8, n=20, sharp=2.0), *back_top()]
 @style('back-half')
 def _():
     c = [Chain([at_(s * 158, 20, 1.60), at_(s * 156, 20.5, 1.47), at_(s * 154, 21, 1.33), at_(s * 152, 23, 1.21)], (2, 2.5, 2.5), 26, .5, .4) for s in (1, -1)]; ys = (1.50, 1.36, 1.25, 1.19)
@@ -453,15 +476,11 @@ def _():
 def _(): return [tuft(-27, 78, 13, 4.6, 3.0, 4.4, 4, tip=None), tuft(0, 79, 17, 4.8, 3.2, 4.6, 0, tip=None), tuft(27, 78, 13, 4.6, 3.0, 4.4, -4, tip=None), *pair([(48, 74, 2), (50, 48, 4.8), (56, 14, 5.0), (60, -34, 5.6)], 4.4, 2.8, tip=None), *pair([(74, 68, 2), (76, 42, 4.6), (76, 12, 4.4), (74, -14, 3.4)], 4.8, 2.8, tip=None)]
 @style('front-scallop')
 def _(): return [Lock([(-150, 84, 1.), (-6, 62, 7.0), (0, 34, 7.0), (2, 13, 3.6)], 7.6, 4.2, fat=.62, sharp=2.6), Lock([(-120, 80, 1.), (-40, 54, 6.6), (-38, 28, 6.4), (-32, 8, 3.4)], 6.6, 3.8, fat=.6, sharp=2.4), Lock([(120, 80, 1.), (40, 54, 6.6), (40, 28, 6.4), (34, 9, 3.4)], 6.6, 3.8, fat=.6, sharp=2.4), *pair([(110, 74, 1.), (70, 46, 6.4), (74, 14, 6.6), (68, -12, 4.0)], 6.8, 3.8, fat=.55, sharp=2.2)]
-def bell_f(P):
-    """蘑菇盖：上面圆、耳朵下面最鼓、底下往里收；只有靠下的一截分瓣，不从头顶分到底（会像南瓜）"""
-    x, y, z = P[:, 0], P[:, 1], P[:, 2] + .020; r = np.hypot(x, z); a = np.arctan2(x, -z); low = np.clip((1.585 - y) / .13, 0, 1); lobe = np.abs(np.cos(a * 2.5)) ** .5
-    R = (1 + .06 * np.exp(-((y - 1.545) / .075) ** 2)) * (1 - .27 * low * (1 - lobe)); up = y > 1.565; h = np.where(up, .345, .172); d = (np.sqrt((r / (.296 * R)) ** 2 + ((y - 1.565) / h) ** 2) - 1) * np.where(up, .29, .165)
-    d = smax(d, .205 - np.hypot(x, z - .075) - .9 * np.clip(y - 1.60, 0, 1), .018); return smax(d, z - .080 + .35 * np.clip(y - 1.74, 0, 1), .030)
 @style('back-bell')
 def _():
-    """圆蘑菇头往里收，头顶一根翘着的芽"""
-    return [full(), Solid('bell', bell_f, (-.33, 1.37, -.35), (.33, 1.94, .12), .0085, 3000), *back_top(3.2), Lock([(180, 82, 1.), V(-.012, 1.945, -.030), V(-.022, 2.020, -.022), V(.020, 2.085, -.012), V(.088, 2.080, -.004), V(.122, 2.022, .004)], 5.4, 4.2, fat=.58, tip=None, sharp=1.7, n=20, root=.30)]
+    """圆蘑菇头：五大瓣从头顶鼓出来，耳朵下面最鼓，底下往里收；头顶一根翘着的芽"""
+    r = lambda a, w, d=0: Lock([(*WH, .8), (a, 52, 5.6), (a, 14, 7.4), at_(a, 31.5 - d, 1.55), at_(a, 29.5 - d, 1.455), at_(a, 23.5 - d, 1.405)], w, 3.6, fat=.78, end=.74, tip=None, n=16)
+    return [full(), r(180, 12.6), *[r(s * a, w, d) for s in (1, -1) for a, w, d in ((132, 12.2, .4), (88, 11.0, 1.4))], *back_top(3.2), Lock([(180, 82, 1.), V(-.012, 1.945, -.030), V(-.022, 2.020, -.022), V(.020, 2.085, -.012), V(.088, 2.080, -.004), V(.122, 2.022, .004)], 5.4, 4.2, fat=.58, tip=None, sharp=1.7, n=20, root=.30)]
 @style('front-flick')
 def _(): return [Lock([(-128, 78, 1.), (-6, 66, 6.2), (30, 42, 6.4), (52, 14, 5.0), (62, -14, 4.0)], 6.6, 3.8, fat=.46), Lock([(-50, 60, 1.6), (-30, 46, 5.4), (0, 28, 5.6), (24, 14, 3.0)], 5.0, 3.2, fat=.46), Lock([(-110, 74, 1.), (-62, 48, 5.8), (-72, 18, 6.2), (-86, -4, 9.0), (-92, 6, 14.0), (-88, 18, 15.5)], 6.0, 3.6, fat=.46, sharp=1.5, n=18)]
 @style('back-spiky')
@@ -506,8 +525,7 @@ def go(name):
     try: return make(name)
     except Exception as e: import traceback; return name, traceback.format_exc()[-900:]
 if __name__ == '__main__':
-    todo = [k for k in sys.argv[1:] if k not in ('draft', 'fine')] or ['front-doll', 'back-horns', *STYLES]
-    if old_ := {'front-doll', 'back-horns'} & set(todo): classic(old_)
+    todo = [k for k in sys.argv[1:] if k not in ('draft', 'fine')] or [*STYLES]
     todo = [k for k in todo if k in STYLES]; scalps([i for k in todo for i in STYLES[k]() if isinstance(i, (Scalp, Solid))])
     with ProcessPoolExecutor(min(3, max(1, len(todo)))) as pool:
         for r in pool.map(go, todo): print(*r)

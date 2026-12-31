@@ -49,7 +49,7 @@ namespace Badie.Scene
         static readonly (string part, string key, string shade, float gloss, bool ink, bool cast)[] Toys =
         {
             ("skin", "_SKIN", "#f7cdc6", 0, true, true), ("head", "_HEAD", "#f7cdc6", 0, true, true), ("wear", "_WEAR", "#cfa3c4", 0, true, true), ("wrist", "_PLAIN", "#cfa3c4", 0, true, false),
-            ("hair", "_HAIR", "#b9709c", 0, true, true), ("under", "_PLAIN", "#b9709c", 0, true, true), ("tip", "_PLAIN", "#cfa3c4", 0, true, true), ("tie", "_PLAIN", "#cfa3c4", 0, true, true), ("clip", "_PLAIN", "#cfa3c4", 0, true, true),
+            ("hair", "_HAIR", "#b9709c", 1, true, true), ("under", "_PLAIN", "#b9709c", 0, true, true), ("tip", "_PLAIN", "#cfa3c4", 1, true, true), ("tie", "_PLAIN", "#cfa3c4", 0, true, true), ("clip", "_PLAIN", "#cfa3c4", 0, true, true),
         };
         readonly bool pop;
         readonly Vector4[] colours;
@@ -82,10 +82,10 @@ namespace Badie.Scene
                 foreach (var other in m.shaderKeywords) m.DisableKeyword(other);
                 m.EnableKeyword(k.key);
                 m.SetVector(ShadeId, Paint.Of(k.shade));
+                m.SetFloat("_Gloss", k.gloss);
                 if (pop) m.SetVector("_Eye", new Vector4((float)skin.Model.Eye.Y, (float)skin.Model.Span));
                 else
                 {
-                    m.SetFloat("_Gloss", k.gloss);
                     m.SetFloat("_Eye", (float)skin.Model.Eye.Y);
                     m.SetVector("_Shoulder", Web(skeleton.At[Bone.LeftArm]));
                     m.SetVector("_Elbow", Web(skeleton.At[Bone.LeftForeArm]));

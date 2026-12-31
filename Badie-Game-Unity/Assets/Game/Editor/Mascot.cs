@@ -12,6 +12,7 @@ namespace Badie.Editor
     /// <summary>
     /// 看板娘对话框里的半身像：游戏里的模型摆真人捕捉的姿势拍，底是透明的。模型、头发改过了就重拍一遍。
     /// -executeMethod Badie.Editor.Mascot.Shoot -out 目录 -list "name=calm dance=strut at=1.2 t=0.3 mood=calm; …"
+    /// 名单上别人的头像用 crew=谁，捏脸里的发型小图用 who=girl front=… back=…；still=1 站着不跳、背上不印字，ink=2 墨线粗一倍（要缩得很小的图），rim=0 不要奶白边
     /// 每格：dance、at 哪支舞的第几秒，t 从哪边看（弧度），y、d 镜头看多高、离多远，roll 歪多少度，gaze 往哪边看
     /// </summary>
     public static class Mascot
@@ -87,12 +88,20 @@ namespace Badie.Editor
             foreach (var o in rows)
             {
                 double Of(string k, double or) => o.TryGetValue(k, out var v) ? double.Parse(v, CultureInfo.InvariantCulture) : or;
-                who.Dress(CrewRules.Girl.Copy());
+                var look = o.TryGetValue("crew", out var one) ? CrewRules.Crew[one].Copy() : o.ContainsKey("who") ? Sheet.LookOf(o) : CrewRules.Girl.Copy();
+                if (o.ContainsKey("still")) (look.Name, look.Number) = ("", "");
+                who.Dress(look);
+                Badie.Scene.Light.Ink = (float)Of("ink", 1);
                 var f = who.Figure;
+                Array.Fill(f.Rot, Quat.Identity);
+                f.Pos[0] = f.Skeleton.At[0];
+                foreach (var b in new[] { Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand }) f.Rot[b] = Quat.Around(V3.Front, -28 * Math.PI / 180);
+                foreach (var b in new[] { Bone.RightArm, Bone.RightForeArm, Bone.RightHand }) f.Rot[b] = Quat.Around(V3.Front, 28 * Math.PI / 180);
                 f.Fit();
+                f.Apply();
                 var song = Array.Find(cheers.Dances, x => x.Id == (o.TryGetValue("dance", out var d) ? d : "strut"));
                 var mover = new Mover(f, moves, new Seeded(42).Next);
-                for (var step = 0; step <= Of("at", 1) * 60; step++)
+                for (var step = 0; step <= Of("at", 1) * 60 && !o.ContainsKey("still"); step++)
                 {
                     mover.Cheer(cheers, song, step / 60.0 / song.Long * song.Beats, 0, 0, 0, 1);
                     f.Sway(1 / 60.0);
@@ -108,7 +117,7 @@ namespace Badie.Editor
                 camera.Render();
                 var file = $"{into}/{o["name"]}.png";
                 Poster.Save(paper, file);
-                Rim(file, 11);
+                if (Of("rim", 11) > 0) Rim(file, (int)Of("rim", 11));
             }
             Debug.Log($"BADIE 拍好了 {rows.Length} 张");
         }
