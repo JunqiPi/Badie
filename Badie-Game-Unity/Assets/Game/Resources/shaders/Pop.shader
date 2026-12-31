@@ -230,7 +230,7 @@ Shader "Badie/Pop" {
                 // 头发的墨线往后退一点：离得很近的两块之间不冒碎线，只留轮廓和真的隔开的那几道
                 {
                     float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
-                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.014, 1));
+                    float4 back = mul(unity_MatrixVP, float4(p + normalize(p - _WorldSpaceCameraPos) * 0.008, 1));
                     o.at.z = back.z / back.w * o.at.w;
                 }
             #endif
