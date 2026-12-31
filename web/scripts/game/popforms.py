@@ -39,11 +39,11 @@ class Blade:
 
 
 class Mass:
-    """几片刃（和头皮层 cap）融成一整块。k 融得多开（米）；big 法线照多圆的大形算、占几成；goal 留多少三角形；line 外轮廓的墨；gap 发缝半宽（毫米）；cuts 挖掉的形状"""
+    """几片刃（和头皮层 cap）融成一整块。k 融得多开（米）；big 法线照多圆的大形算、占几成；goal 留多少三角形；line 外轮廓的墨；gap 发缝半宽（毫米）；cuts 挖掉的形状；lines 另外指定几条发缝"""
     chains = True
-    def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26):
-        s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft
-        s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm6')).encode()).hexdigest()[:12]
+    def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26, lines=()):
+        s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft; s.lines = lines
+        s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm6', *([np.round(np.concatenate(lines), 4).tolist()] if len(lines) else []))).encode()).hexdigest()[:12]
     def mixed(s, P, k):
         d = None if s.cap is None else s.cap(P)
         for b in (*s.blades, *s.more): e = b(P); d = e if d is None else smin(d, e, k)
@@ -60,9 +60,10 @@ class Mass:
         """近的一层（发束自己的鼓）掺上大形的一层：发缝里不脏，明暗交界是整线"""
         N = nz(grad(s, X, .0035)); f = lambda P: s.mixed(P, s.big); B = nz(grad(f, X, .006)); return nz(N * (1 - s.mix) + B * s.mix)
     def seams(s, X, N, T):
-        """发缝：相邻两片刃在表面上相遇的那条线 → 一条贴着面的细带子，两头尖"""
+        """发缝：相邻两片刃在表面上相遇的那条线 → 一条贴着面的细带子，两头尖。lines 是另外指定的几条（扎起来的头发：刃都不勾，只画顺着梳的那几条，不交叉）"""
+        own = [q for q in (ribbon(s, onto(s, l), s.gap * min(1., .35 + ln(np.diff(l, axis=0)).sum() / .16)) for l in s.lines) if q is not None]
         B_ = [*s.blades, *s.more]
-        if s.gap <= 0 or len(B_) < 2: return []
+        if s.gap <= 0 or len(B_) < 2: return own
         F = np.stack([b(X) for b in B_]); i = F.argmin(0); e = np.unique(np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1), axis=0); a, b = i[e[:, 0]], i[e[:, 1]]; m = (a != b); e, a, b = e[m], a[m], b[m]; r = np.arange(len(X)); near_ = F.min(0) < .012; out = []
         for p in range(len(B_)):
             for q in range(p + 1, len(B_)):
@@ -87,7 +88,12 @@ class Mass:
                     if long_ < SHORT: continue
                     L = np.r_[0, np.cumsum(ln(np.diff(way, axis=0)))]; n = int(np.clip(long_ / .014, 6, 30)); q_ = np.stack([np.interp(np.linspace(0, L[-1], n), L, way[:, a]) for a in range(3)], 1); r2 = ((q_[:, None] - M[w][None]) ** 2).sum(2); g_ = np.exp(-r2 / .008 ** 2) + 1e-9; Q = (g_[:, :, None] * M[w][None]).sum(1) / g_.sum(1)[:, None]
                     out.append(ribbon(s, Q, s.gap * min(1., .35 + long_ / .16)))
-        return [r for r in out if r is not None]
+        return own + [r for r in out if r is not None]
+def onto(f, Q):
+    """从头心往外看，把一条线放到表面上"""
+    U = nz(Q - HC); r = ln(Q - HC) + .03
+    for _ in range(30): r = r - np.clip(f(HC + U * r[:, None]) * .7, -.01, .01)
+    return HC + U * r[:, None]
 def ribbon(f, Q, w):
     """一条贴着面的带子：Q 是中线，w 半宽，两头收尖"""
     for _ in range(3): g = grad(f, Q); Q = Q - np.clip(f(Q) / np.maximum((g * g).sum(1), .05), -.004, .004)[:, None] * g

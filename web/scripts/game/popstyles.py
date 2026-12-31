@@ -282,12 +282,19 @@ def _():
     return [Mass(gather(q, 8, 10, far=150), cap=full(), goal=5600), ring_(V(.234, 1.720, -.067), V(.9, .4, 0), 5.2, .6), Mass(tail(V(.232, 1.717, -.066), p, 8.8, c, side=(0, .3, 1)), k=.008, goal=2700)]
 def halved(to, x):
     """中缝分两边：从中线（额头→头顶→后颈）斜着梳到一侧的发圈"""
-    return [B(arc((x * a, e), to, (.5, 2.6, 3.0, 2.4)), w, 3.2, fat=.34, root=.7, end=.34, sharp=1.6) for a, e, w in ((6, 50, 7.4), (150, 84, 8.0), (175, 52, 8.0), (175, 18, 8.0), (174, -18, 7.4), (54, 28, 6.6))]
+    return [B(arc((x * a, e), to, (.5, 2.6, 3.0, 2.4)), w, 3.2, fat=.34, root=.7, end=.34, sharp=1.6, seam=0) for a, e, w in ((6, 50, 7.4), (150, 84, 8.0), (175, 52, 8.0), (175, 18, 8.0), (174, -18, 7.4), (54, 28, 6.6))]
+def parted(o, ties):
+    """扎两边的那一整块：一条中缝，每边两条顺着往发圈梳的线，互相不碰"""
+    P = lambda q: np.array([on(*k) for k in q]); mid = np.array([HC + .24 * V(0, np.sin(a), np.cos(a)) for a in np.radians(np.linspace(52, 218, 40))]); L = [mid]
+    for t in ties:
+        x = np.sign(t[0])
+        for a, e in ((158, 14), (22, 62)): L.append(curve(P(arc((x * a, e), t, (3, 3, 3, 3, 3, 3))), 40)[:33])
+    return Mass(o, cap=full(), k=.018, goal=5400, mix=.68, soft=40, lines=L)
 @style('back-twin')
 def _():
     o = []; t = []
     for x in (1, -1): q = V(.190 * x, 1.585, -.085); p = [V(.268 * x, 1.592, -.115), V(.318 * x, 1.500, -.120), V(.315 * x, 1.370, -.115), V(.290 * x, 1.250, -.115), V(.330 * x, 1.135, -.125)]; c = Chain([V(.23 * x, 1.59, -.10), V(.315 * x, 1.50, -.118), V(.312 * x, 1.36, -.115), V(.30 * x, 1.19, -.115)], (4.5, 5, 5), 28, .45, .4); o += halved(q, x); t += [ring_(V(.224 * x, 1.588, -.096), V(x, -.1, -.3), 4.8, .6), Mass(tail(V(.217 * x, 1.588, -.094), p, 8.0, c, side=(0, 0, 1)), k=.008, goal=1900)]
-    return [Mass(o, cap=full(), goal=5400), *t]
+    return [parted(o, [V(.190 * x, 1.585, -.085) for x in (1, -1)]), *t]
 def braid_(pts, w0, w1, knots, chain, out, goal=1700):
     """辫子：左右两瓣交叉压着，融在一起，接缝就是辫纹；末尾一个发圈、一撮发梢"""
     Q = curve(np.array(pts, float), 80); out = nz(np.asarray(out, float)); at = lambda t: V(*[np.interp(t, np.linspace(0, 1, 80), Q[:, k]) for k in range(3)]); end = .80; o = []
@@ -305,7 +312,7 @@ def _():
 def _():
     o = []; t = []
     for x in (1, -1): q = V(.165 * x, 1.525, -.110); p = [V(.180 * x, 1.530, -.130), V(.245 * x, 1.44, -.135), V(.268 * x, 1.32, -.120), V(.262 * x, 1.21, -.115), V(.275 * x, 1.06, -.125)]; c = Chain([q, V(.25 * x, 1.42, -.13), V(.266 * x, 1.27, -.118), V(.27 * x, 1.09, -.122)], (5.5, 5.5, 5.5), 24, .5, .3); o += halved(q, x); t += braid_(p, 6.0, 4.4, 4, c, (x * .5, 0, -.86), 1700)
-    return [Mass(o, cap=full(), goal=5000), *t]
+    return [parted(o, [V(.165 * x, 1.525, -.110) for x in (1, -1)]), *t]
 @style('back-bun')
 def _(): q = V(0, 1.845, -.075); return [Mass(gather(q, 8, 70, far=150), cap=full(), goal=6400), ring_(V(0, 1.892, -.086), V(0, 1, -.12), 6.6, .5), knot_(V(0, 1.978, -.098), 10.6, 10, goal=1700)]
 @style('back-lowbun')
@@ -314,7 +321,7 @@ def _(): q = V(0, 1.560, -.200); return [Mass(gather(q, 8, 70), cap=full(), goal
 def _():
     o = []; t = []
     for x in (1, -1): q = V(.135 * x, 1.815, -.045); o += halved(q, x); t += [ring_(V(.160 * x, 1.866, -.050), V(.62 * x, 1, -.1), 6.2, .5), knot_(V(.232 * x, 1.962, -.060), 12.2, 40, (.62 * x, 1, -.1), goal=1700)]
-    return [Mass(o, cap=full(), goal=5400), *t]
+    return [parted(o, [V(.135 * x, 1.815, -.045) for x in (1, -1)]), *t]
 @style('back-horns')
 def _():
     """冲天双马尾：中缝两边梳上去，两根粗的往外翻，末尾往里勾"""
@@ -322,7 +329,7 @@ def _():
     for x in (1, -1):
         q = V(.150 * x, 1.826, -.031); p = [V(.200 * x, 1.885, -.036), V(.282 * x, 1.890, -.044), V(.362 * x, 1.805, -.052), V(.398 * x, 1.690, -.056), V(.390 * x, 1.570, -.052), V(.330 * x, 1.485, -.040)]; c = Chain([V(.165 * x, 1.845, -.032), V(.280 * x, 1.875, -.044), V(.372 * x, 1.760, -.054), V(.360 * x, 1.590, -.050)], (4, 6, 6), 34, .45, .35)
         o += halved(q, x); t += [ring_(V(.162 * x, 1.844, -.032), V(.80 * x, .60, -.05), 6.8, .5), Mass(tail(V(.158 * x, 1.840, -.032), p, 10.6, c, side=(0, -.15, 1), thick=.80, dip=.56, plan=((0, 1., 1.), (.60, .74, .88), (-.60, .74, .82)), sharp=1.9), k=.009, goal=2100)]
-    return [Mass(o, cap=full(), goal=5400), *t]
+    return [parted(o, [V(.150 * x, 1.826, -.031) for x in (1, -1)]), *t]
 @style('back-bell')
 def _():
     """圆蘑菇头：五大瓣从头顶鼓出来，底下往里收；头顶一根翘着的芽"""
