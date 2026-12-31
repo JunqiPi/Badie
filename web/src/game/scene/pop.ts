@@ -173,6 +173,20 @@ export function pop(color: string, kind: keyof typeof SHADE, { face, over = fals
   return m as unknown as Toon;
 }
 
+/** 裙子上的每个点最后都查一次：在腿里就推到腿外面。骨头带着走的布，褶子凹进去的地方免不了插进腿里。legs 见 skirt.ts */
+export function outside(m: THREE.ShaderMaterial, legs: THREE.Vector4[]) {
+  m.uniforms.legAt = { value: legs };
+  m.vertexShader = (m.vertexShader.includes('attribute vec4 paint') && !m.vertexShader.includes('#ifdef SWAY\nattribute vec4 paint') ? '' : 'attribute vec4 paint;\n') + 'uniform vec4 legAt[8];\n' + m.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+  if (paint.x > 0.3) for (int k = 0; k < 4; k++) {
+    vec4 a = legAt[k * 2], b = legAt[k * 2 + 1];
+    vec3 l = b.xyz - a.xyz;
+    float u = clamp(dot(transformed - a.xyz, l) / max(dot(l, l), 1e-6), 0.0, 1.0);
+    vec3 d = transformed - a.xyz - l * u;
+    float deep = max(length(d), 1e-5);
+    transformed += d / deep * max(0.0, mix(a.w, b.w, u) + (paint.x > 0.8 ? 0.0050 : 0.0015) - deep);
+  }`);
+}
+
 /** 沿着视线往后退多少米：贴着身子的线就被身子挡住，只剩真正的边。退到地板底下就看不见了，贴着地的那一截不退 */
 const behind = /* glsl */ `
   vec4 there = modelMatrix * vec4(transformed, 1.0);

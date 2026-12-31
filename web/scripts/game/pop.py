@@ -30,10 +30,22 @@ def skeleton():
     for b in old['bones'][23:]: A[b['name']] = A[b['name'].split('~')[0]]
     return A
 A = skeleton(); L = lambda n: A['Left' + n]; mir = V(-1, 1, 1)
-# 裙骨：腰上一圈 12 条，每条两节，会被大腿顶开、跑起来往后飘（Skirt.cs / skirt.ts 每帧算）。排在所有骨头后面，不改别的编号
-SK_N, SK_Y, SK_R, SK_F = 12, (.958, .880, .758), (.130, .178, .230), (.84, .80, .86)
-def skirt_at(k, j): a = k * 2 * np.pi / SK_N; return V(np.sin(a) * SK_R[j], SK_Y[j], -.048 + np.cos(a) * SK_R[j] * SK_F[j])
-SKIRT = [f'Skirt~{k}~{j}' for k in range(SK_N) for j in range(2)]
+# 裙骨：一张布网，一圈 16 条，每条四节，站着时的位置照 drape.py 垂出来的样子（Skirt.cs / skirt.ts 每帧算）。
+# 排在所有骨头后面，不改别的编号
+SK_N, SK_L = 16, 4
+SHEETS = 'scripts/game/drape.npz'
+def sheet(n):
+    """垂好的布：(行, 一圈, 3)"""
+    return np.load(SHEETS)[n] / 1e4
+def spread(G, wide):
+    """沿着一圈抹匀：褶子没了，只剩裙子的轮廓。wide 是几成圈"""
+    c = G.shape[1]; d = np.minimum(np.arange(c), c - np.arange(c)) / c; w = np.exp(-(d / wide) ** 2 / 2); return np.real(np.fft.ifft(np.fft.fft(G, axis=1) * np.fft.fft(w / w.sum())[None, :, None], axis=1))
+def skirt_nodes():
+    if not os.path.exists(SHEETS): a = np.arange(SK_N) * 2 * np.pi / SK_N; return np.array([np.c_[np.sin(a) * (.12 + .02 * j), a * 0 + .966 - .075 * j, -.048 + np.cos(a) * (.10 + .02 * j)] for j in range(SK_L + 1)])
+    G = np.mean([spread(sheet(n), .030) for n in ('pleat', 'swing')], 0); r, c = G.shape[:2]; return G[np.linspace(0, r - 1, SK_L + 1).round().astype(int)][:, np.arange(SK_N) * c // SK_N]
+NODES = skirt_nodes()
+def skirt_at(k, j): return NODES[j, k]
+SKIRT = [f'Skirt~{k}~{j}' for k in range(SK_N) for j in range(SK_L)]
 for n in SKIRT: A[n] = skirt_at(*map(int, n.split('~')[1:])); I[n] = len(NAMES); NAMES.append(n)
 def both(f):
     """左边做好，右边照镜子"""
@@ -99,9 +111,22 @@ def limb(*pts): return sweep(pts, 26, k=.0)
 def along(a, b, t, off=(0, 0, 0)): return A[a] * (1 - t) + A[b] * t + np.asarray(off, float)
 arm = both(limb([*along('LeftArm', 'LeftForeArm', .015, (-.004, -.004, 0)), .0415], [*along('LeftArm', 'LeftForeArm', .13), .0435], [*along('LeftArm', 'LeftForeArm', .28), .0385], [*along('LeftArm', 'LeftForeArm', .5), .0325], [*L('ForeArm'), .032], [*along('LeftForeArm', 'LeftHand', .35), .036], [*along('LeftForeArm', 'LeftHand', .75), .033], [*along('LeftForeArm', 'LeftHand', 1.06), .029]))
 # 左腿：膝盖上下各收一点，前面一块髌骨，小腿肚靠后，脚踝先细下去、进鞋口再粗回来。袜子、护膝、紧身裤都照它做
-leg_l = join(sweep([[*along('LeftLeg', 'LeftShin', .10), .074], [*along('LeftLeg', 'LeftShin', .60), .063], [*along('LeftLeg', 'LeftShin', .84), .0535], [*along('LeftLeg', 'LeftShin', .98, (0, 0, .003)), .0500], [*along('LeftShin', 'LeftFoot', .10, (0, 0, -.002)), .0490], [*along('LeftShin', 'LeftFoot', .25, (0, 0, -.009)), .0550], [*along('LeftShin', 'LeftFoot', .48, (0, 0, -.003)), .0475], [*along('LeftShin', 'LeftFoot', .66), .0415], [*along('LeftShin', 'LeftFoot', .92), .0430]], 36),
+leg_l = join(sweep([[*along('LeftLeg', 'LeftShin', .10), .050], [*along('LeftLeg', 'LeftShin', .20), .0590], [*along('LeftLeg', 'LeftShin', .33, (0, 0, -.008)), .0670], [*along('LeftLeg', 'LeftShin', .47, (0, 0, -.008)), .0675], [*along('LeftLeg', 'LeftShin', .62), .0625], [*along('LeftLeg', 'LeftShin', .84), .0535], [*along('LeftLeg', 'LeftShin', .98, (0, 0, .003)), .0500], [*along('LeftShin', 'LeftFoot', .10, (0, 0, -.002)), .0490], [*along('LeftShin', 'LeftFoot', .25, (0, 0, -.009)), .0550], [*along('LeftShin', 'LeftFoot', .48, (0, 0, -.003)), .0475], [*along('LeftShin', 'LeftFoot', .66), .0415], [*along('LeftShin', 'LeftFoot', .92), .0430]], 36),
              ell(L('Shin') + V(0, .004, .031), (.034, .046, .023)), k=.030)
-leg = both(leg_l)
+# 腰、胯、臀：和侧脸一样，照两张轮廓做。正面一条（半宽），侧面两条（后背到臀、肚子）。
+# 腰最细在肚脐上面；胯往下慢慢放宽，最宽在大腿根外侧那个骨点，和裆差不多高，不能一出裤腰就顶出去；
+# 侧面后腰往里收，臀从腰下面圆出来，最鼓的地方比裆高一点，底下收回大腿
+#         高     半宽    后      前
+PELVIS = [(.700, .1405, -.0810, .0400), (.730, .1455, -.0925, .0410), (.760, .1505, -.1085, .0420), (.790, .1545, -.1260, .0432), (.820, .1550, -.1395, .0446), (.850, .1518, -.1465, .0460), (.880, .1458, -.1475, .0470), (.910, .1385, -.1440, .0474),
+          (.940, .1305, -.1382, .0466), (.970, .1222, -.1318, .0446), (1.000, .1142, -.1260, .0416), (1.030, .1070, -.1218, .0382), (1.060, .1010, -.1200, .0350), (1.095, .0965, -.1212, .0327), (1.130, .0965, -.1260, .0322), (1.170, .0920, -.1250, .0290)]
+_pel = [PchipInterpolator(*np.array(PELVIS).T[[0, i]], extrapolate=True) for i in (1, 2, 3)]
+def pelvis(g=0., lo=.700, hi=1.170):
+    """身子这一截，往外长 g。横着切是个圆角的扁圆，前面平一点、后面圆一点"""
+    def f(P, g=g):
+        y = np.clip(P[:, 1], .700, 1.170); g = g(y) if callable(g) else g; w, b, a = (q(y) for q in _pel); c = b * .46 + a * .54; z = P[:, 2] - c; d = np.where(z > 0, a - c, c - b) + g; w = w + g; k = (np.abs(P[:, 0] / w) ** 2.15 + np.abs(z / d) ** 2.15) ** (1 / 2.15)
+        return smax((k - 1) * np.minimum(w, d) * np.clip(np.sqrt(P[:, 0] ** 2 + z ** 2) / np.maximum(k * np.minimum(w, d), 1e-6), 1, 1.4), np.maximum(lo - P[:, 1], P[:, 1] - hi), .008)
+    return f
+leg = join(both(leg_l), pelvis(0, .765, .985), k=.030)
 neck = sweep([[0, 1.300, -.052, .052], [0, 1.345, -.050, .048], [0, 1.395, -.043, .0435], [0, 1.445, -.032, .0425], [0, 1.500, -.020, .0440]], 16)
 # 领口里露出来的那块胸口：比衣服小几毫米，前后的中心和衣服的 TZ 一样。宽不过 .075，免得跟着手臂走
 bust_ = join(lathe((0, 0, -.048), (0, 1, 0), [(1.300, .058), (1.314, .068), (1.328, .067), (1.350, .054), (1.374, .034)], .95, .010), both(cone((.014, 1.342, -.050), (.038, 1.330, -.051), .030, .029)), k=.020)
@@ -138,9 +163,10 @@ collar = keep(sweep([[0, 1.318, -.050, .062], [0, 1.345, -.050, .062], [0, 1.385
 # 裤腰卡在胯上（WAIST 是上沿），往上是露出来的腰。提到肋骨底下就成了连体裤
 WAIST = .986
 dip = lambda f: lambda P: f(P + np.c_[P[:, 0] * 0, .10 * (P[:, 2] - TZ), P[:, 0] * 0])   # 裤腰前面低、后面高，卡在胯骨上
-waist = dip(lathe((0, 0, TZ), (0, 1, 0), [(.900, .118), (.950, .128), (.980, .127), (.984, .122)], .84, .006))
-belly = lathe((0, 0, TZ), (0, 1, 0), [(.900, .110), (.950, .121), (.985, .1175), (1.020, .1075), (1.055, .0985), (1.090, .0940), (1.130, .0970), (1.170, .092)], .84, .006)
-waistband = dip(lathe((0, 0, TZ), (0, 1, 0), [(.949, .110), (.951, .131), (.956, .1350), (.979, .1330), (.985, .1290), (WAIST, .110)], .84, .003))
+def girdle(g, lo, hi, k=.003): return lambda P: smax(pelvis(g)(P), (lambda y: np.maximum(lo - y, y - hi))(P[:, 1] + .10 * (P[:, 2] - TZ)), k)   # 贴着腰胯的一圈，前面低后面高
+waist = girdle(.0060, .900, .984, .006)
+belly = pelvis(0, .900, 1.170)
+waistband = girdle(.0135, .950, WAIST, .005)
 
 # 灯笼裤：一瓣一瓣鼓出来，从腰里往外翻，底下收住
 N_ = 9; lobes = []
@@ -353,7 +379,7 @@ def body():
     arms, skin = some(skin, skin[2][q]), some(skin, skin[2][~q])
     X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); q = sm((.178 - np.abs(HP[0] + (X[:, 0] - HP[0]) / HS)) / .02)[:, None] * .92; N = nz(N * (1 - q) + nz(grad(big(skull), X, .008)) * q); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
     hd = (X, N, T, P, np.full(len(X), .95), W); t2 = time.time()
-    top_ = dict(skirt=dict(ends=[skirt_at(k, 2).round(5).tolist() for k in range(SK_N)], radius=[0, .010, .012], speed=15, damp=.42, air=1.5), base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
+    top_ = dict(skirt=dict(links=SK_L, ends=[skirt_at(k, SK_L).round(5).tolist() for k in range(SK_N)]), base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
     print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, arms=arms, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')
 
 

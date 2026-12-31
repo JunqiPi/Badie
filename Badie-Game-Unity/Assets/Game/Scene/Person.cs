@@ -35,7 +35,8 @@ namespace Badie.Scene
         readonly Material[] swaying, folded;
         static Texture2D folds, lines;
 
-        static readonly int SwayId = Shader.PropertyToID("_Sway"), PullId = Shader.PropertyToID("_Pull"), FlipId = Shader.PropertyToID("_Flip"),
+        readonly Vector4[] legs = new Vector4[8];
+        static readonly int LegsId = Shader.PropertyToID("_LegAt"), SwayId = Shader.PropertyToID("_Sway"), PullId = Shader.PropertyToID("_Pull"), FlipId = Shader.PropertyToID("_Flip"),
             ColorId = Shader.PropertyToID("_Color"), DyeId = Shader.PropertyToID("_Dye"), ShadeId = Shader.PropertyToID("_Shade");
         readonly Vector4[] sway = new Vector4[6];
 
@@ -326,6 +327,15 @@ namespace Badie.Scene
             var twists = f.Skeleton.Twists;
             for (var i = 0; i < twists.Length; i++) bones[Figure.Count + i].SetLocalPositionAndRotation(World.Of(f.Pos[twists[i].At]), World.Of(f.TwistRot[i]));
             if (f.Skirt is { On: true } skirt) for (var i = 0; i < skirt.Pos.Length; i++) bones[f.Skeleton.HemFirst + i].SetLocalPositionAndRotation(World.Of(skirt.Pos[i]), World.Of(skirt.Rot[i]));
+            if (f.Skirt is { On: true } worn)
+            {
+                for (var i = 0; i < legs.Length; i++)
+                {
+                    var at = t.TransformPoint(World.Of(worn.Legs[i]));
+                    legs[i] = new Vector4(at.x, at.y, at.z, (float)worn.Thick[i] * t.lossyScale.y);
+                }
+                made["wear"].SetVectorArray(LegsId, legs);
+            }
             crown.SetLocalPositionAndRotation(World.Of(f.Crown(f.Skeleton.Own[Bone.Head])), bones[Bone.Head].localRotation);
             var used = 0;
             foreach (var l in f.Hair.Worn) for (var i = 1; i < l.Pos.Length; i++) strands[used++].SetLocalPositionAndRotation(World.Of(l.Pos[i]), World.Of(l.Rot[i]));

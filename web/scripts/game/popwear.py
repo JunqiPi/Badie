@@ -59,11 +59,12 @@ KN, AN = L('Shin'), L('Foot'); HIP = L('Leg')
 def shaft(y):
     """腿的中线：高 y 的地方在哪"""
     return HIP + (KN - HIP) * ((HIP[1] - y) / (HIP[1] - KN[1])) if y > KN[1] else KN + (AN - KN) * ((KN[1] - y) / (KN[1] - AN[1]))
-OWN = lambda gap: [lambda P: gap - P[:, 0]]
+OWN = lambda gap: [lambda P: (np.interp(P[:, 1], [.800, .850], [gap, -.004]) if gap < .01 else gap) - P[:, 0]]   # 左右两片：裆以上合在一起，不留缝
 # 裤子从胯上开始，上沿塞在裤腰（waistband）里面
-belt = dip(lathe((0, 0, TZ), (0, 1, 0), [(.850, .110), (.905, .124), (.945, .130), (.975, .128), (.982, .118)], .84, .008))
+# 裤子上半截就是胯的轮廓往外长一点，不另画一个筒
+belt = (lambda h: lambda P: smax(h(P), P[:, 1] + .10 * (P[:, 2] - TZ) - .978, .003))(pelvis(lambda y: np.interp(y, [.80, .90, .945, .980], [.0135, .0125, .0085, .0070]), .790, 1.0))
 def leg_(rows): return sweep([[*(shaft(y) + V(x, 0, z)), r] for y, x, z, r in rows], 30, k=.0)
-pants = join(leg_([(.872, .006, -.010, .094), (.800, .012, -.004, .107), (.700, .018, .006, .117), (.590, .026, .014, .133), (.490, .026, .014, .149), (.420, .018, .010, .147), (.365, .008, .006, .112), (.335, .002, .002, .072)]), belt, k=.045)
+pants = join(leg_([(.915, .000, -.014, .056), (.872, .003, -.018, .080), (.800, .012, -.004, .107), (.700, .018, .006, .117), (.590, .026, .014, .133), (.490, .026, .014, .149), (.420, .018, .010, .147), (.365, .008, .006, .112), (.335, .002, .002, .072)]), belt, k=.045)
 # 布堆在脚踝上面：几道斜褶
 def fold(y, turn, deep, wide, slope): a0 = np.radians(turn); return lambda P: deep * np.exp(-((P[:, 1] - y - slope * wrap(np.arctan2(P[:, 0] - .13, P[:, 2] + .03) - a0)) / wide) ** 2) * np.exp(-(wrap(np.arctan2(P[:, 0] - .13, P[:, 2] + .03) - a0) / .85) ** 2)
 wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
@@ -72,15 +73,15 @@ pants = (lambda g: lambda P: g(P) + sum(f(P) for f in FOLDS))(pants); pants = ke
 cuff = keep(join(sweep([[*shaft(.345), .064], [*shaft(.262), .064]], 8), ring(shaft(.274), KN - AN, .056, .017), k=.010), half(shaft(.250), KN - AN), k=.010)
 fork = lambda y0, y1, w: lambda P: np.interp(P[:, 1], [y1, y0], [w, 0]) - P[:, 0] - (P[:, 1] > y0) * .05   # 两条裤腿中间分开：从裆往下越来越宽的一道口子，正面看才是裤子，不是裙子
 # 宽短裤：到膝盖上面，裤脚敞着
-wide = join(leg_([(.872, .006, -.009, .094), (.800, .017, .001, .102), (.730, .024, .006, .108), (.640, .032, .010, .114), (.560, .036, .010, .118)]), belt, k=.045)
+wide = join(leg_([(.915, .000, -.014, .056), (.872, .003, -.018, .080), (.800, .014, -.012, .099), (.730, .024, .006, .108), (.640, .032, .010, .114), (.560, .036, .010, .118)]), belt, k=.045)
 wide = keep(wide, half(shaft(.640) + V(.04, 0, 0), KN * 0 + HIP - KN + V(.0, 0, 0)), *OWN(.0022), fork(.835, .625, .026), k=.006); hollow = keep(leg_([(.760, .026, .006, .060), (.690, .030, .008, .088), (.560, .036, .010, .102)]), *OWN(.014), k=.004); wide = cut(wide, hollow, .005)
 # 运动短裤：直筒，到大腿中间，外侧提起来一点再开一道小衩，裤脚敞着
 SHEM = shaft(.700) + V(.02, 0, 0); SUP = nz(V(-.20, 1, .05))
-sport = join(leg_([(.872, .005, -.008, .093), (.790, .017, .001, .094), (.720, .023, .006, .093), (.640, .029, .012, .094)]), belt, k=.045)
+sport = join(leg_([(.915, .000, -.014, .056), (.872, .003, -.018, .080), (.800, .013, -.014, .093), (.720, .021, -.002, .095), (.640, .029, .012, .094)]), belt, k=.045)
 sport_in = keep(leg_([(.790, .020, .003, .040), (.750, .022, .005, .064), (.700, .025, .008, .077), (.600, .030, .013, .080)]), *OWN(.020), k=.004)
 sport = keep(sport, half(SHEM, SUP), *OWN(.0022), fork(.868, .690, .034), k=.005); sport = cut(sport, sport_in, .004); sport = cut(sport, cone(SHEM + V(.108, -.020, .004), SHEM + V(.108, .046, .004), .017, .004), .004)
 # 直筒长裤：到脚踝
-slacks = join(leg_([(.872, .005, -.010, .094), (.800, .012, -.003, .106), (.700, .016, .002, .106), (.585, .016, .004, .102), (.440, .012, .002, .100), (.300, .006, -.004, .103), (.150, .000, -.010, .112)]), belt, k=.045); slacks = keep(slacks, half(shaft(.200), KN - AN), *OWN(.0022), k=.006); slacks = cut(slacks, keep(leg_([(.420, .010, .002, .030), (.300, .006, -.004, .084), (.120, .000, -.010, .100)]), *OWN(.012), k=.004), .005)
+slacks = join(leg_([(.915, .000, -.014, .056), (.872, .003, -.018, .080), (.800, .010, -.012, .098), (.700, .016, .002, .106), (.585, .016, .004, .102), (.440, .012, .002, .100), (.300, .006, -.004, .103), (.150, .000, -.010, .112)]), belt, k=.045); slacks = keep(slacks, half(shaft(.200), KN - AN), *OWN(.0022), k=.006); slacks = cut(slacks, keep(leg_([(.420, .010, .002, .030), (.300, .006, -.004, .084), (.120, .000, -.010, .100)]), *OWN(.012), k=.004), .005)
 tube = keep(lambda P: leg_l(P) - .0065, half(shaft(.470), AN - KN), half(shaft(.20), KN - AN), k=.004); tube = join(tube, ring(shaft(.462), KN - AN, .0475, .0105), k=.006)
 # leg_l（左腿）在 pop.py 里：袜子、护膝和光腿用同一条，不会一个改了一个没改
 guard = keep(lambda P: leg_l(P) - .0062, half(along('LeftLeg', 'LeftShin', .70), KN - HIP), half(along('LeftShin', 'LeftFoot', .16), KN - AN), k=.007); guard = join(guard, ell(KN + V(.002, -.004, .043), (.042, .056, .021)), k=.028)
@@ -100,13 +101,16 @@ def inleg(X, N, hole, top):
     side = np.where(X[:, 0] < 0, -1., 1.); c = np.array([shaft(y) for y in np.linspace(1.0, .3, 40)]); cx, cz = np.interp(-X[:, 1], -c[:, 1], c[:, 0]), np.interp(-X[:, 1], -c[:, 1], c[:, 2])
     out = nz(np.c_[X[:, 0] - cx * side, X[:, 1] * 0, X[:, 2] - cz]); return ((hole(ab(X)) < .003) & (X[:, 1] < top) & ((N * out).sum(1) < -.3)).astype(float)
 # ———— 权重
-def w_skirt(X, soft=1., seg2=True):
-    """裙子：腰头跟骨盆，往下交给裙骨。旁边两条按角度分，上下两节按高低分"""
-    W = np.zeros((len(X), len(NAMES))); u = (np.arctan2(X[:, 0], (X[:, 2] - TZ) / .84) / (2 * np.pi) * SK_N) % SK_N; i = u.astype(int) % SK_N; f = u - np.floor(u)
-    y = X[:, 1] + .10 * (X[:, 2] - TZ); hold = 1 - soft * (1 - sm((y - .930) / .036)); low = (1 - sm((y - .868) / .052)) if seg2 else 0 * y; n = np.arange(len(X)); W[:, I['Hips']] = hold
-    for k, a in ((i, 1 - f), ((i + 1) % SK_N, f)):
-        for j, b in ((0, 1 - low), (1, low)): W[n, I['Skirt~0~0'] + k * 2 + j] += (1 - hold) * a * b
+def w_cloth(a, u, soft=1.):
+    """裙子。a 在一圈的第几成（0–1），u 从腰 0 到裙边 1。旁边两条、上下两节各分一点，布才是一整片弯，不是一截一截折"""
+    W = np.zeros((len(a), len(NAMES))); q = (np.asarray(a) * SK_N) % SK_N; i = q.astype(int) % SK_N; f = q - np.floor(q); n = np.arange(len(W)); u = np.clip(u, 0, 1)
+    hold = 1 - soft * sm(u / .10); W[:, I['Hips']] = hold; s = np.clip(u * SK_L - .5, 0, SK_L - 1 - 1e-6); j = s.astype(int); g = s - j
+    for k, x in ((i, 1 - f), ((i + 1) % SK_N, f)):
+        for l, y in ((j, 1 - g), (j + 1, g)): W[n, I['Skirt~0~0'] + k * SK_L + l] += (1 - hold) * x * y
     return W
+def w_skirt(X, soft=1.):
+    """不是垂出来的那几件（灯笼裙）：按角度和高低找裙骨"""
+    y = X[:, 1] + .10 * (X[:, 2] - TZ); return w_cloth(np.arctan2(X[:, 0], X[:, 2] - TZ) / (2 * np.pi), (.966 - y) / .30, soft)
 def w_top(X): return w_shirt(X)
 def w_tank(X):
     """没有袖子：肩带跟着肩膀走，不跟手臂甩"""
@@ -212,7 +216,7 @@ def make(name):
         wear.add('shirt', got('hooded', w_top), inside=dark_sleeve(in2)); wear.add('collar', got('hood', w_neck), .8); wear.add('sock', got('cords', w_top), .5)
         hem_ring(wear, hood_, M['hooded'], w_top); wear.draw(hood_, [[front(hood_, x * p, y) for p, y in ((.040, 1.165), (.050, 1.140), (.066, 1.108), (.072, 1.076), (.074, 1.046))] for x in (1, -1)] + [[front(hood_, x, 1.166) for x in np.linspace(-.040, .040, 5)]], w_top, .0030)
     if name == 'bottom-bubble':
-        wave = lambda X: -.010 * np.cos(np.arctan2(X[:, 0], X[:, 2] - TZ) * N_); w_puff = lambda X: w_skirt(X, .62, False); X, N, T, W = got('bubble', w_puff); low, rest = split(X, N, T, W, X[:, 1] - .806 + wave(X)); X, N, T, W = rest; band, top = split(X, N, T, W, X[:, 1] - .888 + wave(X))
+        wave = lambda X: -.010 * np.cos(np.arctan2(X[:, 0], X[:, 2] - TZ) * N_); w_puff = lambda X: w_skirt(X, .62); X, N, T, W = got('bubble', w_puff); low, rest = split(X, N, T, W, X[:, 1] - .806 + wave(X)); X, N, T, W = rest; band, top = split(X, N, T, W, X[:, 1] - .888 + wave(X))
         for c, q in (('shorts', low), ('stripe', band), ('shorts', top)): wear.add(c, q)
         wear.draw(bubble, [[cast(bubble, (0, y, TZ), (np.sin((i + .5) * 2 * np.pi / N_), -g_, np.cos((i + .5) * 2 * np.pi / N_) * .92), .34) for y, g_ in ((.945, 0), (.92, 0), (.88, 0), (.84, 0), (.83, .35))] for i in range(N_)], w_puff, .0032)
     if name in ('bottom-pants', 'bottom-wide', 'bottom-puff', 'bottom-slacks'):

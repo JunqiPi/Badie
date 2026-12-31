@@ -1,78 +1,69 @@
-"""第二步（Blender 里跑）：先垂短裤，再把上衣盖在短裤外面垂下来，出真的褶皱。
-blender -b --factory-startup --python drape.py -- fit.npz 输出前缀 '{"参数":值}'
-X0 是垂之前每个点在裁片上的位置：缝线、滚边、花纹都按它算。"""
-import bpy, bmesh, sys, json, numpy as np, time
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-a = sys.argv[sys.argv.index('--') + 1:]; inp, out = a[:2]
-K = dict(L=.0125, sloose=.10, slong=.03, sbend=3.0, sframes=50, ploose=.13, pbend=3.0, pframes=36, only=''); K.update(json.loads(a[2]) if len(a) > 2 else {})
-Z = np.load(inp); up = lambda X: np.stack([X[:, 0], -X[:, 2], X[:, 1]], 1); down = lambda X: np.stack([X[:, 0], X[:, 2], -X[:, 1]], 1)
-bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.frame_start = 1
-sm = lambda x: (lambda y: y * y * (3 - 2 * y))(np.clip(x, 0, 1))
-def add(name, X, F):
-    m = bpy.data.meshes.new(name); m.from_pydata(X.tolist(), [], [list(map(int, f)) for f in F]); m.update(); o = bpy.data.objects.new(name, m); sc.collection.objects.link(o); return o
-def solid(o, thick=.003):
-    o.modifiers.new('c', 'COLLISION'); o.collision.thickness_outer = thick; o.collision.thickness_inner = .02; o.collision.cloth_friction = 14
-def remesh(X, T, L, rounds=7):
-    """重新布线：三角形大小一样，边口的点只沿着边口走"""
-    bm = bmesh.new(); vs = [bm.verts.new(p) for p in X]; [bm.faces.new([vs[i] for i in t]) for t in T]; bm.normal_update(); tree = BVHTree.FromBMesh(bm)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); 
-    for r in range(rounds):
-        long = [e for e in bm.edges if e.calc_length() > L * 1.35]
-        if long: bmesh.ops.subdivide_edges(bm, edges=long, cuts=1); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
-        used = set(); tm = {}
-        for e in sorted(bm.edges, key=lambda e: e.calc_length()):
-            if e.calc_length() > L * .72: break
-            p, q = e.verts
-            if p in used or q in used: continue
-            bp, bq = p.is_boundary, q.is_boundary
-            if bp and bq and not e.is_boundary: continue
-            np_ = {x.other_vert(p) for x in p.link_edges}; nq = {x.other_vert(q) for x in q.link_edges}
-            if len(np_ & nq) != (1 if e.is_boundary else 2): continue
-            if bp: p, q = q, p           # 并到边口上的那个点
-            elif not bq: q.co = (p.co + q.co) / 2
-            tm[p] = q; used |= np_ | nq | {p, q}
-        if tm: bmesh.ops.weld_verts(bm, targetmap=tm)
-        bmesh.ops.beautify_fill(bm, faces=bm.faces, edges=[e for e in bm.edges if not e.is_boundary], method='ANGLE'); bm.normal_update()
-        for _ in range(2):
-            new = {}
-            for v in bm.verts:
-                if v.is_boundary:
-                    n = [e.other_vert(v).co for e in v.link_edges if e.is_boundary]
-                    if len(n) == 2:
-                        d = (n[1] - n[0]).normalized(); new[v] = v.co + d * ((n[0] + n[1]) / 2 - v.co).dot(d) * .6
-                elif v.link_edges:
-                    m = sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges); d = m - v.co; new[v] = tree.find_nearest(v.co + (d - v.normal * d.dot(v.normal)) * .6)[0]
-            for v, c in new.items(): v.co = c
-        bm.normal_update()
-    # 边口抹平：锯齿去掉
-    for _ in range(10):
-        new = {}
-        for v in bm.verts:
-            if v.is_boundary:
-                n = [e.other_vert(v).co for e in v.link_edges if e.is_boundary]
-                if len(n) == 2: new[v] = v.co * .5 + (n[0] + n[1]) * .25
-        for v, c in new.items(): v.co = c
-    bm.verts.index_update(); X = np.array([v.co[:] for v in bm.verts]); T = np.array([[v.index for v in f.verts] for f in bm.faces]); bm.free(); return X, T
-def drape(name, P, T, R, pin, bend, frames, pinned=1.):
-    o = add(name, P, T); o.shape_key_add(name='Basis'); r = o.shape_key_add(name='rest'); r.data.foreach_set('co', R.ravel())
-    m = o.modifiers.new('cloth', 'CLOTH'); s = m.settings; s.quality = 7; s.mass = .2; s.tension_stiffness = 20; s.compression_stiffness = 20; s.shear_stiffness = 8; s.bending_stiffness = bend; s.tension_damping = 10; s.compression_damping = 10; s.bending_damping = .8; s.air_damping = 3; s.rest_shape_key = r
-    g = o.vertex_groups.new(name='pin'); [g.add([int(i)], float(w), 'REPLACE') for i, w in enumerate(pin) if w > .01]; s.vertex_group_mass = 'pin'; s.pin_stiffness = 1
-    q = m.collision_settings; q.collision_quality = 3; q.distance_min = .003; q.use_self_collision = True; q.self_distance_min = .003; q.self_friction = 8; m.point_cache.frame_end = frames; sc.frame_end = frames
-    for f in range(1, frames + 1): sc.frame_set(f)
-    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); V = np.zeros(len(e.vertices) * 3); e.vertices.foreach_get('co', V); V = V.reshape(-1, 3); bpy.data.objects.remove(o); return V
-t0 = time.time(); body = add('body', up(Z['co']), Z['QF']); solid(body)
-P, T = remesh(up(Z['pX']), Z['pT'], K['L']); R = P.copy()
-for s in (-1, 1):
-    A = np.array([s * .1, .027, .915]); B = np.array([s * .13, .003, .484]); d = (B - A) / np.linalg.norm(B - A); f = sm((.95 - P[:, 2]) / .14) * (np.sign(P[:, 0]) == s) * sm(np.abs(P[:, 0]) / .04); q = P - A; al = (q @ d)[:, None] * d; R += (f * K['ploose'])[:, None] * (q - al) + (f * .04)[:, None] * al
-V = drape('shorts', P, T, R, sm((P[:, 2] - .985) / .02), K['pbend'], K['pframes']); np.savez(out + 'shorts.npz', X=down(V), X0=down(P), T=T); print('OUT shorts', len(P), len(T), round(time.time() - t0, 1))
-if K['only'] != 'shorts':
-    t0 = time.time(); under = add('under', V, T); solid(under, .004)
-    P, T = remesh(up(Z['sX']), Z['sT'], K['L']); R = P.copy(); h = P[:, 2]; ax = np.abs(P[:, 0]); arm = sm((ax - .175) / .06) * (h > 1.12)
-    f = sm((1.36 - h) / .20) * (1 - arm); R[:, 0] *= 1 + K['sloose'] * f; R[:, 1] = -.02 + (R[:, 1] + .02) * (1 + K['sloose'] * f); R[:, 2] = np.where(h < 1.30, 1.30 + (R[:, 2] - 1.30) * (1 + K['slong']), R[:, 2])
-    for s in (-1, 1):
-        A = np.array([s * .161, .063, 1.401]); B = np.array([s * .342, .051, 1.176]); d = (B - A) / np.linalg.norm(B - A); m = arm * (np.sign(P[:, 0]) == s); q = P - A; al = (q @ d)[:, None] * d; R += (m * K['sloose'] * 1.2)[:, None] * (q - al) + (m * .04)[:, None] * al
-    # 起步时下摆先撑开，盖在短裤外面
-    g = sm((1.06 - h) / .10); S = P.copy(); S[:, 0] *= 1 + .10 * g; S[:, 1] = -.02 + (S[:, 1] + .02) * (1 + .12 * g)
-    nb = np.array([0, .059 - .012, 1.457 + .030]); col = np.linalg.norm((P - nb) * [1, .92, 1], axis=1) - .083
-    V = drape('shirt', S, T, R, 1 - sm((col - .012) / .02), K['sbend'], K['sframes']); np.savez(out + 'shirt.npz', X=down(V), X0=down(P), T=T); print('OUT shirt', len(P), len(T), round(time.time() - t0, 1))
+"""裙子垂下来是什么样：真的裁一块布，腰上钉住，让它自己落下来搭在胯、臀和大腿上。
+不是画一个圆锥：布往哪儿撑、哪儿垂直往下掉、褶子落在哪儿，都是解出来的。
+
+布的规矩（位置约束，一步一步解）：竖着拉不长；横着拉不长但可以挤（挤了就成褶）；斜着有一点劲；
+折得太急有一点劲（布越硬，褶越少越大）；最后一定在身体外面。"""
+import numpy as np
+from scipy.spatial import ConvexHull
+TZ = -.048
+
+def girth(f, y):
+    """身体在这个高度外面绷一圈皮尺有多长"""
+    x, z = np.meshgrid(np.arange(-.24, .24, .003), np.arange(-.22, .14, .003)); q = np.c_[x.ravel(), np.full(x.size, y), z.ravel()]; q = q[f(q) < 0][:, [0, 2]]
+    h = q[ConvexHull(q).vertices]; return np.sqrt(((h - np.roll(h, 1, 0)) ** 2).sum(1)).sum()
+
+def tape(f, y, A):
+    """皮尺那一圈，每个角度离中线多远"""
+    x, z = np.meshgrid(np.arange(-.24, .24, .003), np.arange(-.22, .14, .003)); q = np.c_[x.ravel(), np.full(x.size, y), z.ravel()]; q = q[f(q) < 0][:, [0, 2]] - [0, TZ]
+    h = ConvexHull(q); d = np.c_[np.sin(A), np.cos(A)]; return np.min(np.where(d @ h.equations[:, :2].T > 1e-9, -h.equations[:, 2] / np.maximum(d @ h.equations[:, :2].T, 1e-9), 9), 1)
+
+def drape(f, top=.966, long=.300, flare=.35, ease=.05, bend=.10, reach=2, cols=160, rows=25, waves=(), steps=900, gap=.0065, tilt=.10, seed=3):
+    """f 是身体。flare：过了胯以后每往下一米，一圈多出 2π·flare 米布（1 差不多是整圆裙）。
+    waves：[(角度, 宽, 深)]，一开始先推出来的几道褶，让它从那儿起褶。返回 (rows, cols, 3)"""
+    A = np.arange(cols) / cols * 2 * np.pi; ys = np.linspace(top, top - long, rows); d = top - ys; g = np.array([girth(f, y) for y in ys]); g = np.maximum.accumulate(g); hip = np.argmax(g > g.max() - .004)
+    G = g * (1 + ease) + 2 * np.pi * flare * np.clip(d - d[hip] * .55, 0, None); step = long / (rows - 1)
+    base = np.array([tape(f, y, A) for y in ys]); base = np.maximum.accumulate(base, 0); wave = sum((dep * np.exp(-((np.angle(np.exp(1j * (A - a)))) / w) ** 2) for a, w, dep in waves), np.zeros(cols))
+    per = lambda r: np.sqrt((np.diff(np.c_[r * np.sin(A), (r * np.sin(A))[:, :1]], axis=1)) ** 2 + (np.diff(np.c_[r * np.cos(A), (r * np.cos(A))[:, :1]], axis=1)) ** 2).sum(1)
+    gaps = gap * (.45 + .55 * np.clip(d / .10, 0, 1)); room = np.repeat(gaps[1:], cols)   # 腰上贴着，过了胯才留余量
+    r = base + gaps[:, None]; r = r * (np.maximum(G, per(r)) / per(r))[:, None] + wave * (d / long)[:, None] ** 1.2
+    P = np.stack([np.sin(A) * r, np.repeat(ys[:, None], cols, 1) - tilt * np.cos(A) * r * np.linspace(1, .55, rows)[:, None], TZ + np.cos(A) * r], -1); P0 = P[0].copy(); O = P.copy()
+    H = G / cols; H[0] = per(r[:1])[0] / cols
+    cs = np.arange(cols); even, odd = cs[::2], cs[1::2]
+    def pull(a, b, L, k, only=0):
+        """only=1：只管拉长，不管挤短"""
+        e = b - a; l = np.sqrt((e * e).sum(-1, keepdims=True)) + 1e-9; s = (l - L) / l * k
+        if only: s = np.maximum(s, 0)
+        return e * s
+    hz = H[:, None, None]
+    for t in range(steps):
+        v = (P - O) * .985; O = P.copy(); P = P + np.clip(v, -.004, .004); P[..., 1] -= 9.8 * (1 / 240) ** 2 * 2.5
+        for it in range(6):
+            for s in (even, odd): b = (s + 1) % cols; m = pull(P[:, s], P[:, b], hz, .5, 1); P[:, s] += m; P[:, b] -= m
+            # 挤可以，挤到不剩一半就顶住；隔一格的不让折得太急
+            for s in (even, odd): b = (s + 1) % cols; m = np.minimum(0, 1) + pull(P[:, s], P[:, b], hz * .62, .25); e = np.sqrt(((P[:, b] - P[:, s]) ** 2).sum(-1, keepdims=True)) < hz * .62; P[:, s] += m * e; P[:, b] -= m * e
+            for o in range(2 * reach):
+                s = np.concatenate([cs[o + i::2 * reach] for i in (0,)]); b = (s + reach) % cols; e = P[:, b] - P[:, s]; l = np.sqrt((e * e).sum(-1, keepdims=True)) + 1e-9; m = e * np.minimum((l - reach * hz * .90) / l, 0) * bend * .5; P[:, s] += m; P[:, b] -= m
+            for i in range(rows - 1):
+                m = pull(P[i], P[i + 1], step, 1. if i == 0 else .5)
+                if i: P[i] += m; P[i + 1] -= m
+                else: P[1] -= m
+            m = pull(P[:-1], np.roll(P[1:], -1, 1), np.sqrt(step ** 2 + hz[1:] ** 2), .06); P[:-1] += m; P[1:] -= np.roll(m, 1, 1)
+            m = pull(np.roll(P[:-1], -1, 1), P[1:], np.sqrt(step ** 2 + hz[1:] ** 2), .06); P[:-1] += np.roll(m, 1, 1); P[1:] -= m
+            P[0] = P0
+        if t % 2 == 0 or t > steps - 20:
+            q = P[1:].reshape(-1, 3); w = f(q); h = w < room
+            if h.any():
+                z = q[h]; n = np.stack([f(z + e) - f(z - e) for e in np.eye(3) * 8e-4], 1); n /= np.sqrt((n * n).sum(1, keepdims=True)) + 1e-9; q[h] = z + n * (room[h] - w[h])[:, None]; P[1:] = q.reshape(rows - 1, cols, 3)
+                o = O[1:].reshape(-1, 3); o[h] += (q[h] - o[h]) * .6; O[1:] = o.reshape(rows - 1, cols, 3)
+    return P
+
+CUTS = dict(pleat=dict(long=.292, flare=.44, bend=.9, reach=4, gap=.019), swing=dict(long=.300, flare=.60, bend=.5, reach=5, gap=.012))
+if __name__ == '__main__':
+    # 在 web/ 下跑：python scripts/game/drape.py [名字…]，存进 scripts/game/drape.npz（单位：十分之一毫米）
+    import sys, os, time
+    import pop as p
+    f = lambda P: np.minimum(p.leg(P), p.belly(P)); to = 'scripts/game/drape.npz'; out = dict(np.load(to)) if os.path.exists(to) else {}
+    for n in sys.argv[1:] or CUTS:
+        t = time.time(); R = drape(f, **CUTS[n]); out[n] = np.round(R * 1e4).astype(np.int16); rad = np.hypot(R[..., 0], R[..., 2] - TZ); print(n, f'{time.time() - t:.0f} 秒')
+        for i in (0, 6, 12, 18, 24): print('  y %.3f' % R[i, :, 1].mean(), '半径 %.3f–%.3f 均 %.3f' % (rad[i].min(), rad[i].max(), rad[i].mean()))
+    np.savez_compressed(to, **out)

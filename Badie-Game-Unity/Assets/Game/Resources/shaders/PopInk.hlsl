@@ -3,7 +3,7 @@
 struct Mid { float4 at : SV_POSITION; float z : TEXCOORD0; };
 Mid vert(In i) {
     Mid o;
-    float3 p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, n = normalize(mul((float3x3)unity_ObjectToWorld, i.n)), way = normalize(p - _WorldSpaceCameraPos);
+    float3 p = Outside(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, i.paint.x), n = normalize(mul((float3x3)unity_ObjectToWorld, i.n)), way = normalize(p - _WorldSpaceCameraPos);
     o.at = mul(unity_MatrixVP, float4(p, 1));
     o.z = o.at.w;
     float width = _Width * i.r.w * THICK, far = BACK;

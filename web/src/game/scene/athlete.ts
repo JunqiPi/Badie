@@ -8,7 +8,7 @@ import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
 import { type Block, Hair, HairStore } from './hair.ts';
-import { INNER, palette, dyeHair, plum, pop, PLUM, RIM } from './pop.ts';
+import { INNER, outside, palette, dyeHair, plum, pop, PLUM, RIM } from './pop.ts';
 import { PopFace } from './popface.ts';
 import { Closet, PopShapes } from './popwear.ts';
 import { type HemData, Skirt } from './skirt.ts';
@@ -308,7 +308,7 @@ export class Athlete {
     [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.own[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
-    const hem = head.skirt ? head.bones.length - head.skirt.ends.length * 2 : head.bones.length;
+    const hem = head.skirt ? head.bones.length - head.skirt.ends.length * head.skirt.links : head.bones.length;
     if (head.skirt) this.skirt = new Skirt(this, list.slice(hem), head.skirt);
     head.bones.slice(head.moving, hem).forEach((b, i) => {
       const [name, k] = b.name.split('~');
@@ -404,6 +404,7 @@ export class Athlete {
       edge.add(thin);
       thin.bind(skeleton, new THREE.Matrix4());
       this.meshes[name].push(thin);
+      if (name === 'wear' && this.skirt) for (const m of [material, line, thin.material as THREE.ShaderMaterial]) outside(m, this.skirt.legs);
     }
     this.materials.hair = make.hair();
     this.materials.wrist = make.band();

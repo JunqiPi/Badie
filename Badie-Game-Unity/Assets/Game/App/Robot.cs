@@ -298,6 +298,7 @@ namespace Badie.App
             if (face != "")
             {
                 var wear = face.Split('/');
+                foreach (var group in new[] { "top", "bottom", "legs", "dye" }) for (var i = 0; i < FeaturesRules.Names(group).Length; i++) save.Owned.Add(FeaturesRules.Item(group, i));   // 要买的也能穿出来看
                 (save.Outfit.Face, save.Outfit.Shirt, save.Outfit.Shoes) = (wear[0], wear.Length > 1 ? wear[1] : save.Outfit.Shirt, wear.Length > 2 ? wear[2] : save.Outfit.Shoes);
                 save.Trained = new Ratings { Power = 26, Speed = 18, Stamina = 14, Touch = 16, Defence = 12, Craft = 14, Jump = 34 };
                 // 录宣传片：加点加满的人，能跳就跳

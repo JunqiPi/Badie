@@ -193,9 +193,9 @@ namespace Badie.Motion
             // 裙子跟着胯放大
             if (bones.Hem.Length > 0)
             {
-                var n = bones.Hem.Length;
-                into.Hem ??= new V3[n * 3];
-                for (var i = 0; i < n * 3; i++) into.Hem[i] = Carry(Bone.Hips, i % 3 == 2 ? bones.Hem[i / 3] : at[bones.HemFirst + i / 3 * 2 + i % 3]);
+                int links = bones.HemLinks, rows = links + 1;
+                into.Hem ??= new V3[bones.Hem.Length * rows];
+                for (var i = 0; i < into.Hem.Length; i++) into.Hem[i] = Carry(Bone.Hips, i % rows == links ? bones.Hem[i / rows] : at[bones.HemFirst + i / rows * links + i % rows]);
                 into.Thigh = 0.070 * Of(Bone.RightLeg).Thick;
             }
             double face = Unit(shape.Face), jaw = Unit(shape.Jaw), chin = Unit(shape.Chin);

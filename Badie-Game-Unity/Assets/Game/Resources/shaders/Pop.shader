@@ -24,8 +24,23 @@ Shader "Badie/Pop" {
     float4 _Colours[14];
     float4 _Eye;       // 脸那张图的中心在头上多高、一边多少米
     float _Print, _Flip, _Width, _Gloss, _Cut;
+    float4 _LegAt[8];  // 裙子里的两条大腿、两条小腿：上头、下头各在哪、多粗
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float4 paint : COLOR; float4 r : TEXCOORD0; float2 more : TEXCOORD1; };
+    // 裙子上的每个点最后都查一次：在腿里就推到腿外面。骨头带着走的布，褶子凹进去的地方免不了插进腿里
+    float3 Outside(float3 p, float cloth) {
+    #if defined(_WEAR)
+        if (cloth > 0.3) for (int k = 0; k < 4; k++) {
+            float4 a = _LegAt[k * 2], b = _LegAt[k * 2 + 1];
+            float3 l = b.xyz - a.xyz;
+            float u = saturate(dot(p - a.xyz, l) / max(dot(l, l), 1e-6));
+            float3 d = p - a.xyz - l * u;
+            float far = max(length(d), 1e-5);
+            p += d / far * max(0, lerp(a.w, b.w, u) + (cloth > 0.8 ? 0.0050 : 0.0015) - far);
+        }
+    #endif
+        return p;
+    }
     ENDHLSL
     SubShader {
         Pass {
@@ -57,7 +72,7 @@ Shader "Badie/Pop" {
             Mid vert(In i) {
                 Mid o;
                 o.n = normalize(mul((float3x3)unity_ObjectToWorld, i.n));
-                o.p = mul(unity_ObjectToWorld, float4(i.p, 1)).xyz;
+                o.p = Outside(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, i.paint.x);
                 o.paint = i.paint;
             #if defined(_WEAR)
                 float kind = floor(i.paint.w * 255 + 0.5);

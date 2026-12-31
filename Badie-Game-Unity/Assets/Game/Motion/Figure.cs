@@ -57,8 +57,8 @@ namespace Badie.Motion
         /// <summary>裙骨从第几根开始（排在最后）；每条链子的末尾，也就是裙边在哪。没有裙骨就是空的</summary>
         public readonly int HemFirst;
         internal readonly V3[] Hem = new V3[0];
-        internal readonly double[] HemRadius;
-        internal readonly double HemSpeed, HemDamp, HemAir;
+        /// <summary>每条几节</summary>
+        internal readonly int HemLinks;
         /// <summary>体型数据；没有就人人一个身材</summary>
         public Shapes Shapes;
         /// <summary>潮玩人物的体型和衣橱</summary>
@@ -106,9 +106,7 @@ namespace Badie.Motion
                 var hem = head["skirt"];
                 Hem = new V3[hem["ends"].Count];
                 for (var i = 0; i < Hem.Length; i++) Hem[i] = hem["ends"][i].V3;
-                HemRadius = new double[hem["radius"].Count];
-                for (var i = 0; i < HemRadius.Length; i++) HemRadius[i] = hem["radius"][i].Number;
-                (HemSpeed, HemDamp, HemAir) = (hem["speed"].Number, hem["damp"].Number, hem["air"].Number);
+                HemLinks = hem["links"].Int;
             }
             Twists = new Twist[HemFirst - Figure.Count];
             var states = new List<string>();

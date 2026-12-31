@@ -72,12 +72,13 @@ elbow = both(ell(E + nz(V(.62, .10, -.78)) * .026, (.036, .040, .036)))
 
 # ———— 腿部。压力裤贴着腿，比皮肤厚几毫米；短裤、裙子盖在外面
 HIGH = .835   # 腿上的东西到这儿为止，再往上在裤子里
-def hug(high, lo, hi=HIGH + .03): return keep(lambda P: leg_l(P) - high, half(shaft(lo), KN - AN if lo < KN[1] else HIP - KN), half(shaft(hi), KN - HIP), k=.004)
+hip_l = lambda P: smin(leg_l(P), pelvis(0, .765, .985)(P), .030)   # 左腿连着胯：贴身的都照它长
+def hug(high, lo, hi=HIGH + .03): return keep(lambda P: hip_l(P) - high, lambda P: np.interp(P[:, 1], [.74, .825], [.030, -.001]) - P[:, 0], half(shaft(lo), KN - AN if lo < KN[1] else HIP - KN), half(shaft(hi), KN - HIP), k=.004)
 tights_ = hug(.0062, .200); capri = join(hug(.0062, .455), ring(shaft(.462), KN - AN, .0478, .0088), k=.005); brief = join(hug(.0062, .645), ring(shaft(.650), HIP - KN, .0600, .0085), k=.005)
 calf = join(hug(.0062, .262, .520), ring(shaft(.514), KN - AN, .0470, .0095), ring(shaft(.268), KN - AN, .0395, .0088), k=.005)
 long_s = keep(lambda P: leg_l(P) - .0080, half(shaft(.500), AN - KN), half(shaft(.20), KN - AN), k=.004); long_s = join(long_s, ring(shaft(.490), KN - AN, .0475, .0120), k=.006)
 short_s = join(keep(lambda P: leg_l(P) - .0075, half(shaft(.290), AN - KN), half(shaft(.20), KN - AN), k=.004), ring(shaft(.286), KN - AN, .0430, .0125), k=.006)
-under_s = hug(.0098, .768, .868)   # 裙子里面的安全裤，压力裤外面
+under_s = hug(.0084, .768, .868)   # 裙子里面的安全裤，压力裤外面
 
 # ———— 系带短裤：运动短裤，斜着一条织带腰带，扣子，左边垂下来一截
 tip_ = lambda f, c, s: lambda P: f(np.c_[P[:, 0], P[:, 1] - c + s * P[:, 0], P[:, 2]])
@@ -99,66 +100,58 @@ HG = hang(52, .935, .742); HN = nz(V(np.sin(np.radians(52)), 0, np.cos(np.radian
 strap_ = sweep(np.c_[HG, np.full(len(HG), .0125)], 40, flat=(HN, .30))
 tag = turned(supe((0, 0, 0), (.0155, .0175, .0062), 3.6), HG[-1] + V(0, .004, 0), frame(HN))
 
-# ———— 裙子：直接折出来，不用体积捏（体积捏的褶子是圆的，像硬壳）。
-# 轮廓先贴着胯，过了胯再往外撇；褶上窄下宽，每一片宽窄深浅都不一样；折边压着旁边那片，压住的地方是深色
-def hipline(u): return np.interp(u, np.linspace(0, 1, 21), np.convolve(np.pad(np.interp(np.linspace(0, 1, 21), [0, .13, .27, .50, .75, 1], [.120, .1275, .1510, .1770, .1970, .2300]), 2, 'edge'), [.1, .2, .4, .2, .1], 'valid'))
-FLAT = lambda u: np.interp(u, [0, .45, 1], [.845, .80, .86])
-def cloth(columns, hem, rows=15, thick=.0042):
-    """columns(u) → 一圈每个点的 (角度, 半径, 深浅 0–.6)，从腰（u=0）到裙边（u=1）；hem(角度) → 裙边高低。
-    外面一层、里面一层、裙边缝上"""
-    U = np.linspace(0, 1, rows) ** 1.15; grid, tone = [], []
-    for u in U:
-        a, r, t = columns(u); y = .978 + (.758 - .978) * u + hem(a) * u ** 3; f = FLAT(u); q = np.c_[np.sin(a) * r, y, TZ + np.cos(a) * r * f]; q[:, 1] -= .10 * (q[:, 2] - TZ) * (1 - .45 * u); grid.append(q); tone.append(t)
-    G = np.array(grid); R, C = G.shape[:2]; idx = lambda i, j: i * C + j % C
-    quads = np.array([[idx(i, j), idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)] for i in range(R - 1) for j in range(C)]); T = np.r_[quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]; X = G.reshape(-1, 3)
-    axis = lambda X: nz((X - V(0, 0, TZ)) * V(1, 0, 1 / .85 ** 2))
+# ———— 裙子。形状是真的裁一块布垂出来的（drape.py）：先贴着胯和臀，过了最鼓的地方就直着往下掉，不是一把撑开的伞。
+# 这里只把它做成模型：点多放在褶子上，褶里压暗，裙边缝上里子
+def cloth(G, tone, a, thick=.0042):
+    """G：(行, 一圈, 3)；tone：每个点多亮；a：每一列在一圈的第几成。外面一层、里面一层、裙边缝上"""
+    # 裙边上再加窄窄一行，法线朝下撇：描边往下推，底下才有一圈黑线；影子不受影响
+    G = np.concatenate([G[:-1], G[-1:] * .985 + G[-2:-1] * .015, G[-1:]]); tone = np.concatenate([tone, tone[-1:]]); R, C = G.shape[:2]; X = G.reshape(-1, 3); idx = lambda i, j: i * C + j % C; quads = np.array([[idx(i, j), idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)] for i in range(R - 1) for j in range(C)]); T = np.r_[quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]
+    base = spread(G, .05); side = np.roll(base, -1, 1) - np.roll(base, 1, 1); out = nz(np.cross(np.broadcast_to(V(0, 1, 0), side.shape), side)); out = (out * np.where(((base - V(0, 0, TZ)) * V(1, 0, 1) * out).sum(-1, keepdims=True) < 0, -1, 1)).reshape(-1, 3)
     FN = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
-    if (FN * axis(X)[T[:, 0]]).sum() < 0: T = T[:, ::-1]; FN = -FN
-    N = np.zeros_like(X); front = (nz(FN) * axis(X)[T[:, 0]]).sum(1) > .25   # 折回去的背面不参加，折边才不会糊
+    if (FN * out[T[:, 0]]).sum() < 0: T = T[:, ::-1]; FN = -FN
+    N = np.zeros_like(X); front = (nz(FN) * out[T[:, 0]]).sum(1) > .2   # 折回去的背面不参加，折边才不会糊
     for k in range(3): np.add.at(N, T[front, k], FN[front])
-    N = nz(nz(N + 1e-12) * .62 + axis(X) * .38); lo = int(R * .30)
-    inn = X[lo * C:] - axis(X[lo * C:]) * thick; n = len(X); m = len(inn); T2 = T[(T >= lo * C).all(1)] - lo * C + n; T2 = T2[:, ::-1]
-    e = np.arange(C); a, b = (R - 1) * C + e, (R - 1) * C + (e + 1) % C; a2, b2 = a - lo * C + n, b - lo * C + n; rim = np.r_[np.c_[a, a2, b], np.c_[b, a2, b2]]
-    if (np.cross(X[b[0]] - X[a[0]], inn[a[0] - lo * C] - X[a[0]]) @ V(0, 1, 0)) < 0: rim = rim[:, ::-1]
-    return dict(X=np.r_[X, inn], N=np.r_[N, -axis(inn)], T=np.r_[T, T2, rim], tone=np.r_[np.concatenate(tone), np.full(m, .02)], u=np.r_[np.repeat(U, C), np.repeat(U[lo:], C)], inside=np.r_[np.zeros(n), np.ones(m)], grid=G)
-def pleated(count=11, seed=4):
-    """顺风褶：一片压一片，每片左边塞在前一片底下，右边是折边"""
-    g = np.random.default_rng(seed); w = 1 + g.uniform(-.20, .20, count); e = np.r_[0, np.cumsum(w)] / w.sum() * 2 * np.pi + .16; deep = g.uniform(.78, 1.25, count); lean = g.uniform(-.5, .5, count)
-    def columns(u):
-        R = hipline(u); h = .0006 + .0148 * u ** 1.1; d = .0008 + .0165 * u ** 1.1; A, Q, T = [], [], []
-        for i in range(count):
-            a, b = e[i], e[i + 1]; o = .26 * (e[i] - (e[i - 1] if i else e[-2] - 2 * np.pi)); k = deep[i]; w_ = b - a; r = R * (1 + .020 * np.cos(3 * a + 1.) * u)
-            # 塞进去的头、刚露出来的地方（深色）、中间、快到折边、折边
-            for t, dr, s in ((-o, -d * k, .02), (.02 * w_, -d * k * .62, .02), ((.10 + .14 * u) * w_, -d * k * .30, .10), ((.34 + .10 * u) * w_, h * k * .10, .58), (.72 * w_, h * k * .72, .60), (.965 * w_, h * k, .60), (w_, h * k * .93, .60)): A.append(a + t); Q.append(r + dr); T.append(s)
-        return np.array(A), np.array(Q), np.array(T)
-    dips = np.interp
-    def hem(a):
-        i = np.arange(len(a)) % 7; k = np.arange(len(a)) // 7; return np.array([.010, .008, .005, -.001, -.006, -.010, -.008])[i] * deep[k % count] + .006 * np.cos(2 * a + .6)
-    m = cloth(columns, hem); m['folds'] = [m['grid'][:, i * 7 + 5] for i in range(count)]; return m
-def circled(count=8, seed=11):
-    """伞裙：布往下垂出一个个圆筒，筒和筒之间夹出一道深沟，起头有高有低"""
-    g = np.random.default_rng(seed); w = 1 + g.uniform(-.28, .28, count); e = np.r_[0, np.cumsum(w)] / w.sum() * 2 * np.pi + .30; deep = g.uniform(.75, 1.3, count); start = g.uniform(.12, .42, count); S_ = np.array([-1, -.90, -.72, -.45, 0, .45, .72, .90])
-    def columns(u):
-        R = hipline(u); A, Q, T = [], [], []
-        for i in range(count):
-            a, b = e[i], e[i + 1]
-            for s in S_:
-                j = i if s > 0 else (i if abs(s) < 1 else i); g_ = np.clip((u - start[i]) / (1 - start[i]), 0, 1) ** 1.25; edge = np.clip((u - min(start[i], start[i - 1] if s < 0 else start[(i + 1) % count])) / .7, 0, 1) ** 1.25; k = abs(s)
-                amp = .0225 * deep[i] * g_; dr = amp * (.55 - 1.0 * k ** 2.2) * (1 - (k > .95)) + (k > .95) * -.0125 * edge
-                A.append((a + b) / 2 + s * (b - a) / 2 * (1 - .10 * (k in (.72, .90)) * u * -1)); Q.append(R * (1 + .024 * np.cos(2 * a + .4) * u) + dr); T.append(.60 - (.60 - .02) * sm((k - .62) / .22) * np.clip(edge * 1.7, 0, 1))
-        return np.array(A), np.array(Q), np.array(T)
-    def hem(a): i = np.arange(len(a)) % 8; k = np.arange(len(a)) // 8; return (np.array([.012, .008, .002, -.005, -.009, -.005, .002, .008])[i]) * deep[k % count] + .007 * np.cos(2 * a + .8)
-    m = cloth(columns, hem); m['folds'] = [m['grid'][int(15 * start[i] * .8) + 2:, i * 8] for i in range(count)]; return m
+    N = nz(nz(N + 1e-12) * .60 + out * .40); N[-C:] = nz(N[-C:] * V(1, 0, 1) + V(0, -1.1, 0)); lo = int(R * .25); inn = X[lo * C:] - out[lo * C:] * thick; n = len(X); m = len(inn); T2 = T[(T >= lo * C).all(1)] - lo * C + n; T2 = T2[:, ::-1]
+    e = np.arange(C); p, q = (R - 1) * C + e, (R - 1) * C + (e + 1) % C; p2, q2 = p - lo * C + n, q - lo * C + n; rim = np.r_[np.c_[p, p2, q], np.c_[q, p2, q2]]
+    if (np.cross(X[q[0]] - X[p[0]], inn[p[0] - lo * C] - X[p[0]]) @ V(0, 1, 0)) < 0: rim = rim[:, ::-1]
+    U = np.repeat(np.r_[np.linspace(0, 1, R - 1)[:-1], .995, 1], C); a = np.tile(a, R); both2 = lambda q: np.r_[q, q[lo * C:]]
+    return dict(X=np.r_[X, inn], N=np.r_[N, -out[lo * C:]], T=np.r_[T, T2, rim], tone=np.r_[tone.ravel(), np.full(m, .02)], u=both2(U), a=both2(a), out=both2(out), inside=np.r_[np.zeros(n), np.ones(m)], grid=G)
+def at_(G, a):
+    """一圈里第几成的地方（可以不是整数列）"""
+    c = G.shape[1]; q = (np.asarray(a) % 1) * c; i = q.astype(int) % c; f = (q - np.floor(q))[None, :, None]; return G[:, i] * (1 - f) + G[:, (i + 1) % c] * f
+def rowed(G, rows): r = G.shape[0]; q = np.linspace(0, r - 1, rows); i = np.minimum(q.astype(int), r - 2); f = (q - i)[:, None, None]; return G[i] * (1 - f) + G[i + 1] * f
+def pleated(count=13, seed=4, rows=14):
+    """顺风褶：垂好的裙身上一片压一片，每片左边塞在前一片底下，右边是折边。胯以上压平缝住，往下慢慢散开"""
+    G = rowed(spread(sheet('pleat'), .045), rows); g = np.random.default_rng(seed); w = 1 + g.uniform(-.16, .16, count); e = np.r_[0, np.cumsum(w)] / w.sum() + .02; deep = g.uniform(.80, 1.22, count); A, D, S_, H = [], [], [], []
+    u = np.linspace(0, 1, rows)[:, None]; h = .0008 + .0125 * np.clip((u - .12) / .88, 0, 1) ** .9; d = .0034 + .0102 * np.clip((u - .12) / .88, 0, 1) ** .9
+    for i in range(count):
+        a, b = e[i], e[i + 1]; o = .22 * (e[i] - (e[i - 1] if i else e[-2] - 1)); k = deep[i]; w_ = b - a
+        for t, dr, s, y in ((-o, -d * k, .02, .006), (.02 * w_, -d * k * .62, .02, .005), (.16 * w_, -d * k * .30, .10, .003), (.36 * w_, h * k * .10, .58, 0), (.72 * w_, h * k * .72, .60, -.004), (.965 * w_, h * k, .60, -.006), (w_, h * k * .93, .60, -.005)): A.append(a + t); D.append(dr[:, 0]); S_.append(s); H.append(y * k)
+    A = np.array(A); P = at_(G, A); s = at_(np.roll(G, -2, 1) - np.roll(G, 2, 1), A); out = nz(np.cross(np.broadcast_to(V(0, 1, 0), s.shape), s)); out *= np.where(((P - V(0, 0, TZ)) * V(1, 0, 1) * out).sum(-1, keepdims=True) < 0, -1, 1)
+    P = P + out * np.array(D).T[..., None]; P[..., 1] += np.array(H)[None] * u ** 3; tone = np.where(u < .10, .60, np.broadcast_to(np.array(S_)[None], P.shape[:2])); m = cloth(P, tone, A); m['folds'] = [(P[2:, i * 7 + 5], A[i * 7 + 5], u[2:, 0]) for i in range(count)]; return m
+def swung(cols=104, rows=15):
+    """伞裙：褶子就是布自己垂出来的那几道，照原样，只把点挪到弯得急的地方"""
+    G = rowed(sheet('swing'), rows); c = G.shape[1]; low = G[rows // 2:]; e = np.roll(low, -1, 1) - low; turn = np.linalg.norm(np.roll(e, -1, 1) - e, axis=-1).max(0); turn = np.convolve(np.r_[turn[-3:], turn, turn[:3]], np.ones(7) / 7, 'valid'); w = .35 + turn / turn.mean(); q = np.r_[0, np.cumsum(w)] / w.sum(); A = np.interp(np.arange(cols) / cols, q, np.arange(c + 1) / c)
+    B = spread(G, .040); dip_ = ((np.linalg.norm((B - V(0, 0, TZ)) * V(1, 0, 1), axis=-1) - np.linalg.norm((G - V(0, 0, TZ)) * V(1, 0, 1), axis=-1))); u = np.linspace(0, 1, rows); P = at_(G, A); D = at_(dip_[..., None], A)[..., 0]; P[..., 1] += np.clip(D, -.012, .012) * .9 * (u ** 2)[:, None]
+    tone = .60 - .58 * sm((D - (.0135 - .0085 * u)[:, None]) / .0040); m = cloth(P, tone, A); last = dip_[-1]; m['folds'] = []
+    for k in np.flatnonzero((last > np.roll(last, 1)) & (last >= np.roll(last, -1)) & (last > .010)):
+        j, path = k, []
+        for r in range(rows - 1, 1, -1):
+            j = (j + np.argmax(dip_[r, (j + np.arange(-3, 4)) % c]) - 3) % c
+            if dip_[r, j] < .0050: break
+            path.append((G[r, j], j / c, u[r]))
+        if len(path) > 4: path = path[::-1]; m['folds'].append((np.array([q[0] for q in path]), np.array([q[1] for q in path]), np.array([q[2] for q in path])))
+    return m
 def ribbon(P, N, width):
     """沿着折边描一笔：越往裙边越粗"""
     n = len(P); w = (width * np.linspace(.12, 1, n) ** .8)[:, None]; S_ = nz(np.cross(np.gradient(P, axis=0), N)); X = np.stack([P - S_ * w, P + S_ * w], 1).reshape(-1, 3) + np.repeat(N, 2, 0) * .0016; i = np.arange(n - 1) * 2
     T = np.concatenate([np.stack([i, i + 1, i + 2], 1), np.stack([i + 1, i + 3, i + 2], 1)]); NN = np.repeat(N, 2, 0)
     if (np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]) * NN[T[:, 0]]).sum() < 0: T = T[:, ::-1]
     return X, NN, T
-def tuck(X, N, deep): return X - N * (deep * sm((X[:, 1] - .792) / .055))[:, None]   # 盖在裙子、裤子里面的上沿往里收：弯腿的时候不顶出来
-SKIRTS = {'bottom-skirt': pleated, 'bottom-swing': circled}
+def tuck(X, N, deep): return X - N * (deep * sm((X[:, 1] - .748) / .055))[:, None]   # 盖在裙子、裤子里面的上沿往里收：弯腿的时候不顶出来
+SKIRTS = {'bottom-skirt': pleated, 'bottom-swing': swung}
 # 裙子上的斜腰带：贴着胯
-hip_s = dip(lathe((0, 0, TZ), (0, 1, 0), [(.86, .176), (.890, .1755), (.915, .166), (.945, .150), (.972, .1345), (.984, .129)], .83, .006))
+hip_s = pelvis(.0150, .84, 1.0)
 
 belt_s = strip(hip_s, .0070, .944, -.12, .0135)
 SK = around(belt_s, .9290, -22); SN = nz(grad(belt_s, SK[None]))[0]
@@ -243,16 +236,18 @@ def make(name):
         off, on_ = split(X, N, T, W, .762 - .16 * np.abs(wrap(a - .15)) - X[:, 1]); wear.add('shorts', full(off), inside=dark); wear.add('stripe', full(on_), inside=dark)
         wear.add('stripe', got('belt', w_hips), .6); wear.add('sock', got('buckle', w_hips), .5); X = M['strap'][0]; wear.add('stripe', (*M['strap'], w_strap(X)), .6); X = M['tag'][0]; wear.add('sock', (*M['tag'], w_strap(X)), .5)
     if name in SKIRTS:
-        m = SKIRTS[name](); X, N, T = m['X'], m['N'], m['T']; extra = np.c_[w_skirt(X), m['tone'], m['inside'], m['u']]; k = len(NAMES)
+        # 第 0 格：这一点是裙子，画的时候一定要在腿外面（1 外面那层，.6 里子）
+        m = SKIRTS[name](); X, N, T = m['X'], m['N'], m['T']; extra = np.c_[w_cloth(m['a'], m['u']), m['tone'], m['inside'], m['u']]; k = len(NAMES)
         def put_(q, colour):
-            X, N, T, E = q; P = np.zeros((len(X), 4)); P[:, 1] = E[:, k]; P[:, 2] = (E[:, k + 1] < .5) * (E[:, k] > .3); P[:, 3] = COLOURS.index(colour) / 255; wear.p.append((X, N, T, P, np.where(E[:, k + 1] > .5, .10, .85), E[:, :k]))
-        main, hem = split(X, N, T, extra, m['u'] - .88); put_(main, 'shorts'); put_(hem, 'stripe')
-        for F in m['folds']: F = F[3:]; F = np.array([np.interp(np.linspace(0, len(F) - 1, 16), np.arange(len(F)), F[:, i]) for i in range(3)]).T; q = ribbon(F, nz((F - V(0, 0, TZ)) * V(1, 0, 1.3)), .0030); P = np.zeros((len(q[0]), 4)); P[:, 1] = .6; P[:, 3] = COLOURS.index('ink') / 255; wear.p.append((*q, P, np.zeros(len(q[0])), w_skirt(q[0])))
-        X, N, T = M['safe']; X = tuck(X, N, .026); wear.add('pad', mirror((X, N, T), w_leg(X)), .5)
+            X, N, T, E = q; P = np.zeros((len(X), 4)); P[:, 0] = np.where(E[:, k + 1] > .5, .6, 1.); P[:, 1] = E[:, k]; P[:, 2] = (E[:, k + 1] < .5) * (E[:, k] > .3); P[:, 3] = COLOURS.index(colour) / 255; wear.p.append((X, N, T, P, np.where(E[:, k + 1] > .5, .10, .85), E[:, :k]))
+        main, hem = split(X, N, T, extra, m['u'] - .90); put_(main, 'shorts'); put_(hem, 'stripe')
+        for F, a, u in m['folds']:
+            z = np.linspace(0, len(F) - 1, 16); s = np.arange(len(F)); a = np.unwrap(np.broadcast_to(a, len(F)) * 2 * np.pi) / 2 / np.pi; F = np.array([np.interp(z, s, F[:, i]) for i in range(3)]).T; q = ribbon(F, nz((F - V(0, 0, TZ)) * V(1, 0, 1.3)), .0030); P = np.zeros((len(q[0]), 4)); P[:, 0] = 1; P[:, 1] = .6; P[:, 3] = COLOURS.index('ink') / 255; wear.p.append((*q, P, np.zeros(len(q[0])), w_cloth(np.repeat(np.interp(z, s, a), 2), np.repeat(np.interp(z, s, u), 2))))
+        X, N, T = M['safe']; X = tuck(X, N, .0135); wear.add('pad', mirror((X, N, T), w_leg(X)), .5)
         if name == 'bottom-swing': wear.add('stripe', got('swingbelt', w_hips), .6); wear.add('sock', got('swingbuckle', w_hips), .5)
     if name.startswith('legs'):
         for k in ('tightsleg', 'capri', 'brief'):
-            if k in M: M[k] = (tuck(M[k][0], M[k][1], .014), *M[k][1:])
+            if k in M: M[k] = (tuck(M[k][0], M[k][1], .0135), *M[k][1:])
         kind = name[5:]; full = lambda q: mirror(q[:3], q[3]); one = lambda k, w: (*M[k], w(M[k][0])); hides = [f_[k] for k in need if k in ('tightsleg', 'capri', 'brief', 'calf', 'long', 'short', 'warmer')]
         def swoosh(q):
             """外侧一条撞色：从胯往下，到小腿转到前面来，越来越宽"""
@@ -273,12 +268,14 @@ def make(name):
             both_w = both(warmer); wear.draw(both_w, [[cast(warmer, shaft(y) + V(.006, 0, .006), (np.cos(g_), 0, np.sin(g_)), .20) * V(x, 1, 1) for y in (.455, .400, .330, .270, .222)] for g_ in (np.arange(15) + .5) * 2 * np.pi / 15 for x in (1, -1)], lambda X: mirror((X * 0, X * 0, np.zeros((0, 3), int)), w_warm(ab(X)))[3][np.where(X[:, 0] > 0, 0, len(X)) + np.arange(len(X))], .0028)
         # 露出来的腿。大腿根上暗一截：那儿总有裤脚、裙边罩着
         m = mirror(M['legs'], w_leg(M['legs'][0])); X = m[0]; right = X[:, 0] < 0; hid = (ab(X)[:, 1] > HIGH) | (X[:, 1] < (.225 if kind != 'warmers' else .30))
+        m = (tuck(m[0], m[1], .0140), *m[1:])   # 皮肤也一起往里收，次序不变：皮肤、紧身裤、安全裤
         for k in need:
             if k in ('legs', 'pad'): continue
             here = PIECES[k][0](ab(X)) < (-.014 if k == 'sock' else -.0035)
             if kind == 'single': here &= right if k in ('brief', 'short') else ~right
             hid |= here
         if 'pad' in need: hid |= pad(X) < -.004
+        if {'tightsleg', 'capri', 'brief'} & set(need): hid |= (X[:, 1] > .735) & (np.abs(X[:, 0]) < .036)
         parts['legs'] = flesh(m[:3], m[3], hid, lambda Q: np.minimum(NEAR(Q), near(Q)))
         for q in [parts['legs']] + wear.p: P = q[3]; P[:, 1] = np.minimum(P[:, 1], np.interp(q[0][:, 1], [.755, .790], [.6, .05]))
         if not len(parts['legs'][2]): parts.pop('legs')
