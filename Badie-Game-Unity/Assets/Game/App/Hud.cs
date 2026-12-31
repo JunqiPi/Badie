@@ -461,10 +461,18 @@ namespace Badie.App
         // ———— 小球场和起跳
 
         bool chosen;
+        /// <summary>小球场现在画的是什么底色</summary>
+        Color painted;
         public void Court(bool shown, bool teach, Dir dir, Vector2 foe, Zone? zone = null)
         {
             Pad.Show(shown);
             if (!shown) return;
+            // 界面只建一次：换了场地要叫它重画，不然底色停在上一块
+            if (painted != Tone.Court)
+            {
+                painted = Tone.Court;
+                Pad.MarkDirtyRepaint();
+            }
             if (!Nullable.Equals(lit, zone))
             {
                 lit = zone;
