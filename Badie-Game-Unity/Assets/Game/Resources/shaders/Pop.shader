@@ -74,9 +74,9 @@ Shader "Badie/Pop" {
                 o.at = mul(unity_MatrixVP, float4(o.p, 1));
                 o.z = o.at.w;
             #if defined(_HAIR) || defined(_PLAIN)
-                // 发缝那条带子往镜头这边挪 7 毫米，不会被头发的面吃掉一截一截
+                // 发缝那条带子往镜头这边挪 14 毫米，不会被头发的面吃掉一截一截
                 if (_Gloss > 0 && i.paint.y < 0.03) {
-                    float4 front = mul(unity_MatrixVP, float4(o.p + normalize(_WorldSpaceCameraPos - o.p) * 0.007, 1));
+                    float4 front = mul(unity_MatrixVP, float4(o.p + normalize(_WorldSpaceCameraPos - o.p) * 0.014, 1));
                     o.at.z = front.z / front.w * o.at.w;
                 }
             #endif
@@ -104,6 +104,10 @@ Shader "Badie/Pop" {
                 float3 shade = _Shade.rgb;
                 float light = dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.28;
                 float lit = smoothstep(0.50, 0.56, light);
+            #if defined(_HEAD) || defined(_SKIN)
+                // 皮肤：明暗交界和头发一样是一条顺的线，只留一点点软
+                lit = Edge(light - 0.525, 0.014);
+            #endif
             #if defined(_WEAR)
                 // 衣服也一样：遮蔽只占一点点，领口和腋下的影子边不起毛
                 lit = smoothstep(0.50, 0.54, dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.10);

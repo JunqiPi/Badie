@@ -61,7 +61,9 @@ def bump_(c, r, h):
     c, r = V(*c), V(*r); one = lambda P, o: np.exp(-(((P - o) / r) ** 2).sum(1)); return (lambda P: -h * (one(P, c) + one(P, c * mir))) if c[0] else (lambda P: -h * one(P, c))
 # 脸的几个面：眉骨、眼窝、眼球撑起的眼皮、脸颊、嘴、下唇底下、下巴、下颌斜面。头顶和后脑还是 skull，头发照旧贴得住
 FACE_ = [bump_((.078, 1.668, .178), (.058, .020, .060), .0020), bump_((.084, 1.634, .178), (.050, .020, .060), -.0032), bump_((.084, 1.604, .174), (.042, .024, .050), .0018), bump_((.104, 1.540, .143), (.050, .036, .060), .0048),
-         bump_((0, 1.544, .168), (.040, .024, .050), .0030), bump_((0, 1.519, .155), (.030, .014, .050), -.0022), bump_((0, 1.494, .132), (.036, .022, .050), .0050), bump_((.086, 1.490, .108), (.040, .028, .060), -.0035)]
+         bump_((0, 1.544, .168), (.040, .024, .050), .0030), bump_((0, 1.519, .155), (.030, .014, .050), -.0022), bump_((0, 1.494, .132), (.036, .022, .050), .0050), bump_((.086, 1.490, .108), (.040, .028, .060), -.0035),
+         # 正侧面：下巴往前下方探出来，耳朵底下往上收，下颌才有一条斜线，不是一个球
+         bump_((0, 1.470, .104), (.062, .036, .050), .0105), bump_((0, 1.446, -.012), (.150, .034, .062), -.0125)]
 face_ = lambda P: skull(P) + sum(b(P) for b in FACE_)
 # 鼻子：圆鼻头，上面一小截鼻梁，从脸上慢慢起来
 nose = join(ell((0, 1.566, .180), (.0135, .0110, .0125)), cone((0, 1.598, .1775), (0, 1.572, .1800), .0070, .0095), k=.008)
@@ -312,7 +314,7 @@ def body():
     X = skin[0]; m = (np.abs(X[:, 0]) < .07) & (X[:, 1] > 1.34); skin[3][m, 1] = .6 - .62 * np.clip((X[m, 1] + .30 * np.clip(X[m, 2] + .04, 0, 1) - 1.392) / .055, 0, 1)
     # 肩膀单独一块：袖子盖着的时候不画，免得从衣服里顶出来
     T_ = M['skin'][2]; X_, N_s, _ = M['skin']; shoulders = flesh((X_, N_s, T_[(up_)[T_].all(1)]), w_skin(X_), tank(ab(X_)) < -.003, near_)
-    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
+    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); q = sm((.178 - np.abs(HP[0] + (X[:, 0] - HP[0]) / HS)) / .02)[:, None] * .92; N = nz(N * (1 - q) + nz(grad(big(skull), X, .008)) * q); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
     hd = (X, N, T, P, np.full(len(X), .95), W); t2 = time.time()
     top_ = dict(base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
     print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')

@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 from pop import *
 
 SEG = 34
+SHORT = .075   # 比这还短的发缝不画：孤零零一截，看着像脏点（米）
 class Blade:
     """一片刃：沿一条线走，宽 wide、厚 thick（半径，厘米），中间最胖，末尾收尖。
     fat 走到几成最胖；root 根上几成宽；end 末尾留几成宽（0 是尖的）；sharp 收尖的快慢（大＝尖得晚、像铲子，小＝匕首）；
@@ -42,7 +43,7 @@ class Mass:
     chains = True
     def __init__(s, blades, cap=None, k=.007, goal=3000, part='hair', h=.0058, line=1., gap=2.4, big=.045, mix=.55, cuts=(), more=(), soft=26):
         s.blades, s.cap, s.k, s.goal, s.part, s.h, s.line, s.gap, s.big, s.mix, s.cuts, s.more = blades, cap, k, goal, part, h, line, gap / 1000, big, mix, cuts, more; s.chain = s.tip = None; s.soft = soft
-        s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm3')).encode()).hexdigest()[:12]
+        s.key = hashlib.md5(repr(([b.args for b in blades], cap and cap.key, k, goal, h, gap, big, mix, soft, [getattr(c, 'key', None) or (np.round(c.c, 4).tolist(), np.round(c.r, 4).tolist()) for c in (*cuts, *more)], 'm6')).encode()).hexdigest()[:12]
     def mixed(s, P, k):
         d = None if s.cap is None else s.cap(P)
         for b in (*s.blades, *s.more): e = b(P); d = e if d is None else smin(d, e, k)
@@ -70,16 +71,21 @@ class Mass:
                 if j.sum() < 12: continue
                 u, v = e[j].T; g = F[p] - F[q]; t = (g[u] / (g[u] - g[v] + 1e-12))[:, None]; M = X[u] * (1 - t) + X[v] * t
                 # 相连的点归成一条一条
-                L = csr_matrix((np.ones(0), (np.zeros(0, int), np.zeros(0, int))), (len(M), len(M))); from scipy.sparse.csgraph import connected_components, minimum_spanning_tree, dijkstra
+                from scipy.sparse.csgraph import connected_components, dijkstra
                 k = cKDTree(M).query_pairs(s.h * 2.2, output_type='ndarray')
                 if not len(k): continue
-                G = csr_matrix((ln(M[k[:, 0]] - M[k[:, 1]]) + 1e-6, (k[:, 0], k[:, 1])), (len(M), len(M))); _, lab = connected_components(G, False)
-                for c in np.unique(lab):
-                    w = np.flatnonzero(lab == c)
-                    if len(w) < 10: continue
-                    H = G[w][:, w]; H = H + H.T; d = dijkstra(H, indices=0); A_ = int(np.argmax(np.where(np.isinf(d), -1, d))); d = dijkstra(H, indices=A_); long_ = d.max()
-                    if long_ < .035: continue
-                    n = int(np.clip(long_ / .016, 5, 22)); z = np.linspace(0, long_, n); Q = np.stack([(M[w] * np.exp(-((d - y) / (long_ / n * .8)) ** 2)[:, None]).sum(0) / np.exp(-((d - y) / (long_ / n * .8)) ** 2).sum() for y in z])
+                G = csr_matrix((ln(M[k[:, 0]] - M[k[:, 1]]) + 1e-6, (k[:, 0], k[:, 1])), (len(M), len(M))); G = G + G.T; left = np.ones(len(M), bool)
+                # 一条一条描：最长的先走，描过的附近擦掉再找下一条。马尾上的发缝绕一整圈，正面背面要分开描，不能平均到头发肚子里
+                for _ in range(40):
+                    w = np.flatnonzero(left)
+                    if len(w) < 10: break
+                    H = G[w][:, w]; _, lab = connected_components(H, False); w_ = np.flatnonzero(lab == np.argmax(np.bincount(lab))); w, H = w[w_], H[w_][:, w_]
+                    if len(w) < 10: break
+                    d = dijkstra(H, indices=0); d = dijkstra(H, indices=int(np.argmax(d))); d, pre = dijkstra(H, indices=int(np.argmax(d)), return_predecessors=True); z_ = int(np.argmax(d)); long_ = d[z_]; way = [z_]
+                    while pre[way[-1]] >= 0: way.append(pre[way[-1]])
+                    way = M[w[way[::-1]]]; left[w[cKDTree(way).query(M[w])[0] < .014]] = False
+                    if long_ < SHORT: continue
+                    L = np.r_[0, np.cumsum(ln(np.diff(way, axis=0)))]; n = int(np.clip(long_ / .014, 6, 30)); q_ = np.stack([np.interp(np.linspace(0, L[-1], n), L, way[:, a]) for a in range(3)], 1); r2 = ((q_[:, None] - M[w][None]) ** 2).sum(2); g_ = np.exp(-r2 / .008 ** 2) + 1e-9; Q = (g_[:, :, None] * M[w][None]).sum(1) / g_.sum(1)[:, None]
                     out.append(ribbon(s, Q, s.gap * min(1., .35 + long_ / .16)))
         return [r for r in out if r is not None]
 def ribbon(f, Q, w):
@@ -88,6 +94,18 @@ def ribbon(f, Q, w):
     n = len(Q); Q[1:-1] = Q[1:-1] * .5 + (Q[2:] + Q[:-2]) * .25; N = nz(grad(f, Q, .006)); D = nz(np.gradient(Q, axis=0)); S = np.cross(D, N); t = np.linspace(0, 1, n); r = w * np.sin(np.pi * np.clip(t * .92 + .04, 0, 1)) ** .7; C = Q + N * .0022
     X = np.concatenate([C - S * r[:, None], C + S * r[:, None]]); i = np.arange(n - 1); T = np.concatenate([np.stack([i, i + 1, i + n], 1), np.stack([i + 1, i + n + 1, i + n], 1)]); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * np.tile(N, (2, 1))[T[:, 0]]).sum() > 0 else T[:, ::-1]
     return X, np.concatenate([N, N]), T
+def lifted(X, N, T, rib):
+    """省完三角形，沟里会被大三角形架平，发缝就埋住、断成几截：量实际的面有多高，把带子抬到面上"""
+    A, B, C = X[T[:, 0]], X[T[:, 1]], X[T[:, 2]]; w = np.array([(i, j, 10 - i - j) for i in range(11) for j in range(11 - i)]) / 10; P = (A[:, None] * w[None, :, :1] + B[:, None] * w[None, :, 1:2] + C[:, None] * w[None, :, 2:]).reshape(-1, 3); K = cKDTree(P); out = []
+    for V_, M, E in rib:
+        n = len(V_) // 2; up = np.zeros(len(V_)); off = np.ones(len(V_), bool)
+        for i, js in enumerate(K.query_ball_point(V_, .012)):
+            if not js: continue
+            q = P[js] - V_[i]; h = q @ M[i]; m = ln(q - h[:, None] * M[i]) < .0028
+            if m.any(): up[i] = np.clip(h[m].max() + .0016, 0, .010); off[i] = not -.0045 < h[m].max() < .009
+        u = np.maximum(up[:n], up[n:]); u = np.maximum.reduce([u, np.r_[u[1:], u[-1]], np.r_[u[0], u[:-1]]]); u = np.convolve(np.r_[u[0], u, u[-1]], [.25, .5, .25], 'valid'); b = off[:n] & off[n:]; b = np.tile(b, 2); E = E[~b[E].any(1)]   # 绕过发梢的急弯会穿到里面去，那一小段剪掉
+        if len(E) > 4: out.append((V_ + M * np.tile(u, 2)[:, None], M, E))
+    return out
 def rough_(a):
     """细网格、发缝；法线在细网格上匀过，暗部的边才是一条顺的线"""
     s, h = a; X, N, T = s.fine(h); return X, nz(even(T, s.normals(X), int(s.soft * (.0058 / h) ** 2))), T, s.seams(X, N, T)
@@ -99,9 +117,9 @@ def sculpt(items, draft, pool):
     for _ in pool.map(done_, [(s, raw_[k], small[k], path(s)) for k, s in need.items()]): pass
 def done_(a):
     """省完三角形：点放回表面，法线拟合，存起来"""
-    s, raw_, small, path = a; X, N, T = settle(s, *small); N = fitted(raw_, X, T); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * N[T].sum(1)).sum() > 0 else T[:, ::-1]; o = dict(X=X, N=N, T=T, n=len(raw_[3]))
-    for i, (a, b, e) in enumerate(raw_[3]): o[f'a{i}'], o[f'b{i}'], o[f'e{i}'] = a, b, e
+    s, raw_, small, path = a; X, N, T = settle(s, *small); N = fitted(raw_, X, T); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * N[T].sum(1)).sum() > 0 else T[:, ::-1]; rib = lifted(X, N, T, raw_[3]); o = dict(X=X, N=N, T=T, n=len(rib))
+    for i, (a, b, e) in enumerate(rib): o[f'a{i}'], o[f'b{i}'], o[f'e{i}'] = a, b, e
     np.savez(path, **o)
 def popkit_work(): return WORK
 def sculpted(s, draft):
-    z = np.load(f'{WORK}/mass/{s.key}{"d" if draft else ""}.npz'); return z['X'], z['N'], z['T'], [(z[f'a{i}'], z[f'b{i}'], z[f'e{i}']) for i in range(int(z['n']))]
+    z = np.load(f'{WORK}/mass/{s.key}{"d" if draft else ""}.npz'); long_ = lambda P: ln(np.diff(P[:len(P) // 2], axis=0)).sum(); return z['X'], z['N'], z['T'], [(z[f'a{i}'], z[f'b{i}'], z[f'e{i}']) for i in range(int(z['n'])) if long_(z[f'a{i}']) > SHORT]
