@@ -260,7 +260,7 @@ def shapes(names, tag, pieces=None):
     Q = pieces or PIECES
     with ProcessPoolExecutor(4) as pool: got = {k: f.result() for k, f in [(k, pool.submit(job, tag, k)) for k in names]}
     os.makedirs(f'{WORK}/{tag}', exist_ok=True); m = fewer({k: (v[0], v[2]) for k, v in got.items()}, {k: Q[k][4] for k in names}, f'{WORK}/{tag}'); out = {}
-    for k in names: X, N, T = settle(Q[k][0], *m[k]); rough = (got[k][0], nz(even(got[k][2], got[k][1], 9 if pieces else 3)), got[k][2]); out[k] = (X, fitted(rough, X, T), T)   # 衣服的影子边要顺，手和鞋的棱留着
+    for k in names: X, N, T = settle(Q[k][0], *m[k]); rough = (got[k][0], nz(even(got[k][2], got[k][1], 22 if k in ('zip', 'jersey', 'hooded', 'vest', 'tee', 'jacket') else 9 if pieces else 3)), got[k][2]); out[k] = (X, fitted(rough, X, T), T)   # 衣服的影子边要顺，手和鞋的棱留着
     return out
 def job(tag, k):
     """在另一个进程里：形状是函数，传不过去，按名字找"""

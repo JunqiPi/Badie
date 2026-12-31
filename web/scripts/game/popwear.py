@@ -128,8 +128,11 @@ PIECES = {
 
 
 def dark_sleeve(in_): return lambda X, N: ((in_(ab(X)) < .004) & (((ab(X) - S0) @ ad) > .09) & (((ab(X) - S0) @ ad) < .186)).astype(float)
-def pits(f, full=False): return [[cast(f, (x * p, y, 0), (0, 0, q), .2) for p, y in (((.110, 1.226), (.106, 1.250), (.098, 1.272), (.086, 1.288)) if full else ((.116, 1.196), (.108, 1.214), (.094, 1.228), (.078, 1.236)))] for x in (1, -1) for q in (1, -1)]
-def hem_line(f, y, a0, a1, bend=.004): return [around(f, y + bend * np.sin(t * np.pi), a) for t, a in zip(np.linspace(0, 1, 9), np.linspace(a0, a1, 9))]
+def hem_ring(wear, f, m, w, y=1.105):
+    """下摆收口上面那道缝：绕一整圈，按省完三角形的实际表面抬起来，不会断成虚线。胸口、腋下不另画短褶线：两头没着落的短线看着像划痕"""
+    from popforms import lifted
+    n = 110; X, N, T = stroke(f, [around(f, y, a) for a in np.linspace(-200, 200, 81)], .0026, n); o = np.r_[np.arange(n) * 2, np.arange(n) * 2 + 1]
+    for V_, M_, E in lifted(*m, [(X[o], N[o], T // 2 + T % 2 * n)]): P = np.zeros((len(V_), 4)); P[:, 1] = .6; P[:, 3] = COLOURS.index('ink') / 255; wear.p.append((V_, M_, E, P, np.zeros(len(V_)), w(V_)))
 
 def soft(x, xs, ys):
     """插值，拐弯处是圆的"""
@@ -144,13 +147,13 @@ def make(name):
         """露在外面的腿"""
         m = mirror(M['legs'], w_leg(M['legs'][0])); X = ab(m[0]); parts['legs'] = flesh(m[:3], m[3], hide(X) | (X[:, 1] < lo), lambda Q: np.minimum(NEAR(Q), near(Q)))
     if name == 'top-tee':
-        wear.add('shirt', got('tee', w_top), inside=dark_sleeve(sleeve_in)); wear.add('collar', got('collar', w_neck), .8); wear.draw(shirt, pits(shirt, True), w_top, .0026)
+        wear.add('shirt', got('tee', w_top), inside=dark_sleeve(sleeve_in)); wear.add('collar', got('collar', w_neck), .8)
     if name == 'top-zip':
         wear.add('shirt', got('zip', w_top), inside=dark_sleeve(in2)); wear.add('collar', got('collar2', w_neck), .8); wear.add('sock', got('zipper', w_neck), .5)
-        wear.draw(zip_, pits(zip_) + [hem_line(zip_, 1.105, a, b) for a, b in ((-70, -8), (12, 66), (110, 168), (-172, -118))] + [[around(zip_, y, a) for y, a in q] for q in (((1.150, 58), (1.176, 46), (1.196, 30)), ((1.150, -60), (1.172, -50), (1.190, -38)))], w_top, .0028)
+        hem_ring(wear, zip_, M['zip'], w_top)
     if name == 'top-jersey':
         X, N, T, W = got('jersey', w_top); body_, cuffs = split(X, N, T, W, np.where(np.abs(X[:, 0]) > .15, (ab(X) - S0) @ ad - .166, -.05)); wear.add('shirt', body_, inside=dark_sleeve(in2)); wear.add('collar', cuffs, inside=dark_sleeve(in2)); wear.add('collar', got('jerseytrim', w_neck), .6)
-        wear.draw(jersey, pits(jersey) + [hem_line(jersey, 1.105, a, b) for a, b in ((-70, -8), (12, 66), (110, 168), (-172, -118))], w_top, .0028)
+        hem_ring(wear, jersey, M['jersey'], w_top)
     if name == 'top-tank':
         X, N, T = M['tank']
         # 分两次切，避免窄色带直接跳过长三角形。
@@ -166,7 +169,7 @@ def make(name):
         wear.add('collar', got('tanktrim', w_tank), .6)
     if name == 'top-vest':
         wear.add('shirt', got('vest', w_tank)); wear.add('shirt', got('vesttrim', w_tank), .5); wear.add('collar', got('collar2', w_neck), .8); wear.add('sock', got('zipper', w_neck), .5)
-        wear.draw(vest, [hem_line(vest, 1.105, a, b) for a, b in ((-70, -8), (12, 66), (110, 168), (-172, -118))] + [[around(vest, y, a) for y, a in q] for q in (((1.150, 58), (1.176, 46), (1.196, 30)), ((1.150, -60), (1.172, -50), (1.190, -38)))], w_tank, .0028)
+        hem_ring(wear, vest, M['vest'], w_tank)
     if name == 'top-jacket':
         X, N, T = M['jacket']
         x, y = abs(X[:, 0]), X[:, 1]
@@ -179,10 +182,10 @@ def make(name):
         wear.add('collar', got('collar2', w_neck), .8)
         wear.add('collar', got('wrist', w_wrist), .7)
         wear.add('sock', got('zipper', w_neck), .5)
-        wear.draw(jacket, pits(jacket) + [[front(jacket, 0, y) for y in np.linspace(1.098, 1.245, 9)]], w_jacket, .0028)
+        wear.draw(jacket, [[front(jacket, 0, y) for y in np.linspace(1.098, 1.245, 9)]], w_jacket, .0028)
     if name == 'top-hood':
         wear.add('shirt', got('hooded', w_top), inside=dark_sleeve(in2)); wear.add('collar', got('hood', w_neck), .8); wear.add('sock', got('cords', w_top), .5)
-        wear.draw(hood_, pits(hood_) + [hem_line(hood_, 1.105, a, b) for a, b in ((-70, -44), (44, 66), (110, 168), (-172, -118))] + [[front(hood_, x * p, y) for p, y in ((.040, 1.215), (.050, 1.190), (.066, 1.160), (.070, 1.136))] for x in (1, -1)] + [[front(hood_, x, 1.216) for x in np.linspace(-.040, .040, 5)]], w_top, .0030)
+        hem_ring(wear, hood_, M['hooded'], w_top); wear.draw(hood_, [[front(hood_, x * p, y) for p, y in ((.040, 1.215), (.050, 1.190), (.066, 1.160), (.072, 1.132), (.074, 1.108))] for x in (1, -1)] + [[front(hood_, x, 1.216) for x in np.linspace(-.040, .040, 5)]], w_top, .0030)
     if name == 'bottom-bubble':
         wave = lambda X: -.010 * np.cos(np.arctan2(X[:, 0], X[:, 2] - TZ) * N_); X, N, T, W = got('bubble', w_bubble); low, rest = split(X, N, T, W, X[:, 1] - .876 + wave(X)); X, N, T, W = rest; band, top = split(X, N, T, W, X[:, 1] - .968 + wave(X))
         for c, q in (('shorts', low), ('stripe', band), ('shorts', top)): wear.add(c, q)
