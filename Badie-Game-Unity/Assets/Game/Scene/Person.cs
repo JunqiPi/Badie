@@ -35,7 +35,7 @@ namespace Badie.Scene
         readonly Material[] swaying, folded;
         static Texture2D folds, lines;
 
-        readonly Vector4[] legs = new Vector4[8];
+        readonly Vector4[] legs = new Vector4[12];
         static readonly int LegsId = Shader.PropertyToID("_LegAt"), SwayId = Shader.PropertyToID("_Sway"), PullId = Shader.PropertyToID("_Pull"), FlipId = Shader.PropertyToID("_Flip"),
             ColorId = Shader.PropertyToID("_Color"), DyeId = Shader.PropertyToID("_Dye"), ShadeId = Shader.PropertyToID("_Shade");
         readonly Vector4[] sway = new Vector4[6];

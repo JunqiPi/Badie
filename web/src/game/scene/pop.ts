@@ -176,8 +176,8 @@ export function pop(color: string, kind: keyof typeof SHADE, { face, over = fals
 /** 裙子上的每个点最后都查一次：在腿里就推到腿外面。骨头带着走的布，褶子凹进去的地方免不了插进腿里。legs 见 skirt.ts */
 export function outside(m: THREE.ShaderMaterial, legs: THREE.Vector4[]) {
   m.uniforms.legAt = { value: legs };
-  m.vertexShader = (m.vertexShader.includes('attribute vec4 paint') && !m.vertexShader.includes('#ifdef SWAY\nattribute vec4 paint') ? '' : 'attribute vec4 paint;\n') + 'uniform vec4 legAt[8];\n' + m.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
-  if (paint.x > 0.3) for (int k = 0; k < 4; k++) {
+  m.vertexShader = (m.vertexShader.includes('attribute vec4 paint') && !m.vertexShader.includes('#ifdef SWAY\nattribute vec4 paint') ? '' : 'attribute vec4 paint;\n') + 'uniform vec4 legAt[12];\n' + m.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+  if (paint.x > 0.3) for (int k = 0; k < 6; k++) {
     vec4 a = legAt[k * 2], b = legAt[k * 2 + 1];
     vec3 l = b.xyz - a.xyz;
     float u = clamp(dot(transformed - a.xyz, l) / max(dot(l, l), 1e-6), 0.0, 1.0);

@@ -38,9 +38,11 @@ namespace Badie.Motion
         const double Tight = 0.45, Round = 0.10, Fall = 0.15;
 
         /// <summary>两条大腿、两条小腿的粗细（标准身材，连里面的裤子）：上头、下头。大腿从胯往下一点算起</summary>
-        const double ThighTop = 0.071, ThighLow = 0.068, ShinTop = 0.062, ShinLow = 0.058, Start = 0.22;
+        const double ThighTop = 0.074, ThighLow = 0.072, ShinTop = 0.062, ShinLow = 0.058, Start = 0.22;
         /// <summary>臀和胯：骨盆上两个球</summary>
-        const double Seat = 0.083;
+        const double Seat = 0.084;
+        /// <summary>胯底那一道，只在画的时候查</summary>
+        const double Low = 0.095;
         /// <summary>布离腿多远：褶子往里凹，要留出来</summary>
         const double Gap = 0.012;
         const int Balls = 6;
@@ -70,8 +72,8 @@ namespace Badie.Motion
         public readonly Quat[] Rot;
         readonly V3[] way, across;
         /// <summary>画的时候挡着裙子的两条腿：大腿左右、小腿左右，每条上头、下头（人自己的坐标）和粗细</summary>
-        public readonly V3[] Legs = new V3[8];
-        public readonly double[] Thick = new double[8];
+        public readonly V3[] Legs = new V3[12];
+        public readonly double[] Thick = new double[12];
         /// <summary>穿着会晃的下装</summary>
         public bool On { get; private set; }
 
@@ -153,7 +155,7 @@ namespace Badie.Motion
                 (thick[side], thin[side]) = (ThighTop * big, ThighLow * big);
                 (from[2 + side], to[2 + side]) = (pose[leg + 1], pose[leg + 2]);
                 (thick[2 + side], thin[2 + side]) = (ShinTop * big, ShinLow * big);
-                from[4 + side] = to[4 + side] = hips.Apply(new V3(side == 0 ? 0.064 : -0.064, 0.848 - bones.Own[Bone.Hips].Y, -0.066 - bones.Own[Bone.Hips].Z) * big);
+                from[4 + side] = to[4 + side] = hips.Apply(new V3(side == 0 ? 0.042 : -0.042, 0.848 - bones.Own[Bone.Hips].Y, -0.066 - bones.Own[Bone.Hips].Z) * big);
                 thick[4 + side] = thin[4 + side] = Seat * big;
             }
         }
@@ -372,6 +374,15 @@ namespace Badie.Motion
             {
                 (Legs[i * 2], Legs[i * 2 + 1]) = (from[i], to[i]);
                 (Thick[i * 2], Thick[i * 2 + 1]) = (thick[i] - Slim, thin[i] - Slim);
+            }
+            // 再加两根横着的：后面从左臀到右臀，前面胯底，免得正中透出里面的裤子
+            (Legs[8], Legs[9], Thick[8], Thick[9]) = (from[4], from[5], thick[4] + Slim * 2, thick[5] + Slim * 2);
+            var hip = Frame.Compose(man.Pos[Bone.Hips], man.Rot[Bone.Hips], new V3(1, 1, 1));
+            var big = man.Form.Thigh / 0.070;
+            for (var side = 0; side < 2; side++)
+            {
+                Legs[10 + side] = hip.Apply(new V3(side == 0 ? 0.050 : -0.050, 0.800 - bones.Own[Bone.Hips].Y, -0.046 - bones.Own[Bone.Hips].Z) * big);
+                Thick[10 + side] = Low * big;
             }
         }
         /// <summary>画的时候只查真的腿有多粗（连里面的裤子），不要布的余量</summary>

@@ -26,7 +26,7 @@ const DAMP = 0.34, AIR = 0.9, FLAT = 0.30, RISE = 0.45;
 /** 挤到最窄剩几成；一圈抹匀、上下抹匀各用多大的劲 */
 const TIGHT = 0.45, ROUND = 0.10, FALL = 0.15;
 /** 两条大腿、两条小腿的粗细（标准身材，连里面的裤子）：上头、下头。大腿从胯往下一点算起；臀和胯是骨盆上两个球 */
-const THIGH = [0.071, 0.068], SHIN = [0.062, 0.058], START = 0.22, SEAT = 0.083;
+const THIGH = [0.074, 0.072], SHIN = [0.062, 0.058], START = 0.22, SEAT = 0.084, LOW = 0.095;
 /** 布离腿多远：褶子往里凹，要留出来 */
 const GAP = 0.012;
 const BALLS = 6, SPOTS = 4;
@@ -83,7 +83,7 @@ export class Skirt {
   private way: THREE.Vector3[];
   private across: THREE.Vector3[];
   /** 画的时候挡着裙子的两条腿：大腿左右、小腿左右，每条上头、下头（人自己的坐标）和粗细 */
-  readonly legs = Array.from({ length: 8 }, () => new THREE.Vector4());
+  readonly legs = Array.from({ length: 12 }, () => new THREE.Vector4());
   /** 穿着会晃的下装 */
   on = false;
 
@@ -154,7 +154,7 @@ export class Skirt {
       pose[b].toArray(out, side * 6 + 3);
       pose[b].toArray(out, (2 + side) * 6);
       pose[c].toArray(out, (2 + side) * 6 + 3);
-      v0.set(side ? -0.064 : 0.064, 0.848 - own.y, -0.066 - own.z).multiplyScalar(big).applyMatrix4(hips);
+      v0.set(side ? -0.042 : 0.042, 0.848 - own.y, -0.066 - own.z).multiplyScalar(big).applyMatrix4(hips);
       v0.toArray(out, (4 + side) * 6);
       v0.toArray(out, (4 + side) * 6 + 3);
       girth.set([THIGH[0] * big, THIGH[1] * big], side * 2);
@@ -352,5 +352,12 @@ export class Skirt {
       bone.quaternion.copy(q1.setFromAxisAngle(to, angle).multiply(turn)).normalize();
     }
     for (let i = 0; i < 8; i++) this.legs[i].set(this.ends[i * 3], this.ends[i * 3 + 1], this.ends[i * 3 + 2], this.girth[i] - 0.001);
+    // 再加两根横着的：后面从左臀到右臀，前面胯底，免得正中透出里面的裤子
+    for (let i = 0; i < 2; i++) this.legs[8 + i].set(this.ends[24 + i * 6], this.ends[25 + i * 6], this.ends[26 + i * 6], this.girth[8 + i * 2] + 0.002);
+    const own = this.man.own[B.Hips], m = this.now, y = (0.800 - own.y) * this.big, z = (-0.046 - own.z) * this.big;
+    for (let i = 0; i < 2; i++) {
+      const x = (i ? -0.050 : 0.050) * this.big;
+      this.legs[10 + i].set(m[0] * x + m[3] * y + m[6] * z + m[9], m[1] * x + m[4] * y + m[7] * z + m[10], m[2] * x + m[5] * y + m[8] * z + m[11], LOW * this.big);
+    }
   }
 }
