@@ -85,7 +85,7 @@ namespace Badie.Motion
         readonly Skeleton bones;
         readonly Way[] way;
         readonly V3[] now = new V3[Figure.Count];
-        static readonly V3 pivot = new V3(0, 1.448, -0.01);
+        static readonly V3 pivot = new V3(0, 1.448, -0.056);
         static readonly int[] spine = { Bone.Hips, Bone.Spine1, Bone.Spine2, Bone.Chest, Bone.Neck1, Bone.Neck2, Bone.Head, Bone.LeftShoulder, Bone.RightShoulder };
 
         public PopShapes(Skeleton bones)

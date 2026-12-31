@@ -189,6 +189,32 @@ namespace Badie.Motion
             return false;
         }
 
+        /// <summary>脚离踩地有多近：踩着是 1，刚离地、快落地是中间，腾在空中是 0</summary>
+        public double Near(int side, double t, double lead)
+        {
+            var list = Clip.Plants[side];
+            double most = 0;
+            for (var i = 0; i < list.Length; i += 2)
+            {
+                if (list[i + 1] < From) continue;
+                var gap = Max(list[i] - t, t - list[i + 1]);
+                most = Max(most, 1 - Smooth(gap / lead));
+            }
+            return most;
+        }
+
+        /// <summary>从 t 起至少过 least 秒，这只脚下一次落地还有多久（录像里的秒）。正踩着、还要踩一阵：0；后面没有了：-1</summary>
+        public double Next(int side, double t, double least)
+        {
+            var list = Clip.Plants[side];
+            for (var i = 0; i < list.Length; i += 2)
+            {
+                if (list[i + 1] < t + least + 0.05) continue;
+                return Max(0, list[i] - t);
+            }
+            return -1;
+        }
+
         /// <summary>这次踩地按哪一刻的差值算。击球前就踩住的，击球后（回位的落点这时才定）也不许变，不然脚会一帧跳开</summary>
         V3 Held(double[] list, int i)
         {
@@ -211,7 +237,7 @@ namespace Badie.Motion
         double T;
 
         /// <summary>接的时候最多多猛，弧度/秒²</summary>
-        const double Hard = 120;
+        const double Hard = 80;
 
         public static Seam New => new Seam { T = 0.01 };
 

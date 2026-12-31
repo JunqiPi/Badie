@@ -1030,7 +1030,17 @@ export class Match {
   private strike(f: Fighter) {
     const sw = f.swing!;
     const c = f.contact!;
-    const { shot, contact } = sw.ready ?? this.resolve(f, sw, Math.min(this.since, this.flight!.end - 0.012));
+    const when = Math.min(this.since, this.flight!.end - 0.012);
+    let { shot, contact } = sw.ready ?? this.resolve(f, sw, when);
+    // 电脑打向真人：扑出去也够不到的，落点往他那边收一点。每一球都有机会
+    const other = this.who(-f.side as Side);
+    if (this.auto(f.side) && !this.auto(other.side) && !this.coach) {
+      const aim = shot.target;
+      for (let k = 0.15; k < 1 && !this.gettable(other, shot); k += 0.15) {
+        const target = { r: aim.r + (other.body.r - aim.r) * k, d: aim.d + (other.body.d - aim.d) * k };
+        ({ shot, contact } = this.resolve(f, { ...sw, target }, when));
+      }
+    }
     f.body.agility = f.skill.agility;
     f.burst = 1;
     tire(f.body, COST[shot.stroke as keyof typeof COST] ?? 0);
@@ -1048,6 +1058,19 @@ export class Match {
     }
     f.tight = shot.stroke === 'net' && (shot.flight.clearance ?? 1) < 0.2;
     this.fire(f, shot, contact.p, sw.quality, c.stretch, f.dive, sw.held, sw.off, sw.shown);
+  }
+
+  /** 豁出去扑，够不够得到这一球。条件和 read 里最后一搏一样；不进场的球不用管 */
+  private gettable(f: Fighter, shot: Shot) {
+    const { flight } = shot;
+    const { stuck } = f;
+    if ((flight.clearance ?? -1) < 0 || !inside(flight.land, f.side, 0)) return true;
+    const lunge = 0.45 + 0.35 * f.skill.defence;
+    // 还没落地的人只能等落了地再动
+    const air = f.landing && stuck > 0;
+    const wait = air ? Math.max(reactTo(f.skill, shot.intent === 'attack' && speed(shot.v) > 24), stuck) : Math.max(0.05, stuck * RISE);
+    const body = { ...f.body, agility: f.skill.agility * (air ? 1.35 : 3) };
+    return !!plan(body, flight, 0, wait, 0.2, 0, air ? lunge : lunge + 1.4) || (!air && !!plan(body, flight, 0, wait, f.skill.eager));
   }
 
   /** 球出手：记下来，对面开始判断 */
@@ -1251,9 +1274,11 @@ export class Match {
       }
     }
     if (!got && (auto ? f.fate === 'save' : !f.fooled && !f.landing && steps.length > 2)) {
-      // 最后一搏：看见球就扑，圈只闪一下
+      // 最后一搏：看见球就扑，圈只闪一下。条件改了，gettable 也要改
       wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
-      if (!go(2.6, lunge + 1)) go(3, lunge + 1.4);
+      if (!go(2.6, lunge + 1) && !go(3, lunge + 1.4)) go(3, 0); // 冲着身上来的：站着下意识挡一下
+      // 有机会，但只有一瞬间
+      if (!auto && f.contact) f.heavy = Math.max(f.heavy, 0.85);
     }
     if (!f.contact) {
       f.body.agility = skill.agility;

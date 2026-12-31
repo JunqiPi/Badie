@@ -54,7 +54,7 @@ namespace Badie.Motion
         /// <summary>最近踩过地的是哪只脚</summary>
         int lead;
         /// <summary>跑得比这快（人身上的米/秒）才补跑步的步子；一步迈多久；身子过去多远就抬脚</summary>
-        const double Running = 3, Swing = 0.14, Trail = 0.3;
+        const double Running = 3, Swing = 0.18, Trail = 0.3;
         /// <summary>录像里马上就有一只脚要落地</summary>
         static bool Lands(Play p)
         {
@@ -73,6 +73,24 @@ namespace Badie.Motion
         const double Wrist = 0.7;
         /// <summary>扑出去以后，骨盆回到这么高就算站起来了</summary>
         const double Risen = 0.74;
+        /// <summary>蹲着的身子撑起来：最快每秒多少米、多久撑到这么快（米/秒²）。片段自己跳得更快就照片段</summary>
+        const double Climb = 1.3, Heave = 20;
+        /// <summary>落脚点最多比录像里再往前多少</summary>
+        const double Ahead = 0.22;
+        /// <summary>一步最快多久迈完</summary>
+        const double Soon = 0.14;
+        /// <summary>身子往下最快多快（米/秒）、多猛（米/秒²），落地屈膝多猛；起跳最快多快、蹬得多猛。往下的是动作库里真人的上限；往上的比库里最快的 2.97、38 高一点，再低高球就够不着了</summary>
+        const double Plunge = 2.75, Weight = 30, Cushion = 38, Leap = 3.4, Thrust = 45;
+        /// <summary>脚跟最多抬多少（弧度）</summary>
+        const double Tiptoe = 0.9, Rise = 0.06, Heel = 70;
+        /// <summary>玩家等球：提前多久开始往前送、送掉几成</summary>
+        const double Coil = 0.2, Brink = 0.5;
+        /// <summary>离地、落地前后多久（秒）开始对准踩点</summary>
+        const double Aloft = 0.24;
+        /// <summary>抬起来的脚往新的落点挪得多快</summary>
+        const double Settle = 14;
+        /// <summary>迈出去的脚最多多猛（米/秒²）；换片段时一步最多多久</summary>
+        const double Fling = 120, Wait = 0.28;
         /// <summary>借别人的脚步走，每秒最多多迈多少米</summary>
         const double Haul = 2;
         /// <summary>发球：碰到球前这么久，手才松开</summary>
@@ -150,7 +168,7 @@ namespace Badie.Motion
         readonly Play[] plays = { new Play(), new Play(), new Play(), new Play() };
         int turn;
         Play play;
-        readonly Posture pose = new Posture();
+        readonly Posture pose = new Posture(), prior = new Posture();
         readonly Seam[] seams = new Seam[Figure.Count];
         double seamAt = 9;
         /// <summary>这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地</summary>
@@ -173,12 +191,21 @@ namespace Badie.Motion
         V3 behind, was, gait, meant;
         struct Foot
         {
-            public V3 From;
+            /// <summary>换目标那一刻：脚离新目标多远、带着多快的速度；上一帧的目标</summary>
+            public V3 From, Speed, Was;
             public double T, Long;
+            /// <summary>刚换了目标；还没算出新目标自己走多快</summary>
+            public bool Anew, Await;
+            /// <summary>上一帧是不是踩实了</summary>
+            public bool Firm;
             public bool Down;
             /// <summary>补了一步，踩在哪；是哪一段里补的，0 = 没补</summary>
             public V3 Again;
             public int Extra;
+            /// <summary>半路改了主意，落脚的地方跟着变了：先记着差多少，踩着的脚不动，抬起来再慢慢还</summary>
+            public V3 Loan, Repay;
+            /// <summary>落脚的目标自己走得多快</summary>
+            public V3 Pace;
             /// <summary>跑起来补的那一步：钉在场地上的这一点</summary>
             public V3 Pin;
             public bool Pinned;
@@ -187,7 +214,9 @@ namespace Badie.Motion
             public double Laid;
         }
         readonly Foot[] feet = { new Foot { T = 9, Long = 0.24, Down = true }, new Foot { T = 9, Long = 0.24, Down = true } };
-        readonly V3[] ankle = new V3[2], goals = new V3[2];
+        readonly V3[] ankle = new V3[2], goals = new V3[2], bases = new V3[2], stride = new V3[2], prints = new V3[2];
+        readonly Quat[] raws = new Quat[2];
+        readonly double[] soften = { 0.03, 0.03 }, heels = new double[2], hoist = new double[2];
         readonly Recent<Move> recent = new Recent<Move>(7), stepped = new Recent<Move>(5);
         /// <summary>刚走过的那几段，不连着重复</summary>
         readonly Recent<Rest> walked = new Recent<Rest>(6);
@@ -197,12 +226,20 @@ namespace Badie.Motion
         int stood = -1;
         double idle, swayed;
         double aloft;
+        /// <summary>上一帧脚是照哪一段、哪个计划踩的</summary>
+        V3 plan0, plan1, plan2;
+        int planned = -1;
         int side = 1, hand = 1;
         double size = 1;
         Mood mood = Mood.Calm;
         double moodUntil;
         double blink = 2;
         double lowered, sag;
+        /// <summary>骨盆上一帧画在多高、往上走得多快；片段自己上一帧多高、是哪一段</summary>
+        double stands, climbs, hangs, loose;
+        /// <summary>身子还没掉到该在的地方，差多高</summary>
+        double hover;
+        int hung = -1;
         /// <summary>握拍的手到拍面中心多远（人身上的尺寸）：拍子一直是真的大小，不跟着人缩</summary>
         double Far => lib.Reach / Rules.Style.Size;
         /// <summary>手臂短的人击球时身子往前送了几成</summary>
@@ -393,7 +430,7 @@ namespace Badie.Motion
             Array.Copy(pose.Q, a.Rot, Figure.Count);
             a.Pos[0] = pose.Hips;
             a.Fit();
-            for (var k = 0; k < 2; k++) Tread(k, a.Trod[k]);
+            for (var k = 0; k < 2; k++) Tread(k, a.Trod[k], 0);
             a.RacketRot = a.Rot[Bone.RightHand] * lib.Racket;
             a.Apply();
             double s = Sin(yaw), c = Cos(yaw);
@@ -473,6 +510,8 @@ namespace Badie.Motion
             var first = fresh || play == null;
             play = p;
             mix = p.Move.Group == Group.Rest ? blend : 0;
+            // 新片段在这一格之前是什么样：两边的速度都要算进去，接上那一刻才不会顿
+            p.Clip.Sample(p.Tau - lastDt * p.Rate, prior);
             p.Clip.Sample(p.Tau, pose);
             seamAt = 0;
             for (var i = 0; i < Figure.Count; i++)
@@ -481,7 +520,7 @@ namespace Badie.Motion
                 else
                 {
                     var back = pose.Q[i].Inverse();
-                    seams[i].Set(now.Q[i] * back, before.Q[i] * back, lastDt, blend, i >= Bone.LeftLeg || (i >= Bone.RightLeg && i <= Bone.RightToeBase) ? blend : Max(blend, 0.45));
+                    seams[i].Set(now.Q[i] * back, before.Q[i] * prior.Q[i].Inverse(), lastDt, blend, i >= Bone.LeftLeg || (i >= Bone.RightLeg && i <= Bone.RightToeBase) ? blend : Max(blend, 0.45));
                 }
             }
             dropBy = first ? 0 : now.Hips.Y - pose.Hips.Y;
@@ -500,8 +539,8 @@ namespace Badie.Motion
             tilt = default;
             for (var i = 0; i < 2; i++)
             {
-                feet[i].From = ankle[i];
                 feet[i].T = first ? 9 : 0;
+                feet[i].Anew = !first;
                 if (first) (feet[i].Pinned, feet[i].Extra, feet[i].Laid) = (false, 0, 0);
             }
         }
@@ -983,7 +1022,7 @@ namespace Badie.Motion
             var wait = hop && !over ? Max(end - Hop, home ? 0 : Min(end, tc + 0.22)) : end - 0.03;
             if (known && left <= Hop && hop)
             {
-                p.Rate += (Clamp((end - p.Tau) / Max(dt, left), 0, p.Tau > wait - 0.05 ? 1.5 : 1.8) - p.Rate) * Min(1, dt * 26);
+                p.Rate += (Clamp((end - p.Tau) / Max(dt, left), 0, 1.4) - p.Rate) * Min(1, dt * 26);
                 p.Tau = Min(end, p.Tau + p.Rate * dt);
                 swayed = 0;
                 return;
@@ -1065,13 +1104,15 @@ namespace Badie.Motion
             var at = swinging ? f.Swing.Value.T : Max(c.T - early, match.Since + set * 0.75);
             var left = Max(dt * 0.5, at - match.Since);
             var rest = tc - p.Tau;
-            var k = rest / left;
-            if (left > 0.4 && rest > 0.36) k = Clamp((rest - 0.34) / (left - 0.34), Slow, 1.7);
+            // 动作还停在上一格：要走的时间是“剩下的”再加这一格，不然越近算得越快，最后一格会猛冲
+            var k = rest / (Max(0, at - match.Since) + dt);
+            if (left > 0.4 && rest > 0.36) k = Clamp((rest - 0.34) / (left + dt - 0.34), Slow, 1.7);
             if (swinging && human) k = Clamp(k, 0.3, 5);
             p.Rate += (k - p.Rate) * (swinging ? 1 : Min(1, dt * Max(14, 5 / left)));
             var to = p.Tau + p.Rate * dt;
             // 还没决定挥：拍子架满，等着
-            if (!swinging) to = Min(to, Max(p.Tau, tc - set));
+            // 球越来越近，肘和身子先往前送：真按下去的时候只差最后那一截，不用一下子放完整个挥拍
+            if (!swinging) to = Min(to, Max(p.Tau, tc - (human ? set * (1 - Brink * Smooth(1 - (c.T - match.Since) / Coil)) : set)));
             p.Tau = Min(tc, to);
             // 玩家打早打晚，球不在原来说好的地方：身子和手跟过去
             // 多球的教练打的是手里的下一个，不是场上飞着的那个
@@ -1111,6 +1152,20 @@ namespace Badie.Motion
 
         // ———— 拼出这一帧
 
+        /// <summary>片段原本的脚印在哪：混合、探身子都不动它，不然踩着的脚会跟着漂</summary>
+        void Prints()
+        {
+            var a = Figure;
+            var at = a.Skeleton.At;
+            for (var k = 0; k < 2; k++)
+            {
+                int foot = feetBones[k], leg = legBones[k], shin = shinBones[k];
+                prints[k] = pose.Hips + (at[leg] - at[0]).Turn(pose.Q[0]) + (at[shin] - at[leg]).Turn(pose.Q[leg]) + (at[foot] - at[shin]).Turn(pose.Q[shin]);
+                if (a.Skeleton.Pop) prints[k].Y += a.Rest[foot].Y - at[foot].Y;
+                raws[k] = pose.Q[foot];
+            }
+        }
+
         void Compose(double dt, Match match, Fighter f)
         {
             var p = play;
@@ -1122,6 +1177,7 @@ namespace Badie.Motion
                 Homeward(match, f);
             }
             p.Clip.Sample(p.Tau, pose);
+            Prints();
             seamAt += dt;
             dropAt += dt;
             for (var i = 0; i < Figure.Count; i++) pose.Q[i] = seams[i].At(seamAt) * pose.Q[i];
@@ -1393,24 +1449,50 @@ namespace Badie.Motion
                 ref var state = ref feet[k];
                 var down = p.Step(k, p.Tau, out var shift);
                 var moved = p.Shift(p.Tau);
+                // 真的踩实了：不是正在换目标的那一步
+                var firm = down && state.Down && state.T >= state.Long && !state.Anew;
+                if (firm && planned == p.Id && state.Extra == 0 && !state.Pinned && (p.D0 - plan0).LengthSq + (p.D1 - plan1).LengthSq + (p.D2 - plan2).LengthSq > 0)
+                {
+                    V3 d0 = p.D0, d1 = p.D1, d2 = p.D2;
+                    (p.D0, p.D1, p.D2) = (plan0, plan1, plan2);
+                    p.Step(k, p.Tau, out var old);
+                    (p.D0, p.D1, p.D2) = (d0, d1, d2);
+                    state.Loan += old - shift;
+                    state.Was += shift - old;
+                }
                 if (state.Extra != 0)
                 {
                     if (down && state.Extra == p.Id) shift = state.Again;
                     else
                     {
                         // 该迈的那一步到了：从补的那个地方接着走
-                        if (state.Extra == p.Id) (state.From, state.T) = (ankle[k], 0);
+                        if (state.Extra == p.Id)
+                        {
+                            state.Loan += state.Again - shift;
+                            state.Was += shift - state.Again;
+                        }
                         state.Extra = 0;
                     }
                 }
+                // 身子跑得比录像里快，录像里的落脚点会远到够不着：落在身子跟前
+                var front = (shift - moved).Flat();
+                if (state.Extra == 0 && (!down || !state.Down || planned != p.Id) && V3.Dot(front, gait) > 0 && front.Length > Ahead)
+                {
+                    shift += front * (Ahead / front.Length - 1);
+                    if (down) (state.Extra, state.Again) = (p.Id, shift);
+                }
+                // 身子超过这只脚多远了：跑着的时候只看往前的那一截，脚还在身子前面的不算
+                var late = (moved - shift - state.Loan).Flat();
+                var trail = gait.LengthSq > 0.25 ? V3.Dot(late, gait) / gait.Length : late.Length;
                 // 身子要比录像里多走一大截，这只脚还钉在后面：补一步跟上，不拖着滑过去。两只脚轮着来
-                if (down && state.T >= state.Long && feet[1 - k].T >= feet[1 - k].Long && Abs(p.Tau - p.Move.T1) > 0.08 && Hypot(moved.X - shift.X, moved.Z - shift.Z) > Drift)
+                if (down && state.T >= state.Long && feet[1 - k].T >= feet[1 - k].Long && Abs(p.Tau - p.Move.T1) > 0.08 && trail > Drift && p.Step(k, Min(p.Until, p.Tau + 0.1 * p.Rate), out _))
                 {
                     state.Extra = p.Id;
                     state.Again = shift = p.Shift(Min(p.Until, p.Tau + 0.3 * p.Rate));
-                    (state.From, state.T) = (ankle[k], 0);
+                    (state.Anew, state.T) = (true, 0);
                 }
-                var g = a.Trod[k] + (shift - moved);
+                // 钉在地上的是前掌，不是脚踝：换片段时脚掌还在慢慢转，脚踝绕着前掌让
+                var g = prints[k] + ((a.Rest[toeBones[k]] - a.Rest[foot]).Turn(raws[k]) - (a.Rest[toeBones[k]] - a.Rest[foot]).Turn(a.Rot[foot])) + shift;
                 // 跑得比录像里快，两只脚又都离着地：没有人能这样飘着跑，落一步、蹬一步
                 var pace = gait.Length;
                 if (state.Pinned)
@@ -1422,7 +1504,7 @@ namespace Badie.Motion
                     if (down || (past > 0 && Hypot(a.Pos[leg].X - state.Pin.X, a.Pos[leg].Z - state.Pin.Z) > Math.Sqrt(Max(0, all * all - tall * tall))) || past > Trail || state.T > state.Long + 0.3 || pace < 1)
                     {
                         state.Pinned = false;
-                        (state.From, state.T) = (ankle[k], 0);
+                        (state.Anew, state.T) = (true, 0);
                     }
                 }
                 else if (!down && Rules.Style.Size != 1 && pace > Running && aloft > 0.03 && lead != k && !feet[1 - k].Pinned && !p.Move.Dive && p.Move.T1 - p.Tau is < 0 or > 0.22
@@ -1433,7 +1515,7 @@ namespace Badie.Motion
                     var aside = wide.Flat() - ahead * V3.Dot(wide.Flat(), ahead);
                     state.Pinned = true;
                     state.Pin = a.Pos[0].Flat() + gait * (Swing + 0.05) + aside.ClampLength(0, 0.14) + new V3(0, a.Rest[foot].Y, 0);
-                    (state.From, state.T, state.Long) = (ankle[k], 0, Swing);
+                    (state.Anew, state.T, state.Long) = (true, 0, Swing);
                     var toes = V3.Front.Turn(a.Rot[foot]);
                     state.Flat = Quat.Around(V3.Up, Atan2(toes.X, toes.Z));
                 }
@@ -1448,27 +1530,100 @@ namespace Badie.Motion
                 {
                     g = state.Pin;
                     down = state.T + dt >= state.Long;
-                    if (state.T == 0) state.T = 1e-6;
+                }
+                // 腾在空中的腿照录像自己摆，只有刚离地、快落地才对准踩点
+                if (!down && !state.Pinned && Rules.Style.Size != 1)
+                {
+                    var free = a.Pos[foot];
+                    free.Y -= sag;
+                    g = V3.Lerp(free, g, p.Near(k, p.Tau, Aloft));
                 }
                 if (down) lead = k;
-                if (!state.Pinned)
-                {
-                    g.X -= lent.X;
-                    g.Z -= lent.Z;
-                    if (lent.Y < 0 || down || p.Move.Jump <= 0.05) g.Y -= lent.Y;
-                    if (dropAt < 0.24) g.Y -= dropBy * (1 - Smooth(dropAt / 0.24));
-                }
+                // 跳得比录像里高：腾空的脚跟着身子上去
+                if (!state.Pinned && !down && lent.Y > 0 && p.Move.Jump > 0.05) g.Y += lent.Y;
                 // 接到等待、走路的片段：混合还没完，脚就还没落地
-                if (state.T == 0) state.Long = Max(mix, Clamp(Hypot(state.From.X - g.X, state.From.Z - g.Z) / 3.4, 0.22, 0.36));
+                if (state.Anew)
+                {
+                    state.Loan = state.Repay = default;
+                    if (!state.Pinned)
+                    {
+                        state.Long = Max(mix, Clamp(Hypot(ankle[k].X - g.X, ankle[k].Z - g.Z) / 3.4, 0.22, 0.36));
+                        // 迈这一步的时间对准录像里下一次落地，不然脚还在半空，该踩的那一下已经过去了
+                        if (mix == 0)
+                        {
+                            var next = p.Next(k, p.Tau, Soon * p.Rate) / Max(0.3, p.Rate);
+                            if (next >= 0 && next < state.Long) state.Long = Max(Soon, next);
+                        }
+                    }
+                    // 摆到一半的脚接着往前摆，不会一帧停住再从头走
+                    state.From = ankle[k] + stride[k] * dt - g;
+                    state.Speed = stride[k];
+                    (state.Anew, state.Await) = (false, true);
+                }
+                else if (state.Await && dt > 0)
+                {
+                    state.Pace = (g - state.Was) * (1 / dt);
+                    state.Speed -= state.Pace;
+                    state.Await = false;
+                    // 脚摆得快、离得远，就多给一点时间收住
+                    if (!state.Pinned) state.Long = Max(state.Long, Min(Wait, Max(Math.Sqrt(5.8 * state.From.Length / Fling), 4.5 * state.Speed.Length / Fling)));
+                }
+                else if (fresh || planned != p.Id)
+                {
+                    // 新的一分重新站好：以前欠的都不算
+                    state.Loan = state.Repay = state.Pace = default;
+                }
+                else if (dt > 0)
+                {
+                    // 落点一帧挪开的：脚跟不了那么猛，先欠着
+                    var jolt = (g - state.Was) * (1 / dt) - state.Pace;
+                    var over = jolt.Length;
+                    if (over > Fling * dt)
+                    {
+                        jolt *= 1 - Fling * dt / over;
+                        state.Loan -= jolt * dt;
+                        state.Pace = (g - state.Was) * (1 / dt) - jolt;
+                    }
+                    else state.Pace = (g - state.Was) * (1 / dt);
+                    // 刚踩实、刚抬起来：从脚真正在的地方算
+                    if (firm != state.Firm && Rules.Style.Size != 1)
+                    {
+                        var real = bases[k] - state.Was;
+                        state.Loan = new V3(real.X, firm ? state.Loan.Y : real.Y, real.Z);
+                    }
+                    // 踩着的脚不动，抬起来再慢慢还
+                    if (firm) state.Repay = default;
+                    else
+                    {
+                        var t = (state.Repay + state.Loan * Settle) * dt;
+                        var e = Exp(-Settle * dt);
+                        state.Loan = (state.Loan + t) * e;
+                        state.Repay = (state.Repay - t * Settle) * e;
+                    }
+                }
+                state.Was = g;
+                state.Firm = firm;
+                g += state.Loan;
                 state.T += dt;
                 if (state.T < state.Long)
                 {
                     // 换片段时脚的位置不一样：抬起来挪过去，不在地上蹭
                     var u = Smooth(state.T / state.Long);
-                    var gap = state.From - g;
-                    var far = Hypot(gap.X, gap.Z);
-                    g += gap * (1 - u);
-                    g.Y += Min(0.09, far * 0.4) * Sin(Math.PI * u);
+                    double t = Max(0, state.T - lastDt), whole = Max(0.02, state.Long - lastDt);
+                    var v = state.Await ? default : state.Speed;
+                    g += new V3(Seam.Quintic(state.From.X, v.X, whole, t), Seam.Quintic(state.From.Y, v.Y, whole, t), Seam.Quintic(state.From.Z, v.Z, whole, t));
+                    g.Y += Min(0.09, Hypot(state.From.X, state.From.Z) * 0.4) * Sin(Math.PI * u);
+                }
+                // 身子还没落下来，脚够不着地：跟着身子在空中
+                if (hover > 0.02 && Rules.Style.Size != 1)
+                {
+                    var all = V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot]);
+                    var up = a.Pos[leg].Y + hover - sag - all - g.Y;
+                    if (up > 0)
+                    {
+                        g.Y += up;
+                        down = false;
+                    }
                 }
                 // 脚掌不进地
                 var sole = Sole(k, g);
@@ -1480,8 +1635,9 @@ namespace Badie.Motion
                 var flat = Hypot(a.Pos[leg].X - g.X, a.Pos[leg].Z - g.Z);
                 var high = Math.Sqrt(Max(0, most * most - flat * flat));
                 // 踩着地的脚才把重心往下拉；腾空的脚够不着就算了
-                if (down) pull = Max(pull, a.Pos[leg].Y - g.Y - high);
+                if (down) pull = Max(pull, (a.Pos[leg].Y - g.Y - high) * Smooth(state.T / state.Long));
             }
+            (planned, plan0, plan1, plan2) = (p.Id, p.D0, p.D1, p.D2);
             // 启动步：对手出手前后两脚都离过地，再一落地
             if (feet[0].Down || feet[1].Down)
             {
@@ -1494,24 +1650,91 @@ namespace Badie.Motion
             }
             else aloft += dt;
             // 腿不够长：重心低一点，慢慢低、慢慢起
+            var sunk = sag;
             sag += (Min(pull, 0.2) - sag) * (dt > 0 ? 1 - Exp(-dt * 22) : 0);
-            for (var i = 0; i < a.Pos.Length; i++) a.Pos[i].Y -= sag;
-            for (var k = 0; k < 2; k++) Tread(k, goals[k]);
+            // 脚一松、低球一打完，身子是腿撑起来的，不是弹起来的
+            var film = pose.Hips.Y - dropBy * (1 - Smooth(dropAt / 0.24));
+            double hipped = a.Pos[0].Y, own = p.Id == hung ? Max(0, (film - hangs) / Max(1, p.Rate)) : 0;
+            hover = 0;
+            if (dt > 0 && !fresh)
+            {
+                own /= dt;
+                double rise;
+                if (p.Move.Jump > 0.05 && p.Tau < p.Move.T1)
+                {
+                    // 起跳时身子照录像上去，只有往下拽的那一截慢慢松；为了够球多跳的，也不超过真人能蹬出来的
+                    loose = Min(Climb, loose + Heave * dt);
+                    sag = Max(sag, sunk - loose * dt);
+                    rise = Max(own, Min(Leap, Max(0, climbs) + Thrust * dt));
+                }
+                else
+                {
+                    // 正往上蹬着的，慢下来也得一点点慢
+                    loose = 0;
+                    rise = Max(own, Max(climbs - Heave * dt, Min(Climb, Max(0, climbs) + Heave * dt)));
+                }
+                // 正往下掉的，先屈膝把劲吃掉，才能往上
+                if (climbs < 0) rise = Min(rise, climbs + Cushion * dt);
+                sag = Max(sag, hipped - stands - rise * dt);
+                // 人是掉下来的，不是被拽下来的；快到底了一点点停住
+                var due = hipped - sag;
+                hover = Max(0, stands + Max(Max(-Plunge, -Math.Sqrt(2 * Cushion * Max(0, stands - due))), climbs - Weight * dt) * dt - due);
+                climbs = (due + hover - stands) / dt;
+            }
+            else climbs = loose = 0;
+            (stands, hangs, hung) = (hipped - sag + hover, film, p.Id);
+            for (var i = 0; i < a.Pos.Length; i++) a.Pos[i].Y += hover - sag;
+            for (var k = 0; k < 2; k++) Tread(k, goals[k], dt);
         }
 
         /// <summary>这条腿踩到 at</summary>
-        void Tread(int k, V3 at)
+        void Tread(int k, V3 at, double dt)
         {
+            // 踩实的脚尽量不挪；迈在空中的脚离伸直远一点就开始收，膝盖不会一下子弹直
+            var held = feet[k].Firm;
+            soften[k] = fresh || held ? 0.03 : Min(0.10, soften[k] + dt * 0.6);
             var a = Figure;
             int foot = feetBones[k], toe = toeBones[k], leg = legBones[k], shin = shinBones[k];
+            var level = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]);
             if (Rules.Style.Size != 1)
             {
                 // 缩小了的人腿短，常常伸到头：最后这一截慢慢停，不然膝盖一帧弹直、下一帧又弯
+                var all = V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot]);
+                var soft = all * soften[k];
+                var from = all - soft;
+                // 踩着又够不到：脚尖不动，脚跟抬起来
+                double lift = 0;
+                var tip = at + (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]);
+                V3 heel = at - tip, up = a.Pos[leg] - tip;
+                var axis = new V3(heel.Y * up.Z - heel.Z * up.Y, heel.Z * up.X - heel.X * up.Z, heel.X * up.Y - heel.Y * up.X);
+                var sharp = axis.Length;
+                var far = V3.Distance(at, a.Pos[leg]);
+                var ease = all * Rise;
+                if (held && sharp > 1e-6 && far > all - ease)
+                {
+                    // 快伸直就开始抬，一点点来，不等到够不着
+                    var want = all - ease * Exp((all - ease - far) / ease);
+                    double long1 = heel.Length, long2 = up.Length;
+                    var open = Atan2(sharp, V3.Dot(heel, up));
+                    lift = Clamp(open - Acos(Clamp((long1 * long1 + long2 * long2 - want * want) / (2 * long1 * long2), -1, 1)), 0, Tiptoe);
+                }
+                if (fresh) (heels[k], hoist[k]) = (0, 0);
+                else if (dt > 0)
+                {
+                    var gap = heels[k] - lift;
+                    var t = (hoist[k] + gap * Heel) * dt;
+                    var e = Exp(-Heel * dt);
+                    heels[k] = lift + (gap + t) * e;
+                    hoist[k] = (hoist[k] - t * Heel) * e;
+                }
+                if (heels[k] > 1e-4 && sharp > 1e-6)
+                {
+                    var q = Quat.Around(axis * (1 / sharp), heels[k]);
+                    a.Rot[foot] = q * a.Rot[foot];
+                    if (held) at = tip + heel.Turn(q);
+                }
                 var line = at - a.Pos[leg];
                 var d = Math.Sqrt(line.LengthSq);
-                var all = V3.Distance(a.Rest[leg], a.Rest[shin]) + V3.Distance(a.Rest[shin], a.Rest[foot]);
-                var soft = all * 0.03;
-                var from = all - soft;
                 if (d > from) at = a.Pos[leg] + line * ((all - soft * Exp((from - d) / soft)) / d);
             }
             // 骨盆朝前、腿往哪边迈，膝盖就跟着朝那边
@@ -1519,7 +1742,10 @@ namespace Badie.Motion
             var swung = Quat.Between(new V3(0, -1, 0).Turn(hips), (at - a.Pos[leg]).Normalized);
             Limb.Reach(a, leg, shin, foot, at, V3.Front.Turn(a.Rot[foot]), V3.Front.Turn(hips).Turn(swung));
             a.Pos[toe] = (a.Rest[toe] - a.Rest[foot]).Turn(a.Rot[foot]) + a.Pos[foot];
+            if (fresh) stride[k] = default;
+            else if (dt > 0) stride[k] = ((a.Pos[foot] - ankle[k]) * (1 / dt)).ClampLength(0, 9);
             ankle[k] = a.Pos[foot];
+            bases[k] = a.Pos[toe] - level;
         }
 
         /// <summary>手臂：把拍面对到球上，再从身体里让出来</summary>

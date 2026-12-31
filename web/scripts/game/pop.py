@@ -18,9 +18,11 @@ old, _ = load('public/game/athlete.bin'); NAMES = [b['name'] for b in old['bones
 
 # ———— 骨架：每节骨头照原来的方向，长短改成潮玩的比例。鞋底厚，脚踝比标准身材高 LIFT（athlete.ts 的 fit 会补上）
 LIFT = .036
+# 头和脖子坐在身子正上方：侧面看，耳朵、肩膀、胯在一条竖线上。头往前探一点，站得再直也像驼背
+BACK = V(0, 0, -.046)
 def skeleton():
     A = dict(O); A['Hips'] = O['Hips'].copy()
-    for n, y, z in (('Spine1', 1.045, -.0495), ('Spine2', 1.105, -.050), ('Chest', 1.165, -.052), ('Neck1', 1.375, -.050), ('Neck2', 1.415, -.034), ('Head', 1.462, -.018)): A[n] = V(0, y, z)
+    for n, y, z in (('Spine1', 1.045, -.0495), ('Spine2', 1.105, -.050), ('Chest', 1.165, -.052), ('Neck1', 1.375, -.050), ('Neck2', 1.415, -.049), ('Head', 1.462, -.018 + BACK[2])): A[n] = V(0, y, z)
     for s in ('Left', 'Right'):
         x = 1 if s == 'Left' else -1; d = lambda b, a: O[s + b] - O[s + a]
         A[s + 'Shoulder'] = V(.016 * x, 1.340, -.010); A[s + 'Arm'] = A[s + 'Shoulder'] + d('Arm', 'Shoulder') * .80 + V(-.006 * x, -.020, .004)  # 肩头低、往里收一点：高了平了就像耸肩
@@ -71,8 +73,9 @@ def star(c, r, turn=0., deep=.50, r0=.004):
 
 # ———— 头。做好以后连头发一起放大 HS 倍（以下巴为准）
 HS, HP = 1.06, V(0, 1.448, -.010)
-def big(f): return lambda P: f(HP + (P - HP) / HS) * HS
-grow = lambda X: HP + (np.asarray(X, float) - HP) * HS
+small = lambda X: HP + (np.asarray(X, float) - BACK - HP) / HS   # 从放好的位置回到做头时的位置
+def big(f): return lambda P: f(small(P)) * HS
+grow = lambda X: HP + BACK + (np.asarray(X, float) - HP) * HS
 HC = V(0, 1.655, .002)
 skull = supe(HC, (.194, .206, .186), (2.45, 2.2, 2.5))
 def bump_(c, r, h):
@@ -127,7 +130,7 @@ def pelvis(g=0., lo=.700, hi=1.170):
         return smax((k - 1) * np.minimum(w, d) * np.clip(np.sqrt(P[:, 0] ** 2 + z ** 2) / np.maximum(k * np.minimum(w, d), 1e-6), 1, 1.4), np.maximum(lo - P[:, 1], P[:, 1] - hi), .008)
     return f
 leg = join(both(leg_l), pelvis(0, .765, .985), k=.030)
-neck = sweep([[0, 1.300, -.052, .052], [0, 1.345, -.050, .048], [0, 1.395, -.043, .0435], [0, 1.445, -.032, .0425], [0, 1.500, -.020, .0440]], 16)
+neck = sweep([[0, 1.300, -.052, .052], [0, 1.345, -.051, .048], [0, 1.395, -.049, .0435], [0, 1.445, -.047, .0425], [0, 1.500, -.046, .0440]], 16)
 # 领口里露出来的那块胸口：比衣服小几毫米，前后的中心和衣服的 TZ 一样。宽不过 .075，免得跟着手臂走
 bust_ = join(lathe((0, 0, -.048), (0, 1, 0), [(1.300, .058), (1.314, .068), (1.328, .067), (1.350, .054), (1.374, .034)], .95, .010), both(cone((.014, 1.342, -.050), (.038, 1.330, -.051), .030, .029)), k=.020)
 
@@ -340,7 +343,7 @@ class Wear:
         n = np.cumsum([0] + [len(p[0]) for p in s.p]); return tuple(np.concatenate([p[i] + n[k] if i == 2 else p[i] for k, p in enumerate(s.p)]) for i in range(6))
 def blocks():
     """挡马尾的身体：头、肩膀、两条手臂。头要小一点，不然静止时就把马尾顶开了"""
-    out = [['Head', *grow(HC).round(4).tolist(), 'Head', 0, 1.67, -.02, .19]]
+    out = [['Head', *grow(HC).round(4).tolist(), 'Head', 0, 1.67, round(-.02 + BACK[2], 4), .19]]
     for s, x in (('Left', 1), ('Right', -1)):
         a, b, c = A[s + 'Arm'], A[s + 'ForeArm'], A[s + 'Hand']; out += [[s + 'Arm', *a.round(4).tolist(), s + 'ForeArm', *b.round(4).tolist(), .052], [s + 'ForeArm', *b.round(4).tolist(), s + 'Hand', *c.round(4).tolist(), .055], ['Chest', x * .10, 1.30, -.05, 'Neck1', x * .03, 1.35, -.05, .055]]
     return out
@@ -371,13 +374,13 @@ def body():
     # 从袖口往上的手臂单独一块：长袖盖着的时候不画。小臂比袖子还粗的地方会从袖子里顶出来
     e_ = A['LeftForeArm']; h_ = A['LeftHand']; f_ = nz(h_ - e_); reach = lambda X: ((ab(X) - e_) @ f_ < ln(h_ - e_) * .80) & (np.abs(X[:, 0]) > .13)
     # 下巴落在脖子上的影子：一段匀的深浅，交界是一条顺的弧。按遮蔽算出来的一格一格，边上会歪
-    X = skin[0]; m = (np.abs(X[:, 0]) < .085) & (X[:, 1] > 1.300); skin[3][m, 1] = np.clip(.16 - 6 * (X[m, 1] + .30 * np.clip(X[m, 2] + .04, 0, 1) - 1.434), 0, .9)
+    X = skin[0]; m = (np.abs(X[:, 0]) < .085) & (X[:, 1] > 1.300); skin[3][m, 1] = np.clip(.16 - 6 * (X[m, 1] + .30 * np.clip(X[m, 2] + .058, 0, 1) - 1.434), 0, .9)
     # 肩膀单独一块：袖子盖着的时候不画，免得从衣服里顶出来
     T_ = M['skin'][2]; X_, N_s, _ = M['skin']; shoulders = flesh((X_, N_s, T_[(up_)[T_].all(1)]), w_skin(X_), tank(ab(X_)) < -.003, near_)
     q = reach(skin[0])[skin[2]].all(1)
     def some(p, T): k = np.unique(T); to = np.zeros(len(p[0]), int); to[k] = np.arange(len(k)); return (p[0][k], p[1][k], to[T], *(x[k] for x in p[3:]))
     arms, skin = some(skin, skin[2][q]), some(skin, skin[2][~q])
-    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); q = sm((.178 - np.abs(HP[0] + (X[:, 0] - HP[0]) / HS)) / .02)[:, None] * .92; N = nz(N * (1 - q) + nz(grad(big(skull), X, .008)) * q); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
+    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); q = sm((.178 - np.abs(small(X)[:, 0])) / .02)[:, None] * .92; N = nz(N * (1 - q) + nz(grad(big(skull), X, .008)) * q); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = small(X); P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
     hd = (X, N, T, P, np.full(len(X), .95), W); t2 = time.time()
     top_ = dict(skirt=dict(links=SK_L, ends=[skirt_at(k, SK_L).round(5).tolist() for k in range(SK_N)]), base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
     print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, arms=arms, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')

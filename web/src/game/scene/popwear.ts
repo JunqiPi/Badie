@@ -105,7 +105,7 @@ export class PopShapes {
     this.bones = head.bones.map((b) => b.name);
     this.at = head.bones.map((b) => new THREE.Vector3(...b.at));
     this.parent = head.bones.map((b, i) => (i < head.moving ? i : b.parent));
-    this.pivot = [0, 1.448, -0.01];
+    this.pivot = [0, 1.448, -0.056];
     const first = this.bones.findIndex((n) => n.startsWith('Skirt'));
     this.hem = (head.skirt?.ends ?? []).flatMap((end, k) => [...this.at.slice(first + k * head.skirt!.links, first + (k + 1) * head.skirt!.links), new THREE.Vector3(...end)]);
   }

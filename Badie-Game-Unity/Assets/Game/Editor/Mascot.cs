@@ -106,6 +106,20 @@ namespace Badie.Editor
                     mover.Cheer(cheers, song, step / 60.0 / song.Long * song.Beats, 0, 0, 0, 1);
                     f.Sway(1 / 60.0);
                 }
+                // clip=哪一段 at=第几秒：摆成动作库里的那一刻；lib=另一份 moves.bin，前后对比用
+                if (o.TryGetValue("clip", out var part))
+                {
+                    var from = o.TryGetValue("lib", out var lib) ? new MoveLibrary(System.IO.File.ReadAllBytes(lib)) : moves;
+                    var pose = new Posture();
+                    Array.Find(from.Clips, x => x.Id == part).Sample(Of("at", 1), pose);
+                    // 转成都朝前，镜头的角度才好比
+                    var to = V3.Front.Turn(pose.Q[Bone.Hips]);
+                    var turn = Quat.Yaw(-Math.Atan2(to.X, to.Z));
+                    for (var i = 0; i < f.Rot.Length && i < pose.Q.Length; i++) f.Rot[i] = turn * pose.Q[i];
+                    f.Pos[0] = new V3(0, pose.Hips.Y, 0);
+                    f.Fit();
+                    f.Apply();
+                }
                 f.Draw(o.TryGetValue("mood", out var m) ? (Mood)Enum.Parse(typeof(Mood), m, true) : Mood.Calm, Of("open", 1), Of("gaze", 0));
                 who.Pose();
                 // 头在哪，镜头跟到哪

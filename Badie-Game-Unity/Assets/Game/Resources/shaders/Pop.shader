@@ -149,7 +149,7 @@ Shader "Badie/Pop" {
                 float nose = (1 - smoothstep(1 - soft, 1 + soft, low)) * smoothstep(1 - soft, 1 + soft, tip) * saturate(1.6 - soft);
                 if (i.paint.z > 0.5) c *= lerp(1, shade * 0.55 + 0.45, max(nose, max(lid * 0.85, lip * 0.7)));
                 // 耳朵里面：一道卷边的线、一块耳窝的影子，都是画上去的，边是齐的。坐标和 pop.py 里的耳朵一样：x 往脸，y 往上
-                float3 q = float3(0, 1.448, -0.010) + (float3(abs(i.rest.x), i.rest.yz) - float3(0, 1.448, -0.010)) / 1.06 - float3(0.192, 1.542, 0);
+                float3 q = float3(0, 1.448, -0.010) + (float3(abs(i.rest.x), i.rest.yz) - float3(0, 1.448, -0.056)) / 1.06 - float3(0.192, 1.542, 0);
                 if (dot(q, float3(0.90, 0, 0.43)) > -0.004 && q.x > 0.002) {
                     float2 e = float2(dot(q, float3(-0.43, 0, 0.90)), q.y);
                     float2 pit = (e - float2(0.006, -0.002)) / float2(0.0165, 0.0235);

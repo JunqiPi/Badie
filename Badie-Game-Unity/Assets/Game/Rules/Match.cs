@@ -1423,7 +1423,7 @@ namespace Badie.Rules
         }
 
         /// <summary>球飞到第 t 秒时打，打成什么样</summary>
-        Shot Resolve(Fighter f, in Swing sw, double t, out Contact contact)
+        Shot Resolve(Fighter f, in Swing sw, double t, out Contact contact, Flight into = null)
         {
             var s = At(Flight, t);
             contact = f.Contact.Value;
@@ -1433,7 +1433,7 @@ namespace Badie.Rules
             {
                 Intent = sw.Intent, Aim = sw.Aim, Quality = sw.Quality, Smash = f.Skill.Smash * (f.Side == 1 ? 1 + 0.025 * Hot : 1), Spread = f.Skill.Spread, Strength = f.Skill.Strength,
                 Defence = f.Skill.Defence, Spring = SpringOf(f.Skill.Jump), Target = sw.Target, Flat = sw.Flat, Tumbling = Tumbling, Bed = f.Skill.Bed, Random = random,
-            }, NextFlight());
+            }, into ?? NextFlight());
         }
 
         void Strike(Fighter f, in Swing sw)
@@ -1442,8 +1442,21 @@ namespace Badie.Rules
             var spring = SpringOf(f.Skill.Jump);
             Contact contact;
             Shot shot;
+            var when = Min(Since, Flight.End - 0.012);
             if (sw.Ready is Prepared done) (shot, contact) = (done.Shot, done.Contact);
-            else shot = Resolve(f, sw, Min(Since, Flight.End - 0.012), out contact);
+            else shot = Resolve(f, sw, when, out contact);
+            // 电脑打向真人：扑出去也够不到的，落点往他那边收一点。每一球都有机会
+            var other = Who(-f.Side);
+            if (Auto(f.Side) && !Auto(other.Side) && Coach == null)
+            {
+                var aim = shot.Target;
+                for (var k = 0.15; k < 1 && !Gettable(other, shot); k += 0.15)
+                {
+                    var again = sw;
+                    again.Target = new Spot(aim.R + (other.Body.R - aim.R) * k, aim.D + (other.Body.D - aim.D) * k);
+                    shot = Resolve(f, again, when, out contact, shot.Flight);
+                }
+            }
             f.Body.Agility = f.Skill.Agility;
             f.Burst = 1;
             Tire(ref f.Body, Cost(shot.Stroke));
@@ -1463,6 +1476,21 @@ namespace Badie.Rules
             }
             f.Tight = shot.Stroke == Stroke.Net && (shot.Flight.Clearance ?? 1) < 0.2;
             Fire(f, shot, contact.P, sw.Quality, c.Stretch, f.Dive, sw.Held, sw.Off, sw.Shown);
+        }
+
+        /// <summary>豁出去扑，够不够得到这一球。条件和 Read 里最后一搏一样；不进场的球不用管</summary>
+        bool Gettable(Fighter f, in Shot shot)
+        {
+            var flight = shot.Flight;
+            var stuck = f.Stuck;
+            if ((flight.Clearance ?? -1) < 0 || !Inside(flight.Land, f.Side, 0)) return true;
+            var lunge = 0.45 + 0.35 * f.Skill.Defence;
+            // 还没落地的人只能等落了地再动
+            var air = f.Landing && stuck > 0;
+            var wait = air ? Max(ReactTo(f.Skill, shot.Intent == Intent.Attack && Speed(shot.V) > 24), stuck) : Max(0.05, stuck * Rise);
+            var body = f.Body;
+            body.Agility = f.Skill.Agility * (air ? 1.35 : 3);
+            return Plan(body, flight, 0, wait, 0.2, 0, air ? lunge : lunge + 1.4) != null || (!air && Plan(body, flight, 0, wait, f.Skill.Eager) != null);
         }
 
         /// <summary>球出手：记下来，对面开始判断</summary>
@@ -1764,9 +1792,11 @@ namespace Badie.Rules
             }
             if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && !f.Landing && tried > 2))
             {
-                // 最后一搏：看见球就扑，圈只闪一下
+                // 最后一搏：看见球就扑，圈只闪一下。条件改了，Gettable 也要改
                 wait = Max(Min(wait, 0.05), f.Stuck * Rise);
-                if (!Go(f, flight, wait, new Try { Burst = 2.6, Dive = lunge + 1 }, ref wide)) Go(f, flight, wait, new Try { Burst = 3, Dive = lunge + 1.4 }, ref wide);
+                if (!Go(f, flight, wait, new Try { Burst = 2.6, Dive = lunge + 1 }, ref wide) && !Go(f, flight, wait, new Try { Burst = 3, Dive = lunge + 1.4 }, ref wide)) Go(f, flight, wait, new Try { Burst = 3 }, ref wide); // 冲着身上来的：站着下意识挡一下
+                // 有机会，但只有一瞬间
+                if (!auto && f.Contact != null) f.Heavy = Max(f.Heavy, 0.85);
             }
             if (f.Contact == null)
             {

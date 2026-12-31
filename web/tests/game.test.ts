@@ -105,7 +105,7 @@ function play(level: number, noise: number, seed: number) {
 }
 
 test('对手一级比一级难：第一级谁都能赢，第九级很难', () => {
-  const share = (level: number) => [1, 2, 3, 4].map((s) => play(level, 0.07, s * 97 + level).share).reduce((a, b) => a + b) / 4;
+  const share = (level: number) => Array.from({ length: 12 }, (_, i) => play(level, 0.07, (i + 1) * 97 + level).share).reduce((a, b) => a + b) / 12;
   const [one, five, nine] = [share(1), share(5), share(9)];
   assert.ok(one > 0.75, `L1 ${one}`);
   assert.ok(one > five && five > nine, `${one} ${five} ${nine}`);
