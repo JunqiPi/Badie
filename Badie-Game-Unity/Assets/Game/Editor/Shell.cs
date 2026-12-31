@@ -360,35 +360,30 @@ namespace Badie.Editor
             /// <summary>杀球特效一帧要多少时间、多少内存：七套各放一遍，和什么都没有的时候比</summary>
             static void Cost()
             {
-                var fx = new Badie.Scene.Fx();
-                var trail = new Badie.Scene.Fx.Trail();
-                fx.Look(Camera.allCameras[0]);
-                while (!fx.Warm()) System.Threading.Thread.Sleep(5);
+                using var fire = new Badie.Scene.Fire();
+                using var hits = new Badie.Scene.Hits();
+                fire.Look(Camera.allCameras[0]);
+                hits.Look(Camera.allCameras[0]);
                 float clock = 0;
-                (double ms, long bytes, int most) Run(bool on)
+                (double ms, long bytes) Run(bool on)
                 {
-                    var most = 0;
                     var was = GC.GetAllocatedBytesForCurrentThread();
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     for (var i = 0; i < 7 * 60; i++)
                     {
                         clock += 1 / 60f;
-                        var (t, k) = (i % 60, i / 60);
-                        var at = new Vector3(0, Mathf.Max(0, 2.6f - t * 0.13f), -4 + t * 0.45f);
-                        if (on && t < 9) fx.Gather(new Vector3(0, 2.6f, -4), 0.15f - t / 60f, k);
-                        if (on && t == 9) { fx.Strike(new Vector3(0, 2.6f, -4), Vector3.forward, k, 1, true); trail.Clear(); trail.Tone = k; }
-                        if (on && t == 29) fx.Land(at, Vector3.forward, k, 1, true);
-                        if (on) fx.Tail(trail, at, clock, t is > 9 and < 29, 0.25f);
-                        fx.Bursts(1 / 60f);
-                        most = Mathf.Max(most, fx.Quads);
-                        fx.Send();
+                        var (t, kind) = (i % 60, Badie.Scene.Hits.KindOf(Badie.Scene.Fx.Kinds[i / 60]));
+                        var at = new Vector3(0, 2.6f, -4);
+                        if (on && t == 9 && kind < 0) fire.Strike(-1, at, Vector3.forward, clock, 1, true);
+                        if (on && t == 9) hits.Strike(-1, kind, at, Vector3.forward, clock, 1, true);
+                        fire.Update(1 / 60f, clock);
+                        hits.Update(1 / 60f, clock, at);
                     }
-                    return (watch.Elapsed.TotalMilliseconds / 420, GC.GetAllocatedBytesForCurrentThread() - was, most);
+                    return (watch.Elapsed.TotalMilliseconds / 420, GC.GetAllocatedBytesForCurrentThread() - was);
                 }
                 Run(true);
                 var (off, on_) = (Run(false), Run(true));
-                Debug.Log($"BADIE 特效一帧 {on_.ms:0.000} 毫秒（没有特效 {off.ms:0.000}），七次杀球一共分配 {on_.bytes} 字节，最多 {on_.most} 片");
-                fx.Dispose();
+                Debug.Log($"BADIE 特效一帧 {on_.ms:0.000} 毫秒（没有特效 {off.ms:0.000}），七次杀球一共分配 {on_.bytes} 字节");
             }
 
             System.Collections.IEnumerator Film(string name, int[] marks)

@@ -42,7 +42,6 @@ namespace Badie.Scene
                 Holder.AddComponent<MeshRenderer>().sharedMaterial = Material;
             }
 
-            public int Quads => count / 4;
             public void Quad(in Corner a, in Corner b, in Corner c, in Corner d)
             {
                 if (count + 4 > list.Length) return;
@@ -94,7 +93,6 @@ namespace Badie.Scene
             sheet.Apply(true, true);
             under = new Layer("fx under", 1100, 3100, CompareFunction.LessEqual, sheet);
             over = new Layer("fx over", 64, 3200, CompareFunction.Always, sheet);
-            if (Rules.Style.Pop) Prepare();
         }
 
         /// <summary>小图大小不一，都缩放成一样大</summary>
@@ -157,27 +155,13 @@ namespace Badie.Scene
 
         public sealed class Trail
         {
-            /// <summary>m：从出手到这里飞了多少米</summary>
-            internal readonly List<(Vector3 p, float t, float m)> Points = new(64);
+            internal readonly List<(Vector3 p, float t)> Points = new(64);
             public Color Color = Color.white;
             public float Strength = 0.6f;
             /// <summary>秒：越快的球留得越短，不然满屏都是线</summary>
             public float Life = 0.26f;
-            /// <summary>杀球：哪一套特效的带子；-1 是普通球的淡线</summary>
-            public int Tone = -1;
-            internal float Seed;
-            float gone;
-            public void Clear()
-            {
-                Points.Clear();
-                gone = 0;
-                Seed = UnityEngine.Random.Range(0, 50);
-            }
-            public void Add(Vector3 p, float now)
-            {
-                if (Points.Count > 0) gone += Vector3.Distance(p, Points[^1].p);
-                Points.Add((p, now, gone));
-            }
+            public void Clear() => Points.Clear();
+            public void Add(Vector3 p, float now) => Points.Add((p, now));
         }
 
         public void Tail(Trail t, Vector3 p, float now, bool moving, float width)
@@ -185,11 +169,6 @@ namespace Badie.Scene
             var list = t.Points;
             if (moving) t.Add(p, now);
             while (list.Count > 0 && (now - list[0].t >= t.Life || list.Count > 48)) list.RemoveAt(0);
-            if (t.Tone >= 0)
-            {
-                Ribbon(t, now, width);
-                return;
-            }
             var n = list.Count;
             Corner a = default, b = default;
             for (var i = 0; i < n; i++)
@@ -272,7 +251,6 @@ namespace Badie.Scene
 
         public void Bursts(float dt)
         {
-            Smashes(dt);
             for (var i = bits.Count - 1; i >= 0; i--)
             {
                 var b = bits[i];
@@ -502,7 +480,6 @@ namespace Badie.Scene
             under.Dispose();
             over.Dispose();
             UnityEngine.Object.DestroyImmediate(sheet);
-            UnityEngine.Object.DestroyImmediate(shapes);
         }
     }
 }

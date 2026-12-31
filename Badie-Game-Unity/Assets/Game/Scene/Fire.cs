@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace Badie.Scene
 {
     /// <summary>带火的球拍单独一套特效。每帧重新铺两个网格：映在地上的光，和空中的火</summary>
-    internal sealed class Fire : IDisposable
+    public sealed class Fire : IDisposable
     {
         /// <summary>art/fire：两组火，每组 16 帧，每行 8 格。喷口在格子横着 0.146、竖着正中</summary>
         const int Frames = 16;
