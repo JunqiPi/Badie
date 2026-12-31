@@ -58,12 +58,25 @@ export const EYES = ['plain', 'googly', 'dots', 'sleepy', 'shiny', 'wonky', 'wid
 export const BROWS = ['plain', 'thick', 'worried', 'mono', 'none'] as const;
 export const MOUTHS = ['plain', 'grin', 'teeth', 'tongue', 'pout', 'cat', 'wobble'] as const;
 /** 潮玩画风的上衣和下装，每一款是一个模型文件（scripts/game/popwear.py 做的） */
-export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey', 'vest', 'jacket'] as const;
-export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt', 'puff', 'puffpad', 'pufftall', 'widepad', 'slacks'] as const;
-export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey', vest: 'Sleeveless zip top', jacket: 'Track jacket' };
-// 存档和图集沿用旧编号，选择器与随机穿搭只提供一款运动短裤（编号还叫 puff）。
-export const SHOWN_BOTTOMS = BOTTOMS.map((_, i) => i).filter(i => BOTTOMS[i] !== 'puffpad' && BOTTOMS[i] !== 'pufftall');
-export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Sport shorts', puffpad: 'Sport shorts, knee pads', pufftall: 'Sport shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers' };
+export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey', 'vest', 'jacket', 'bomber', 'shell', 'slouch', 'puffer', 'armlet'] as const;
+export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt', 'puff', 'puffpad', 'pufftall', 'widepad', 'slacks', 'belted', 'swing'] as const;
+export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey', vest: 'Sleeveless zip top', jacket: 'Track jacket', bomber: 'Bomber jacket', shell: 'Windbreaker', slouch: 'Sweatshirt', puffer: 'Puff-sleeve top', armlet: 'Arm-sleeve top' };
+// 以前护膝、长袜是和短裤做在一起的：编号还留着，选择器和随机穿搭不再给，样子就是那条短裤。
+export const SHOWN_BOTTOMS = BOTTOMS.map((_, i) => i).filter(i => !['puffpad', 'pufftall', 'widepad'].includes(BOTTOMS[i]));
+export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Sport shorts', puffpad: 'Sport shorts, knee pads', pufftall: 'Sport shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers', belted: 'Belted shorts', swing: 'Flared skirt' };
+/** 腿上穿的，跟哪条下装都能搭（wear/legs-….bin）。长裤盖住了就不画 */
+export const LEGS = ['bare', 'slouch', 'long', 'calf', 'capri', 'tights', 'single', 'pads', 'longpads', 'warmers'] as const;
+export const LEG_NAMES: Record<(typeof LEGS)[number], string> = { bare: 'Ankle socks', slouch: 'Slouch socks', long: 'Long socks', calf: 'Calf sleeves', capri: 'Cropped tights', tights: 'Compression tights', single: 'One-leg tights', pads: 'Knee pads', longpads: 'Long socks, knee pads', warmers: 'Leg warmers' };
+/** 这条下装用哪个模型文件 */
+export const cutOf = (bottom: string) => ({ puffpad: 'puff', pufftall: 'puff', widepad: 'wide' })[bottom] ?? bottom;
+/** 下装本来配的那一款 */
+export const legsWith = (bottom = 'wide') => ({ bubble: 'pads', puffpad: 'pads', widepad: 'longpads', wide: 'long', pufftall: 'long', skirt: 'tights', swing: 'warmers' })[bottom] ?? 'slouch';
+/** 这个人腿上穿什么；长裤里面看不见，是空的 */
+export const legsOf = (look: { bottom?: string; legs?: string }) => (look.bottom === 'pants' || look.bottom === 'slacks' ? undefined : look.legs ?? legsWith(look.bottom));
+/** 贴着腿的那几款：压力裤、小腿套 */
+export const tight = (legs?: string) => ['calf', 'capri', 'tights', 'single'].includes(legs ?? '');
+/** 衣服能染的颜色，和手机版一样 */
+export const CLOTHS = ['#ffffff', '#3c2b50', '#e5383b', '#ff8a3d', '#ffd23f', '#0f9a6a', '#9fe8c3', '#8fcdf7', '#2f6bff', '#7b5cff', '#ff9ac4', '#fc4f90'] as const;
 
 export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freckles', 'plaster', 'blush'] as const;
 
@@ -92,6 +105,12 @@ export interface Features {
   top: number;
   bottom: number;
   lash: number;
+  /** 上衣、下装染的颜色：0 = 原来那个，1… 是 CLOTHS 的第几个 */
+  shirt: number;
+  shorts: number;
+  /** 腿上穿什么：0 = 照下装配，1… 是 LEGS 的第几款；和它的颜色 */
+  legs: number;
+  hose: number;
 }
 
 export const FEATURES = ['skin', 'hair', 'cut', 'eyes', 'brows', 'mouth', 'extra'] as const satisfies readonly (keyof Features)[];
@@ -100,13 +119,15 @@ export const CHOICES: Record<Pick, number> = { skin: SKINS.length, hair: HAIRS.l
 
 /** 默认高 1.775，和模型一样 */
 const PLAIN_BODY = BODY.map(() => 10);
-export const FACE: Features = { skin: 2, hair: 0, cut: 0, eyes: 1, brows: 0, mouth: 0, extra: 0, front: -1, back: -1, streak: 0, body: PLAIN_BODY, top: 1, bottom: 1, lash: 0 };
+export const FACE: Features = { skin: 2, hair: 0, cut: 0, eyes: 1, brows: 0, mouth: 0, extra: 0, front: -1, back: -1, streak: 0, body: PLAIN_BODY, top: 1, bottom: 1, lash: 0, shirt: 0, shorts: 0, legs: 0, hose: 0 };
 
 /** 后面那些都没动过，就还存成以前的七个数。没挑过的刘海、后发写 99 */
 export function pack(f: Features) {
   const head = FEATURES.map((k) => f[k]);
   const tail = [f.front < 0 ? 99 : f.front, f.back < 0 ? 99 : f.back, f.streak, ...f.body];
   const wear = [f.top, f.bottom, f.lash];
+  const legs = f.legs || f.hose;
+  if (legs || f.shirt || f.shorts) return [...head, ...tail, ...wear, f.shirt, f.shorts, ...(legs ? [f.legs, f.hose] : [])].join('.');
   const plain = wear.every((x, i) => x === [FACE.top, FACE.bottom, FACE.lash][i]);
   return (plain ? f.front < 0 && f.back < 0 && !f.streak && f.body.every((x) => x === 10) ? head : [...head, ...tail] : [...head, ...tail, ...wear]).join('.');
 }
@@ -120,11 +141,25 @@ export function unpack(code: string | undefined | null): Features {
   if (tail.length < 3 + BODY.length) return own;
   const [front, back, streak, ...rest] = tail;
   const body = rest.slice(0, BODY.length);
-  const [top, bottom, lash] = rest.slice(BODY.length);
+  const [top, bottom, lash, shirt, shorts, legs, hose] = rest.slice(BODY.length);
   // 新版本里才有的发型，旧版本不认得：照发型来，别的照收
   const known = (x: number, list: number) => (Number.isInteger(x) && x >= 0 && x < list ? x : -1);
   return { ...own, front: known(front, FRONTS.length), back: known(back, BACKS.length), streak: Math.max(0, known(streak, STREAKS.length)), body: body.map((x) => (Number.isInteger(x) && x >= 0 && x <= BODY_MAX ? x : 10)),
-    top: known(top, TOPS.length) < 0 ? FACE.top : top, bottom: known(bottom, BOTTOMS.length) < 0 ? FACE.bottom : bottom, lash: lash === 1 ? 1 : 0 };
+    top: known(top, TOPS.length) < 0 ? FACE.top : top, bottom: known(bottom, BOTTOMS.length) < 0 ? FACE.bottom : bottom, lash: lash === 1 ? 1 : 0,
+    shirt: Math.max(0, known(shirt, CLOTHS.length + 1)), shorts: Math.max(0, known(shorts, CLOTHS.length + 1)), legs: Math.max(0, known(legs, LEGS.length + 1)), hose: Math.max(0, known(hose, CLOTHS.length + 1)) };
+}
+
+/** 染过的衣服。深色上衣配亮领口，别的颜色领口照旧；粉的、红的裤子，裤边换成奶白；最贵的三种颜色带成套的滚边和袜口 */
+function dyed(f: Features): Partial<Look> {
+  const out: Partial<Look> = {};
+  if (f.shirt) out.shirt = CLOTHS[f.shirt - 1];
+  if (f.shirt === 2) out.trim = '#ffd23f';
+  if (f.shorts) out.shorts = CLOTHS[f.shorts - 1];
+  if ([3, 4, 11, 12].includes(f.shorts)) out.stripe = '#fff1e2';
+  if (f.shirt >= 10) [out.trim, out.accent] = [['#a1f7ed', '#ffe36e'], ['#532650', '#fff1e2'], ['#341942', '#ffd367']][f.shirt - 10];
+  if (f.shorts >= 10) [out.hose, out.pad, out.stripe] = [['#342454', '#a1f7ed', '#a1f7ed'], ['#fff1e2', '#532650', '#532650'], ['#341942', '#ffbf59', '#ffd367']][f.shorts - 10];
+  if (f.hose) out.hose = CLOTHS[f.hose - 1];
+  return out;
 }
 
 /** 换上这张脸 */
@@ -132,7 +167,7 @@ export const withFace = (look: Look, f: Features): Look => ({
   ...look, skin: SKINS[f.skin], hair: HAIRS[f.hair], cut: CUTS[f.cut], height: tall(f.body[0]),
   front: f.front < 0 ? undefined : FRONTS[f.front], back: f.back < 0 ? undefined : BACKS[f.back], streak: STREAKS[f.streak] || undefined,
   shape: Object.fromEntries(BODY.slice(1).map((k, i) => [k, f.body[i + 1] / 10 - 1])),
-  top: TOPS[f.top], bottom: BOTTOMS[f.bottom], lash: f.lash === 1,
+  top: TOPS[f.top], bottom: BOTTOMS[f.bottom], legs: f.legs ? LEGS[f.legs - 1] : undefined, lash: f.lash === 1, ...dyed(f),
   face: { eyes: EYES[f.eyes], brows: BROWS[f.brows], mouth: MOUTHS[f.mouth], extra: EXTRAS[f.extra] },
 });
 
@@ -188,7 +223,7 @@ export function shuffleHair(f: Features, random: () => number = Math.random): Fe
   return fit && !fit.includes(FRONTS[next.front]) ? { ...next, front: FRONTS.indexOf(fit[Math.floor(random() * fit.length)]) } : next;
 }
 /** 随便来一身 */
-export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: SHOWN_BOTTOMS[Math.floor(random() * SHOWN_BOTTOMS.length)] });
+export const shuffleWear = (f: Features, random: () => number = Math.random): Features => ({ ...f, top: Math.floor(random() * TOPS.length), bottom: SHOWN_BOTTOMS[Math.floor(random() * SHOWN_BOTTOMS.length)], legs: Math.floor(random() * (LEGS.length + 1)) });
 /** 随便来一张。怪一点才好玩：普通的眼睛嘴巴少给一些 */
 export function shuffle(random: () => number = Math.random): Features {
   const of = (n: number) => Math.floor(random() * n);

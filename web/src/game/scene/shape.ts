@@ -55,6 +55,9 @@ export interface Body {
   /** 粗网格上每个点挪多少、法线转多少 */
   move: Float32Array[];
   turn: Float32Array[];
+  /** 潮玩人物才有：裙子一圈的点（腰、中间、裙边挨着放），大腿多粗 */
+  hem?: Float64Array;
+  thigh?: number;
 }
 
 /** 只管一处粗细的滑杆：和 weight、muscle 叠在一起时要收着点 */

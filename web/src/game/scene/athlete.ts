@@ -8,9 +8,10 @@ import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
 import { type Block, Hair, HairStore } from './hair.ts';
-import { palette, dyeHair, plum, pop, PLUM } from './pop.ts';
+import { INNER, palette, dyeHair, plum, pop, PLUM, RIM } from './pop.ts';
 import { PopFace } from './popface.ts';
 import { Closet, PopShapes } from './popwear.ts';
+import { type HemData, Skirt } from './skirt.ts';
 import { type Body, Shapes, type Skull, STANDARD } from './shape.ts';
 import { inked, toon, type Toon } from './toon.ts';
 
@@ -37,6 +38,8 @@ export interface Header {
   base?: [number, number, number][];
   blocks?: Block[];
   colours?: string[];
+  /** 裙骨排在骨头的最后，每条链子两根 */
+  skirt?: HemData;
 }
 
 export interface AthleteAsset {
@@ -91,7 +94,8 @@ export async function loadAthlete(url: string, shape?: string): Promise<AthleteA
   const asset = decode(buffer);
   const hair = new HairStore(url.replace(/[^/]*$/, 'hair/'));
   if (!asset.head.pop) return { ...asset, shapes: form ? new Shapes(form) : undefined, hair };
-  return { ...asset, shapes: new PopShapes(asset.head), hair, closet: new Closet(new HairStore(url.replace(/[^/]*$/, 'wear/')), asset.parts.get('wear')!, asset.lite.get('wear'), asset.parts.get('shoulders')) };
+  const piece = (name: string) => (asset.parts.has(name) ? { full: asset.parts.get(name)!, few: asset.lite.get(name) } : undefined);
+  return { ...asset, shapes: new PopShapes(asset.head), hair, closet: new Closet(new HairStore(url.replace(/[^/]*$/, 'wear/')), asset.parts.get('wear')!, asset.lite.get('wear'), piece('shoulders'), piece('arms')) };
 }
 
 /** 解开的文件 → 一块一块的模型 */
@@ -268,6 +272,8 @@ export class Athlete {
   thick = [0, 0, 0, 0, 0, 0];
   /** 戴没戴发带 */
   private band = { value: 0 };
+  /** 裙子；没有裙骨的模型是空的 */
+  private skirt?: Skirt;
   /** 布和头发：六个小弹簧，各追着身上的一个点 */
   private bobs = LOOSE.map(() => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), to: new THREE.Vector3(), lag: new THREE.Vector3(), fresh: true }));
 
@@ -280,7 +286,7 @@ export class Athlete {
     this.look = look;
     this.pop = Boolean(head.pop);
     this.face = this.pop ? new PopFace(look, { ...head.face, span: head.face.span! }) : new Face(look, head.face);
-    const ink = this.pop ? plum : inked;
+    const ink = this.pop ? () => plum(7.2, RIM) : inked;
     const inverse: THREE.Matrix4[] = [];
     const list: THREE.Bone[] = [];
     head.bones.forEach((b, i) => {
@@ -302,7 +308,9 @@ export class Athlete {
     [B.LeftArm, B.LeftForeArm].forEach((b, i) => this.wide[i].copy(this.own[b]));
     const next = { Arm: 'ForeArm', ForeArm: 'Hand', Leg: 'Shin', Shin: 'Foot' } as Record<string, string>;
     const states: Record<string, { angle: number }> = {};
-    head.bones.slice(head.moving).forEach((b, i) => {
+    const hem = head.skirt ? head.bones.length - head.skirt.ends.length * 2 : head.bones.length;
+    if (head.skirt) this.skirt = new Skirt(this, list.slice(hem), head.skirt);
+    head.bones.slice(head.moving, hem).forEach((b, i) => {
       const [name, k] = b.name.split('~');
       const side = name.startsWith('Right') ? 'Right' : 'Left';
       const kind = name.slice(side.length);
@@ -369,7 +377,7 @@ export class Athlete {
       });
       this.cutFor = this.form;
     };
-    for (const [name, common] of this.pop ? [...[...asset.parts].filter(([k]) => k !== 'shoulders'), ['legs', asset.parts.get('wear')!] as const] : asset.parts) {
+    for (const [name, common] of this.pop ? [...[...asset.parts].filter(([k]) => k !== 'shoulders' && k !== 'arms'), ['legs', asset.parts.get('wear')!] as const] : asset.parts) {
       const geometry = this.shaped.get(name) ?? common;
       const material = (this.materials[name] ??= make[name]());
       const mesh = new THREE.SkinnedMesh(geometry, material);
@@ -389,6 +397,13 @@ export class Athlete {
       this.root.add(edge);
       edge.bind(skeleton, new THREE.Matrix4());
       this.meshes[name].push(edge);
+      if (!this.pop) continue;
+      // 里面细的那一层，挂在外圈底下：一起显示、一起藏
+      const thin = new THREE.SkinnedMesh(geometry, plum(3.75, INNER[name] ?? 0.018));
+      thin.frustumCulled = false;
+      edge.add(thin);
+      thin.bind(skeleton, new THREE.Matrix4());
+      this.meshes[name].push(thin);
     }
     this.materials.hair = make.hair();
     this.materials.wrist = make.band();
@@ -396,7 +411,7 @@ export class Athlete {
     const line = ink();
     this.lines.push(line);
     this.loosen(line, 'hair');
-    this.hair = new Hair(this, asset.hair!, this.bones[B.Head], this.materials.hair, line);
+    this.hair = new Hair(this, asset.hair!, this.bones[B.Head], this.materials.hair, line, this.pop ? plum(3.75, INNER.hair) : undefined);
     this.hair.onChange = () => this.show();
     for (const kind in this.materials) this.loosen(this.materials[kind], kind);
     const own = this.materials.skin.uniforms;
@@ -449,10 +464,12 @@ export class Athlete {
       b.lag.multiplyScalar(most / (most + b.lag.length())).applyMatrix3(m3);
     });
     this.hair.sway(dt);
+    this.skirt?.sway(dt);
   }
 
   dress(look: Look) {
     this.look = this.face.look = look;
+    this.skirt?.wear(look.bottom);
     this.reshape(look);
     const set = (name: string, color: string) => this.materials[name].uniforms.color.value.set(color);
     set('skin', look.skin);
@@ -563,8 +580,10 @@ export class Athlete {
     this.skull = body.skull;
     this.thick = body.thick;
     this.rest.forEach((r, i) => r.fromArray(body.rest, i * 3).add(this.own[i]));
+    if (body.hem) this.skirt?.fit(body.hem, body.thigh!);
+    const first = head.bones.length - (this.skirt?.rest.length ?? 0);
     head.bones.forEach((b, i) => {
-      const at = this.rest[i < head.moving ? i : b.parent];
+      const at = i >= first ? this.skirt!.rest[i - first] : this.rest[i < head.moving ? i : b.parent];
       this.skeleton.boneInverses[i].makeTranslation(-at.x, -at.y, -at.z);
     });
     for (const [name, g] of this.shaped) {
@@ -686,7 +705,10 @@ export class Athlete {
       t.bone.quaternion.copy(this.rot[t.at]).multiply(q1.setFromAxisAngle(t.axis, t.state.angle * t.part));
       t.bone.position.copy(this.pos[t.at]);
     }
-    if (!this.moving) this.hair.hang();
+    if (!this.moving) {
+      this.hair.hang();
+      this.skirt?.hang();
+    }
     this.wrinkle();
     this.racket.position.copy(this.gripAt).applyQuaternion(this.rot[B.RightHand]).add(this.pos[B.RightHand]);
   }

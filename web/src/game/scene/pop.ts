@@ -2,6 +2,7 @@
 // 每个点记着用调色板第几格，一个人画下来只有皮肤、头、衣服、头发几次。
 
 import * as THREE from 'three';
+import { legsOf, tight } from '../features.ts';
 import type { Look } from '../rivals.ts';
 import { inked, PATTERN, SUN, type Toon } from './toon.ts';
 
@@ -172,8 +173,20 @@ export function pop(color: string, kind: keyof typeof SHADE, { face, over = fals
   return m as unknown as Toon;
 }
 
-export const plum = (width = 7.2) => {
+/** 沿着视线往后退多少米：贴着身子的线就被身子挡住，只剩真正的边。退到地板底下就看不见了，贴着地的那一截不退 */
+const behind = /* glsl */ `
+  vec4 there = modelMatrix * vec4(transformed, 1.0);
+  vec3 way = normalize(there.xyz - cameraPosition);
+  float far = way.y < -0.01 ? clamp((there.y - 0.012) / -way.y, 0.0, BACK) : BACK;
+  vec4 deep = projectionMatrix * viewMatrix * vec4(there.xyz + way * far, 1.0);
+  gl_Position.z = deep.z / deep.w * gl_Position.w;
+}`;
+/** 黑线分两层：外面一圈粗的（退得多，只剩整个人的轮廓），里面细的（只在两块隔开的地方看得见） */
+export const RIM = 0.25;
+export const INNER: Record<string, number> = { hair: 0.012, head: 0.006 };
+export const plum = (width = 7.2, back = 0) => {
   const m = inked(width);
+  if (back) m.vertexShader = m.vertexShader.replace(/\}\s*$/, behind.replace(/BACK/g, back.toFixed(3)));
   m.uniforms.color.value.set(BLACK);
   // 远了也不细下去：比赛里人只有一百多像素高，黑边要看得见
   m.uniforms.least.value = 0.5;
@@ -185,7 +198,7 @@ export function palette(look: Look): Record<string, string> {
   const dark = '#5c225c';
   const accent = look.accent ?? look.dye ?? '#fc4f90';
   return {
-    shirt: look.shirt, collar: look.trim, shorts: look.shorts, stripe: look.stripe ?? accent, pad: look.pad ?? (look.trim || dark), sock: '#fee3d0', hose: look.hose ?? (look.bottom === 'skirt' ? look.trim || dark : '#fee3d0'),
+    shirt: look.shirt, collar: look.trim, shorts: look.shorts, stripe: look.stripe ?? accent, pad: look.pad ?? (look.trim || dark), sock: '#fee3d0', hose: look.hose ?? (!look.legs && look.bottom === 'skirt' && look.trim ? look.trim : tight(legsOf(look)) ? dark : '#fee3d0'),
     upper: look.shoes, tongue: '#fee7d6', sole: '#fee3d0', tread: look.gum ?? accent, patch: '#fde134', ink: '#54244f', heel: accent,
   };
 }

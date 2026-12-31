@@ -1,6 +1,6 @@
 // 给捏人界面拍发型小图：刘海一条、后发一条，每格一款，顺序照 features.ts。用 styles.mjs 跑，存成 public/game/hair/fronts.webp、backs.webp
 import * as THREE from 'three';
-import { BACKS, BOTTOMS, FRONTS, SHOWN, TOPS } from '../../src/game/features.ts';
+import { BACKS, BOTTOMS, FRONTS, LEGS, SHOWN, TOPS } from '../../src/game/features.ts';
 import { CREW, toy } from '../../src/game/scene/crew.ts';
 import type { Look } from '../../src/game/rivals.ts';
 import { Athlete, B, loadAthlete } from '../../src/game/scene/athlete.ts';
@@ -83,6 +83,7 @@ if (POP) SUN.set(-2.2, 6.5, 7).normalize();
   tops: await strip(TOPS.map((top) => ({ ...wear, top, bottom: 'wide' })), 20, 1.225, 2.05),
   faces: await faces(),
   bottoms: await strip(BOTTOMS.map((bottom) => ({ ...wear, top: 'tee', bottom })), 20, 0.60, 3.9),
+  legs: await strip(LEGS.map((legs) => ({ ...wear, top: 'tee', bottom: 'puff', legs })), 20, 0.50, 3.6),
 } : {
   fronts: await strip(FRONTS.slice(0, SHOWN.front).map((front) => ({ front, back: 'short' })), 24, 1.7, 1.62),
   backs: await strip(BACKS.slice(0, SHOWN.back).map((back) => ({ front: 'none', back })), 142, 1.635, 2.15),

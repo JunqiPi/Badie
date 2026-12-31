@@ -69,7 +69,8 @@ export class Hair {
   private head: THREE.Bone;
   private skin: THREE.Material;
   private line: THREE.Material;
-  private meshes: { own: THREE.Material; mesh: THREE.SkinnedMesh; ink: THREE.SkinnedMesh; full: THREE.BufferGeometry; lite?: THREE.BufferGeometry }[] = [];
+  private thin?: THREE.Material;
+  private meshes: { own: THREE.Material; mesh: THREE.SkinnedMesh; ink: THREE.SkinnedMesh; thin?: THREE.SkinnedMesh; full: THREE.BufferGeometry; lite?: THREE.BufferGeometry }[] = [];
   private pieces: { skeleton: THREE.Skeleton; at: number[][] }[] = [];
   private chains: Chain[] = [];
   /** 潮玩人物的身体另有一套，写在模型文件里 */
@@ -88,12 +89,13 @@ export class Hair {
   /** 这一次要换的到齐了没有 */
   ready: Promise<void> = Promise.resolve();
 
-  constructor(man: Athlete, store: HairStore, head: THREE.Bone, skin: THREE.Material, line: THREE.Material) {
+  constructor(man: Athlete, store: HairStore, head: THREE.Bone, skin: THREE.Material, line: THREE.Material, thin?: THREE.Material) {
     this.man = man;
     this.store = store;
     this.head = head;
     this.skin = skin;
     this.line = line;
+    this.thin = thin;
     this.blocks = man.asset.head.blocks ?? BLOCKS;
     this.caps = new Float64Array(this.blocks.length * CAPSULE);
     this.thick = this.blocks.map((b) => b[8]);
@@ -155,8 +157,15 @@ export class Hair {
           return mesh;
         };
         const own = this.man.materials[name] ?? this.skin;
-        const one = { own, mesh: make(own), ink: make(this.line), full, lite: piece.lite.get(name) };
+        const one: (typeof this.meshes)[number] = { own, mesh: make(own), ink: make(this.line), full, lite: piece.lite.get(name) };
         one.mesh.castShadow = true;
+        // 潮玩人物：发束之间再有一层细线，挂在外圈底下
+        if (this.thin) {
+          one.thin = new THREE.SkinnedMesh(full, this.thin);
+          one.thin.frustumCulled = false;
+          one.ink.add(one.thin);
+          one.thin.bind(skeleton, new THREE.Matrix4());
+        }
         this.meshes.push(one);
       }
     }
@@ -172,7 +181,7 @@ export class Hair {
     const { skull, rest, own, shaped } = this.man;
     const onto = (out: THREE.Vector3, at: ArrayLike<number>) => out.set(at[0] * skull.scale + skull.x, at[1] * skull.scale + skull.y, at[2] * skull.scale + skull.z);
     m0.makeScale(skull.scale, skull.scale, skull.scale).setPosition(skull.x, skull.y, skull.z);
-    for (const { mesh, ink } of this.meshes) for (const m of [mesh, ink]) m.bindMatrix.copy(m0);
+    for (const { mesh, ink, thin } of this.meshes) for (const m of [mesh, ink, thin]) m?.bindMatrix.copy(m0);
     for (const { skeleton, at } of this.pieces) skeleton.boneInverses.forEach((m, i) => (i ? onto(v0, at[i]) : v0.copy(rest[B.Head]), m.makeTranslation(-v0.x, -v0.y, -v0.z)));
     for (const { strand: s, link, spots } of this.chains) {
       spots.forEach((p, i) => {
@@ -221,7 +230,10 @@ export class Hair {
 
   set lite(on: boolean) {
     this.saving = on;
-    for (const m of this.meshes) m.mesh.geometry = m.ink.geometry = (on && m.lite) || m.full;
+    for (const m of this.meshes) {
+      m.mesh.geometry = m.ink.geometry = (on && m.lite) || m.full;
+      if (m.thin) m.thin.geometry = m.ink.geometry;
+    }
   }
 
   /** 站着不动会垂成什么样，直接摆好：拍照、出小图用。不碰正在晃的那一份，拍完调 place() 摆回来 */

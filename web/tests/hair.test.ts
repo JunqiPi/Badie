@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { BACKS, banded, BODY, BOTTOMS, SHOWN_BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
+import { BACKS, banded, BODY, BOTTOMS, cutOf, LEGS, legsOf, SHOWN_BOTTOMS, CUTS, DYES, FACE, FRONTS, hairOf, hairs, pack, SHOWN, shuffleHair, shuffleWear, STREAKS, TOPS, unpack, withBand, withFace, withHair } from '../src/game/features.ts';
 import { RIVALS } from '../src/game/rivals.ts';
 import type { Outfit } from '../src/game/kit.ts';
 import { lookOf, OPPONENTS, ROSTER } from '../src/game/roster.ts';
@@ -251,7 +251,7 @@ test('换了地方从静止的样子重新来，卡了一下不会乱飞', () =>
 
 test('潮玩画风：每款发型、上衣、下装都有文件，小图一款一格', () => {
   const pop = new URL('../public/game/pop/', import.meta.url);
-  const files = [...FRONTS.slice(1).map((n) => `hair/front-${n}`), ...BACKS.slice(1).map((n) => `hair/back-${n}`), ...TOPS.map((n) => `wear/top-${n}`), ...BOTTOMS.map((n) => `wear/bottom-${n}`)];
+  const files = [...FRONTS.slice(1).map((n) => `hair/front-${n}`), ...BACKS.slice(1).map((n) => `hair/back-${n}`), ...TOPS.map((n) => `wear/top-${n}`), ...new Set(BOTTOMS.map((n) => `wear/bottom-${cutOf(n)}`)), ...LEGS.map((n) => `wear/legs-${n}`)];
   const shoes = decode(new Uint8Array(gunzipSync(readFileSync(new URL('athlete.bin', pop)))).buffer);
   for (const name of files) {
     const file = new URL(`${name}.bin`, pop);
@@ -263,7 +263,7 @@ test('潮玩画风：每款发型、上衣、下装都有文件，小图一款�
     assert.deepEqual(asset.head.bones.map((b) => b.name), shoes.head.bones.map((b) => b.name), name);
     assert.ok(asset.parts.get('wear')!.attributes.position.count < 25_000, name);
   }
-  for (const [sheet, n] of [['fronts', FRONTS.length], ['backs', BACKS.length], ['tops', TOPS.length], ['bottoms', BOTTOMS.length]] as const) {
+  for (const [sheet, n] of [['fronts', FRONTS.length], ['backs', BACKS.length], ['tops', TOPS.length], ['bottoms', BOTTOMS.length], ['legs', LEGS.length]] as const) {
     const b = readFileSync(new URL(`icons/${sheet}.webp`, pop));
     assert.equal(b.readUIntLE(24, 3) + 1, (b.readUIntLE(27, 3) + 1) * n, `${sheet} 少拍了：跑 scripts/game/styles.mjs pop`);
   }
@@ -273,6 +273,15 @@ test('运动短裤只展示一种，随机穿搭不再选旧款，旧存档仍�
   assert.deepEqual(SHOWN_BOTTOMS.map(i => BOTTOMS[i]).filter(id => id.startsWith('puff')), ['puff']);
   for (const bottom of [4, 5, 6]) assert.equal(unpack(pack({ ...FACE, bottom })).bottom, bottom);
   for (let i = 0; i < 100; i++) assert.ok(SHOWN_BOTTOMS.includes(shuffleWear(FACE, () => i / 100).bottom));
+});
+
+test('腿部单独一栏：存得下，长裤里看不见，不挑就照下装配', () => {
+  const f = { ...FACE, bottom: BOTTOMS.indexOf('belted'), legs: 1 + LEGS.indexOf('tights'), hose: 9 };
+  assert.deepEqual(unpack(pack(f)), f);
+  assert.equal(pack(f).split('.').length, 35);
+  assert.equal(legsOf({ bottom: 'belted', legs: 'tights' }), 'tights');
+  assert.equal(legsOf({ bottom: 'pants', legs: 'tights' }), undefined);
+  assert.deepEqual(['bubble', 'skirt', 'puff', 'swing'].map((bottom) => legsOf({ bottom })), ['pads', 'tights', 'slouch', 'warmers']);
 });
 
 test('上衣、下装、睫毛存得下，老版本存的读得回来', () => {

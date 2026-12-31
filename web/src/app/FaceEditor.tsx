@@ -2,7 +2,7 @@
 // 以后从更衣室进来改。改的是三维里那个人，马上看得到
 
 import { useEffect, useRef, useState } from 'react';
-import { BACK_NAMES, BACKS, BOTTOM_NAMES, BOTTOMS, SHOWN_BOTTOMS, SHOWN, shuffleWear, TOP_NAMES, TOPS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
+import { BACK_NAMES, BACKS, BOTTOM_NAMES, BOTTOMS, cutOf, LEG_NAMES, LEGS, legsOf, SHOWN_BOTTOMS, SHOWN, shuffleWear, TOP_NAMES, TOPS, banded, BODY, BODY_GROUPS, BODY_MAX, type BodyPart, BUILDS, CHOICES, DYES, type Features, FRONT_NAMES, FRONTS, HAIRS, hairs, type Pick, shuffle, shuffleBody, shuffleHair, SKINS, tall, withBand, withBuild, withHair } from '../game/features';
 import { POP } from '../game/style';
 import { HudButton } from './GameHud';
 import { t } from './i18n';
@@ -142,20 +142,22 @@ function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (
   );
 }
 
-/** 衣服这一页：上衣一件、下装一件，随便搭 */
+/** 衣服这一页：上衣一件、下装一件、腿上一件，随便搭 */
 function WearPage({ face, onChange, onView }: { face: Features; onChange: (f: Features) => void; onView: (part: View) => void }) {
+  const worn = legsOf({ bottom: BOTTOMS[face.bottom], legs: LEGS[face.legs - 1] });
   return (
     <div className="-mx-1 grid min-h-0 content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1 lg:gap-4">
       <Styles name={t('Tops')} sheet="tops" names={TOPS.map((k) => t(TOP_NAMES[k]))} value={face.top} onChange={(top) => { onChange({ ...face, top }); onView('shirt'); }} />
       <Styles name={t('Bottoms')} sheet="bottoms" names={BOTTOMS.map((k) => t(BOTTOM_NAMES[k]))} value={face.bottom} onChange={(bottom) => { onChange({ ...face, bottom }); onView('legs'); }} />
+      {worn && <Styles name={t('Legs')} sheet="legs" names={LEGS.map((k) => t(LEG_NAMES[k]))} value={LEGS.indexOf(worn as (typeof LEGS)[number])} onChange={(i) => { onChange({ ...face, legs: i + 1 }); onView('legs'); }} />}
     </div>
   );
 }
 
 /** 一格一款的小图（scripts/game/styles.mjs 拍的，一条横着排）。手机上横着滑，电脑上铺开 */
-function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs' | 'tops' | 'bottoms'; names: string[]; value: number; onChange: (i: number) => void }) {
+function Styles({ name, sheet, names, value, onChange }: { name: string; sheet: 'fronts' | 'backs' | 'tops' | 'bottoms' | 'legs'; names: string[]; value: number; onChange: (i: number) => void }) {
   const picked = useRef<HTMLButtonElement>(null);
-  const selected = sheet === 'bottoms' && !SHOWN_BOTTOMS.includes(value) ? BOTTOMS.indexOf('puff') : value;
+  const selected = sheet === 'bottoms' && !SHOWN_BOTTOMS.includes(value) ? BOTTOMS.indexOf(cutOf(BOTTOMS[value]) as (typeof BOTTOMS)[number]) : value;
   // 打开这一页时，选中的那格要看得见
   useEffect(() => { picked.current?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []);
   return (

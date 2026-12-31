@@ -42,7 +42,11 @@ export interface Strand {
   last: Float64Array;
   clock: number;
   fresh: boolean;
+  /** 挨着的那条链（裙子的一圈）：不会离得比静止时远太多。那一条要先走 */
+  by?: Strand;
 }
+/** 最多拉开到静止时的几倍 */
+const GIVE = 1.2;
 
 export function strand(shape: ChainShape): Strand {
   const n = shape.at.length / 3;
@@ -173,6 +177,16 @@ export function swing(s: Strand, frame: ArrayLike<number>, caps: Float64Array, c
       q[0] = p[a] + STEP * vx; q[1] = p[a + 1] + STEP * vy; q[2] = p[a + 2] + STEP * vz;
       fit(p, b, long, rx, ry, rz);
       if (i > 1) unkink(p, b, long, rx, ry, rz, px, py, pz, was);
+      if (s.by && i < s.by.n) {
+        const o = s.by.p, near = s.by.shape.at;
+        const dx = q[0] + ox - o[a], dy = q[1] + oy - o[a + 1], dz = q[2] + oz - o[a + 2];
+        const most = Math.hypot(x - near[a], y - near[a + 1], z - near[a + 2]) * size * GIVE, far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (far > most) {
+          const f = 1 - most / far;
+          q[0] -= dx * f; q[1] -= dy * f; q[2] -= dz * f;
+          fit(p, b, long, rx, ry, rz);
+        }
+      }
       px = rx; py = ry; pz = rz; was = long;
       vx = (q[0] - p[a]) / STEP; vy = (q[1] - p[a + 1]) / STEP; vz = (q[2] - p[a + 2]) / STEP;
       for (let round = 0; round < 2; round++) {

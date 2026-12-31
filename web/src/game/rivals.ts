@@ -77,6 +77,8 @@ export interface Look {
   bottom?: string;
   /** 袜子（紧身裤）、裤子侧面那一条、护膝的颜色；不写就照别的颜色配 */
   hose?: string;
+  /** 腿上穿什么（features.ts 的 LEGS）；不写就照下装配 */
+  legs?: string;
   stripe?: string;
   pad?: string;
   lash?: boolean;

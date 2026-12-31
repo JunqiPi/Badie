@@ -78,7 +78,7 @@ const LONG = new Set(['bob', 'lob', 'long', 'wave', 'half', 'low', 'pony', 'side
 export function toy(look: Look, worn: { shirt?: boolean; shoes?: boolean } = {}): Look {
   const me = CREW[look.who ?? ''];
   const colours = (k: Look): Partial<Look> => ({ ...(worn.shirt ? { shirt: k.shirt, trim: lift(k.trim, PLUM), shorts: lift(k.shorts, INKY), print: k.print, dye: k.dye, hose: undefined, stripe: undefined, pad: undefined } : {}), ...(worn.shoes ? { shoes: lift(k.shoes, INKY), accent: k.accent, gum: k.gum } : {}) });
-  if (me) return { ...look, print: undefined, dye: undefined, gum: undefined, hose: undefined, stripe: undefined, pad: undefined, cut: 'short', ...me, ...colours(look) };
+  if (me) return { ...look, legs: undefined, print: undefined, dye: undefined, gum: undefined, hose: undefined, stripe: undefined, pad: undefined, cut: 'short', ...me, ...colours(look) };
   // 还没捏过的新玩家
   if (!look.face && !look.who) return { ...CAST.girl, number: look.number, ...colours(look) };
   const lash = look.lash ?? LONG.has(look.back ?? '');

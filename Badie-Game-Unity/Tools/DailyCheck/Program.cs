@@ -42,8 +42,8 @@ static class Program
 
     static void Wardrobe()
     {
-        var sql = File.ReadAllText(Path.Combine(Here(), "../../../supabase/migrations/20270118000000_game_wardrobe.sql"));
-        foreach (var (type, n) in new[] { ("top", FeaturesRules.Tops.Length), ("bottom", FeaturesRules.Bottoms.Length), ("dye", FeaturesRules.Cloths.Length + 1) })
+        var sql = string.Concat(Array.ConvertAll(new[] { "20270118000000_game_wardrobe", "20270122000000_game_legwear" }, n => File.ReadAllText(Path.Combine(Here(), $"../../../supabase/migrations/{n}.sql"))));
+        foreach (var (type, n) in new[] { ("top", FeaturesRules.Tops.Length), ("bottom", FeaturesRules.Bottoms.Length), ("legs", FeaturesRules.Legs.Length), ("dye", FeaturesRules.Cloths.Length + 1) })
         {
             var free = 0;
             for (var i = 0; i < n; i++)
@@ -61,6 +61,12 @@ static class Program
         var locked = FeaturesRules.Unpack(FeaturesRules.Allowed(code, k => k == "dye:blue"));
         Is((locked.Top, locked.Bottom, locked.Lash, locked.Shirt, locked.Shorts) == (1,1,1,9,9), "共用染料，保留睫毛");
         Is(FeaturesRules.Allowed(code, _ => true) == code, "买过的款式不变");
+        (f.Legs, f.Hose) = (6, 9);
+        code = FeaturesRules.Pack(f);
+        Is(FeaturesRules.Allowed(code, _ => true) == code && FeaturesRules.Unpack(code).Legs == 6, "腿部存得下，买过的不变");
+        locked = FeaturesRules.Unpack(FeaturesRules.Allowed(code, k => k == "dye:blue"));
+        Is((locked.Legs, locked.Hose) == (0, 9), "没买的腿部换回下装配的那款");
+        (f.Legs, f.Hose) = (0, 0);
         var r = new Seeded(27);
         for (int i = 0; i < 100; i++)
         {
