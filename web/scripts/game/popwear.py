@@ -70,13 +70,15 @@ wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
 FOLDS = [fold(.560, 10, .013, .022, .09), fold(.460, -20, .012, .020, -.08), fold(.600, 120, .012, .022, -.08), fold(.480, 170, .012, .022, .09), fold(.390, 60, .010, .017, .05), fold(.780, 170, .010, .024, .05)]
 pants = (lambda g: lambda P: g(P) + sum(f(P) for f in FOLDS))(pants); pants = keep(pants, *OWN(.0022), k=.004)
 cuff = keep(join(sweep([[*shaft(.345), .064], [*shaft(.262), .064]], 8), ring(shaft(.274), KN - AN, .056, .017), k=.010), half(shaft(.250), KN - AN), k=.010)
+fork = lambda y0, y1, w: lambda P: np.interp(P[:, 1], [y1, y0], [w, 0]) - P[:, 0] - (P[:, 1] > y0) * .05   # 两条裤腿中间分开：从裆往下越来越宽的一道口子，正面看才是裤子，不是裙子
 # 宽短裤：到膝盖上面，裤脚敞着
-wide = join(leg_([(.930, .004, -.010, .100), (.820, .020, .000, .108), (.730, .032, .006, .120), (.640, .042, .010, .132), (.560, .046, .010, .138)]), belt, k=.045)
-wide = keep(wide, half(shaft(.640) + V(.04, 0, 0), KN * 0 + HIP - KN + V(.0, 0, 0)), *OWN(.0022), k=.007); hollow = keep(leg_([(.760, .034, .006, .066), (.690, .040, .008, .100), (.560, .046, .010, .116)]), k=.004); wide = cut(wide, keep(hollow, *OWN(.012), k=.004), .005)
-# 气球短裤：两个胖裤腿，膝盖上面收口
-puff = join(leg_([(.930, .004, -.012, .104), (.880, .016, -.006, .122), (.835, .021, .002, .123), (.764, .029, .006, .128), (.715, .024, .006, .115), (.665, .010, .003, .082)]), belt, k=.045)
-puff = (lambda g: lambda P: g(P) + sum(f(P) for f in (fold(.700, 20, .013, .020, .08), fold(.760, -40, .011, .022, -.08), fold(.700, 150, .013, .020, -.08), fold(.780, 200, .010, .022, .08), fold(.690, 90, .012, .018, .05))))(puff); puff = keep(puff, half(shaft(.632), HIP - KN), *OWN(.0022), k=.005)
-puffcuff = keep(join(ring(shaft(.628), KN - HIP, .066, .0165), cone(shaft(.660), shaft(.612), .072, .072), k=.006), half(shaft(.606), HIP - KN), k=.006)
+wide = join(leg_([(.930, .004, -.010, .100), (.820, .016, .000, .102), (.730, .024, .006, .108), (.640, .032, .010, .114), (.560, .036, .010, .118)]), belt, k=.045)
+wide = keep(wide, half(shaft(.640) + V(.04, 0, 0), KN * 0 + HIP - KN + V(.0, 0, 0)), *OWN(.0022), fork(.835, .625, .026), k=.006); hollow = keep(leg_([(.760, .026, .006, .060), (.690, .030, .008, .088), (.560, .036, .010, .102)]), *OWN(.014), k=.004); wide = cut(wide, hollow, .005)
+# 运动短裤：直筒，到大腿中间，外侧提起来一点再开一道小衩，裤脚敞着
+SHEM = shaft(.700) + V(.02, 0, 0); SUP = nz(V(-.20, 1, .05))
+sport = join(leg_([(.930, .002, -.010, .098), (.860, .010, -.004, .097), (.790, .017, .001, .094), (.720, .023, .006, .093), (.640, .029, .012, .094)]), belt, k=.045)
+sport_in = keep(leg_([(.790, .020, .003, .040), (.750, .022, .005, .064), (.700, .025, .008, .077), (.600, .030, .013, .080)]), *OWN(.020), k=.004)
+sport = keep(sport, half(SHEM, SUP), *OWN(.0022), fork(.868, .690, .034), k=.005); sport = cut(sport, sport_in, .004); sport = cut(sport, cone(SHEM + V(.108, -.020, .004), SHEM + V(.108, .046, .004), .017, .004), .004)
 # 直筒长裤：到脚踝
 slacks = join(leg_([(.930, .004, -.012, .100), (.820, .012, -.004, .106), (.700, .016, .002, .106), (.585, .016, .004, .102), (.440, .012, .002, .098), (.300, .006, .000, .096), (.150, .000, .000, .098)]), belt, k=.045); slacks = keep(slacks, half(shaft(.185), KN - AN), *OWN(.0022), k=.006); slacks = cut(slacks, keep(leg_([(.420, .010, .002, .030), (.300, .006, .000, .076), (.120, .000, .000, .086)]), *OWN(.012), k=.004), .005)
 tube = keep(lambda P: leg_l(P) - .0065, half(shaft(.470), AN - KN), half(shaft(.20), KN - AN), k=.004); tube = join(tube, ring(shaft(.462), KN - AN, .0475, .0105), k=.006)
@@ -120,7 +122,7 @@ PIECES = {
     'hooded': (hood_, (-.40, 1.02, -.21), (.40, 1.43, .13), .0062, 9000), 'hood': (hood, (-.17, 1.24, -.24), (.17, 1.49, .09), .0060, 3400), 'cords': (cords, (-.06, 1.20, -.02), (.06, 1.37, .11), .0032, 1000),
     'bubble': (bubble, (-.30, .73, -.32), (.30, 1.22, .23), .0070, 11000), 'pad': (pad, (-.22, .42, -.15), (.22, .76, .12), .0070, 3600), 'sock': (sock, (-.29, .16, -.23), (.29, .45, .07), .0056, 6400),
     'pants': (pants, *LEFT(.20, 1.18), .0072, 6500), 'cuff': (cuff, (.02, .20, -.21), (.27, .43, .06), .0054, 1500),
-    'puff': (puff, *LEFT(.59, 1.18), .0068, 6200), 'puffcuff': (puffcuff, (.0, .57, -.13), (.24, .68, .12), .0050, 1300), 'slacks': (slacks, *LEFT(.15, 1.18), .0072, 5600),
+    'sport': (sport, *LEFT(.60, 1.18), .0058, 6200), 'slacks': (slacks, *LEFT(.15, 1.18), .0072, 5600),
     'wide': (wide, *LEFT(.52, 1.18), .0066, 6000), 'tube': (tube, (.03, .17, -.20), (.24, .51, .08), .0042, 3000), 'guard': (guard, (.0, .42, -.12), (.22, .76, .11), .0062, 1700),
     'skirt': (skirt, (-.32, .80, -.34), (.32, 1.21, .24), .0062, 11000), 'tights': (tights, *LEFT(.14, 1.08), .0064, 4000),
     'legs': (leg_l, (-.02, .20, -.20), (.24, 1.01, .10), .0060, 2600),
@@ -139,7 +141,7 @@ def soft(x, xs, ys):
     g_ = np.linspace(xs[0], xs[-1], 400); v_ = np.interp(g_, xs, ys); k = np.hanning(91); v_ = np.convolve(np.pad(v_, 45, 'edge'), k / k.sum(), 'valid'); return np.interp(x, g_, v_)
 SKIN = list(body_all)
 def make(name):
-    t0 = time.time(); need = dict(zip(('top-tee', 'top-zip', 'top-tank', 'top-hood', 'top-jersey', 'bottom-bubble', 'bottom-pants', 'bottom-wide', 'bottom-skirt', 'top-vest', 'top-jacket', 'bottom-widepad', 'bottom-puff', 'bottom-puffpad', 'bottom-pufftall', 'bottom-slacks'), (['tee', 'collar'], ['zip', 'collar2', 'zipper'], ['tank', 'tanktrim'], ['hooded', 'hood', 'cords'], ['jersey', 'jerseytrim'], ['bubble', 'pad', 'sock', 'legs'], ['pants', 'cuff'], ['wide', 'tube', 'legs'], ['skirt', 'tights'], ['vest', 'vesttrim', 'collar2', 'zipper'], ['jacket', 'collar2', 'zipper', 'wrist'], ['wide', 'tube', 'pad', 'legs'], ['puff', 'puffcuff', 'sock', 'legs'], ['puff', 'puffcuff', 'pad', 'sock', 'legs'], ['puff', 'puffcuff', 'tube', 'legs'], ['slacks', 'tube'])))[name]
+    t0 = time.time(); need = dict(zip(('top-tee', 'top-zip', 'top-tank', 'top-hood', 'top-jersey', 'bottom-bubble', 'bottom-pants', 'bottom-wide', 'bottom-skirt', 'top-vest', 'top-jacket', 'bottom-widepad', 'bottom-puff', 'bottom-puffpad', 'bottom-pufftall', 'bottom-slacks'), (['tee', 'collar'], ['zip', 'collar2', 'zipper'], ['tank', 'tanktrim'], ['hooded', 'hood', 'cords'], ['jersey', 'jerseytrim'], ['bubble', 'pad', 'sock', 'legs'], ['pants', 'cuff'], ['wide', 'tube', 'legs'], ['skirt', 'tights'], ['vest', 'vesttrim', 'collar2', 'zipper'], ['jacket', 'collar2', 'zipper', 'wrist'], ['wide', 'tube', 'pad', 'legs'], ['sport', 'sock', 'legs'], ['sport', 'pad', 'sock', 'legs'], ['sport', 'tube', 'legs'], ['slacks', 'tube'])))[name]
     # 只被自己这一件挡光，别的款式不算
     body_all[:] = SKIN + [(lambda f, one: (lambda P: f(ab(P))) if one else f)(PIECES[k][0], PIECES[k][1][0] > -.1) for k in need if k != 'legs']
     M = shapes(need, name, PIECES); wear = Wear(); got = lambda k, w: (*M[k], w(M[k][0])); twin = lambda k, w: mirror(M[k], w(M[k][0])); parts = {}; near = lambda P: np.min([PIECES[k][0](ab(P) if PIECES[k][1][0] > -.1 else P) for k in need if k != 'legs'], 0)
@@ -193,30 +195,20 @@ def make(name):
         wear.add('pad', got('pad', w_leg), .8); wear.add('sock', got('sock', w_sock)); legs(lambda X: (bubble(X) < -.012) | (pad(X) < -.004) | (sock(X) < -.014), .385)
     if name in ('bottom-pants', 'bottom-wide', 'bottom-widepad', 'bottom-puff', 'bottom-puffpad', 'bottom-pufftall', 'bottom-slacks'):
         k = need[0]; f = PIECES[k][0]; X, N, T = M[k]; W = w_pants(X); c = np.array([shaft(y) for y in np.linspace(1.12, .25, 60)]); cx = np.interp(-X[:, 1], -c[:, 1], c[:, 0]) * np.interp(X[:, 1], [.86, 1.05], [1, .2]); cz = np.interp(-X[:, 1], -c[:, 1], c[:, 2])
-        a = np.arctan2(X[:, 2] - cz, X[:, 0] - cx + .02); a0 = np.radians(soft(X[:, 1], [.30, .38, .47, .58, .72, 1.08], [58, 58, 40, 24, 30, 56]) if k in ('pants', 'slacks') else soft(X[:, 1], [.60, .66, .74, .84, 1.08], [62, 44, 26, 30, 56]) if k == 'puff' else soft(X[:, 1], [.5, .7, 1.08], [16, 22, 46])); r = np.hypot(X[:, 0] - cx + .02, X[:, 2] - cz); side_, on = split(X, N, T, W, (.032 if k == 'puff' else .0235) - np.abs(wrap(a - a0)) * np.maximum(r, .05))
-        inner = (lambda X, N: (hollow(X) < .003) & (X[:, 1] < .755)) if k == 'wide' else None
+        a = np.arctan2(X[:, 2] - cz, X[:, 0] - cx + .02); a0 = np.radians(soft(X[:, 1], [.30, .38, .47, .58, .72, 1.08], [58, 58, 40, 24, 30, 56]) if k in ('pants', 'slacks') else soft(X[:, 1], [.5, .7, 1.08], [16, 22, 46])); r = np.hypot(X[:, 0] - cx + .02, X[:, 2] - cz); side_, on = split(X, N, T, W, .0235 - np.abs(wrap(a - a0)) * np.maximum(r, .05))
+        inner = (lambda X, N: (hollow(X) < .003) & (X[:, 1] < .755)) if k == 'wide' else (lambda X, N: (sport_in(X) < .003) & (X[:, 1] < .82)) if k == 'sport' else None
         full = lambda m: mirror(m[:3], m[3])
         dark = (lambda X, N: inner(ab(X), N).astype(float)) if inner else None
         # 裤袋采用裤腿表面裁片，沿用每个顶点的权重，抬腿时袋口不会悬空。
         panel = full(side_)
-        if name == 'bottom-puff':
-            U = panel[0]
-            x, y, z = U.T
-            field = np.maximum.reduce([abs(x - .114) - .048, abs(y - .807 - .12 * (x - .114)) - .046, .062 - z])
-            pocket, panel = split(*panel, field)
-            U = pocket[0]
-            pouch, flap = split(*pocket, U[:, 1] - .818 - .12 * (U[:, 0] - .114))
-            wear.add('pad', pouch)
-            wear.add('stripe', flap)
         wear.add('shorts', panel, inside=dark)
         wear.add('stripe', full(on), inside=dark)
         both_leg = both(f); w2 = lambda X: (lambda a_, b_: np.where((X[:, 0] > 0)[:, None], a_, b_))(w_pants(ab(X)), mirror((X * 0, X * 0, np.zeros((0, 3), int)), w_pants(ab(X)))[3][len(X):])
         def on_leg(y, turn, x): q = cast(f, shaft(y) + V(.02, 0, 0), (np.sin(np.radians(turn)), 0, np.cos(np.radians(turn))), .26); return q * V(x, 1, 1)
-        lines = [[(.560, 30), (.590, 8), (.640, -14), (.690, -22)], [(.455, -34), (.480, -12), (.520, 6), (.545, 26)], [(.400, 78), (.440, 100), (.500, 116)], [(.600, 150), (.640, 168), (.690, 176)], [(.420, 196), (.460, 178), (.520, 160)]] if k == 'pants' else [[(.690, 26), (.715, 8), (.755, -8)], [(.680, -36), (.700, -20), (.730, -8)], [(.690, 150), (.720, 166), (.770, 176)], [(.700, 90), (.730, 100), (.780, 104)]] if k == 'puff' else [[(.560, 20), (.590, 4), (.620, -10)], [(.560, 170), (.590, 184), (.620, 196)], [(.860, 24), (.700, 4), (.400, 2), (.220, 2)]] if k == 'slacks' else [[(.690, -30), (.730, -22), (.790, -20)], [(.700, 40), (.750, 34), (.800, 34)], [(.690, 150), (.740, 158), (.800, 164)]]
+        lines = [[(.560, 30), (.590, 8), (.640, -14), (.690, -22)], [(.455, -34), (.480, -12), (.520, 6), (.545, 26)], [(.400, 78), (.440, 100), (.500, 116)], [(.600, 150), (.640, 168), (.690, 176)], [(.420, 196), (.460, 178), (.520, 160)]] if k == 'pants' else [[(.745, 34), (.775, 14), (.815, -4)], [(.750, 172), (.785, 182), (.820, 186)]] if k == 'sport' else [[(.560, 20), (.590, 4), (.620, -10)], [(.560, 170), (.590, 184), (.620, 196)], [(.860, 24), (.700, 4), (.400, 2), (.220, 2)]] if k == 'slacks' else [[(.690, -30), (.730, -22), (.790, -20)], [(.700, 40), (.750, 34), (.800, 34)], [(.690, 150), (.740, 158), (.800, 164)]]
         wear.draw(both_leg, [[on_leg(y, t, x) for y, t in q] for q in lines for x in (1, -1)], w2, .0036)
         if k == 'pants': wear.add('shorts', twin('cuff', w_shin), .8)
         else:
-            if k == 'puff': wear.add('stripe', twin('puffcuff', w_leg), .8)
             if 'tube' in need: X, N, T = M['tube']; wear.add('hose', mirror((X, N, T), w_sock(X)))
             if 'sock' in need: wear.add('hose', got('sock', w_sock))
             if 'pad' in need: wear.add('pad', got('pad', w_leg), .8)

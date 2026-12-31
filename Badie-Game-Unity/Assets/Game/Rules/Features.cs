@@ -252,7 +252,7 @@ namespace Badie.Rules
             return Pack(f);
         }
         public static readonly string[] TopNames = { "Crop top", "Zip top", "Vest", "Hoodie", "Jersey", "Sleeveless zip top", "Track jacket" };
-        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Puffy shorts", "Puffy shorts, knee pads", "Puffy shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
+        public static readonly string[] BottomNames = { "Bubble shorts", "Balloon trousers", "Wide shorts", "Pleated skirt", "Sport shorts", "Sport shorts, knee pads", "Sport shorts, long socks", "Wide shorts, knee pads", "Straight trousers" };
         public static readonly string[] Extras = { "none", "glasses", "shades", "moustache", "beard", "freckles", "plaster", "blush" };
 
         /// <summary>脸上第几项有几个可以挑</summary>
@@ -451,6 +451,18 @@ namespace Badie.Rules
             l.Top = Of(random, 2);
             l.Bottom = Of(random, 2) == 0 ? 1 : 3;
             return l;
+        }
+
+        static readonly int[] CalmEyes = { 0, 0, 3, 4, 6 }, CalmMouths = { 0, 0, 1, 5 }, CalmExtras = { 0, 0, 0, 5, 7 };
+        /// <summary>替人配的第一张脸：头发、肤色随便来，五官只挑耐看的（豆豆眼、胡子、墨镜留给自己去捏）</summary>
+        public static Features First(Func<double> random)
+        {
+            var f = Shuffle(random);
+            f.Eyes = CalmEyes[Of(random, CalmEyes.Length)];
+            f.Brows = Of(random, 2);
+            f.Mouth = CalmMouths[Of(random, CalmMouths.Length)];
+            f.Extra = CalmExtras[Of(random, CalmExtras.Length)];
+            return f;
         }
 
         /// <summary>随便来一张。怪一点才好玩：普通的眼睛嘴巴少给一些</summary>

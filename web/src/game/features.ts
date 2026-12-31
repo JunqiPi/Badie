@@ -61,9 +61,9 @@ export const MOUTHS = ['plain', 'grin', 'teeth', 'tongue', 'pout', 'cat', 'wobbl
 export const TOPS = ['tee', 'zip', 'tank', 'hood', 'jersey', 'vest', 'jacket'] as const;
 export const BOTTOMS = ['bubble', 'pants', 'wide', 'skirt', 'puff', 'puffpad', 'pufftall', 'widepad', 'slacks'] as const;
 export const TOP_NAMES: Record<(typeof TOPS)[number], string> = { tee: 'Crop top', zip: 'Zip top', tank: 'Vest', hood: 'Hoodie', jersey: 'Jersey', vest: 'Sleeveless zip top', jacket: 'Track jacket' };
-// 存档和图集沿用旧编号，选择器与随机穿搭只提供一款蓬蓬短裤。
+// 存档和图集沿用旧编号，选择器与随机穿搭只提供一款运动短裤（编号还叫 puff）。
 export const SHOWN_BOTTOMS = BOTTOMS.map((_, i) => i).filter(i => BOTTOMS[i] !== 'puffpad' && BOTTOMS[i] !== 'pufftall');
-export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Puffy shorts', puffpad: 'Puffy shorts, knee pads', pufftall: 'Puffy shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers' };
+export const BOTTOM_NAMES: Record<(typeof BOTTOMS)[number], string> = { bubble: 'Bubble shorts', pants: 'Balloon trousers', wide: 'Wide shorts', skirt: 'Pleated skirt', puff: 'Sport shorts', puffpad: 'Sport shorts, knee pads', pufftall: 'Sport shorts, long socks', widepad: 'Wide shorts, knee pads', slacks: 'Straight trousers' };
 
 export const EXTRAS = ['none', 'glasses', 'shades', 'moustache', 'beard', 'freckles', 'plaster', 'blush'] as const;
 

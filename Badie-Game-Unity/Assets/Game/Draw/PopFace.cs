@@ -428,7 +428,7 @@ namespace Badie.Draw
                 Wide();
                 c.FillStyle = Tooth;
                 c.Fill();
-                Line("rgba(150,90,130,.5)", 3, -42, 3, 0, 9, 42, 3);
+                Line("#c9a7b8", 3, -42, 3, 0, 9, 42, 3);
                 c.StrokeStyle = PlumColor;
                 c.LineWidth = 5.5;
                 Wide();

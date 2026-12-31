@@ -269,7 +269,7 @@ test('潮玩画风：每款发型、上衣、下装都有文件，小图一款�
   }
 });
 
-test('蓬蓬短裤只展示一种，随机穿搭不再选旧款，旧存档仍按原编号读取', () => {
+test('运动短裤只展示一种，随机穿搭不再选旧款，旧存档仍按原编号读取', () => {
   assert.deepEqual(SHOWN_BOTTOMS.map(i => BOTTOMS[i]).filter(id => id.startsWith('puff')), ['puff']);
   for (const bottom of [4, 5, 6]) assert.equal(unpack(pack({ ...FACE, bottom })).bottom, bottom);
   for (let i = 0; i < 100; i++) assert.ok(SHOWN_BOTTOMS.includes(shuffleWear(FACE, () => i / 100).bottom));

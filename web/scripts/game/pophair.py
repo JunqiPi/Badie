@@ -13,7 +13,7 @@ import hashlib
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import map_coordinates, spline_filter
 from pop import *
-from popforms import Blade, Mass, sculpt, sculpted
+from popforms import Blade, Mass, Stain, sculpt, sculpted
 
 def relax(T, A, k):
     """跟旁边的点匀一匀：遮蔽、法线一个点一个样的话，明暗交界会起毛"""
@@ -28,7 +28,13 @@ DOME = lambda el: .024 * sm((el - 38) / 50)   # 头顶上的头发厚一点，�
 def polar(P):
     q = P - HC; r = ln(q) + 1e-9; return np.degrees(np.arctan2(q[:, 0], q[:, 2])), np.degrees(np.arcsin(np.clip(q[:, 1] / r, -1, 1))), r
 def radius(az, el): return map_coordinates(RAD, [(az + 180) / 2 + 8, (el + 90) / 2], order=3, mode='nearest', prefilter=False)
+LOWER = [None]   # 正在做的这款刘海：(原来发尖在几度, 要落到几度)。发尖要落在眼睛那个高度，眉毛盖住，发际线不露
+def low(az, el):
+    """整片刘海往下拉：发尖那一段拉得最多，头顶不动；过了眼角往两边慢慢不拉，鬓角还是原来的长短"""
+    if LOWER[0] is None: return el
+    t, to = LOWER[0]; w = 1 - .85 * sm((np.abs((np.asarray(az, float) + 180) % 360 - 180) - 46) / 24); return el + w * (np.interp(el, [-90, -52, t - 26, t, t + 24, 64, 90], [-90, -52, min(t - 26, to - 19), to, to + 19, 59, 90]) - el)
 def on(az, el, h):
+    el = low(az, el)
     a, e = np.radians(az), np.radians(el); az = (az + 180) % 360 - 180; return HC + V(np.sin(a) * np.cos(e), np.sin(e), np.cos(a) * np.cos(e)) * (radius(V(az), V(el))[0] + h / 100 + DOME(el))
 
 
@@ -118,6 +124,7 @@ class Sheet:
     line：外形，一圈 (方位, 仰角)，第三个数是这个点到下一个点的边往外鼓多少度；high：(仰角, 离头皮几厘米)…；thick 厚几厘米，round 边上倒圆几度。"""
     chain = tip = dip = None
     def __init__(s, line, high, thick=2.6, round_=3.0, part='hair', ink=1., lean=None):
+        if LOWER[0]: m_ = float(np.mean([p[0] for p in line])); line = [(p[0], float(low(p[0], p[1])), *p[2:]) for p in line]; high = [(float(low(m_, q)), h) for q, h in high]
         c_ = [np.array(p[:2], float) for p in line]; cos_ = [float(nz((c_[i - 1] - p)[None])[0] @ nz((c_[(i + 1) % len(c_)] - p)[None])[0]) for i, p in enumerate(c_)]; s.tips = np.array([p for p, c in zip(c_, cos_) if c > .3] or [V(999., 999.)])   # 尖角：越到尖越薄
         s.part, s.line, s.thick, s.round = part, ink, thick / 100, round_; e = []; n = len(line)
         for i, p in enumerate(line):
@@ -190,7 +197,7 @@ def make(name, over=1.):
     for c in chains:
         first[id(c)] = len(bones); k = len(c.P) - 1; g = grow(c.P); bones += [dict(name=f'c{len(links)}{i}', parent=0 if not i else len(bones) + i - 1, at=g[i].round(5).tolist()) for i in range(k)]; links.append(dict(bones=list(range(first[id(c)], first[id(c)] + k)), end=g[k].round(5).tolist(), radius=[0, *[r / 100 for r in c.radius]], speed=c.speed, damp=c.damp, air=c.air, **({} if c.by is None else dict(by=chains.index(c.by)))))
     if not DRAFT or 'fine' in sys.argv:   # 面数有富余就把锁切得更细，轮廓更圆
-        rough = sum(2 * i.n * i.m for i in items if isinstance(i, (Lock, Ball))) * .78 + sum(i.goal for i in items if isinstance(i, (Scalp, Solid, Mass))) * .7; k = float(np.clip(np.sqrt((MOST[name[:4]] * .95) / rough), .7, 1.5)) * over
+        rough = sum(2 * i.n * i.m for i in items if isinstance(i, (Lock, Ball))) * .78 + sum(i.goal for i in items if isinstance(i, (Scalp, Solid, Mass))) * .7; k = float(np.clip(np.sqrt((MOST[name[:4]] * .95) / max(rough, 1)), .7, 1.5)) * over
         for i in items:
             if isinstance(i, (Lock, Ball)): i.n, i.m = max(5, round(i.n * k)), max(6, 2 * round(i.m * k / 2))   # 一圈是双数，两条薄边上才都有点
     B_ = len(bones); RIB = []
@@ -236,11 +243,16 @@ def make(name, over=1.):
     kb, info = pack(f'{OUT}/hair/{name}.bin', dict(bones=bones, moving=1, links=links), out, None if DRAFT else .34); return name, kb, '超面数！' if n_ > MOST[name[:4]] else '', sum(i[1] for i in info.values()), {k: i[1] for k, i in info.items()}, '' if DRAFT or name.startswith('front') else f'漏 {holes}', round(time.time() - t0, 1)
 
 # ———— 款式要用的几样：发际线、头皮层、贴着头走的弧、发圈
-HAIRLINE = [(0, 38.5), (12, 40.5), (30, 41.5), (48, 34), (57, 16), (64, -8), (69, -20), (75, -14), (84, -6), (106, -8), (118, -30), (136, -42), (158, -46), (168, -45), (180, -48)]   # 额头正中一个小尖，后颈中间一个尖
+HAIRLINE = [(0, 21.5), (12, 24), (30, 25), (46, 21), (56, 11), (64, -9), (69, -20), (75, -14), (84, -6), (106, -8), (118, -30), (136, -42), (158, -46), (168, -45), (180, -48)]   # 压得低：眉毛上面只露一小截额头。正中一个小尖，后颈中间一个尖
 _edge = PchipInterpolator(*np.array(HAIRLINE, float).T); edge_of = lambda az: float(_edge(abs((az + 180) % 360 - 180)))
 STYLES = {}
-def style(name):
-    def add(f): STYLES[name] = f; return f
+def style(name, low=None):
+    def add(f):
+        def made():
+            LOWER[0] = low
+            try: return f()
+            finally: LOWER[0] = None
+        STYLES[name] = made; return made
     return add
 full = lambda high=1.5, line=HAIRLINE, **k: Scalp(line, high, **k)
 under = lambda high=.55, line=HAIRLINE: Scalp(line, high, 5., 'under', 2000, 0.)
@@ -269,7 +281,7 @@ def bun(c, r, turn=0., up=(0, 1, 0)):
 
 # —— 后发
 def flat_f(P):
-    comb = sum(np.exp(-((P[:, 0] - x) / .0085) ** 2) for x in (-.135, -.045, .045, .135)); return smax(supe((0, 1.808, -.014), (.205, .176, .190), (6, 8, 6))(P * V(1, 1, 1) / (V(1, 1, 1) + V(1, 0, .6) * (P[:, 1:2] - 1.80) * .55)) + .000 * comb, 1.725 + .052 * sm((P[:, 2] - .02) / .12) - P[:, 1], .022)
+    comb = sum(np.exp(-((P[:, 0] - x) / .0085) ** 2) for x in (-.135, -.045, .045, .135)); return smax(supe((0, 1.808, -.014), (.205, .176, .190), (6, 8, 6))(P * V(1, 1, 1) / (V(1, 1, 1) + V(1, 0, .6) * (P[:, 1:2] - 1.80) * .55)) + .000 * comb, 1.725 + .014 * sm((P[:, 2] - .02) / .12) - P[:, 1], .022)
 
 def go(name):
     sys.modules.setdefault('pophair', sys.modules[__name__]); import popstyles

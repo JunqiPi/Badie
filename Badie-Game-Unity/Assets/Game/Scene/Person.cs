@@ -250,6 +250,7 @@ namespace Badie.Scene
             var streak = look.Streak;
             if (!string.IsNullOrEmpty(streak) && streak.StartsWith("tip:", StringComparison.Ordinal)) streak = streak.Substring(4);
             Set("tip", string.IsNullOrEmpty(streak) ? look.Hair : streak);
+            made["tip"].SetVector("_Rim", string.IsNullOrEmpty(streak) ? rim : Vector4.zero);
             if (string.IsNullOrEmpty(streak)) made["tip"].SetVector(ColorId, dye);
             Set("tie", look.Trim);
             Set("clip", CrewRules.Colour(look, "patch"));

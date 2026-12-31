@@ -29,7 +29,7 @@ namespace Badie.App
         {
             // 转了方向：挑好的不动，停在原来那一栏
             Again = () => new Maker(app, fresh, say, done, face, tab);
-            face = made ?? (fresh ? FeaturesRules.Shuffle(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face));
+            face = made ?? (fresh ? FeaturesRules.First(luck.NextDouble) : FeaturesRules.Unpack(Save.Outfit.Face));
             var preview = new VisualElement();
             All.Add(preview.Pin(0, 0).Size(app.Fancy ? W * 0.47f : Lying ? W * 0.48f : W, app.Fancy || Lying ? H : H * 0.47f));
             PreviewControls(preview);

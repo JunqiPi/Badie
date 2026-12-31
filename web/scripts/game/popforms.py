@@ -5,6 +5,7 @@
 法线照“磨圆了的大形”算，明暗交界就是顺着发束走的一条整线。"""
 import hashlib, os
 import numpy as np
+from scipy.interpolate import CubicSpline
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 from pop import *
@@ -90,6 +91,32 @@ class Mass:
                     L = np.r_[0, np.cumsum(ln(np.diff(way, axis=0)))]; n = int(np.clip(long_ / .014, 6, 30)); q_ = np.stack([np.interp(np.linspace(0, L[-1], n), L, way[:, a]) for a in range(3)], 1); r2 = ((q_[:, None] - M[w][None]) ** 2).sum(2); g_ = np.exp(-r2 / .008 ** 2) + 1e-9; Q = (g_[:, :, None] * M[w][None]).sum(1) / g_.sum(1)[:, None]
                     out.append(ribbon(s, Q, s.gap * min(1., .35 + long_ / .16)))
         return own + [r for r in out if r is not None]
+def flowing(line):
+    """一圈点：两头的尖角留着，中间的点顺着连"""
+    Q = np.array([p[:2] for p in line], float); n = len(Q); a, b = nz(np.roll(Q, 1, 0) - Q), nz(np.roll(Q, -1, 0) - Q); k = np.flatnonzero((a * b).sum(1) > .3); o = []
+    for i, j in zip(k, np.roll(k, -1)):
+        q = Q[np.arange(i, j + 1 if j > i else j + n + 1) % n]; t = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; m = max(2, int(t[-1] / 1.3)); f = CubicSpline(t, q) if len(q) > 2 else (lambda u: q[0] + (q[1] - q[0]) * (u / t[-1])[:, None]); o += [tuple(v) for v in f(np.linspace(0, t[-1], m, endpoint=False))]
+    return o
+class Stain:
+    """挑染、闪电：照外形平着投到一整块头发 on 的表面上，只换颜色，不鼓包、不勾边。
+    line：外形，一圈 (x, y)，厘米，头心是原点；第三个数是到下一个点的边往外鼓几厘米。side：从哪边投，1 正面、-1 背面、(x, y, z) 别的方向（x 还是朝自己左边量）"""
+    chain = tip = dip = None; line = 0.
+    def __init__(s, on, line, side=1, part='tip', step=1.3, lift=.0026, flow=False):
+        if flow: line = flowing(line)   # 尖角之间连成顺的弧
+        s.on, s.part, s.lift, s.step = on, part, lift, step; s.d = nz(V(0, 0, side) if np.isscalar(side) else np.asarray(side, float)); s.a = nz(np.cross(V(0, 1, 0), s.d)); s.b = np.cross(s.d, s.a); e = []; n = len(line)
+        if s.a[0] < 0: s.a = -s.a
+        for i, p in enumerate(line):
+            a, b = np.array(p[:2], float), np.array(line[(i + 1) % n][:2], float); d = b - a; k = max(1, int(np.ceil(np.hypot(*d) / step))); t = np.arange(k)[:, None] / k; e.append(a + d * t + V(-d[1], d[0]) / (np.hypot(*d) + 1e-9) * (p[2] if len(p) > 2 else 0.) * 4 * t * (1 - t))
+        s.E = np.concatenate(e)
+    def __call__(s, P): return np.full(len(P), 1.)
+    def mesh(s):
+        from scipy.spatial import Delaunay
+        flat = poly(s.E); lo, hi = s.E.min(0), s.E.max(0); g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], s.step), np.arange(lo[1], hi[1], s.step), indexing='ij'), -1).reshape(-1, 2); Q = np.concatenate([s.E, g[flat(g) < -s.step * .45]]); T = Delaunay(Q).simplices; T = T[flat(Q[T].mean(1)) < -.01]
+        o = HC + (s.a[None] * Q[:, :1] + s.b[None] * Q[:, 1:]) / 100; u = np.arange(.42, -.16, -.006); F = np.stack([s.on(o + s.d * t) for t in u]); hit = (F < 0).any(0); i = np.maximum((F < 0).argmax(0), 1); a, b = u[i], u[i - 1]
+        for _ in range(12): m = (a + b) / 2; q = s.on(o + s.d * m[:, None]) < 0; a, b = np.where(q, m, a), np.where(q, b, m)
+        X = o + s.d * a[:, None]; e = np.stack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], 1); T = T[hit[T].all(1) & (np.abs(a[e[..., 0]] - a[e[..., 1]]).max(1) < .05)]; N = nz(s.on.normals(X)); N = np.where((N @ s.d)[:, None] < .05, nz(N + s.d * .3), N); X = X + N * s.lift
+        c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = np.where((c @ s.d > 0)[:, None], T, T[:, ::-1]); return X, N, T, np.zeros(len(X)), np.zeros(len(X))
+
 def onto(f, Q):
     """从头心往外看，把一条线放到表面上"""
     U = nz(Q - HC); r = ln(Q - HC) + .03

@@ -8,7 +8,7 @@ import { PRINTS } from '../kit.ts';
 import type { Look } from '../rivals.ts';
 import { Face } from './face.ts';
 import { type Block, Hair, HairStore } from './hair.ts';
-import { palette, PLUM, plum, pop } from './pop.ts';
+import { palette, dyeHair, plum, pop, PLUM } from './pop.ts';
 import { PopFace } from './popface.ts';
 import { Closet, PopShapes } from './popwear.ts';
 import { type Body, Shapes, type Skull, STANDARD } from './shape.ts';
@@ -334,7 +334,7 @@ export class Athlete {
     const cloth = '#8f86b4';
     const make: Record<string, () => Toon> = this.pop ? {
       skin: () => pop('#fff', 'skin'), head: () => pop('#fff', 'skin', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! } }),
-      legs: () => this.materials.skin, wear: () => pop('#fff', 'cloth', { wear: head.colours!.length, plate: this.plate.map }), hair: () => pop('#fff', 'hair', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! }, over: true }), tip: () => pop('#fff', 'cloth'), under: () => pop('#fff', 'hair'), tie: () => pop('#fff', 'cloth'), clip: () => pop('#fff', 'cloth'), band: () => pop('#fff', 'cloth'),
+      legs: () => this.materials.skin, wear: () => pop('#fff', 'cloth', { wear: head.colours!.length, plate: this.plate.map }), hair: () => pop('#fff', 'hair', { face: { map: this.face.map, eye: head.face.eye[1], span: head.face.span! }, over: true, locks: true }), tip: () => pop('#fff', 'hair', { locks: true }), under: () => pop('#fff', 'hair'), tie: () => pop('#fff', 'cloth'), clip: () => pop('#fff', 'cloth'), band: () => pop('#fff', 'cloth'),
     } : {
       skin: () => toon('#fff', { shade: skin, paint: 1, lined: true }), head: () => {
         const m = toon('#fff', { shade: skin, face: this.face.map, paint: 1 });
@@ -460,8 +460,8 @@ export class Athlete {
     if (this.pop) {
       const colours = palette(look);
       this.asset.head.colours!.forEach((name, i) => this.materials.wear.uniforms.colours.value[i].set(colours[name]));
-      set('hair', look.hair);
-      set('tip', look.streak?.replace('tip:', '') ?? look.hair);
+      dyeHair(this.materials.hair, look.hair);
+      dyeHair(this.materials.tip, look.streak?.replace('tip:', '') ?? look.hair);
       set('tie', look.trim);
       set('clip', colours.patch);
       // 推短的两边：发色往深紫里压

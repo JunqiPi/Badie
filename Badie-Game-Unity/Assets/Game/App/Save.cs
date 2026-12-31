@@ -211,7 +211,7 @@ namespace Badie.App
         bool Greet()
         {
             if (!string.IsNullOrEmpty(Outfit.Face) || Progress.Wins + Progress.Losses == 0 && Progress.Beaten.Count == 0) return false;
-            Outfit.Face = FeaturesRules.Allowed(FeaturesRules.Pack(FeaturesRules.Shuffle(new System.Random().NextDouble)), Owned.Contains);
+            Outfit.Face = FeaturesRules.Allowed(FeaturesRules.Pack(FeaturesRules.First(new System.Random().NextDouble)), Owned.Contains);
             return true;
         }
 
