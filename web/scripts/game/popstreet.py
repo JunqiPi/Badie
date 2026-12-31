@@ -120,20 +120,31 @@ def at_(G, a):
     """一圈里第几成的地方（可以不是整数列）"""
     c = G.shape[1]; q = (np.asarray(a) % 1) * c; i = q.astype(int) % c; f = (q - np.floor(q))[None, :, None]; return G[:, i] * (1 - f) + G[:, (i + 1) % c] * f
 def rowed(G, rows): r = G.shape[0]; q = np.linspace(0, r - 1, rows); i = np.minimum(q.astype(int), r - 2); f = (q - i)[:, None, None]; return G[i] * (1 - f) + G[i + 1] * f
-def pleated(count=13, seed=4, rows=14):
-    """顺风褶：垂好的裙身上一片压一片，每片左边塞在前一片底下，右边是折边。胯以上压平缝住，往下慢慢散开"""
-    G = rowed(spread(sheet('pleat'), .045), rows); g = np.random.default_rng(seed); w = 1 + g.uniform(-.16, .16, count); e = np.r_[0, np.cumsum(w)] / w.sum() + .02; deep = g.uniform(.80, 1.22, count); A, D, S_, H = [], [], [], []
-    u = np.linspace(0, 1, rows)[:, None]; h = .0008 + .0125 * np.clip((u - .12) / .88, 0, 1) ** .9; d = .0034 + .0102 * np.clip((u - .12) / .88, 0, 1) ** .9
-    for i in range(count):
-        a, b = e[i], e[i + 1]; o = .22 * (e[i] - (e[i - 1] if i else e[-2] - 1)); k = deep[i]; w_ = b - a
-        for t, dr, s, y in ((-o, -d * k, .02, .006), (.02 * w_, -d * k * .62, .02, .005), (.16 * w_, -d * k * .30, .10, .003), (.36 * w_, h * k * .10, .58, 0), (.72 * w_, h * k * .72, .60, -.004), (.965 * w_, h * k, .60, -.006), (w_, h * k * .93, .60, -.005)): A.append(a + t); D.append(dr[:, 0]); S_.append(s); H.append(y * k)
-    A = np.array(A); P = at_(G, A); s = at_(np.roll(G, -2, 1) - np.roll(G, 2, 1), A); out = nz(np.cross(np.broadcast_to(V(0, 1, 0), s.shape), s)); out *= np.where(((P - V(0, 0, TZ)) * V(1, 0, 1) * out).sum(-1, keepdims=True) < 0, -1, 1)
-    P = P + out * np.array(D).T[..., None]; P[..., 1] += np.array(H)[None] * u ** 3; tone = np.where(u < .10, .60, np.broadcast_to(np.array(S_)[None], P.shape[:2])); m = cloth(P, tone, A); m['folds'] = [(P[2:, i * 7 + 5], A[i * 7 + 5], u[2:, 0]) for i in range(count)]; return m
+# 百褶裙的裁片：左半边每条折边在一圈的第几成，右半边照镜子。正面一块宽的平片盖在最上面，往两侧一片压一片，
+# 后面也是中间那片在上。侧面那片也盖在上面：轮廓上只有它一条边，不会几层挤在一起
+EDGES = [.078, .140, .200, .298, .362, .432]
+PROUD = [1, 1, 0, 1, 0, 0]   # 折边归前面那片（1）还是后面那片（0）
+def pleated(rows=16):
+    """胯以上缝平，往下慢慢张开；每片中间是平的，只在折边上转弯"""
+    G = rowed(sheet('pleat'), rows); u = np.linspace(0, 1, rows); hem = np.linalg.norm(np.diff(np.r_[G[-1], G[-1, :1]], axis=0), axis=1).sum(); go = np.clip((u - .20) / .80, 0, 1); high, deep = .0008 + .0115 * go ** .95, .0052 + .0143 * go ** .95; flat = sm((u - .34) / .45)
+    e = np.r_[-np.array(EDGES)[::-1], EDGES]; up = np.r_[1 - np.array(PROUD)[::-1], PROUD]; n = len(e); L, D, S_, H, K, ends = [], [], [], [], [], []   # up：折边归左手边那片
+    for i in range(n):
+        a, b = e[i], e[(i + 1) % n] + (i == n - 1); w = b - a; lay = lambda m: m / hem / w; left, right = not up[i], up[(i + 1) % n]
+        under = [(-lay(.020), -1, .02, .006), (lay(.002), -.80, .02, .005), (lay(.013), -.50, .06, .003), (lay(.030), -.12, .58, .001)]; over = [(0, .92, .60, -.004), (lay(.004), 1, .60, -.005), (.24, .62, .60, -.002)]
+        row = (over if left else under) + [(.5, .30, .60, 0)] + [(1 - q, x, s, y) for q, x, s, y in (over if right else under)[::-1]]
+        for q, x, s, y in row: L.append(a + q * w); D.append(x); S_.append(s); H.append(y); K.append((a, b, q))
+        for q, on in ((1, left), (len(row) - 2, right)):
+            if on: ends.append(len(L) - len(row) + q)
+    A = np.array(L); D = np.array(D); a, b, q = np.array(K).T; r, c = G.shape[:2]; near = np.minimum(q, 1 - q); lean = np.where((near > 0) & (near < .5) & (np.abs(D) < .9) & (D < 0), .12 + .88 * go[:, None], np.where((q < 0) | (q > 1), .30 + .70 * go[:, None], 1.))   # 褶里的影子从一个尖慢慢变宽
+    q = np.where(q < .5, q * lean, 1 - (1 - q) * lean); W_ = a + (b - a) * q; z = (W_ % 1) * c; i = z.astype(int) % c; z = (z - np.floor(z))[..., None]; k = np.arange(r)[:, None]; P = G[k, i] * (1 - z) + G[k, (i + 1) % c] * z
+    q = q[..., None]; chord = at_(G, a) * (1 - q) + at_(G, b) * q; P = P + (chord - P) * (flat * .80)[:, None, None]
+    s = at_(np.roll(G, -2, 1) - np.roll(G, 2, 1), (a + b) / 2 * .6 + A * .4); out = nz(np.cross(np.broadcast_to(V(0, 1, 0), s.shape), s)); out *= np.where(((P - V(0, 0, TZ)) * V(1, 0, 1) * out).sum(-1, keepdims=True) < 0, -1, 1)
+    P = P + out * np.where(D > 0, D * high[:, None], D * deep[:, None])[..., None]; P[..., 1] += np.array(H)[None] * (u ** 3)[:, None]; tone = np.where(u[:, None] < .31, .60, np.broadcast_to(np.array(S_)[None], P.shape[:2])); m = cloth(P, tone, A); r0 = 5; m['folds'] = [(P[r0:, k], A[k], u[r0:]) for k in ends]; return m
 def swung(cols=104, rows=15):
     """伞裙：褶子就是布自己垂出来的那几道，照原样，只把点挪到弯得急的地方"""
     G = rowed(sheet('swing'), rows); c = G.shape[1]; low = G[rows // 2:]; e = np.roll(low, -1, 1) - low; turn = np.linalg.norm(np.roll(e, -1, 1) - e, axis=-1).max(0); turn = np.convolve(np.r_[turn[-3:], turn, turn[:3]], np.ones(7) / 7, 'valid'); w = .35 + turn / turn.mean(); q = np.r_[0, np.cumsum(w)] / w.sum(); A = np.interp(np.arange(cols) / cols, q, np.arange(c + 1) / c)
     B = spread(G, .040); dip_ = ((np.linalg.norm((B - V(0, 0, TZ)) * V(1, 0, 1), axis=-1) - np.linalg.norm((G - V(0, 0, TZ)) * V(1, 0, 1), axis=-1))); u = np.linspace(0, 1, rows); P = at_(G, A); D = at_(dip_[..., None], A)[..., 0]; P[..., 1] += np.clip(D, -.012, .012) * .9 * (u ** 2)[:, None]
-    tone = .60 - .58 * sm((D - (.0135 - .0085 * u)[:, None]) / .0040); m = cloth(P, tone, A); last = dip_[-1]; m['folds'] = []
+    tone = .60 - .58 * sm((D - (.0150 - .0085 * u)[:, None]) / .0040); m = cloth(P, tone, A); last = dip_[-1]; m['folds'] = []
     for k in np.flatnonzero((last > np.roll(last, 1)) & (last >= np.roll(last, -1)) & (last > .010)):
         j, path = k, []
         for r in range(rows - 1, 1, -1):
