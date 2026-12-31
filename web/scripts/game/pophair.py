@@ -184,8 +184,8 @@ def make(name, over=1.):
             o = np.zeros(len(X)); every_ = near if it.part != 'top' else (lambda P: np.minimum(near(P), it(P)))
             for d, w in ((.012, .7), (.03, .7), (.07, .5)): o += w * np.clip(1 - every_(X + N * d) / d, 0, 1.2)
             P = np.zeros((len(X), 4)); P[:, 1] = np.clip(.6 - .30 * np.clip(o - .25, 0, 2), .05, .6); P[:, 2] = open_(every_, X, N); P[:, 1] = relax(T, P[:, 1], 16 if isinstance(it, Scalp) else 6 if isinstance(it, Mass) else 3); W[:, -1] *= sm((P[:, 1] - .16) / .16) if isinstance(it, Solid) else 1; parts.setdefault(part, []).append((X, N, T, P, W[:, -1], W[:, :-1]))
-        if isinstance(it, Mass) and any(b.dip for b in it.blades):
-            A_ = [b.at(X) for b in it.blades]; i_ = np.stack([a[2] for a in A_]).argmin(0); r_ = np.arange(len(X)); dip = np.array([b.dip or 9. for b in it.blades])[i_]; v_ = np.stack([a[0] for a in A_])[i_, r_] - dip - .10 * np.minimum(np.abs(np.stack([a[1] for a in A_])[i_, r_]), 1); lo, hi = split(X, N, T, W, np.maximum(v_, -.5)); put_('hair', *lo); put_('tip', *hi)
+        if isinstance(it, Mass) and any(b.dip for b in it.blades):   # 几瓣都挑染的，分界统一照最大那一瓣，不然瓣和瓣之间错开，露出一小条
+            A_ = [b.at(X) for b in it.blades]; i_ = np.stack([a[2] for a in A_]).argmin(0) * (len({b.dip for b in it.blades}) > 1); r_ = np.arange(len(X)); dip = np.array([b.dip or 9. for b in it.blades])[i_]; v_ = np.stack([a[0] for a in A_])[i_, r_] - dip - .10 * np.minimum(np.abs(np.stack([a[1] for a in A_])[i_, r_]), 1); lo, hi = split(X, N, T, W, np.maximum(v_, -.5)); put_('hair', *lo); put_('tip', *hi)
         elif getattr(it, 'dip', None): lo, hi = split(X, N, T, W, it.dip(X)); put_('hair', *lo); put_('tip', *hi)
         elif it.tip and it.tip < 1 and it.part == 'hair': lo, hi = split(X, N, T, W, t - it.tip - .10 * ang); put_('hair', *lo); put_('tip', *hi)
         else: put_(it.part, X, N, T, W)

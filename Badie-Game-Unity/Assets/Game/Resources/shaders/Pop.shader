@@ -74,9 +74,9 @@ Shader "Badie/Pop" {
                 o.at = mul(unity_MatrixVP, float4(o.p, 1));
                 o.z = o.at.w;
             #if defined(_HAIR) || defined(_PLAIN)
-                // 发缝那条带子往镜头这边挪 14 毫米，不会被头发的面吃掉一截一截
+                // 发缝那条带子往镜头这边挪 7 毫米，不会被头发的面吃掉一截一截
                 if (_Gloss > 0 && i.paint.y < 0.03) {
-                    float4 front = mul(unity_MatrixVP, float4(o.p + normalize(_WorldSpaceCameraPos - o.p) * 0.014, 1));
+                    float4 front = mul(unity_MatrixVP, float4(o.p + normalize(_WorldSpaceCameraPos - o.p) * 0.007, 1));
                     o.at.z = front.z / front.w * o.at.w;
                 }
             #endif
