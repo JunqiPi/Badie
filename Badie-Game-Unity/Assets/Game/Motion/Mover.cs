@@ -1024,8 +1024,8 @@ namespace Badie.Motion
             // 球掉得比动作里低：先蹲一半，差得越多蹲得越多
             var dip = off.Y > 0 ? off.Y * 0.9 : off.Y * 0.5 + Min(0, off.Y + 0.2) * 0.5;
             lowered = (x > 0 && w != 0 ? 1 - Smooth(x / p.Land) : w) * Clamp(dip, -0.4, p.Move.Jump > 0.05 ? 0.3 + (1 - Rules.Style.Size) * 1.6 : 0.07);
-            // 接发时的低挑片段本身已深蹲，不让球拍对位再把髋部压到脚边。
-            if (a.Skeleton.Pop && !p.Move.Dive && match.Shots.Count <= 2 && lowered < 0)
+            // 低球的片段本身已深蹲，不让球拍对位再把髋部压到脚边。每一拍都管：只管接发的话，对手一还击就会突然塌下去
+            if (a.Skeleton.Pop && !p.Move.Dive && lowered < 0)
                 lowered = Max(lowered, Min(0, 0.48 - pose.Hips.Y));
             var flat = Hypot(off.X, off.Z);
             var lean = flat > 0 ? w * Min((f.Dive ? 0.46 : 0.32) / (Rules.Style.Size * Rules.Style.Size), Max(0, flat - 0.08) * 0.7) / flat : 0;
@@ -1059,41 +1059,47 @@ namespace Badie.Motion
 
             Stand(dt, p);
             Aim(dt, p, off, w, swing, serve);
-            if (a.Skeleton.Pop && a.Skeleton.Blocks is { Length: > 0 } && group is Group.Over or Group.BackOver)
+            if (a.Skeleton.Pop && a.Skeleton.Blocks is { Length: > 0 })
             {
-                var skull = a.Crown(a.Skeleton.Blocks[0].From);
-                var radius = 0.205 * (a.Form?.Skull.Scale ?? 1) + 0.05;
+                // 头大致是上下两个球：脑壳，和脸颊下巴
+                V3 top = a.Skeleton.Blocks[0].From, jaw = top + new V3(0, -0.095, 0.015);
+                // 手臂粗的人要让得更开
+                var radius = 0.205 * (a.Form?.Skull.Scale ?? 1) + 0.05 + Max(0, a.Thick[5]) * 1.1;
+                V3 Close(int arm)
+                {
+                    V3 u = a.Crown(top), v = a.Crown(jaw);
+                    return Beside(a, arm, u, out _) <= Beside(a, arm, v, out _) ? u : v;
+                }
                 // 肩峰已经贴进头里时，单独移动手肘没有用。在颈根做小幅避让，手和拍留在击球点。
                 for (int pass = 0; pass < 3; pass++)
                 {
                     var delta = default(V3);
+                    var skull = a.Crown(top);
                     foreach (int arm in armRoots)
                     {
-                        var away = skull - a.Pos[arm];
-                        for (int i = arm; i < arm + 2; i++)
-                        {
-                            var axis = a.Pos[i + 1] - a.Pos[i];
-                            var v = skull - a.Pos[i];
-                            var d = v - axis * Clamp01(V3.Dot(v, axis) / Max(1e-9, axis.LengthSq));
-                            if (d.LengthSq < away.LengthSq) away = d;
-                        }
-                        if (away.LengthSq < radius * radius)
-                            delta += away.Normalized * (radius - away.Length);
+                        var at = Close(arm);
+                        var near = Beside(a, arm, at, out var spot);
+                        if (near < radius) delta += (at - spot).Normalized * (radius - near);
                     }
                     if (delta.LengthSq < 1e-8) break;
                     var pivot = a.Pos[Bone.Neck1];
                     var line = skull - pivot;
-                    var q = Quat.Between(line.Normalized, (line + delta.ClampLength(0, 0.035)).Normalized);
+                    var q = Quat.Between(line.Normalized, (line + delta.ClampLength(0, 0.028)).Normalized);
                     for (int j = Bone.Neck1; j <= Bone.Head; j++)
                     {
                         a.Rot[j] = q * a.Rot[j];
                         a.Pos[j] = pivot + (a.Pos[j] - pivot).Turn(q);
                     }
-                    skull = a.Crown(a.Skeleton.Blocks[0].From);
                 }
-                ClearHead(a, Bone.LeftArm, skull, radius, 1);
-                // 击球点锁定时不挪拍头。前后逐渐交回动捕。
-                ClearHead(a, Bone.RightArm, skull, radius, settled ? 0 : Smooth(Abs(x) / 0.10));
+                foreach (int arm in armRoots)
+                {
+                    Shrug(a, arm, Close(arm), radius);
+                    // 再转手肘：肩和手都不动，拍面还在球上
+                    Swivel(a, arm, Close(arm), radius, ref elbows[arm == Bone.LeftArm ? 0 : 1], dt);
+                    // 还差的绕肩让开。击球点锁定时不挪拍头，前后逐渐交回动捕。
+                    var weight = arm == Bone.LeftArm ? 1 : settled ? 0 : swing > 0 ? Smooth(Abs(x) / 0.10) : 1;
+                    ClearHead(a, arm, Close(arm), radius, weight);
+                }
             }
             a.Apply();
             if (settled)
@@ -1109,23 +1115,88 @@ namespace Badie.Motion
             Eye = new V3(eye.X * -side * hand, eye.Y, eye.Z * -side) * size;
         }
 
+        /// <summary>头大，举手时上臂根会埋进脸里：锁骨带着肩头往外让一点，手还在原来的地方</summary>
+        static void Shrug(Figure a, int arm, in V3 head, double radius)
+        {
+            V3 root = a.Pos[arm], pivot = a.Pos[arm - 1], hand = a.Pos[arm + 2];
+            var away = root - head;
+            var need = radius - Min(away.Length, Gap(root, a.Pos[arm + 1], head));
+            if (need <= 0) return;
+            var bone = root - pivot;
+            var to = bone + away.Normalized * Min(0.075, need);
+            var q = Quat.Between(bone.Normalized, to.Normalized);
+            a.Rot[arm - 1] = q * a.Rot[arm - 1];
+            var shift = pivot + bone.Turn(q) - root;
+            for (var j = arm; j <= arm + 2; j++) a.Pos[j] += shift;
+            Limb.Reach(a, arm, arm + 1, arm + 2, hand, default);
+        }
+
+        /// <summary>两只手肘绕着“肩到手”那条线让开了多少弧度</summary>
+        readonly double[] elbows = new double[2];
+        /// <summary>手肘绕着肩和手的连线转开，让出头来。从不动开始往两边找，找到够开的最小角度；都不够就用最开的那个</summary>
+        void Swivel(Figure a, int arm, in V3 head, double radius, ref double was, double dt)
+        {
+            V3 root = a.Pos[arm], elbow = a.Pos[arm + 1], hand = a.Pos[arm + 2];
+            var axis = (hand - root).Normalized;
+            double Room(double turn, in V3 at)
+            {
+                var e = root + (elbow - root).Turn(Quat.Around(axis, turn));
+                return Min(Gap(root, e, at), Gap(e, hand, at));
+            }
+            double goal = 0, best = Room(0, head);
+            if (best < radius)
+            {
+                // 上次往哪边让，这次先看哪边，不左右跳
+                var first = was < 0 ? -1 : 1;
+                var most = best;
+                for (var k = 1; k <= 24 && most < radius; k++)
+                    for (var s = 0; s < 2; s++)
+                    {
+                        var turn = (s == 0 ? first : -first) * k * 0.075;
+                        var room = Room(turn, head);
+                        if (room > most + 0.002) (most, goal) = (room, turn);
+                        if (most >= radius) break;
+                    }
+            }
+            was += (goal - was) * (1 - Exp(-dt * (Abs(goal) > Abs(was) ? 38 : 14)));
+            if (Abs(was) < 0.002) return;
+            var q = Quat.Around(axis, was);
+            a.Rot[arm] = q * a.Rot[arm];
+            a.Pos[arm + 1] = root + (elbow - root).Turn(q);
+            a.Rot[arm + 1] = q * a.Rot[arm + 1];
+        }
+        /// <summary>一点离一段线多远</summary>
+        static double Gap(in V3 a, in V3 b, in V3 at)
+        {
+            var l = b - a;
+            return V3.Distance(at, a + l * Clamp01(V3.Dot(at - a, l) / Max(1e-9, l.LengthSq)));
+        }
+
+        /// <summary>手臂上这一节到哪为止；手掌没有下一节，照手的朝向量出去</summary>
+        static V3 Tip(Figure a, int arm, int i) => i < arm + 2 ? a.Pos[i + 1] : a.Pos[i] + (a.Rest[i] - a.Rest[i - 1]).Normalized.Turn(a.Rot[i]) * 0.1;
         static readonly int[] armRoots = { Bone.RightArm, Bone.LeftArm };
-        // 检查整条上臂、小臂。绕肩旋转躲开头部，保持骨长和握拍方向。
+        /// <summary>整条手臂（上臂、小臂、手掌）离 at 最近多远，最近的那一点在哪</summary>
+        static double Beside(Figure a, int arm, in V3 at, out V3 spot)
+        {
+            var best = double.PositiveInfinity;
+            spot = default;
+            for (int i = arm; i <= arm + 2; i++)
+            {
+                var line = Tip(a, arm, i) - a.Pos[i];
+                var on = a.Pos[i] + line * Clamp01(V3.Dot(at - a.Pos[i], line) / Max(1e-9, line.LengthSq));
+                var d = V3.Distance(on, at);
+                if (d < best) (best, spot) = (d, on);
+            }
+            return best;
+        }
+        // 绕肩旋转躲开头部，保持骨长和握拍方向。
         static void ClearHead(Figure a, int arm, in V3 head, double radius, double weight)
         {
             if (weight <= 0) return;
             var origin = a.Pos[arm];
             for (int pass = 0; pass < 3; pass++)
             {
-                var best = radius;
-                V3 closest = default;
-                for (int i = arm; i <= arm + 1; i++)
-                {
-                    var line = a.Pos[i + 1] - a.Pos[i];
-                    var at = a.Pos[i] + line * Clamp01(V3.Dot(head - a.Pos[i], line) / Max(1e-9, line.LengthSq));
-                    var d = V3.Distance(at, head);
-                    if (d < best) (best, closest) = (d, at);
-                }
+                var best = Beside(a, arm, head, out var closest);
                 if (best >= radius - 0.0001 || best < 1e-7) return;
                 var from = closest - origin;
                 if (from.LengthSq < 0.0001) return;

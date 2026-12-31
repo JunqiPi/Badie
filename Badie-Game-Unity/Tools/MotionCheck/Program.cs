@@ -195,8 +195,12 @@ static class MotionCheck
                         reference[j].Steps.Clear();
                         for (int i = 0; i < Figure.Count; i++)
                         {
-                            if (won && i >= Bone.LeftShoulder && i <= Bone.LeftHand) continue;
-                            drift = Math.Max(drift, (a.Pos[i] - b.Pos[i]).Length);
+                            // 举手那侧和让开手臂的头颈不比
+                            if (won && (i >= Bone.LeftShoulder && i <= Bone.LeftHand || i >= Bone.Neck1 && i <= Bone.Head)) continue;
+                            var apart = (a.Pos[i] - b.Pos[i]).Length;
+                            // 头歪开一点，持拍手要让的也跟着差一点：几厘米以内算对
+                            if (won && i >= Bone.RightArm && i <= Bone.RightHand && apart < 0.04) continue;
+                            drift = Math.Max(drift, apart);
                         }
                         if (won) high = Math.Max(high, a.Pos[Bone.LeftHand].Y - b.Pos[Bone.LeftHand].Y);
                     }

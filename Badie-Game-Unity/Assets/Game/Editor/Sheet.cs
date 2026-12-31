@@ -13,7 +13,8 @@ namespace Badie.Editor
     /// 拼图：一格一个人站着，看体型、发型、手臂。-executeMethod Badie.Editor.Sheet.Print
     /// -list "who=priya t=0.4; height=1.9 weight=1 front=curtain back=long near=1; …" -cols 6 -size 1800x1200 -out 前缀
     /// 每格：who 球员，height 和滑杆（写了 height 就从标准身材算起），front back streak hair skin cut 头发和颜色，
-    /// t 从哪边看（弧度，0 是正面），near=1 看头，left=1 左手，own=1 第一视角的手臂，lift 手臂往前抬多少（弧度），lite=1 省面数的模型
+    /// t 从哪边看（弧度，0 是正面），near=1 看头，left=1 左手，own=1 第一视角的手臂，lift 手臂往前抬多少（弧度），lite=1 省面数的模型，
+    /// dance=monkey at=1.5 不站着，跳到这支舞的第几秒（头发一路跟着甩过来）
     /// </summary>
     public static class Sheet
     {
@@ -42,6 +43,8 @@ namespace Badie.Editor
                     case "front": l.Front = v; break;
                     case "back": l.Back = v; break;
                     case "streak": l.Streak = v; break;
+                    case "top": l.Top = v; break;
+                    case "bottom": l.Bottom = v; break;
                     case "hair": l.Hair = v; break;
                     case "skin": l.Skin = v; break;
                     case "cut": l.Cut = v; break;
@@ -74,6 +77,8 @@ namespace Badie.Editor
             who.Racket.Root.SetActive(false);
             var sheet = new Texture2D(size[0], size[1], TextureFormat.RGB24, false);
             var clock = new System.Diagnostics.Stopwatch();
+            CheerLibrary cheers = null;
+            MoveLibrary moves = null;
             for (var i = 0; i < rows.Length; i++)
             {
                 var o = rows[i];
@@ -91,14 +96,28 @@ namespace Badie.Editor
                 foreach (var b in new[] { Bone.LeftArm, Bone.RightArm }) f.Rot[b] = Quat.Around(V3.Side, Of("lift", 0)) * f.Rot[b];
                 f.Fit();
                 f.Apply();
+                V3 spot = default;
+                if (o.TryGetValue("dance", out var dance))
+                {
+                    cheers ??= new CheerLibrary(Resources.Load<TextAsset>("game/cheers").bytes);
+                    moves ??= new MoveLibrary(Resources.Load<TextAsset>("game/moves").bytes);
+                    var song = Array.Find(cheers.Dances, x => x.Id == dance);
+                    var mover = new Mover(f, moves, new Seeded(42).Next);
+                    for (var step = 0; step <= Of("at", 1) * 60; step++)
+                    {
+                        mover.Cheer(cheers, song, step / 60.0 / song.Long * song.Beats, 0, 0, 0, 1);
+                        f.Sway(1 / 60.0);
+                    }
+                    spot = mover.At;
+                }
                 who.Lite = o.ContainsKey("lite");
                 who.Headless = o.ContainsKey("own");
                 who.Pose();
                 var k = f.RootScale.Y;
                 bool near = o.ContainsKey("near"), own = o.ContainsKey("own");
                 double y = near ? 1.62 * k : own ? 1.25 * k : 0.9, d = near ? 1.75 : own ? 2.6 : 5.9, t = Of("t", 0.4);
-                camera.transform.position = World.Of(Math.Sin(t) * d, y + 0.1 + (own ? 0.9 : 0), Math.Cos(t) * d);
-                camera.transform.LookAt(World.Of(0, y, 0));
+                camera.transform.position = World.Of(spot.X + Math.Sin(t) * d, y + 0.1 + (own ? 0.9 : 0), spot.Z + Math.Cos(t) * d);
+                camera.transform.LookAt(World.Of(spot.X, y, spot.Z));
                 camera.Render();
                 RenderTexture.active = paper;
                 sheet.ReadPixels(new Rect(0, 0, w, h), i % cols * w, size[1] - (i / cols + 1) * h);

@@ -35,6 +35,13 @@ namespace Badie.Motion
         /// <summary>从静止的样子重新来</summary>
         public bool Fresh = true;
 
+        /// <summary>
+        /// 潮玩人物：头大身子粗，发根常常已经埋在肩膀那根胶囊里。硬顶出去，第一节会整个翻起来。
+        /// 开着就按发根现在离身体多远算起，越往发梢越要在身体外面
+        /// </summary>
+        internal bool Soft;
+        double[] room = new double[0];
+
         /// <summary>现在的位置（世界坐标）和速度；上一步、这一步离“跟着头走”差多少；上一步的“跟着头走”在哪</summary>
         readonly V3[] p, v, before, after, rigid;
         Frame last;
@@ -94,6 +101,15 @@ namespace Badie.Motion
             return deep;
         }
 
+        /// <summary>点 at 离这根胶囊的中轴多远</summary>
+        static double Away(double[] caps, int c, in V3 at)
+        {
+            var a = new V3(caps[c], caps[c + 1], caps[c + 2]);
+            var l = new V3(caps[c + 3], caps[c + 4], caps[c + 5]) - a;
+            var u = Min(1, Max(0, V3.Dot(at - a, l) / Max(1e-12, l.LengthSq)));
+            return V3.Distance(at, a + l * u);
+        }
+
         /// <summary>往前走 dt 秒。frame：头现在在哪，带身高的缩放和左右镜像；caps：身体的胶囊，世界坐标，count 根</summary>
         internal void Swing(in Frame frame, double[] caps, int count, double dt)
         {
@@ -130,7 +146,7 @@ namespace Badie.Motion
             }
             var steps = (int)Math.Floor((dt + left) / Step + 1e-9);
             V3 w = default, hit = default;
-            double was = 1, pull = speed * speed, drag = 2 * damp * speed;
+            double was = 1, way = 0, pull = speed * speed, drag = 2 * damp * speed;
             for (var j = 1; j <= steps; j++)
             {
                 // 这一步的头在哪：上一帧和这一帧之间按时间插
@@ -147,6 +163,12 @@ namespace Badie.Motion
                     if (i == 0)
                     {
                         p[0] = t;
+                        way = 0;
+                        if (Soft)
+                        {
+                            if (room.Length < count) room = new double[count];
+                            for (var c = 0; c < count; c++) room[c] = Away(caps, c * Capsule, t + ahead);
+                        }
                         continue;
                     }
                     var b = p[i - 1];
@@ -154,6 +176,7 @@ namespace Badie.Motion
                     // 这一节想朝哪：头的朝向转出来，从上一个点接着
                     var r = now.ApplyFlat(At[i] - At[i - 1]);
                     var far = r.Length;
+                    way += far;
                     // 站直时的样子已经算进了重力，只加头歪了以后多出来的那部分。上一节这一步已经走了，自己还没走：先把头带着走的那段算上
                     var g = now.Up * (G / size);
                     g.Y -= G;
@@ -177,6 +200,18 @@ namespace Badie.Motion
                             for (var half = 1.0; half >= 0.5; half -= 0.5)
                             {
                                 var deep = Inside(caps, c, b + (q - b) * half + ahead, thick, ref hit);
+                                if (Soft && deep > 0) deep = Max(0, deep - Max(0, caps[c + 6] + thick - room[c / Capsule] - (way - far * (1 - half)) * 0.75));
+                                // 搭在肩膀、袖子上的头发往前后滑下去，不被顶得朝天翘
+                                if (Soft && deep > 0 && hit.Y > 0.3)
+                                {
+                                    var flat = Hypot(hit.X, hit.Z);
+                                    if (flat > 0.02)
+                                    {
+                                        var slide = new V3(hit.X * 0.954 / flat, 0.3, hit.Z * 0.954 / flat);
+                                        deep /= Max(0.45, V3.Dot(slide, hit));
+                                        hit = slide;
+                                    }
+                                }
                                 if (deep == 0) continue;
                                 touched = true;
                                 q = new V3(q.X + hit.X * deep / half, q.Y + hit.Y * deep / half, q.Z + hit.Z * deep / half);
