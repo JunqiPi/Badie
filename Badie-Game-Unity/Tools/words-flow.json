@@ -4,7 +4,7 @@
  "Tap to start": { "zh-Hans": "点一下开始", "zh-Hant": "點一下開始", "ja": "タップしてスタート", "ko": "탭하여 시작", "id": "Ketuk untuk mulai", "ms": "Ketik untuk mula", "th": "แตะเพื่อเริ่ม", "vi": "Chạm để bắt đầu", "hi": "शुरू करने के लिए टैप करें" },
  "That’s me": { "zh-Hans": "就是我", "zh-Hant": "就是我", "ja": "これでOK", "ko": "이걸로 할게요", "id": "Ini aku", "ms": "Inilah saya", "th": "นี่แหละฉัน", "vi": "Là tôi đây", "hi": "यही मैं हूँ" },
  "Create your player": { "zh-Hans": "先捏一个自己", "zh-Hant": "先捏一個自己", "ja": "選手を作ろう", "ko": "내 선수 만들기", "id": "Buat pemainmu", "ms": "Cipta pemain anda", "th": "สร้างตัวละคร", "vi": "Tạo nhân vật", "hi": "अपना खिलाड़ी बनाएँ" },
- "Match point": { "zh-Hans": "赛末点", "zh-Hant": "賽末點", "ja": "マッチポイント", "ko": "매치 포인트", "id": "Match point", "ms": "Mata perlawanan", "th": "แมตช์พอยต์", "vi": "Điểm quyết định", "hi": "मैच पॉइंट" },
+ "Match point": { "zh-Hans": "赛点", "zh-Hant": "賽點", "ja": "マッチポイント", "ko": "매치 포인트", "id": "Match point", "ms": "Mata perlawanan", "th": "แมตช์พอยต์", "vi": "Điểm quyết định", "hi": "मैच पॉइंट" },
  "Pick one": { "zh-Hans": "挑一把", "zh-Hant": "挑一把", "ja": "1本選ぼう", "ko": "하나 고르기", "id": "Pilih satu", "ms": "Pilih satu", "th": "เลือกหนึ่งอัน", "vi": "Chọn một cây", "hi": "एक चुनें" },
  "Take it": { "zh-Hans": "就要这把", "zh-Hant": "就要這把", "ja": "これにする", "ko": "이걸로", "id": "Ambil ini", "ms": "Ambil yang ini", "th": "เอาอันนี้", "vi": "Lấy cây này", "hi": "यही लूँगा" },
  "Next: {name}": { "zh-Hans": "下一个 {name}", "zh-Hant": "下一個 {name}", "ja": "次は {name}", "ko": "다음: {name}", "id": "Lanjut: {name}", "ms": "Seterusnya: {name}", "th": "ต่อไป: {name}", "vi": "Tiếp: {name}", "hi": "अगला: {name}" },

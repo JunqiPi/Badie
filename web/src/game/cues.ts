@@ -10,7 +10,7 @@ export type Sfx =
   | 'count' | 'full'
   /** 升级、解锁、任务做完、领奖、拿到抽奖券、换上、买下 */
   | 'level' | 'unlock' | 'done' | 'claim' | 'ticket' | 'equip' | 'buy'
-  /** 排到人了、对阵两边撞上、赛末点、赢了、输了 */
+  /** 排到人了、对阵两边撞上、赛点、赢了、输了 */
   | 'found' | 'versus' | 'point' | 'win' | 'lose'
   /** 抽奖：开始、越来越紧、出来的四档 */
   | 'draw' | 'drum' | 'common' | 'rare' | 'epic' | 'legend'

@@ -656,7 +656,7 @@ namespace Badie.App
         }
     }
 
-    /// <summary>第一球的时候挂在画面上面：赛末点、十比十。不挡球场</summary>
+    /// <summary>第一球的时候挂在画面上面：赛点、十比十。不挡球场</summary>
     public sealed class Decider : Act
     {
         public Decider(App app, Bout bout) : base(app, true)
