@@ -51,6 +51,8 @@ namespace Badie.Editor
             using var skin = new Skin(n => Resources.Load<TextAsset>("game/" + n).bytes);
             using var gear = new Gear(new Props(Resources.Load<TextAsset>(Style.Pop ? "art/props-pop" : "art/props").bytes));
             Person who = null;
+            var cheers = new CheerLibrary(Resources.Load<TextAsset>("game/cheers").bytes);
+            var (stand, pose) = (cheers.Clips[Array.Find(cheers.Dances, d => d.Id == "stand").S], new Posture());
             foreach (var name in Arg("-who", "girl,boy").Split(','))
             {
                 var look = LookOf(name);
@@ -69,6 +71,14 @@ namespace Badie.Editor
                     foreach (var b in new[] { Bone.LeftLeg, Bone.RightLeg }) f.Rot[b] = Quat.Around(V3.Side, -bend);
                     foreach (var b in new[] { Bone.LeftShin, Bone.RightShin }) f.Rot[b] = Quat.Around(V3.Side, bend * 0.8);
                     foreach (var b in new[] { Bone.LeftForeArm, Bone.LeftHand, Bone.RightForeArm, Bone.RightHand }) f.Rot[b] = Quat.Around(V3.Side, -bend) * f.Rot[b];
+                }
+                else
+                {
+                    // 就用大厅里站着的那一段，照片和游戏里是同一个站姿
+                    stand.Sample(0, pose);
+                    Array.Copy(pose.Q, f.Rot, Figure.Count);
+                    f.Pos[0] = pose.Hips;
+                    f.Fit();
                 }
                 f.RacketRot = f.Rot[Bone.RightHand] * new Quat(0.594016, 0.297572, 0.240561, 0.707621);
                 f.Chain();

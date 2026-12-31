@@ -168,9 +168,11 @@ def make(d):
         # 脚跟进地了：脚掌踩着不动，把脚放平一点
         if low.min() < -.004: tip = gaussian_filter1d(np.arcsin(np.clip(-low / .19, 0, .9)), 2, mode='wrap'); ax = R[:, f][:, :, 0]; turn_ = unvec(ax * tip[:, None]); R[:, f] = turn_ @ R[:, f]; R[:, t] = turn_ @ R[:, t]; goal = ball - R[:, f] @ (rest[t] - rest[f])
         goals.append((goal, fixed))
+    # 站直：骨盆抬高这么多，膝盖就伸开了；够不着的下面会自己放低
+    hips[:, 1] += d.get('tall', 0)
     # 腿不够长：重心放低一点
     P = fk(R, hips); sag = np.zeros(N)
-    for (goal, fixed), w_ in zip(goals, ('Right', 'Left')): a, k, f = [BI[w_ + x] for x in ('Leg', 'Shin', 'Foot')]; full = (np.linalg.norm(rest[k] - rest[a]) + np.linalg.norm(rest[f] - rest[k])) * .992; flat = np.linalg.norm((P[:, a] - goal)[:, [0, 2]], axis=1); sag = np.maximum(sag, np.where(fixed, P[:, a, 1] - goal[:, 1] - np.sqrt(np.maximum(0, full ** 2 - flat ** 2)), 0))
+    for (goal, fixed), w_ in zip(goals, ('Right', 'Left')): a, k, f = [BI[w_ + x] for x in ('Leg', 'Shin', 'Foot')]; full = (np.linalg.norm(rest[k] - rest[a]) + np.linalg.norm(rest[f] - rest[k])) * (.9985 if d.get('tall') else .992); flat = np.linalg.norm((P[:, a] - goal)[:, [0, 2]], axis=1); sag = np.maximum(sag, np.where(fixed, P[:, a, 1] - goal[:, 1] - np.sqrt(np.maximum(0, full ** 2 - flat ** 2)), 0))
     if sag.max() > .002: big = np.max([np.roll(sag, k) for k in range(-10, 11)], 0); hips[:, 1] -= gaussian_filter1d(big, 5, mode='wrap')
     for (goal, fixed), w_ in zip(goals, ('Right', 'Left')): P = fk(R, hips); limb(R, P, BI[w_ + 'Leg'], BI[w_ + 'Shin'], BI[w_ + 'Foot'], goal, R[:, BI[w_ + 'Foot']][:, :, 2])
     if d.get('idle'):

@@ -23,6 +23,7 @@ DANCES = [
     dict(D('91_33', .95, 20.95, 48, goes=1, face=355, snap=.12, gain=dict(spine=1.12, head=1.1, bounce=1.25)), id='strut', bpm=140, start=20),
     # 输了：低着头来回走。真人一整圈，没改过
     dict(D('142_15', 3.40, 23.10, 40, goes=1, face=0, snap=0), id='sad', bpm=104, lose=1),
-    # 不跳舞，就是站着：两脚平行、手垂着，重心左右轻轻换。大厅、捏人、更衣室用
-    dict(D('54_03', 18.55, 1.45, 4, swap=1, fade=.25, snap=0, gain=dict(sway=2.2, spine=1.3, head=.35), pose=dict(RightArm=(0, 0, -8), LeftArm=(0, 0, 11), RightForeArm=(-28, 0, 0), Neck2=(6, 0, 0), Head=(9, 0, 0))), id='stand', bpm=52, apart=.045, room=.055, idle=1),
+    # 不跳舞，就是站着：两脚平行、手垂着，重心左右轻轻换。大厅、捏人、更衣室用。
+    # 真人那段含胸、探脖子、屈膝；整段摆正：胸挺起来、脖子收回来、头放平、腿伸直、手贴近身子
+    dict(D('54_03', 18.55, 1.45, 4, swap=1, fade=.25, snap=0, gain=dict(sway=2.2, spine=1.3, head=.35), pose=dict(Spine1=(-2.5, 0, 0), Chest=(-4, 0, 0), Neck1=(-4, 0, 0), Neck2=(2, 0, 0), Head=(29, 0, 0), RightArm=(20, 0, -3), LeftArm=(16, 0, 5), RightForeArm=(-28, 0, 0))), id='stand', bpm=52, apart=.036, tall=.02, room=.055, idle=1),
 ]

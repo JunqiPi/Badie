@@ -77,6 +77,7 @@ namespace Badie.Motion
         {
             public V3 From, To, Axis;
             public double Long, Thick, Root;
+            public bool Arm;
         }
 
         readonly Skeleton bones;
@@ -93,6 +94,8 @@ namespace Badie.Motion
 
         /// <summary>鞋比做好的大多少</summary>
         const double Shoe = 1.28;
+        /// <summary>手臂的皮肤离骨头多远（米）</summary>
+        const double Skin = 0.044;
 
         static double Unit(double x) => JsMath.Clamp(x, -1, 1);
         /// <summary>往胖、往壮走得比往瘦走得远：比赛里人小，要一眼看出来</summary>
@@ -166,7 +169,7 @@ namespace Badie.Motion
                     var foot = p - (kind - (Bone.RightLeg + 2));
                     (from, to) = (new V3(at[foot].X, 0, at[foot].Z), new V3(now[foot].X, 0, now[foot].Z));
                 }
-                way[i] = new Way { From = from, To = to, Root = kind == Bone.RightArm ? Math.Min(1, thick) : thick, Axis = limb ? (at[p + 1] - at[p]).Normalized : V3.Up, Long = longer, Thick = thick };
+                way[i] = new Way { From = from, To = to, Root = kind == Bone.RightArm ? Math.Min(1, thick) : thick, Axis = limb ? (at[p + 1] - at[p]).Normalized : V3.Up, Long = longer, Thick = thick, Arm = kind == Bone.RightArm || kind == Bone.RightForeArm };
             }
             for (var i = 0; i < Figure.Count; i++)
             {
@@ -224,6 +227,12 @@ namespace Badie.Motion
                     var along = dx * q.Axis.X + dy * q.Axis.Y + dz * q.Axis.Z;
                     // 手臂从肩头往下才粗起来，不从背心里顶出去
                     var thick = q.Root == q.Thick ? q.Thick : q.Root + (q.Thick - q.Root) * Smooth((along - 0.01) / 0.11);
+                    // 袖子只跟着手臂往外让，不跟着放大：胖壮的人袖口才不会撑成尖角
+                    if (thick > 1 && q.Arm)
+                    {
+                        var far = Math.Sqrt(Math.Max(0, dx * dx + dy * dy + dz * dz - along * along));
+                        if (far > Skin) thick = 1 + (thick - 1) * Skin / far;
+                    }
                     var t = along * (q.Long - thick);
                     x += w * (q.To.X + dx * thick + q.Axis.X * t);
                     y += w * (q.To.Y + dy * thick + q.Axis.Y * t);

@@ -77,9 +77,11 @@ const clamp = (x: number) => (x > 1 ? 1 : x < -1 ? -1 : x);
 const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
 interface PopBody extends Body { /** 每根骨头九个数：原来在哪、现在在哪、朝哪；再加沿着骨头拉长多少、变粗多少、根上变粗多少 */ way: Float64Array; face: number; jaw: number; chin: number }
-const W = 12;
+const W = 13;
 /** 鞋比做好的大多少 */
 const SHOE = 1.28;
+/** 手臂的皮肤离骨头多远（米） */
+const SKIN = 0.044;
 const SOLE = new Set(['Foot', 'ToeBase']);
 
 /** 和 shape.ts 的 Shapes 一样用：body() 算体型，carve() 把一个零件变过去 */
@@ -143,7 +145,7 @@ export class PopShapes {
       const [from, to] = SOLE.has(kind) ? [this.at[foot].clone().setY(0), now[foot].clone().setY(0)] : [this.at[p], now[p].clone()];
       // 肩膀宽了，衣服的肩头跟着出去，不和手臂脱开
       if (kind === 'Shoulder') to.x += (side === 'Left' ? 1 : -1) * wide;
-      way.set([...from.toArray(), ...to.toArray(), ...axis.toArray(), long[kind] ?? (SOLE.has(kind) ? SHOE : 1), girth[kind] ?? 1, kind === 'Arm' ? Math.min(1, girth.Arm) : girth[kind] ?? 1], i * W);
+      way.set([...from.toArray(), ...to.toArray(), ...axis.toArray(), long[kind] ?? (SOLE.has(kind) ? SHOE : 1), girth[kind] ?? 1, kind === 'Arm' ? Math.min(1, girth.Arm) : girth[kind] ?? 1, kind === 'Arm' || kind === 'ForeArm' ? 1 : 0], i * W);
     });
     // 转子骨头跟着自己那一节
     const rest = new Float32Array(this.bones.length * 3);
@@ -192,7 +194,12 @@ export class PopShapes {
         const along = dx * ax + dy * ay + dz * az;
         const long = way[o + 9], root = way[o + 11];
         // 手臂从肩头往下才粗起来，不从背心里顶出去
-        const thick = root === way[o + 10] ? root : root + (way[o + 10] - root) * smooth((along - 0.01) / 0.11);
+        let thick = root === way[o + 10] ? root : root + (way[o + 10] - root) * smooth((along - 0.01) / 0.11);
+        // 袖子只跟着手臂往外让，不跟着放大：胖壮的人袖口才不会撑成尖角
+        if (thick > 1 && way[o + 12]) {
+          const far = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+          if (far > SKIN) thick = 1 + (thick - 1) * SKIN / far;
+        }
         const t = along * (long - thick);
         x += w * (way[o + 3] + dx * thick + ax * t);
         y += w * (way[o + 4] + dy * thick + ay * t);
