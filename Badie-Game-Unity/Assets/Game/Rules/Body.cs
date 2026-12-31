@@ -93,6 +93,10 @@ namespace Badie.Rules
 
         const double MaxV = 4.5;
         const double MaxA = 10;
+        /// <summary>再怎么拼也是人：跑不过每秒 5.2 米，蹬不过每秒 24 米/秒。动作库里的真人比赛最快 5.5</summary>
+        const double HumanV = 5.2, HumanA = 24;
+        /// <summary>从站着起动，t 秒里人最多能跑多远（米）</summary>
+        public static double Ground(double t) => t < HumanV / HumanA ? HumanA * t * t / 2 : HumanV * (t - HumanV / HumanA / 2);
         /// <summary>新鲜时每秒能转多少度</summary>
         public const double Turn = 400;
 
@@ -124,8 +128,8 @@ namespace Badie.Rules
             var far = Hypot(dr, dd);
             // 往后退比往前跑慢一点
             var back = far > 0.01 ? Max(0, dd / far) : 0;
-            var a = MaxA * Pace(b) * ready * (1 - 0.25 * b.Hips);
-            var top = MaxV * Pace(b) * (1 - 0.1 * back);
+            var a = Min(HumanA, MaxA * Pace(b)) * ready * (1 - 0.25 * b.Hips);
+            var top = Min(HumanV, MaxV * Pace(b)) * (1 - 0.1 * back);
             var want = Min(top, Sqrt(2 * a * 0.8 * far));
             var wr = far > 0.004 ? dr / far * want : 0;
             var wd = far > 0.004 ? dd / far * want : 0;

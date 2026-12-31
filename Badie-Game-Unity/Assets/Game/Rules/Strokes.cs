@@ -119,6 +119,8 @@ namespace Badie.Rules
         public static ref readonly Pose PoseOf(Grip grip) => ref Poses[(int)grip];
 
         public const double ReachTop = 2.62;
+        /// <summary>扑出去，从骨盆到拍面最多多远（米）</summary>
+        const double Span = 1.9;
         /// <summary>击球点高过这里，要跳起来才打得到</summary>
         public static bool Airborne(double y) => y > ReachTop + 0.03;
 
@@ -180,6 +182,8 @@ namespace Badie.Rules
                 if (s.D < 0.12 || p.Y > ReachTop + leap || p.Y < (dive != 0 ? 0.08 : 0.18)) continue;
                 // 扑出去的人贴着地，够不到高的球
                 if (Abs(s.R) > 4.4 || s.D > 8.3 || (dive != 0 && p.Y > 0.95)) continue;
+                // 扑也是人扑：这点时间身子能挪多远，加上伸直的手和拍子，还差一截就是够不着
+                if (dive != 0 && Hypot(s.R - b.R, s.D - b.D) > Span + Ground(t - now - delay)) continue;
                 var have = t - now - delay;
                 if (have < 0.03) continue;
                 var arm = steal ? 1 : StretchOut(have);

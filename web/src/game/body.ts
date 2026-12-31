@@ -69,6 +69,11 @@ export const METRE = 0.0055;
 
 const MAX_V = 4.5;
 const MAX_A = 10;
+/** 再怎么拼也是人：跑不过每秒 5.2 米，蹬不过每秒 24 米/秒。动作库里的真人比赛最快 5.5 */
+const HUMAN_V = 5.2;
+const HUMAN_A = 24;
+/** 从站着起动，t 秒里人最多能跑多远（米） */
+export const ground = (t: number) => (t < HUMAN_V / HUMAN_A ? (HUMAN_A * t * t) / 2 : HUMAN_V * (t - HUMAN_V / HUMAN_A / 2));
 /** 新鲜时每秒能转多少度 */
 export const TURN = 400;
 
@@ -98,8 +103,8 @@ export function move(b: Body, to: Spot, yaw: number, dt: number, drain = true) {
   const far = Math.hypot(dr, dd);
   // 往后退比往前跑慢一点
   const back = far > 0.01 ? Math.max(0, dd / far) : 0;
-  const a = MAX_A * pace(b) * ready * (1 - 0.25 * b.hips);
-  const top = MAX_V * pace(b) * (1 - 0.1 * back);
+  const a = Math.min(HUMAN_A, MAX_A * pace(b)) * ready * (1 - 0.25 * b.hips);
+  const top = Math.min(HUMAN_V, MAX_V * pace(b)) * (1 - 0.1 * back);
   const want = Math.min(top, Math.sqrt(2 * a * 0.8 * far));
   const wr = far > 0.004 ? (dr / far) * want : 0;
   const wd = far > 0.004 ? (dd / far) * want : 0;

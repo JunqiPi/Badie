@@ -511,6 +511,8 @@ namespace Badie.Rules
     {
         /// <summary>手指划出去到拍子碰到球的那一点时间</summary>
         const double SwingTime = 0.05;
+        /// <summary>最后一搏也得先从地上起来：该趴多久，最多省掉一半</summary>
+        const double Rise = 0.5;
         /// <summary>发球：从动拍到碰到球</summary>
         const double ServeSwing = 0.22;
         /// <summary>大跨步比平常的弓步多够到多远（米）。比这还远的才要鱼跃</summary>
@@ -755,6 +757,8 @@ namespace Badie.Rules
             }
             var off = Patient ? 0 : Since - ago - c.T + SwingTime * 0.4;
             var w = WindowOf(f.Hard, f.Heavy);
+            // 拍子够得着的就身前那一小截：球越快，早晚能差的时间越短。不然杀球晚三十毫秒，就成了在身后两米碰到球
+            var slip = 0.3 / Max(1, c.Incoming);
             if (off < -w.Early || off > w.Late)
             {
                 // 太早、太晚都说一声
@@ -766,7 +770,7 @@ namespace Badie.Rules
             var swing = new Swing
             {
                 Intent = intent, Aim = aim, Off = off, Held = f.Held || (held && c.Spare > 0.05), Quality = Timing(off, f.Hard, f.Heavy, f.Skill.Bed) * (f.Dive ? 0.62 : 1),
-                T = Clamp(Since + SwingTime, c.T - 0.05, c.T + w.Late), Target = target, Flat = flat,
+                T = Max(Since + 0.02, Clamp(Since + SwingTime, c.T - Min(0.05, slip), c.T + Min(w.Late, slip))), Target = target, Flat = flat,
             };
             if (faked is Seen fake && Clock - fake.At < 0.3) swing.Shown = fake.Feint;
             else if (f.Held && Abs(tell - aim) > 0.5) swing.Shown = new Feint { Intent = intent, Aim = tell };
@@ -1761,7 +1765,7 @@ namespace Badie.Rules
             if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && !f.Landing && tried > 2))
             {
                 // 最后一搏：看见球就扑，圈只闪一下
-                wait = Min(wait, 0.05);
+                wait = Max(Min(wait, 0.05), f.Stuck * Rise);
                 if (!Go(f, flight, wait, new Try { Burst = 2.6, Dive = lunge + 1 }, ref wide)) Go(f, flight, wait, new Try { Burst = 3, Dive = lunge + 1.4 }, ref wide);
             }
             if (f.Contact == null)

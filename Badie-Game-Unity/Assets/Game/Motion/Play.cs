@@ -19,6 +19,8 @@ namespace Badie.Motion
         public V3 Target, Sweet;
         /// <summary>球打出去了</summary>
         public bool Hit;
+        /// <summary>离得远，一直跑到对手快出手</summary>
+        public bool Run;
         /// <summary>发球，或者拿着球等着发</summary>
         public bool Serving;
         /// <summary>打完多久落地：跳起来多出来的那截高度，落地前要还完，不然腿够不着地</summary>
@@ -40,7 +42,7 @@ namespace Badie.Motion
             Tau = From = tau;
             Rate = 1;
             D0 = D1 = D2 = Target = Sweet = default;
-            Hit = false;
+            Hit = Run = false;
             Serving = move.Kind == "serve";
             own = Clip.Who == 3;
             Land = own ? Landing(move.T1) : 0.3;
@@ -204,34 +206,46 @@ namespace Badie.Motion
     /// <summary>接缝：旧姿势和新姿势的差，带着原来的速度，在 T 秒里平滑归零</summary>
     internal struct Seam
     {
-        V3 axis;
-        double x0, v0, T;
+        // 差多少、差得多快，都写成“绕哪根轴转多少弧度”的一根向量：三个方向的速度都接得上
+        V3 x0, v0;
+        double T;
 
-        public static Seam New => new Seam { axis = V3.Side, T = 0.01 };
+        /// <summary>接的时候最多多猛，弧度/秒²</summary>
+        const double Hard = 120;
 
-        public void Set(Quat offset, in Quat before, double dt, double time)
+        public static Seam New => new Seam { T = 0.01 };
+
+        public static V3 Turned(in Quat q)
         {
-            if (offset.W < 0) offset = new Quat(-offset.X, -offset.Y, -offset.Z, -offset.W);
-            var s = Hypot(offset.X, offset.Y, offset.Z);
-            x0 = 2 * Atan2(s, offset.W);
-            if (s > 1e-6) axis = new V3(offset.X / s, offset.Y / s, offset.Z / s);
-            // 上一帧的差在同一根轴上转了多少 → 速度
-            var w = before.W < 0 ? -1 : 1;
-            var back = 2 * Atan2((before.X * axis.X + before.Y * axis.Y + before.Z * axis.Z) * w, before.W * w);
-            v0 = dt > 0 ? Clamp((x0 - back) / dt, -14, 14) : 0;
-            T = v0 < 0 ? Min(time, -5 * x0 / v0) : time;
-            if (!(T > 0.02)) T = 0.02;
+            var s = Hypot(q.X, q.Y, q.Z);
+            var k = s > 1e-9 ? 2 * Atan2(s, Abs(q.W)) / s * (q.W < 0 ? -1 : 1) : 2;
+            return new V3(q.X * k, q.Y * k, q.Z * k);
         }
 
-        public void Clear() => x0 = v0 = 0;
+        public void Set(in Quat offset, in Quat before, double dt, double time, double most)
+        {
+            x0 = Turned(offset);
+            v0 = dt > 0 ? ((x0 - Turned(before)) * (1 / dt)).ClampLength(0, 14) : default;
+            // 差得多、转得快就多用一点时间，最多 most：真人的骨头一下子转不了那么猛
+            T = Min(most, Max(time, Max(Math.Sqrt(5.8 * x0.Length / Hard), 4.5 * v0.Length / Hard)));
+        }
 
-        public Quat At(double t) => Quat.Around(axis, Quintic(x0, v0, T, t));
+        public void Clear() => x0 = v0 = default;
+
+        public Quat At(double t)
+        {
+            if (t >= T) return Quat.Identity;
+            var v = new V3(Quintic(x0.X, v0.X, T, t), Quintic(x0.Y, v0.Y, T, t), Quintic(x0.Z, v0.Z, T, t));
+            var a = v.Length;
+            return a > 1e-9 ? Quat.Around(v * (1 / a), a) : Quat.Identity;
+        }
 
         /// <summary>从 x0、速度 v0 出发，T 秒时位置、速度、加速度都到 0</summary>
         public static double Quintic(double x0, double v0, double T, double t)
         {
             if (t >= T) return 0;
-            var a0 = Max(0, (-8 * v0 * T - 20 * x0) / (T * T)) * (x0 < 0 ? 0 : 1);
+            if (x0 < 0) return -Quintic(-x0, -v0, T, t);
+            var a0 = Max(0, (-8 * v0 * T - 20 * x0) / (T * T));
             var t2 = T * T;
             var t3 = t2 * T;
             var a = -(a0 * t2 + 6 * v0 * T + 12 * x0) / (2 * t3 * t2);
@@ -241,10 +255,33 @@ namespace Badie.Motion
         }
     }
 
+    /// <summary>临时让开的那一点角度：追着目标走，起步和停下都不猛</summary>
+    internal struct Ease
+    {
+        V3 x, v;
+
+        public Quat To(in Quat goal, double dt, double quick, bool jump, double part = 1)
+        {
+            var to = Seam.Turned(goal);
+            if (jump) (x, v) = (to, default);
+            else
+            {
+                var d = x - to;
+                var t = (v + d * quick) * dt;
+                var e = Exp(-quick * dt);
+                x = to + (d + t) * e;
+                v = (v - t * quick) * e;
+            }
+            var a = x.Length;
+            return a > 1e-9 ? Quat.Around(x * (1 / a), a * part) : Quat.Identity;
+        }
+    }
+
     internal static class Limb
     {
         /// <summary>两段反解：让末端到 goal，弯的方向照原来的。快伸直时弯向不稳，掺一点 prefer（膝盖朝脚尖），不会左右跳</summary>
-        public static void Reach(Figure a, int i0, int i1, int i2, in V3 goal, in V3 prefer)
+        /// ahead：膝盖只能往前弯，最多往两边偏六十度（V3.Zero = 不管）。脚的目标离录像里很远时，照原来的弯向会弯到背后去
+        public static void Reach(Figure a, int i0, int i1, int i2, in V3 goal, in V3 prefer, in V3 ahead = default)
         {
             V3 p0 = a.Pos[i0], p1 = a.Pos[i1], p2 = a.Pos[i2];
             var l1 = V3.Distance(p0, p1);
@@ -258,6 +295,12 @@ namespace Badie.Motion
             var bend = p1 - p0 + prefer * 0.05;
             bend += was * -V3.Dot(bend, was);
             bend = bend.Turn(Quat.Between(was, line)).Normalized;
+            if (ahead.LengthSq > 0)
+            {
+                var front = (ahead - line * V3.Dot(ahead, line)).Normalized;
+                var c = V3.Dot(bend, front);
+                if (c < 0.5) bend = (bend + front * (2 * (0.5 - c))).Normalized;
+            }
             var x = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
             var h = Math.Sqrt(Max(0, l1 * l1 - x * x));
             var mid = p0 + line * x + bend * h;

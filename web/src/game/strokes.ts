@@ -3,7 +3,7 @@
 // 玩家只说三件事里的一件：deep（打到后场）、attack（往下压）、soft（放到网前），加一个左右。
 // 具体是高远还是挑球、是杀还是平抽，由球当时的高度和位置决定，和真打球一样
 
-import { type Body, type Side, type Spot, power, timeTo, toLocal, toWorld, weary, wobble } from './body.ts';
+import { type Body, type Side, type Spot, ground, power, timeTo, toLocal, toWorld, weary, wobble } from './body.ts';
 import { COURT, type Flight, type Vec, at, flattest, fly, lob, netHeight, speed } from './physics.ts';
 import { type Bed, gain, steady, stray } from './strings.ts';
 
@@ -47,6 +47,8 @@ export interface Contact {
 }
 
 export const REACH_TOP = 2.62;
+/** 扑出去，从骨盆到拍面最多多远（米） */
+const SPAN = 1.9;
 /** 击球点高过这里，要跳起来才打得到 */
 export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
@@ -90,6 +92,8 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
     if (s.d < 0.12 || p.y > REACH_TOP + leap || p.y < (dive ? 0.08 : 0.18)) continue;
     // 扑出去的人贴着地，够不到高的球
     if (Math.abs(s.r) > 4.4 || s.d > 8.3 || (dive && p.y > 0.95)) continue;
+    // 扑也是人扑：这点时间身子能挪多远，加上伸直的手和拍子，还差一截就是够不着
+    if (dive && Math.hypot(s.r - b.r, s.d - b.d) > SPAN + ground(t - now - delay)) continue;
     const have = t - now - delay;
     if (have < 0.03) continue;
     const arm = steal ? 1 : stretchOut(have);

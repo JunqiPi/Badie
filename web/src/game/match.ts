@@ -26,6 +26,8 @@ export const windowOf = (hard: number, heavy = 0, bed?: Bed) => {
 export const reactTo = (s: Pick<Skill, 'reaction' | 'defence'>, smash: boolean) => s.reaction * (smash ? 0.84 - 0.3 * s.defence : 1);
 /** 手指划出去到拍子碰到球的那一点时间 */
 const SWING = 0.05;
+/** 最后一搏也得先从地上起来：该趴多久，最多省掉一半 */
+const RISE = 0.5;
 /** 发球：从动拍到碰到球 */
 const SERVE_SWING = 0.22;
 export const TARGET = 11;
@@ -495,6 +497,8 @@ export class Match {
     }
     const off = this.patient ? 0 : this.since - ago - c.t + SWING * 0.4;
     const w = windowOf(f.hard, f.heavy);
+    // 拍子够得着的就身前那一小截：球越快，早晚能差的时间越短。不然杀球晚三十毫秒，就成了在身后两米碰到球
+    const slip = 0.3 / Math.max(1, c.incoming);
     if (off < -w.early || off > w.late) {
       // 太早、太晚都说一声
       if (!again && off > -0.7) this.events.push({ type: 'swing', side: 1, miss: off > 0, why: off < 0 ? 'early' : 'late' });
@@ -502,7 +506,7 @@ export class Match {
       else if (f.heavy > 0.2 && off > -0.5) this.wasted = this.clock;
       return false;
     }
-    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy, f.skill.bed) * (f.dive ? 0.62 : 1), t: clampN(this.since + SWING, c.t - 0.05, c.t + w.late), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
+    f.swing = { intent, aim, off, held: f.held || (held && c.spare > 0.05), quality: timing(off, f.hard, f.heavy, f.skill.bed) * (f.dive ? 0.62 : 1), t: Math.max(this.since + 0.02, clampN(this.since + SWING, c.t - Math.min(0.05, slip), c.t + Math.min(w.late, slip))), target, flat, shown: this.faked && this.clock - this.faked.at < 0.3 ? this.faked : f.held && Math.abs(this.tell - aim) > 0.5 ? { intent, aim: this.tell } : undefined };
     this.faked = null;
     this.events.push({ type: 'swing', side: 1, miss: false });
     // 球已经下网了，这一下只是挥给自己看的
@@ -1248,7 +1252,7 @@ export class Match {
     }
     if (!got && (auto ? f.fate === 'save' : !f.fooled && !f.landing && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下
-      wait = Math.min(wait, 0.05);
+      wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
       if (!go(2.6, lunge + 1)) go(3, lunge + 1.4);
     }
     if (!f.contact) {
