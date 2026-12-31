@@ -55,46 +55,65 @@ HS, HP = 1.06, V(0, 1.448, -.010)
 def big(f): return lambda P: f(HP + (P - HP) / HS) * HS
 grow = lambda X: HP + (np.asarray(X, float) - HP) * HS
 HC = V(0, 1.655, .002)
-skull = supe(HC, (.194, .206, .186), (2.45, 2.2, 2.5)); nose = ell((0, 1.566, .188), (.013, .011, .013))
-ear = both(cut(turned(ell((0, 0, 0), (.027, .052, .044)), (.192, 1.542, .000), nz(V((.90, 0, .43), (0, 1, 0), (-.43, 0, .90)))), ell((.222, 1.541, .026), (.018, .028, .022)), .010))
-earpit = lambda P: np.exp(-(ln((np.c_[np.abs(P[:, 0]), P[:, 1:]] - V(.203, 1.552, .006)) / V(.016, .022, .018))) ** 4)
-head_smooth = join(skull, ear, k=.008); head = join(skull, nose, ear, k=.008)
+skull = supe(HC, (.194, .206, .186), (2.45, 2.2, 2.5))
+def bump_(c, r, h):
+    """脸上鼓一点（h 正）或凹一点（h 负），左右一起。用高斯，边上没有棱，法线不脏"""
+    c, r = V(*c), V(*r); one = lambda P, o: np.exp(-(((P - o) / r) ** 2).sum(1)); return (lambda P: -h * (one(P, c) + one(P, c * mir))) if c[0] else (lambda P: -h * one(P, c))
+# 脸的几个面：眉骨、眼窝、眼球撑起的眼皮、脸颊、嘴、下唇底下、下巴、下颌斜面。头顶和后脑还是 skull，头发照旧贴得住
+FACE_ = [bump_((.078, 1.668, .178), (.058, .020, .060), .0020), bump_((.084, 1.634, .178), (.050, .020, .060), -.0032), bump_((.084, 1.604, .174), (.042, .024, .050), .0018), bump_((.104, 1.540, .143), (.050, .036, .060), .0048),
+         bump_((0, 1.544, .168), (.040, .024, .050), .0030), bump_((0, 1.519, .155), (.030, .014, .050), -.0022), bump_((0, 1.494, .132), (.036, .022, .050), .0050), bump_((.086, 1.490, .108), (.040, .028, .060), -.0035)]
+face_ = lambda P: skull(P) + sum(b(P) for b in FACE_)
+# 鼻子：圆鼻头，上面一小截鼻梁，从脸上慢慢起来
+nose = join(ell((0, 1.566, .180), (.0135, .0110, .0125)), cone((0, 1.598, .1775), (0, 1.572, .1800), .0070, .0095), k=.008)
+# 耳朵自己的坐标：x 往外，y 上，z 往脸那边。一片耳廓挖出耳窝，外面一圈卷边，再加耳垂和耳屏
+HELIX_ = [[.008, .006, .030, .0060], [.010, .030, .027, .0075], [.010, .044, .004, .0085], [.008, .030, -.024, .0085], [.006, .002, -.034, .0080], [.005, -.024, -.024, .0075], [.005, -.038, -.004, .0080]]
+ear = both(turned(join(cut(ell((0, 0, 0), (.022, .050, .042)), ell((.030, -.003, .006), (.020, .026, .021)), .008), sweep(HELIX_, 20), ell((.004, -.040, .008), (.012, .015, .016)), ell((.012, -.006, .028), (.009, .011, .007)), k=.006), (.192, 1.542, .000), nz(V((.90, 0, .43), (0, 1, 0), (-.43, 0, .90)))))
+head_smooth = join(face_, ear, k=.008); head = join(join(face_, nose, k=.010), ear, k=.008)
 
 
 # ———— 四肢：圆润，粗细只有一点变化
 def limb(*pts): return sweep(pts, 26, k=.0)
 def along(a, b, t, off=(0, 0, 0)): return A[a] * (1 - t) + A[b] * t + np.asarray(off, float)
-arm = both(limb([*along('LeftArm', 'LeftForeArm', -.04), .041], [*along('LeftArm', 'LeftForeArm', .16), .038], [*along('LeftArm', 'LeftForeArm', .5), .0325], [*L('ForeArm'), .032], [*along('LeftForeArm', 'LeftHand', .35), .036], [*along('LeftForeArm', 'LeftHand', .75), .033], [*along('LeftForeArm', 'LeftHand', 1.06), .029]))
-leg = both(limb([*along('LeftLeg', 'LeftShin', .10), .074], [*along('LeftLeg', 'LeftShin', .60), .063], [*along('LeftLeg', 'LeftShin', .98, (0, 0, .004)), .051], [*along('LeftShin', 'LeftFoot', .24, (0, 0, -.008)), .0545], [*along('LeftShin', 'LeftFoot', .48), .047], [*along('LeftShin', 'LeftFoot', .92), .040]))
-neck = cone((0, 1.30, -.050), (0, 1.50, -.020), .040, .037)
+arm = both(limb([*along('LeftArm', 'LeftForeArm', -.04, (0, .003, 0)), .046], [*along('LeftArm', 'LeftForeArm', .10, (0, .003, 0)), .0455], [*along('LeftArm', 'LeftForeArm', .28), .0385], [*along('LeftArm', 'LeftForeArm', .5), .0325], [*L('ForeArm'), .032], [*along('LeftForeArm', 'LeftHand', .35), .036], [*along('LeftForeArm', 'LeftHand', .75), .033], [*along('LeftForeArm', 'LeftHand', 1.06), .029]))
+# 左腿：膝盖上下各收一点，前面一块髌骨，小腿肚靠后，脚踝先细下去、进鞋口再粗回来。袜子、护膝、紧身裤都照它做
+leg_l = join(sweep([[*along('LeftLeg', 'LeftShin', .10), .074], [*along('LeftLeg', 'LeftShin', .60), .063], [*along('LeftLeg', 'LeftShin', .84), .0535], [*along('LeftLeg', 'LeftShin', .98, (0, 0, .003)), .0500], [*along('LeftShin', 'LeftFoot', .10, (0, 0, -.002)), .0490], [*along('LeftShin', 'LeftFoot', .25, (0, 0, -.009)), .0550], [*along('LeftShin', 'LeftFoot', .48, (0, 0, -.003)), .0475], [*along('LeftShin', 'LeftFoot', .66), .0415], [*along('LeftShin', 'LeftFoot', .92), .0430]], 36),
+             ell(L('Shin') + V(0, .004, .031), (.034, .046, .023)), k=.030)
+leg = both(leg_l)
+neck = sweep([[0, 1.300, -.052, .052], [0, 1.345, -.050, .048], [0, 1.395, -.043, .0435], [0, 1.445, -.032, .0425], [0, 1.500, -.020, .0440]], 16)
+# 领口里露出来的那块胸口：比衣服小几毫米，前后的中心和衣服的 TZ 一样。宽不过 .075，免得跟着手臂走
+bust_ = join(lathe((0, 0, -.048), (0, 1, 0), [(1.318, .058), (1.330, .069), (1.342, .069), (1.362, .055), (1.380, .032)], .95, .010), both(cone((.014, 1.352, -.050), (.038, 1.346, -.051), .030, .029)), k=.020)
 
 # 右手：胖拳头握着拍柄。u 拍柄方向，w 从手腕到拍柄，v 指尖绕过去的那一侧
 g = V(*old['grip']); u = nz(V(.013, .179, .984)); w = nz(g - (g @ u) * u); v = np.cross(u, w); v = v * np.sign(v[0])
 HR, HL = A['RightHand'], A['LeftHand']; at = lambda s, a, b: HR + g + u * s + v * a + w * b
 def finger(s, r, far=1.0):
-    a = np.radians(np.linspace(188, -62 * far, 7)); return sweep([[*at(s, .031 * np.cos(t), .031 * np.sin(t) - .002), r] for t in a], 20)
+    a = np.radians(np.linspace(188, -62 * far, 7)); return sweep([[*at(s, .031 * np.cos(t), .031 * np.sin(t) - .002), r * q] for t, q in zip(a, (1, 1.03, .97, 1.04, .98, .95, .87))], 20)
 palm = turned(supe((0, 0, 0), (.0225, .049, .049), 2.4), at(-.002, -.032, -.030), [v, w, u])
 fist = join(join(palm, cone(HR - w * .008, HR + w * .030 - v * .006, .030, .034), k=.02), join(finger(.040, .0160), finger(.0145, .0165), finger(-.0110, .0160), finger(-.0345, .0145, .9)), k=.006)
 thumb = sweep([[*(HR + w * .026 + v * .016 + u * .010), .019], [*at(.034, .026, -.034), .0175], [*at(.058, .024, -.012), .0155], [*at(.070, .012, .006), .0135]], 16)
 fist = join(fist, thumb, k=.008)
+def digit(rows, n):
+    """左手一根手指，三个点：指根、关节、指尖。关节鼓一点，两节中间细一点，指尖收圆"""
+    a, b, c = np.asarray(rows, float); m, e = (a + b) / 2, (b + c) / 2; m[3] *= .95; b[3] *= 1.04; e[3] *= .96; c[3] *= .90; return sweep([a, m, b, e, c], n + 4)
 hl = lambda *p: [[HL[0] + a, HL[1] + b, HL[2] + c, r] for a, b, c, r in p]
 hand = join(join(turned(supe((0, 0, 0), (.021, .046, .044), 2.4), HL + V(.030, -.056, .030), nz(V((.945, .276, -.175), (.261, -.96, -.106), (-.197, .055, -.979)))), cone(HL + V(0, .008, 0), HL + V(.018, -.034, .018), .030, .033), k=.02),
-            join(sweep(hl((.040, -.074, .058, .0165), (.049, -.104, .092, .0155), (.032, -.111, .120, .013)), 14), sweep(hl((.043, -.088, .036, .017), (.054, -.128, .058, .016), (.044, -.157, .070, .0135)), 14), sweep(hl((.040, -.092, .010, .0165), (.050, -.132, .022, .0155), (.040, -.160, .031, .013)), 14), sweep(hl((.034, -.088, -.012, .0155), (.041, -.120, -.012, .0145), (.033, -.142, -.006, .012)), 14)), k=.007)
-hand = join(hand, sweep(hl((.012, -.030, .040, .019), (.002, -.062, .084, .017), (.014, -.090, .118, .0135)), 14), k=.009)
+            join(digit(hl((.040, -.074, .058, .0165), (.049, -.104, .092, .0155), (.032, -.111, .120, .013)), 14), digit(hl((.043, -.088, .036, .017), (.054, -.128, .058, .016), (.044, -.157, .070, .0135)), 14), digit(hl((.040, -.092, .010, .0165), (.050, -.132, .022, .0155), (.040, -.160, .031, .013)), 14), digit(hl((.034, -.088, -.012, .0155), (.041, -.120, -.012, .0145), (.033, -.142, -.006, .012)), 14)), k=.007)
+hand = join(hand, digit(hl((.012, -.030, .040, .019), (.002, -.062, .084, .017), (.014, -.090, .118, .0135)), 14), k=.009)
 hands = lambda P: np.where(P[:, 0] < 0, fist(P), hand(P))
-skin_ = join(neck, join(arm, hands, k=.012))
+skin_ = join(join(neck, bust_, k=.020), join(arm, hands, k=.012))
 
 
 # ———— 衣服
 TZ = -.048
 def tube_(a, b, ra, rb): return cone(a, b, ra, rb)
 S, E = L('Arm'), L('ForeArm'); ad = nz(E - S); S0 = S - ad * .035
-torso = join(lathe((0, 0, TZ), (0, 1, 0), [(1.134, .056), (1.139, .078), (1.150, .097), (1.168, .108), (1.198, .113), (1.240, .106), (1.285, .104), (1.320, .102), (1.348, .088), (1.368, .066), (1.392, .048)], .80, .012), both(cone((.035, 1.352, -.050), S - ad * .005, .036, .046)), k=.034)
+torso = join(lathe((0, 0, TZ), (0, 1, 0), [(1.126, .084), (1.131, .104), (1.142, .116), (1.164, .121), (1.198, .121), (1.240, .114), (1.285, .107), (1.320, .102), (1.348, .088), (1.368, .066), (1.392, .048)], .82, .012), both(cone((.035, 1.352, -.050), S - ad * .005, .036, .046)), k=.034)
 sleeve_out = keep(cone(S0, S0 + ad * .180, .043, .092), half(S0 + ad * .172, -ad), k=.014)
 sleeve_in = cone(S0 + ad * .08, S0 + ad * .24, .028, .098)
 shirt = join(torso, both(cut(sleeve_out, sleeve_in, .006)), k=.030); shirt = cut(shirt, both(sleeve_in), .005)
 collar = keep(sweep([[0, 1.345, -.050, .062], [0, 1.385, -.046, .0575], [0, 1.440, -.038, .0530]], 14), lambda P: P[:, 1] - 1.418 - .16 * (P[:, 2] + .04), k=.009)
-waist = lathe((0, 0, TZ), (0, 1, 0), [(1.060, .084), (1.085, .079), (1.105, .076), (1.180, .074)], .82, .006)
+# 腰：和胸、胯接得上的粗细，最上面一截收进上衣里
+waist = lathe((0, 0, TZ), (0, 1, 0), [(1.040, .118), (1.075, .108), (1.105, .103), (1.135, .101), (1.165, .092)], .84, .006)
 
 # 灯笼裤：一瓣一瓣鼓出来，从腰里往外翻，底下收住
 N_ = 9; lobes = []
@@ -259,7 +278,7 @@ def blocks():
     """挡马尾的身体：头、肩膀、两条手臂。头要小一点，不然静止时就把马尾顶开了"""
     out = [['Head', *grow(HC).round(4).tolist(), 'Head', 0, 1.67, -.02, .19]]
     for s, x in (('Left', 1), ('Right', -1)):
-        a, b, c = A[s + 'Arm'], A[s + 'ForeArm'], A[s + 'Hand']; out += [[s + 'Arm', *a.round(4).tolist(), s + 'ForeArm', *b.round(4).tolist(), .045], [s + 'ForeArm', *b.round(4).tolist(), s + 'Hand', *c.round(4).tolist(), .055], ['Chest', x * .10, 1.33, -.05, 'Neck1', x * .03, 1.36, -.05, .06]]
+        a, b, c = A[s + 'Arm'], A[s + 'ForeArm'], A[s + 'Hand']; out += [[s + 'Arm', *a.round(4).tolist(), s + 'ForeArm', *b.round(4).tolist(), .052], [s + 'ForeArm', *b.round(4).tolist(), s + 'Hand', *c.round(4).tolist(), .055], ['Chest', x * .10, 1.33, -.05, 'Neck1', x * .03, 1.36, -.05, .06]]
     return out
 
 
@@ -283,11 +302,13 @@ def body():
     solef = shoe(sole_); place = lambda q, x: (FO + np.asarray(q, float) @ FR) * V(x, 1, 1)
     wear.draw(solef, [[cast(solef, place((0, y, z), x), (place((e, 0, 0), x) - place((0, 0, 0), x)), .14) for y in (.012, .036, .062, .086)] for z in GROOVES for x in (1, -1) for e in (1, -1)], w_shoe, .0020)
     for k, c, l in (('shank', 'tread', .6), ('upper', 'upper', .9), ('tongue', 'tongue', .7), ('patch', 'patch', .6), ('heelcap', 'heel', .7)): wear.add(c, got(k, w_shoe), l)
-    # 脖子和手臂。腿跟着裤子走，在 popwear.py 里
-    X = M['skin'][0]; hid = (np.min([torso(X), collar(X)], 0) < -.012) & (np.abs(X[:, 0]) < .13); near_ = lambda Q: np.minimum(NEAR(Q), skin_(Q)); up_ = ((ab(X) - S) @ ad < .095) & (np.abs(X[:, 0]) > .055) & (X[:, 1] < 1.40); skin = flesh(M['skin'], w_skin(X), hid | up_, near_)
+    # 脖子和手臂。腿跟着裤子走，在 popwear.py 里。领口最低的是背心，照它来藏：别的上衣领口里也不会缺一截脖子
+    X = M['skin'][0]; from popwear import tank; hid = (tank(X) < -.004) & (np.abs(X[:, 0]) < .13); near_ = lambda Q: np.minimum(NEAR(Q), skin_(Q)); up_ = ((ab(X) - S) @ ad < .095) & (np.abs(X[:, 0]) > .055) & (X[:, 1] < 1.40); skin = flesh(M['skin'], w_skin(X), hid | up_, near_)
+    # 下巴落在脖子上的影子：一段匀的深浅，交界是一条顺的弧。按遮蔽算出来的一格一格，边上会歪
+    X = skin[0]; m = (np.abs(X[:, 0]) < .07) & (X[:, 1] > 1.34); skin[3][m, 1] = .6 - .62 * np.clip((X[m, 1] + .30 * np.clip(X[m, 2] + .04, 0, 1) - 1.392) / .055, 0, 1)
     # 肩膀单独一块：袖子盖着的时候不画，免得从衣服里顶出来
-    from popwear import tank; T_ = M['skin'][2]; X_, N_s, _ = M['skin']; shoulders = flesh((X_, N_s, T_[(up_)[T_].all(1)]), w_skin(X_), tank(ab(X_)) < -.003, near_)
-    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6 - .35 * earpit(o); P[:, 2] = N[:, 2] > .02; P[:, 3] = .45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
+    T_ = M['skin'][2]; X_, N_s, _ = M['skin']; shoulders = flesh((X_, N_s, T_[(up_)[T_].all(1)]), w_skin(X_), tank(ab(X_)) < -.003, near_)
+    X, _, T = M['head']; N = nz(grad(big(head_smooth), X, .002)); N[:, 1] = np.where(N[:, 1] < 0, N[:, 1] * .35, N[:, 1]); N = nz(N); P = np.zeros((len(X), 4)); o = HP + (X - HP) / HS; P[:, 1] = .6; P[:, 2] = N[:, 2] > .02; P[:, 3] = np.maximum(.45 * np.exp(-((np.abs(o[:, 0]) - .205) / .03) ** 2) * (o[:, 1] < 1.61), .35 * np.exp(-ln((o - V(0, 1.567, .190)) / V(.018, .015, .030)) ** 2)); W = np.zeros((len(X), len(NAMES))); W[:, I['Head']] = 1
     hd = (X, N, T, P, np.full(len(X), .95), W); t2 = time.time()
     top_ = dict(base=[O[n].round(5).tolist() for n in NAMES[:23]], blocks=blocks(), face=dict(eye=grow(V(.084, 1.604, .16)).round(4).tolist(), mouth=grow(V(0, 1.546, .18)).round(4).tolist(), centre=grow(HC).round(4).tolist(), span=.42 * HS))
     print('body', write(f'{OUT}/athlete.bin', dict(skin=skin, shoulders=shoulders, head=hd, wear=wear.all()), **top_), f'形状 {t1 - t0:.0f} 上色 {t2 - t1:.0f} 打包 {time.time() - t2:.0f} 秒')

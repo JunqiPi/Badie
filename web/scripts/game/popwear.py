@@ -32,7 +32,7 @@ both_f = join(zip_, collar2)
 ZIP = np.array([front(both_f, 0, y) for y in np.linspace(1.250, 1.402, 9)])
 zipper = join(sweep(np.c_[ZIP + V(0, 0, .0005), np.full(9, .0072)], 18, flat=(V(0, 0, 1), .75)), supe(ZIP[-1] + V(0, -.012, .0085), (.0095, .0200, .0065), 3.2), sweep([[*(ZIP[-1] + V(0, .006, .010)), .0052], [*(ZIP[-1] + V(0, .017, .007)), .0045]], 5), k=.002)
 # 背心：袖窿和领口各一圈边
-arm_hole = both(cone(S + V(-.002, .012, 0), S + ad * .20, .052, .084)); whole = join(lathe((0, 0, TZ), (0, 1, 0), LONG[:-3] + [(1.340, .092), (1.362, .070), (1.378, .040)], .81, .012), both(cone((.030, 1.350, -.050), (.090, 1.338, -.052), .034, .038)), k=.030)
+arm_hole = both(cone(S + V(-.002, .007, 0), S + ad * .20, .052, .084)); whole = join(lathe((0, 0, TZ), (0, 1, 0), LONG[:-3] + [(1.340, .092), (1.362, .070), (1.378, .040)], .81, .012), both(cone((.030, 1.350, -.050), (.090, 1.338, -.052), .034, .038)), k=.030)
 rim_ = lambda hole, w_: lambda P: smax(np.abs(whole(P)) - .0085, np.abs(hole(P)) - w_, .006)
 # 左右肩带不同宽，下摆斜裁。保留 whole 给另一款高领背心使用。
 scoop = ell((.013, 1.393, -.023), (.061, .056, .079))
@@ -60,7 +60,8 @@ def shaft(y):
     """腿的中线：高 y 的地方在哪"""
     return HIP + (KN - HIP) * ((HIP[1] - y) / (HIP[1] - KN[1])) if y > KN[1] else KN + (AN - KN) * ((KN[1] - y) / (KN[1] - AN[1]))
 OWN = lambda gap: [lambda P: gap - P[:, 0]]
-belt = lathe((0, 0, TZ), (0, 1, 0), [(.86, .108), (.93, .122), (1.00, .116), (1.04, .100), (1.080, .086), (1.110, .080), (1.135, .076)], .86, .010)
+# 腰到胯一路顺下来；最上面一截伸进上衣里收小，短上衣底下不露缝
+belt = lathe((0, 0, TZ), (0, 1, 0), [(.86, .112), (.93, .128), (1.00, .127), (1.04, .116), (1.080, .107), (1.110, .103), (1.135, .101), (1.160, .092)], .84, .010)
 def leg_(rows): return sweep([[*(shaft(y) + V(x, 0, z)), r] for y, x, z, r in rows], 30, k=.0)
 pants = join(leg_([(.930, .006, -.012, .100), (.820, .012, -.004, .107), (.700, .018, .006, .117), (.590, .026, .014, .133), (.490, .026, .014, .149), (.420, .018, .010, .147), (.365, .008, .006, .112), (.335, .002, .002, .072)]), belt, k=.045)
 # 布堆在脚踝上面：几道斜褶
@@ -79,12 +80,12 @@ puffcuff = keep(join(ring(shaft(.628), KN - HIP, .066, .0165), cone(shaft(.660),
 # 直筒长裤：到脚踝
 slacks = join(leg_([(.930, .004, -.012, .100), (.820, .012, -.004, .106), (.700, .016, .002, .106), (.585, .016, .004, .102), (.440, .012, .002, .098), (.300, .006, .000, .096), (.150, .000, .000, .098)]), belt, k=.045); slacks = keep(slacks, half(shaft(.185), KN - AN), *OWN(.0022), k=.006); slacks = cut(slacks, keep(leg_([(.420, .010, .002, .030), (.300, .006, .000, .076), (.120, .000, .000, .086)]), *OWN(.012), k=.004), .005)
 tube = keep(lambda P: leg_l(P) - .0065, half(shaft(.470), AN - KN), half(shaft(.20), KN - AN), k=.004); tube = join(tube, ring(shaft(.462), KN - AN, .0475, .0105), k=.006)
-leg_l = limb([*along('LeftLeg', 'LeftShin', .10), .074], [*along('LeftLeg', 'LeftShin', .60), .063], [*along('LeftLeg', 'LeftShin', .98, (0, 0, .004)), .051], [*along('LeftShin', 'LeftFoot', .24, (0, 0, -.008)), .0545], [*along('LeftShin', 'LeftFoot', .48), .047], [*along('LeftShin', 'LeftFoot', .92), .040])
-guard = keep(lambda P: leg_l(P) - .0062, half(along('LeftLeg', 'LeftShin', .70), KN - HIP), half(along('LeftShin', 'LeftFoot', .16), KN - AN), k=.007); guard = join(guard, ell(KN + V(.002, -.004, .046), (.036, .046, .020)), k=.014)
+# leg_l（左腿）在 pop.py 里：袜子、护膝和光腿用同一条，不会一个改了一个没改
+guard = keep(lambda P: leg_l(P) - .0062, half(along('LeftLeg', 'LeftShin', .70), KN - HIP), half(along('LeftShin', 'LeftFoot', .16), KN - AN), k=.007); guard = join(guard, ell(KN + V(.002, -.004, .043), (.042, .056, .021)), k=.028)
 # 百褶裙和紧身裤
 PLEATS = 11
 def pleat(P):
-    q = P - V(0, 0, TZ); a = np.arctan2(q[:, 0], q[:, 2] / .92); p = (a * PLEATS / (2 * np.pi)) % 1; saw = np.where(p < .74, p / .74, (1 - p) / .26); t = np.clip((1.085 - P[:, 1]) / .245, 0, 1); return ln(q[:, [0, 2]] / V(1, .92)), .086 + .165 * t ** .86 + (saw - .5) * .036 * t, t
+    q = P - V(0, 0, TZ); a = np.arctan2(q[:, 0], q[:, 2] / .92); p = (a * PLEATS / (2 * np.pi)) % 1; saw = np.where(p < .74, p / .74, (1 - p) / .26); t = np.clip((1.085 - P[:, 1]) / .245, 0, 1); return ln(q[:, [0, 2]] / V(1, .92)), .096 + .158 * t ** .86 + (saw - .5) * .036 * t, t
 skirt = lambda P: (lambda r, R, t: smax(smax((r - R) * .72, P[:, 1] - 1.090, .008), .855 + .085 * P[:, 0] - P[:, 1], .006))(*pleat(P)); under_ = lambda P: (lambda r, R, t: smax((r - R + .026) * .72, P[:, 1] - 1.00, .01))(*pleat(P)); skirt = join(cut(skirt, under_, .004), waist, k=.008)
 tights = keep(join(lambda P: leg_l(P) - .0042, keep(ell((0, .950, TZ), (.112, .100, .092)), k=.01), k=.02), half(shaft(.170), KN - AN), *OWN(.0016), k=.003)
 
@@ -118,9 +119,9 @@ PIECES = {
     'tank': (tank, (-.22, 1.02, -.21), (.22, 1.42, .13), .0060, 6500), 'tanktrim': (tank_trim, (-.22, 1.22, -.16), (.22, 1.44, .06), .0042, 2600),
     'hooded': (hood_, (-.40, 1.02, -.21), (.40, 1.43, .13), .0062, 9000), 'hood': (hood, (-.17, 1.24, -.24), (.17, 1.49, .09), .0060, 3400), 'cords': (cords, (-.06, 1.20, -.02), (.06, 1.37, .11), .0032, 1000),
     'bubble': (bubble, (-.30, .73, -.32), (.30, 1.22, .23), .0070, 11000), 'pad': (pad, (-.22, .42, -.15), (.22, .76, .12), .0070, 3600), 'sock': (sock, (-.29, .16, -.23), (.29, .45, .07), .0056, 6400),
-    'pants': (pants, *LEFT(.20, 1.13), .0072, 6500), 'cuff': (cuff, (.02, .20, -.21), (.27, .43, .06), .0054, 1500),
-    'puff': (puff, *LEFT(.59, 1.13), .0068, 6200), 'puffcuff': (puffcuff, (.0, .57, -.13), (.24, .68, .12), .0050, 1300), 'slacks': (slacks, *LEFT(.15, 1.13), .0072, 5600),
-    'wide': (wide, *LEFT(.52, 1.13), .0066, 6000), 'tube': (tube, (.03, .17, -.20), (.24, .51, .08), .0042, 3000), 'guard': (guard, (.0, .42, -.12), (.22, .76, .11), .0062, 1700),
+    'pants': (pants, *LEFT(.20, 1.18), .0072, 6500), 'cuff': (cuff, (.02, .20, -.21), (.27, .43, .06), .0054, 1500),
+    'puff': (puff, *LEFT(.59, 1.18), .0068, 6200), 'puffcuff': (puffcuff, (.0, .57, -.13), (.24, .68, .12), .0050, 1300), 'slacks': (slacks, *LEFT(.15, 1.18), .0072, 5600),
+    'wide': (wide, *LEFT(.52, 1.18), .0066, 6000), 'tube': (tube, (.03, .17, -.20), (.24, .51, .08), .0042, 3000), 'guard': (guard, (.0, .42, -.12), (.22, .76, .11), .0062, 1700),
     'skirt': (skirt, (-.32, .80, -.34), (.32, 1.21, .24), .0062, 11000), 'tights': (tights, *LEFT(.14, 1.08), .0064, 4000),
     'legs': (leg_l, (-.02, .20, -.20), (.24, 1.01, .10), .0060, 2600),
 }
@@ -220,10 +221,7 @@ def make(name):
             if 'legs' in need: legs(lambda X: np.any([f(X) for f in on_], 0) | (X[:, 1] > .80), .30 if 'tube' in need else .385)
     if name == 'bottom-skirt':
         X, N, T = M['skirt']
-        X = X.copy()
-        widen = 1 + .16 * np.clip((X[:, 1] - .982) / .093, 0, 1)
-        X[:, 0] *= widen
-        X[:, 2] = TZ + (X[:, 2] - TZ) * widen
+        # 腰在形状里已经是该有的粗细，这里不用再撑
         W = w_bubble(X)
         outer, belt_ = split(X, N, T, W, X[:, 1] - 1.026 - .12 * X[:, 0])
         wear.add('shorts', outer, inside=lambda X, N: ((X[:, 1] < 1.04) & ((N[:, [0, 2]] * (X - V(0, 0, TZ))[:, [0, 2]]).sum(1) < 0)).astype(float))
@@ -231,8 +229,8 @@ def make(name):
         # 同一组权重做短内摆，顺着上层的褶线向内收，露出一圈亮边。
         U, Vn, F, weights = split(X, N, T, W, X[:, 1] - .935)[0]
         U = U.copy()
-        U[:, 0] *= .966
-        U[:, 2] = TZ + (U[:, 2] - TZ) * .966
+        U[:, 0] *= .984
+        U[:, 2] = TZ + (U[:, 2] - TZ) * .984
         U[:, 1] -= .022 + .08 * U[:, 0]
         wear.add('stripe', (U, Vn, F, weights), .65)
         X, N, T = M['tights']

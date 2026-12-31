@@ -50,6 +50,7 @@ Shader "Badie/Pop" {
                 float4 r : TEXCOORD4;
             #elif defined(_HEAD)
                 float2 face : TEXCOORD3;
+                float3 rest : TEXCOORD4;
             #elif defined(_HAIR)
                 float3 face : TEXCOORD3;
             #endif
@@ -66,6 +67,7 @@ Shader "Badie/Pop" {
                 o.r = float4(i.r.x * 1.35, (i.r.y - 1.05) * 1.45 + 0.93, i.r.z, kind);
             #elif defined(_HEAD)
                 o.face = 0.5 + (i.more - float2(0, _Eye.x)) / _Eye.y;
+                o.rest = i.r.xyz;
             #elif defined(_HAIR)
                 o.face = float3(0.5 + (i.r.xy - float2(0, _Eye.x)) / _Eye.y, i.r.z);
             #endif
@@ -118,6 +120,37 @@ Shader "Badie/Pop" {
             #if defined(_HEAD)
                 // 五官自己不分明暗，在暗处也看得清
                 float4 f = _Face.Sample(sampler_trilinear_clamp_aniso8, i.face);
+                // 眼皮、下唇：拿五官那张图错开几毫米再取一次，眨眼、张嘴都跟着走。先画在皮肤上，五官再盖上去
+                float2 spot = (i.face - 0.5) * _Eye.y + float2(0, _Eye.x);
+                float below = _Face.Sample(sampler_trilinear_clamp_aniso8, i.face - float2(0, 0.0075 / _Eye.y)).a;
+                float above = _Face.Sample(sampler_trilinear_clamp_aniso8, i.face + float2(0, 0.0055 / _Eye.y)).a;
+                float lid = smoothstep(0.35, 0.75, below) * (1 - smoothstep(0.058, 0.074, abs(abs(spot.x) - 0.089)));
+                lid *= smoothstep(1.610, 1.620, spot.y) * (1 - smoothstep(1.662, 1.674, spot.y));
+                float lip = smoothstep(0.35, 0.75, above) * (1 - smoothstep(0.012, 0.024, abs(spot.x)));
+                lip *= smoothstep(1.500, 1.512, spot.y) * (1 - smoothstep(1.552, 1.558, spot.y));
+                // 鼻底：鼻头下面一弯影子，远了自己淡掉
+                float low = length((i.rest.xy - float2(0, 1.5655)) / float2(0.0105, 0.0056));
+                float tip = length((i.rest.xy - float2(0, 1.5745)) / float2(0.0140, 0.0100));
+                float soft = max(fwidth(low), 0.08);
+                float nose = (1 - smoothstep(1 - soft, 1 + soft, low)) * smoothstep(1 - soft, 1 + soft, tip) * saturate(1.6 - soft);
+                if (i.paint.z > 0.5) c *= lerp(1, shade * 0.55 + 0.45, max(nose, max(lid * 0.85, lip * 0.7)));
+                // 耳朵里面：一道卷边的线、一块耳窝的影子，都是画上去的，边是齐的。坐标和 pop.py 里的耳朵一样：x 往脸，y 往上
+                float3 q = float3(0, 1.448, -0.010) + (float3(abs(i.rest.x), i.rest.yz) - float3(0, 1.448, -0.010)) / 1.06 - float3(0.192, 1.542, 0);
+                if (dot(q, float3(0.90, 0, 0.43)) > -0.004 && q.x > 0.002) {
+                    float2 e = float2(dot(q, float3(-0.43, 0, 0.90)), q.y);
+                    float2 pit = (e - float2(0.006, -0.002)) / float2(0.0165, 0.0235);
+                    // 耳屏从脸那边顶进来一块，耳窝就成了一弯
+                    float bowl = min(1 - length(pit), length((e - float2(0.026, -0.004)) / float2(0.0155, 0.0135)) - 1);
+                    float ring = abs(length((e - float2(0.000, 0.004)) / float2(0.0270, 0.0350)) - 1) * 0.030;
+                    float turn = atan2(e.y - 0.004, e.x);
+                    // 线两头细、中间粗：从脸那边的上沿绕过头顶，到后面往下收
+                    float along = saturate((turn < -1.6 ? turn + 6.2832 : turn) / 4.1 + 0.03);
+                    float fold = 0.0021 * sin(3.1416 * along) - ring;
+                    float inner = max(Edge(bowl, 0.04), Edge(fold, 0.0004));
+                    c *= lerp(1, shade * 0.62 + 0.24, inner);
+                }
+                // 图是在屏幕亮度里预乘的：先还原再换算，不然半透明的腮红会发灰
+                f.rgb = ToLinear(saturate(ToScreen(f.rgb) / max(f.a, 0.004))) * f.a;
                 if (i.paint.z > 0.5) c = c * (1 - f.a) + f.rgb * lerp(shade * 0.5 + 0.5, 1, lit);
                 open = 0.22;
             #endif
@@ -153,7 +186,9 @@ Shader "Badie/Pop" {
             #if defined(_HEAD)
                 // The tiny nose has its own back-facing triangles. Fade their ink in rest space.
                 float2 nose = (i.r.xy - float2(0, 1.573)) / float2(0.024, 0.022);
-                if (i.r.z > 0.17) width *= smoothstep(0.75, 1.35, length(nose));
+                // 正面看不描，免得鼻子上爬黑线；侧面看照描，鼻子才有轮廓
+                float front = dot(n, normalize(_WorldSpaceCameraPos - mul(unity_ObjectToWorld, float4(i.p, 1)).xyz));
+                if (i.r.z > 0.17) width *= lerp(1, smoothstep(0.75, 1.35, length(nose)), smoothstep(0.15, 0.45, front));
             #endif
                 o.at = Inked(o.at, n, width, 0.5);
             #if defined(_WEAR)

@@ -466,6 +466,7 @@
 - **24 把球拍**（2026-12-29）：普通 7、稀有 7、史诗 6、传说 4，史诗以上带自己的杀球特效。数值和价钱两边一样（`Rules/Kit.cs`、`web/src/game/kit.ts`、迁移 `20270116000000`），外形、花纹、漆面两边都画（网页在 `scene/frames.ts`、`scene/racketpaint.ts`，新画风才有）。`node scripts/game/rackets.mjs 输出.png` 把 24 把排成一张。见 `docs/racket-design.md`。
 - **杀球特效重做**（2026-12-29，新画风才有）：普通、完美、火、雷、樱花、冰、泼墨、星星，画在人和球网后面，球的位置始终空着。网页版是 `scene/blasts.ts`、`scene/smash.ts`，改一边要改另一边。见 `docs/smash-effects.md`。
 - **火焰杀球再重做**（2026-12-29）：火是在电脑上模拟出来的，一帧一帧存成图再染色；特效只在出手那一下，球后面和落地都没有了。网页 `scene/fire.ts`，Unity `Scene/Fire.cs`，做法见 `docs/smash-effects.md`。其余六套 2026-12-30 在 Unity 里也重做了（`Scene/Hits.cs`、`Hits.shader`），网页版的还是旧的，两边从此不一样。
+- **人物的脸和身体重捏**（2026-12-30）：脸有了眉骨、脸颊、下巴，鼻子侧面有轮廓，耳朵里的卷边和耳窝是在 `Pop.shader` 里画的；脖子连着胸口，领口不再缺一截；手指有关节，膝盖和小腿有形状。模型还是 `web/scripts/game/pop.py`、`popwear.py` 出，改完要重拍头像和看板娘半身像。
 - **每日任务、四周一季、抽奖**（2026-12-29，只在手机版）：规则在 `Rules/Daily.cs`、`Season.cs`、`Draw.cs`，和迁移 `20270117000000` 逐项比对（`Tools/DailyCheck`）。抽奖券只能打出来，不卖、不能用点数换。**第一季从 2026-12-28 算，上线那周要改成那周的星期一**（`DailyRules.Epoch` 和迁移里的 `game_day` 一起改）。见 `docs/daily-season-draw.md`。
   - 用户定的：杂志拼贴的样子只点缀在标题、对阵、输赢、升级这些页；大厅还是人站在场馆里，只换按钮；等对手就在大厅里普通地等。
   - 国内单机版（`BADIE_CN`）用 `App/Alone.cs` 里的空 `Sync`，`Sync` 加了新方法那边也要加。
