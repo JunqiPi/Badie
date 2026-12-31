@@ -748,11 +748,11 @@ namespace Badie.Scene
                 Lamps();
             }
             // 对方已发球就立刻回场。联机短回放借用死球时间，不拖慢下一分。
-            if (reel.Playing && match.Phase != Phase.Dead) reel.Stop();
+            if (reel.Playing && match.Phase != Phase.Dead) SkipReplay();
             if (reel.Playing)
             {
                 if (match.Online && !match.Done && match.Wait > dt + 0.04) match.Step(dt);
-                else if (match.Online && !match.Done) reel.Stop();
+                else if (match.Online && !match.Done) SkipReplay();
             }
             if (reel.Playing)
             {
@@ -875,7 +875,22 @@ namespace Badie.Scene
 
         public bool Replaying => reel.Playing;
         /// <summary>不看回放了</summary>
-        public void SkipReplay() => reel.Stop();
+        public void SkipReplay()
+        {
+            if (!reel.Playing) return;
+            reel.Stop();
+            Resume();
+        }
+
+        /// <summary>回放收场：第一人称把自己的头藏回去，残影清掉，镜头回到打球的机位。放完、跳过、对方先发球都走这里</summary>
+        void Resume()
+        {
+            me.Person.Headless = View == View.First;
+            trail.Clear();
+            me.Swoosh.Clear();
+            foe.Swoosh.Clear();
+            Snap();
+        }
 
         /// <summary>赛点慢镜</summary>
         void Rerun(float real)
@@ -923,11 +938,7 @@ namespace Badie.Scene
             if (reel.Playing) return;
             // 看完回放直接出结果
             Match.Wait = Math.Min(Match.Wait, 0.35);
-            me.Person.Headless = View == View.First;
-            trail.Clear();
-            me.Swoosh.Clear();
-            foe.Swoosh.Clear();
-            Snap();
+            Resume();
         }
         GameEvent? lastHit;
 

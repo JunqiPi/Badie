@@ -865,6 +865,8 @@ export class Match {
     me.dive = false;
     me.last = 'none';
     me.wish = null;
+    // 这一球漏了：早就落地了，停顿也作废，别带到下一个球
+    me.landing = me.held = false;
     this.taped = true;
     this.load();
   }
@@ -1390,6 +1392,8 @@ export class Match {
     const gone = this.since;
     // 擦网翻过去：几乎没有前进速度，贴着网掉；没过去：贴着网滑下来
     const v = over ? vec((this.roll() - 0.5) * 0.7, 0.9 + this.roll() * 0.5, dir * (0.75 + this.roll() * 0.5)) : vec((this.roll() - 0.5) * 0.4, -0.2, -dir * 0.45);
+    // 联机两边的场地差 180 度：横着偏的那一下也要反过来，两边才落在同一点
+    if (this.online) v.x *= this.hitter;
     const from = { ...p, y: over ? Math.max(p.y, 1.55) : p.y, z: over ? dir * 0.03 : -dir * 0.04 };
     this.flight = { ...fly(from, v), clearance: 1, crossing: 0 };
     this.hitAt = this.clock;

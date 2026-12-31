@@ -42,6 +42,8 @@ export class Reel {
   }
 
   record(t: number, people: [Athlete, Athlete], ball: Vec) {
+    // 等发球的时候不录：中间断了一截就从头录。不然一发定胜负时，人会从上一分站的地方滑到发球位
+    if (this.frames.length && t - this.frames[this.frames.length - 1].t > 0.4) this.frames.length = 0;
     const old = this.frames.length && t - this.frames[0].t > KEEP ? this.frames.shift()! : null;
     const frame: Frame = old ?? { t: 0, body: [new Float32Array(SIZE), new Float32Array(SIZE)], ball: new THREE.Vector3() };
     frame.t = t;

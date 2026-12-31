@@ -1226,6 +1226,8 @@ namespace Badie.Rules
             Me.Dive = false;
             Me.Last = Intent.None;
             Me.Wish = null;
+            // 这一球漏了：早就落地了，停顿也作废，别带到下一个球
+            Me.Landing = Me.Held = false;
             taped = true;
             Load();
         }
@@ -1993,6 +1995,8 @@ namespace Badie.Rules
             var gone = Since;
             // 擦网翻过去：几乎没有前进速度，贴着网掉；没过去：贴着网滑下来
             var v = over ? new Vec((Roll() - 0.5) * 0.7, 0.9 + Roll() * 0.5, dir * (0.75 + Roll() * 0.5)) : new Vec((Roll() - 0.5) * 0.4, -0.2, -dir * 0.45);
+            // 联机两边的场地差 180 度：横着偏的那一下也要反过来，两边才落在同一点
+            if (Online) v.X *= Hitter;
             var from = new Vec(p.X, over ? Max(p.Y, 1.55) : p.Y, over ? dir * 0.03 : -dir * 0.04);
             Flight = Fly(from, v, NextFlight());
             Flight.Clearance = 1;

@@ -60,6 +60,8 @@ namespace Badie.Motion
 
         public void Record(double t, Figure me, Figure foe, in Vec ball)
         {
+            // 等发球的时候不录：中间断了一截就从头录。不然一发定胜负时，人会从上一分站的地方滑到发球位
+            if (count > 0 && t - times[Slot(count - 1)] > 0.4) first = count = 0;
             if (count > 0 && t - times[first] > Keep)
             {
                 first = (first + 1) % times.Length;
