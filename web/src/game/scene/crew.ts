@@ -13,7 +13,7 @@ const face = (eyes: NonNullable<Look['face']>['eyes'] = 'plain', brows: NonNulla
 
 export const CREW: Record<string, Person> = {
   // 看板娘
-  pip: CAST.girl,
+  vivi: CAST.girl,
   // ———— 巡回的九位对手
   // 软软圆圆的新手，头顶一根翘着的芽
   aino: { skin: '#fec5a1', hair: '#fee1a9', front: 'scallop', back: 'bell', eye: '#3fae86', lash: true, top: 'hood', bottom: 'puff', shirt: '#8fe0a8', trim: '#6e2668', shorts: '#6e2668', stripe: '#6e2668', shoes: '#8fe0a8', accent: '#8fe0a8', height: 1.64, face: face('wide', 'worried', 'smile', 'blush'),

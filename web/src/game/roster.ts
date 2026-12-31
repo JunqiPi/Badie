@@ -33,8 +33,8 @@ export const ROSTER: Player[] = [
     look: { skin: '#e8b48f', hair: '#2a1d16', cut: 'short', front: 'crumb', back: 'short', shirt: '#d4f33f', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.76, number: '7' },
   },
   {
-    id: 'pip', name: 'Pip', tier: 'club', hand: 1, style: 0, price: 1500, line: 'Sharp net play, low stamina', ratings: r(74, 82, 56, 86, 68, 78, 84),
-    look: { who: 'pip', skin: '#f3cdb0', hair: '#fd5f91', cut: 'bun', front: 'blunt', back: 'twin', shirt: '#782973', trim: '#5c225c', shorts: '#fee7d3', shoes: '#fc4f90', height: 1.7, number: '0',
+    id: 'vivi', name: 'Vivi', tier: 'club', hand: 1, style: 0, price: 1500, line: 'Sharp net play, low stamina', ratings: r(74, 82, 56, 86, 68, 78, 84),
+    look: { who: 'vivi', skin: '#f3cdb0', hair: '#fd5f91', cut: 'bun', front: 'blunt', back: 'twin', shirt: '#782973', trim: '#5c225c', shorts: '#fee7d3', shoes: '#fc4f90', height: 1.7, number: '0',
       shape: { weight: -0.3, waist: -0.35, hips: 0.2, legs: 0.35, neck: -0.4, face: 0.25, jaw: -0.45 } },
   },
   {

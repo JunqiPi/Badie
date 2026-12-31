@@ -41,8 +41,8 @@ namespace Badie.Rules
             },
             new Player
             {
-                Id = "pip", Name = "Pip", Tier = Tier.Club, Hand = 1, Style = 0, Price = 1500, Line = "Sharp net play, low stamina", Ratings = R(74, 82, 56, 86, 68, 78, 84),
-                Look = new Look { Who = "pip", Skin = "#f3cdb0", Hair = "#fd5f91", Cut = "bun", Front = "blunt", Back = "twin", Shirt = "#782973", Trim = "#5c225c", Shorts = "#fee7d3", Shoes = "#fc4f90", Height = 1.7, Number = "0",
+                Id = "vivi", Name = "Vivi", Tier = Tier.Club, Hand = 1, Style = 0, Price = 1500, Line = "Sharp net play, low stamina", Ratings = R(74, 82, 56, 86, 68, 78, 84),
+                Look = new Look { Who = "vivi", Skin = "#f3cdb0", Hair = "#fd5f91", Cut = "bun", Front = "blunt", Back = "twin", Shirt = "#782973", Trim = "#5c225c", Shorts = "#fee7d3", Shoes = "#fc4f90", Height = 1.7, Number = "0",
                     Shape = new Shape { Weight = -0.3, Waist = -0.35, Hips = 0.2, Legs = 0.35, Neck = -0.4, Face = 0.25, Jaw = -0.45 } },
             },
             new Player

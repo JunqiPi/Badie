@@ -10,10 +10,10 @@ create function pg_temp.login(n int) returns void language sql as $$
          set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000410' || n, 'role', 'authenticated')::text, true);
 $$;
 
-select is((select price from public.game_items where id = 'player:pip'), 1500, '价目表里有她');
+select is((select price from public.game_items where id = 'player:vivi'), 1500, '价目表里有她');
 
 set local role anon;
-select throws_ok($$ select public.game_buy('player:pip') $$, '42501', null, '没登录不能买');
+select throws_ok($$ select public.game_buy('player:vivi') $$, '42501', null, '没登录不能买');
 reset role;
 
 select pg_temp.login(1);
@@ -21,12 +21,12 @@ select public.game_open();
 reset role;
 update public.game_saves set points = 1600 where user_id = '00000000-0000-0000-0000-000000004101';
 select pg_temp.login(1);
-select is(public.game_buy('player:pip') -> 'owned', '["player:pip"]'::jsonb, '买到了');
+select is(public.game_buy('player:vivi') -> 'owned', '["player:vivi"]'::jsonb, '买到了');
 select is((public.game_open() ->> 'points')::int, 100, '扣了 1500');
 
 select pg_temp.login(2);
 select public.game_open();
-select throws_ok($$ select public.game_buy('player:pip') $$, null, 'not_enough_points', '点数不够买不了');
+select throws_ok($$ select public.game_buy('player:vivi') $$, null, 'not_enough_points', '点数不够买不了');
 select is(public.game_open() -> 'owned', '[]'::jsonb, '没买成的什么都没多');
 
 select * from finish();

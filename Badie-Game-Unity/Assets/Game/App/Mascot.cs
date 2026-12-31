@@ -14,7 +14,7 @@ namespace Badie.App
     /// </summary>
     public sealed class Mascot : Act
     {
-        public const string Who = "pip";
+        public const string Who = "vivi";
         /// <summary>她的几张半身像：art/talk-*，用 Editor/Mascot.cs 从模型拍</summary>
         const string Calm = "calm", Point = "point", Happy = "happy", Oops = "oops";
 
@@ -22,11 +22,11 @@ namespace Badie.App
         static readonly Dictionary<string, (string Face, string Text)[]> script = new()
         {
             ["first"] = new[] { (Point, "Look, match point. It’s 29 all, and 30 wins it."), (Calm, "Wait for the high ball, then swipe down. Land the smash and you win.") },
-            ["won"] = new[] { (Happy, "You won. What a finish."), (Calm, "I’m Pip. I’ll show you around."), (Point, "First, pick a racket.") },
+            ["won"] = new[] { (Happy, "You won. What a finish."), (Calm, "I’m Vivi. I’ll show you around."), (Point, "First, pick a racket.") },
             ["lost"] = new[] { (Oops, "One point. Try again: wait for the high ball, then swipe down.") },
             ["lobby"] = new[] { (Point, "This is the lobby. Tap Start match whenever you’re ready."), (Happy, "You can play as me, too. Find me in the locker.") },
             // 早就在玩的人：第一次见她
-            ["hello"] = new[] { (Happy, "Hi, I’m Pip. When there’s something new, I’ll tell you."), (Calm, "You can play as me, too. Find me in the locker.") },
+            ["hello"] = new[] { (Happy, "Hi, I’m Vivi. When there’s something new, I’ll tell you."), (Calm, "You can play as me, too. Find me in the locker.") },
             ["course"] = new[] { (Point, "I’ll teach you the shots, one at a time.") },
             ["locker"] = new[] { (Calm, "Players, rackets, shoes, outfits. Tap one to try it on before you buy.") },
             ["gym"] = new[] { (Point, "Ten balls a round. The skill you train goes up.") },

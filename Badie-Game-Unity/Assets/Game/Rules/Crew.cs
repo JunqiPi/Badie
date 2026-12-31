@@ -16,13 +16,13 @@ namespace Badie.Rules
         static Drawn Draw(string eyes = "plain", string brows = "plain", string mouth = "plain", string extra = "none") => new Drawn { Eyes = eyes, Brows = brows, Mouth = mouth, Extra = extra };
 
         /// <summary>定下画风的两个人：新玩家还没捏自己的时候是 Girl</summary>
-        public static readonly Look Girl = new Look { Skin = "#fdc0a5", Hair = "#fd5f91", Streak = "tip:#fed9b8", Cut = "short", Front = "doll", Back = "horns", Eye = "#eb3f6c", Top = "tee", Bottom = "bubble", Lash = true, Shirt = "#782973", Trim = "#5c225c", Shorts = "#fee7d3", Shoes = "#fc4f90", Accent = "#fc4f90", Height = 1.775 };
+        public static readonly Look Girl = new Look { Face = Draw(brows: "none"), Skin = "#fbd2c0", Hair = "#fb4a90", Streak = "tip:#fee0c4", Cut = "short", Front = "doll", Back = "horns", Eye = "#eb3f6c", Top = "tee", Bottom = "bubble", Lash = true, Shirt = "#782973", Trim = "#5c225c", Shorts = "#fee7d3", Shoes = "#fc4f90", Accent = "#fc4f90", Height = 1.775 };
         public static readonly Look Boy = new Look { Skin = "#fdb68c", Hair = "#d6e6dc", Cut = "short", Front = "curls", Back = "curls", Eye = "#2fa89a", Top = "zip", Bottom = "pants", Shirt = "#a6deb0", Trim = "#5c225c", Shorts = "#5c225c", Shoes = "#fee7d6", Accent = "#a0dca8", Height = 1.8 };
 
         public static readonly Dictionary<string, Look> Crew = new Dictionary<string, Look>
         {
             // 看板娘
-            ["pip"] = Girl,
+            ["vivi"] = Girl,
             // 巡回的九位对手
             ["aino"] = new Look { Skin = "#fec5a1", Hair = "#fee1a9", Front = "scallop", Back = "bell", Eye = "#3fae86", Top = "hood", Bottom = "puff", Lash = true, Shirt = "#8fe0a8", Trim = "#6e2668", Shorts = "#6e2668", Stripe = "#6e2668", Shoes = "#8fe0a8", Accent = "#8fe0a8", Height = 1.64, Face = Draw(eyes: "wide", brows: "worried", mouth: "smile", extra: "blush"), Shape = new Shape { Weight = 0.5, Legs = -0.5, Face = 0.6, Chin = -0.5, Neck = -0.4 } },
             ["tom"] = new Look { Skin = "#febc8f", Hair = "#8c4c3d", Front = "curls", Back = "afro", Eye = "#8c4c3d", Top = "zip", Bottom = "wide", Shirt = "#fe9d50", Trim = "#6f2669", Shorts = "#6f2669", Stripe = "#6f2669", Shoes = "#fe9d50", Accent = "#fe9d50", Height = 1.9, Face = Draw(eyes: "sleepy", brows: "thick", extra: "freckles"), Shape = new Shape { Weight = -0.45, Legs = 0.8, Reach = 0.6, Neck = 0.4, Face = -0.3, Shoulders = -0.5 } },

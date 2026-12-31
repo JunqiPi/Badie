@@ -20,11 +20,13 @@ namespace Badie.Draw
     public sealed class PopFace : IFace
     {
         public const string Plum = "#2a1238";
+        /// <summary>睫毛、眼线：和描边一样黑</summary>
+        const string Ink = "#12081c";
         const string EyeColor = "#eb3f6c";
-        static readonly Rgba PlumColor = Rgba.Hex(Plum), Star = Rgba.Hex("#fff3c4"), White = Rgba.Hex("#fff1ea"), Tooth = Rgba.Hex("#fff6ee"), Inside = Rgba.Hex("#7a1838"), Tongue = Rgba.Hex("#ff6f86");
+        static readonly Rgba PlumColor = Rgba.Hex(Plum), InkColor = Rgba.Hex(Ink), Star = Rgba.Hex("#fff3c4"), White = Rgba.Hex("#fff1ea"), Tooth = Rgba.Hex("#fff6ee"), Inside = Rgba.Hex("#7a1838"), Tongue = Rgba.Hex("#ff6f86");
         static readonly Drawn Plain = new Drawn { Eyes = "plain", Brows = "plain", Mouth = "plain", Extra = "none" };
         // 按 Mood 的顺序：平静、盯着、使劲、高兴、累
-        static readonly double[] LidOf = { 0, 3, -13, 0, 11 }, Tilt = { 0, 9, 15, -6, -10 }, BrowAt = { -84, -76, -74, -92, -84 };
+        static readonly double[] LidOf = { 6, 8, -8, 0, 14 }, Tilt = { 0, 9, 15, -6, -10 }, BrowAt = { -84, -76, -74, -92, -84 };
         static readonly (double X, double Y)[] Dots = { (70, 58), (88, 50), (104, 60), (84, 70) };
 
         public Canvas Canvas { get; }
@@ -32,7 +34,7 @@ namespace Badie.Draw
         readonly Canvas c;
         readonly int size;
         readonly double span, middle, low;
-        readonly Gradient cheek = new Gradient(), glass = new Gradient();
+        readonly Gradient glass = new Gradient();
 
         bool drawn;
         Mood mood;
@@ -91,13 +93,17 @@ namespace Badie.Draw
             c.LineJoin = Join.Round;
             for (var s = -1; s <= 1; s += 2)
             {
-                c.FillStyle = cheek.Radial(s * 112, 48, 0, 34).Stop(0, new Rgba(255, 96, 110, kind.Extra == "blush" ? 0.72 : lash ? 0.3 : 0.14)).Stop(1, new Rgba(255, 96, 110, 0));
-                c.FillRect(-200, -60, 400, 200);
+                // 腮红：平平一块，只有选了的人有
+                if (kind.Extra == "blush")
+                {
+                    c.FillStyle = new Rgba(255, 96, 110, 0.5);
+                    Blob(s * 112, 50, 26, 13);
+                }
                 c.Save();
                 c.Translate(s * middle, 0);
                 c.Scale(s * 1.07, 1.07);
                 // 外眼角往上提一点，眼神才利落
-                if (kind.Eyes != "dots" && kind.Brows != "worried" && kind.Brows != "plain") c.Rotate(-0.11);
+                if (kind.Eyes != "dots" && kind.Brows != "worried") c.Rotate(-0.13);
                 if (kind.Eyes == "dots") Dot(o);
                 else Eye(kind.Eyes == "sleepy" ? o * 0.72 : o, kind.Eyes == "wonky" ? (s > 0 ? 0.8 : -0.5) : g * s);
                 c.Restore();
@@ -114,26 +120,28 @@ namespace Badie.Draw
         /// <summary>上睫毛：里细外粗，尾巴往上挑。d：整块往下落多少</summary>
         void Lash(double d)
         {
-            c.FillStyle = PlumColor;
+            c.FillStyle = InkColor;
             c.BeginPath();
             if (!lash)
             {
                 // 利落的一道粗眼皮：平着过去，外角收成一个尖
-                c.MoveTo(-54, -10 + d * 0.6);
-                c.BezierCurveTo(-30, -31 + d, 6, -44 + d, 40, -45 + d);
-                c.LineTo(92, -45 + d * 0.8);
-                c.BezierCurveTo(86, -30 + d * 0.8, 80, -14 + d * 0.6, 72, d * 0.4);
-                c.BezierCurveTo(71, -14 + d * 0.8, 66, -23 + d * 0.9, 56, -25 + d);
-                c.BezierCurveTo(24, -29 + d, -14, -23 + d, -54, -10 + d * 0.6);
+                c.MoveTo(-58, -4 + d * 0.6);
+                c.BezierCurveTo(-32, -28 + d, 2, -42 + d, 38, -45 + d);
+                c.LineTo(100, -50 + d * 0.8);
+                c.BezierCurveTo(92, -34 + d * 0.8, 82, -16 + d * 0.6, 73, 2 + d * 0.4);
+                c.BezierCurveTo(71, -12 + d * 0.8, 67, -18 + d * 0.9, 58, -21 + d);
+                c.BezierCurveTo(26, -25 + d, -14, -18 + d, -58, -4 + d * 0.6);
                 c.Fill();
                 return;
             }
-            c.MoveTo(-56, -3 + d * 0.5);
-            c.BezierCurveTo(-40, -25 + d, -16, -42 + d, 16, -46 + d);
-            c.BezierCurveTo(44, -49 + d, 64, -43 + d * 0.8, 104, -52 + d * 0.7);
-            c.BezierCurveTo(98, -34 + d * 0.8, 84, -21 + d * 0.8, 68, -15 + d * 0.8);
-            c.BezierCurveTo(48, -21 + d, 12, -22 + d, -14, -17 + d);
-            c.BezierCurveTo(-32, -13 + d, -44, -8 + d * 0.6, -56, -3 + d * 0.5);
+            // 一整块黑三角：里眼角一个尖，越往外越厚，外面那个尖冲出脸去，盖在头发上
+            c.MoveTo(-60, 2 + d * 0.5);
+            c.BezierCurveTo(-36, -24 + d, -10, -42 + d, 24, -46 + d);
+            c.BezierCurveTo(56, -50 + d, 84, -58 + d * 0.8, 118, -74 + d * 0.6);
+            c.LineTo(72, -4 + d * 0.6);
+            c.BezierCurveTo(70, -12 + d * 0.8, 68, -18 + d * 0.8, 64, -21 + d * 0.8);
+            c.BezierCurveTo(36, -26 + d, 6, -25 + d, -16, -18 + d);
+            c.BezierCurveTo(-34, -12 + d, -46, -5 + d * 0.6, -60, 2 + d * 0.5);
             c.Fill();
         }
 
@@ -178,10 +186,6 @@ namespace Badie.Draw
             Blob(x, y + 9, 37 * small, 34 * small);
             c.FillStyle = iris.Times(0.5).Css();
             Blob(x, y - 13, 38 * small, 24 * small);
-            c.FillStyle = new Rgba(255, 214, 206, 0.55);
-            Blob(x, y + 31 * small, 20, 7);
-            c.FillStyle = new Rgba(70, 20, 80, 0.32);
-            c.FillRect(-60, -60 + lid, 140, 44);
             c.Restore();
             // 四角星
             c.FillStyle = Star;
@@ -204,15 +208,15 @@ namespace Badie.Draw
                 Blob(x - 19, y + 11, 4.5, 6);
             }
             // 外眼角往下带一笔，下眼线收住
-            c.FillStyle = PlumColor;
+            c.FillStyle = InkColor;
             c.BeginPath();
             c.MoveTo(62, -24 + lid * 0.8);
             c.LineTo(76, -26 + lid * 0.8);
             c.BezierCurveTo(76, 6, 66, 32, 42, 41);
             c.BezierCurveTo(58, 26, 63, 4, 62, -24 + lid * 0.8);
             c.Fill();
-            c.StrokeStyle = new Rgba(150, 42, 72, 0.75);
-            c.LineWidth = 3;
+            c.StrokeStyle = InkColor;
+            c.LineWidth = 3.5;
             c.BeginPath();
             c.MoveTo(-42, 27);
             c.BezierCurveTo(-22, 35, 14, 40, 44, 39);
@@ -340,12 +344,14 @@ namespace Badie.Draw
             double tilt = Tilt[(int)mood], y = BrowAt[(int)mood];
             if (lash && kind.Brows == "plain")
             {
-                Line(Hairline, 9, s * 40, y + tilt, s * 86, y - 9, s * 122, y + 4 - tilt * 0.3);
+                Line(Hairline, 9, s * 38, y + 12 + tilt, s * 80, y - 6, s * 124, y - 8 - tilt * 0.3);
                 return;
             }
             // 里粗外尖的一笔，里头压得低
-            var fat = kind.Brows == "thick" ? 18 : 10.5;
-            var (i, o) = kind.Brows == "worried" ? (-16, 14) : kind.Brows == "thick" ? (16, -10) : (6, 0);
+            var fat = kind.Brows == "thick" ? 16 : 10.5;
+            var (i, o) = kind.Brows == "worried" ? (-16, 14) : kind.Brows == "thick" ? (24, -14) : (14, -8);
+            // 压得低，贴着睫毛：眼神才凶、才利落
+            if (kind.Brows != "worried") y += 8;
             c.FillStyle = Hairline;
             c.BeginPath();
             c.MoveTo(s * 34, y + tilt + i - fat);

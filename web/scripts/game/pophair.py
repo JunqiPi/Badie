@@ -36,9 +36,10 @@ class Lock:
     """一块胖锁：沿一条线，开头圆、中间最胖、末尾收成尖。横截面是两边收薄的叶子（扁的锁），一样粗的（脏辫）还是圆的。
     sharp：收尖的快慢，大过 2.3 就是故意收圆的尖。
     pts：头上的位置（方位, 仰角, 高），也可以直接给坐标（V(x, y, z)，米）；wide 半宽、thick 半厚（厘米）；fat 走到几成最胖；end 末尾留几成粗（0 是尖）；
-    tip：从几成开始是发梢；roll：绕自己拧多少度；chain：跟哪条骨头链；wrap：横截面顺着头弯多少"""
-    def __init__(s, pts, wide, thick=None, fat=.36, end=0., tip=.70, roll=0., chain=None, part='hair', root=.0, n=14, m=12, line=1., sharp=1.7, out=None, wrap=None):
-        s.wrap = (1.7 if out is None else 0.) if wrap is None else wrap; s.part, s.tip, s.chain, s.n, s.m, s.line = part, tip, chain, n, m + m % 2, line; s.fat, s.end, s.sharp = fat, end, sharp; C = np.array([p if isinstance(p, np.ndarray) else on(*p) for p in pts], float); s.C = curve(C, 60); w, h = wide / 100, (thick if thick is not None else wide * .62) / 100; s.leaf = 1 + .28 * float(np.clip((.95 - h / w) / .35, 0, 1))
+    tip：从几成开始是发梢；roll：绕自己拧多少度；chain：跟哪条骨头链；wrap：横截面顺着头弯多少；
+    vee：发梢的分界中间往上尖多少；strokes：面上画的墨线，每条是几个 (走到几成, 绕到几度)，90 是正面"""
+    def __init__(s, pts, wide, thick=None, fat=.36, end=0., tip=.70, roll=0., chain=None, part='hair', root=.0, n=14, m=12, line=1., sharp=1.7, out=None, wrap=None, vee=.10, strokes=()):
+        s.vee, s.strokes = vee, strokes; s.wrap = (1.7 if out is None else 0.) if wrap is None else wrap; s.part, s.tip, s.chain, s.n, s.m, s.line = part, tip, chain, n, m + m % 2, line; s.fat, s.end, s.sharp = fat, end, sharp; C = np.array([p if isinstance(p, np.ndarray) else on(*p) for p in pts], float); s.C = curve(C, 60); w, h = wide / 100, (thick if thick is not None else wide * .62) / 100; s.leaf = 1 + .28 * float(np.clip((.95 - h / w) / .35, 0, 1))
         t = np.linspace(0, 1, 60); a = np.clip(t / fat, 0, 1); b = np.clip((t - fat) / (1 - fat), 0, 1); up = root + (1 - root) * np.clip(1 - (1 - a) ** 2, 0, 1) ** .58; down = end + (1 - end) * np.clip(1 - b ** sharp, 0, 1) ** (1. if end else .82 if sharp > 2.3 else 1.14)
         if end: down = down * np.sqrt(np.clip(1 - np.clip((t - .93) / .07, 0, 1) ** 2, 0, 1))
         s.r = np.where(t < fat, up, down); D = nz(np.gradient(s.C, axis=0)); O = s.C - (HC - V(0, .03, 0)) if out is None else np.tile(np.asarray(out, float), (60, 1)); N = nz(O - (O * D).sum(1)[:, None] * D); S = np.cross(D, N)
@@ -56,7 +57,7 @@ class Lock:
         return out
     def mesh(s):
         t = np.linspace(0, 1, s.n + 1); t = np.sort(np.r_[t[1:-1], .03, .975, [.955, .992] if s.end > .4 else []]); g = np.arange(60) / 59; at = lambda F, t: np.stack([np.interp(t, g, F[:, k]) for k in range(3)], 1); a = np.arange(s.m) * 2 * np.pi / s.m
-        def X(t, a): r = np.interp(t, g, s.r)[:, None]; x = r * np.cos(a)[:, None] * s.w; y = np.sin(a)[:, None]; y = np.sign(y) * np.abs(y) ** s.leaf; return at(s.C, t) + x * at(s.S, t) + (r * y * s.h - s.wrap * x * x) * at(s.N, t)
+        X = s.skin
         tt, aa = np.repeat(t, s.m), np.tile(a, len(t)); P = X(tt, aa); N = nz(np.cross(X(tt, aa + .02) - X(tt, aa - .02), X(np.minimum(tt + .012, 1), aa) - X(np.maximum(tt - .012, 0), aa))); k = len(t)
         i = np.arange((k - 1) * s.m); j = i // s.m * s.m + (i + 1) % s.m; T = np.concatenate([np.stack([i, j, i + s.m], 1), np.stack([j, j + s.m, i + s.m], 1)]); A, B = len(P), len(P) + 1; r = np.arange(s.m); r2 = (r + 1) % s.m; T = np.concatenate([T, np.stack([r2, r, r * 0 + A], 1), np.stack([r + (k - 1) * s.m, r2 + (k - 1) * s.m, r * 0 + B], 1)])
         P = np.concatenate([P, s.C[:1], s.C[-1:]]); N = np.concatenate([N, -s.D[:1], s.D[-1:]]); t = np.r_[tt, 0, 1]; ang = np.r_[np.cos(aa), 0, 0]
@@ -64,6 +65,15 @@ class Lock:
         if (N * (P - at(s.C, t))).sum() < 0: N = -N
         if (c * N[T].sum(1)).sum() < 0: T = T[:, ::-1]
         return P, N, T, t, ang
+    def skin(s, t, a):
+        g = np.arange(60) / 59; at = lambda F: np.stack([np.interp(t, g, F[:, k]) for k in range(3)], 1); r = np.interp(t, g, s.r)[:, None]; x = r * np.cos(a)[:, None] * s.w; y = np.sin(a)[:, None]; y = np.sign(y) * np.abs(y) ** s.leaf; return at(s.C) + x * at(s.S) + (r * y * s.h - s.wrap * x * x) * at(s.N)
+    def drawn(s, w=.0021):
+        """面上的墨线：一条贴着面、两头尖的细带子"""
+        o = []
+        for q in s.strokes:
+            q = curve(np.c_[np.array(q, float), np.zeros(len(q))], 26); t, a = q[:, 0], np.radians(q[:, 1]); C = s.skin(t, a); N = nz(np.cross(s.skin(t, a + .02) - s.skin(t, a - .02), s.skin(t + .01, a) - s.skin(t - .01, a))); out = nz(C - np.stack([np.interp(t, np.arange(60) / 59, s.C[:, k]) for k in range(3)], 1)); N = N * np.sign((N * out).sum(1))[:, None]
+            D = nz(np.gradient(C, axis=0)); S = np.cross(D, N); n = len(C); r = w * np.sin(np.pi * np.linspace(.03, .97, n)) ** .7; C = C + N * .0016; X = np.concatenate([C - S * r[:, None], C + S * r[:, None]]); i = np.arange(n - 1); T = np.concatenate([np.stack([i, i + 1, i + n], 1), np.stack([i + 1, i + n + 1, i + n], 1)]); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); T = T if (c * np.tile(N, (2, 1))[T[:, 0]]).sum() > 0 else T[:, ::-1]; o.append((X, np.concatenate([N, N]), T))
+        return o
 
 
 class Ball:
@@ -103,6 +113,35 @@ class Solid:
     def __init__(s, name, f, lo, hi, h, goal, part='hair'): s.f, s.lo, s.hi, s.h, s.goal, s.part, s.chain, s.tip = f, lo, hi, h, goal, part, None, None; import inspect; s.key = hashlib.md5((name + inspect.getsource(f) + repr((lo, hi, h, goal))).encode()).hexdigest()[:12]
     def __call__(s, P): return s.f(P)
     def fine(s): X, _, T = nets(s.f, s.lo, s.hi, s.h); return X, T
+class Sheet:
+    """一大片头发：先画平面外形，再给厚度。直边是直的、尖角是尖的，切口一头尖（Mass 融出来的边天生是圆的，做不出这个）。
+    line：外形，一圈 (方位, 仰角)，第三个数是这个点到下一个点的边往外鼓多少度；high：(仰角, 离头皮几厘米)…；thick 厚几厘米，round 边上倒圆几度。"""
+    chain = tip = dip = None
+    def __init__(s, line, high, thick=2.6, round_=3.0, part='hair', ink=1., lean=None):
+        c_ = [np.array(p[:2], float) for p in line]; cos_ = [float(nz((c_[i - 1] - p)[None])[0] @ nz((c_[(i + 1) % len(c_)] - p)[None])[0]) for i, p in enumerate(c_)]; s.tips = np.array([p for p, c in zip(c_, cos_) if c > .3] or [V(999., 999.)])   # 尖角：越到尖越薄
+        s.part, s.line, s.thick, s.round = part, ink, thick / 100, round_; e = []; n = len(line)
+        for i, p in enumerate(line):
+            a, b = np.array(p[:2], float), np.array(line[(i + 1) % n][:2], float); k = max(1, int(np.ceil(ln((b - a)[None])[0] / 3.6))); t = np.arange(k)[:, None] / k; d = b - a; out = V(-d[1], d[0]) / (ln(d[None])[0] + 1e-9); e.append(a + d * t + out * (p[2] if len(p) > 2 else 0.) * 4 * t * (1 - t))
+        s.E = np.concatenate(e); s.mid = (s.E[:, 0].min() + s.E[:, 0].max()) / 2; s.flat = poly(s.E); s.up = PchipInterpolator(*np.array(sorted(high), float).T); s.lean = lean or (lambda a, e: 0.)
+        s.key = hashlib.md5(repr((np.round(s.E, 3).tolist(), high, thick, round_)).encode()).hexdigest()[:12]
+    def out(s, az, el, d):
+        """外面那层离头心多远。d：离外形的边几度"""
+        k = 1 - np.clip(d / s.round, 0, 1); return radius((np.asarray(az) + 180) % 360 - 180, el) + DOME(el) + (s.up(el) + s.lean(az, el)) / 100 - s.round * .0034 * (1 - np.sqrt(np.clip(1 - k * k, 0, 1)))
+    def __call__(s, P):
+        az, el, r = polar(P); az = (az - s.mid + 180) % 360 - 180 + s.mid; d = s.flat(np.stack([az, el], 1)); o = s.out(az, el, np.full(len(P), 99.)); return np.maximum(d * .0034, np.abs(r - o + s.thick / 2) - s.thick / 2)
+    def mesh(s):
+        from scipy.spatial import Delaunay
+        E = s.E; n = len(E); D = np.roll(E, -1, 0) - np.roll(E, 1, 0); I = V(D[:, 1], -D[:, 0]).T / (ln(D)[:, None] + 1e-9); I = I if s.flat(E + I * .2).mean() < 0 else -I
+        ring = np.concatenate([E + I * s.round * f for f in (.34, 1.)]); w = np.repeat([.34, 1.], n) * s.round; q = -s.flat(ring); ring = ring[q > w * .86]
+        lo, hi = E.min(0), E.max(0); g = np.stack(np.meshgrid(np.arange(lo[0], hi[0], 7.), np.arange(lo[1], hi[1], 7.), indexing='ij'), -1).reshape(-1, 2); g = g[-s.flat(g) > s.round * 1.7]
+        ring = ring[np.unique(np.round(ring / 1.4).astype(int), axis=0, return_index=True)[1]]; Q = np.concatenate([E, ring, g]); T = Delaunay(Q * V(.93, 1.)).simplices; T = T[s.flat(Q[T].mean(1)) < -.02]
+        a, b, c = Q[T[:, 0]], Q[T[:, 1]], Q[T[:, 2]]; z = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]); T = T[np.abs(z) > 1e-3]; z = z[np.abs(z) > 1e-3]; T = np.where((z > 0)[:, None], T, T[:, ::-1])
+        az, el = np.radians(Q).T; U = np.stack([np.sin(az) * np.cos(el), np.sin(el), np.cos(az) * np.cos(el)], 1); d = np.maximum(-s.flat(Q), 0); d[:n] = 0; r = s.out(Q[:, 0], Q[:, 1], d); mid = s.out(Q[:, 0], Q[:, 1], np.full(len(Q), 99.)) - s.thick * np.clip(ln(Q[:, None] - s.tips[None]).min(1) / 13, .12, 1)
+        F, K = HC + U * r[:, None], HC + U * np.minimum(mid + s.round * .0020 * np.clip(1 - d / s.round, 0, 1), r - .001)[:, None]; m = len(Q); i = np.arange(n); j = (i + 1) % n; X = np.concatenate([F, K])
+        ccw = ((E[:, 0] * np.roll(E[:, 1], -1) - np.roll(E[:, 0], -1) * E[:, 1]).sum() > 0); wall = np.concatenate([np.stack([i, i + m, j], 1), np.stack([j, i + m, j + m], 1)]); wall = wall if ccw else wall[:, ::-1]
+        T = np.concatenate([T, T[:, ::-1] + m, wall]); c = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]); N = np.zeros_like(X)
+        for k in range(3): np.add.at(N, T[:, k], c)
+        N = nz(N); f = (d / s.round > .5)[:, None]; N[:m] = np.where(f, nz(N[:m] * .5 + U * .5), N[:m]); return X, N, T, np.zeros(len(X)), np.zeros(len(X))
 def scalps(items):
     """头皮层：取细网格 → Blender 省三角形。形状没变就用上次的"""
     os.makedirs(f'{WORK}/scalp', exist_ok=True); need = {s.key: s for s in items if not os.path.exists(f'{WORK}/scalp/{s.key}.npz')}
@@ -169,7 +208,7 @@ def make(name, over=1.):
     for it in items:
         if isinstance(it, (Scalp, Solid)): z = np.load(f'{WORK}/scalp/{it.key}.npz'); X, N, T = z['X'], z['N'], z['T']; N = nz(relax(T, N, 8 if isinstance(it, Solid) else 5)) if isinstance(it, Scalp) or isinstance(it, Solid) and it.part != 'clip' and it.f is not flat_f else N; t = ang = np.zeros(len(X)); line = .8
         elif isinstance(it, Mass): X, N, T, rib = sculpted(it, DRAFT); t = ang = np.zeros(len(X)); line = it.line; RIB += [(it, *q) for q in rib]
-        else: X, N, T, t, ang = it.mesh(); line = it.line
+        else: X, N, T, t, ang = it.mesh(); line = it.line; RIB += [(it, *q) for q in it.drawn()] if isinstance(it, Lock) else []
         # 埋在别的头发里、整片都看不见的三角形不要
         d_ = near(X, it); hid = d_ < (-.012 if isinstance(it, (Scalp, Solid, Mass)) else -.0035); k_ = np.flatnonzero(hid[T].all(1)); Y = X[T[k_]]; k_ = k_[(near(np.concatenate([Y.mean(1), (Y[:, 0] + Y[:, 1]) / 2, (Y[:, 1] + Y[:, 2]) / 2, (Y[:, 2] + Y[:, 0]) / 2]), it).reshape(4, -1) < -.002).all(0)] if len(k_) else k_; T = np.delete(T, k_, 0)
         if not len(T): continue
@@ -185,11 +224,11 @@ def make(name, over=1.):
             for d, w in ((.012, .7), (.03, .7), (.07, .5)): o += w * np.clip(1 - every_(X + N * d) / d, 0, 1.2)
             P = np.zeros((len(X), 4)); P[:, 1] = np.clip(.6 - .30 * np.clip(o - .25, 0, 2), .05, .6); P[:, 2] = open_(every_, X, N); P[:, 1] = relax(T, P[:, 1], 16 if isinstance(it, Scalp) else 6 if isinstance(it, Mass) else 3); W[:, -1] *= sm((P[:, 1] - .16) / .16) if isinstance(it, Solid) or getattr(it, 'dry', False) else 1; parts.setdefault(part, []).append((X, N, T, P, W[:, -1], W[:, :-1]))
         if isinstance(it, Mass) and any(b.dip for b in it.blades):   # 几瓣都挑染的，分界统一照最大那一瓣，不然瓣和瓣之间错开，露出一小条
-            A_ = [b.at(X) for b in it.blades]; i_ = np.stack([a[2] for a in A_]).argmin(0) * (len({b.dip for b in it.blades}) > 1); r_ = np.arange(len(X)); dip = np.array([b.dip or 9. for b in it.blades])[i_]; v_ = np.stack([a[0] for a in A_])[i_, r_] - dip - .10 * np.minimum(np.abs(np.stack([a[1] for a in A_])[i_, r_]), 1); lo, hi = split(X, N, T, W, np.maximum(v_, -.5)); put_('hair', *lo); put_('tip', *hi)
+            A_ = [b.at(X) for b in it.blades]; i_ = np.stack([a[2] for a in A_]).argmin(0) * (len({b.dip for b in it.blades}) > 1); r_ = np.arange(len(X)); dip = np.array([b.dip or 9. for b in it.blades])[i_]; v_ = np.stack([a[0] for a in A_])[i_, r_] - dip - np.array([b.vee for b in it.blades])[i_] * np.minimum(np.abs(np.stack([a[1] for a in A_])[i_, r_]), 1); lo, hi = split(X, N, T, W, np.maximum(v_, -.5)); put_('hair', *lo); put_('tip', *hi)
         elif getattr(it, 'dip', None): lo, hi = split(X, N, T, W, it.dip(X)); put_('hair', *lo); put_('tip', *hi)
-        elif it.tip and it.tip < 1 and it.part == 'hair': lo, hi = split(X, N, T, W, t - it.tip - .10 * ang); put_('hair', *lo); put_('tip', *hi)
+        elif it.tip and it.tip < 1 and it.part == 'hair': lo, hi = split(X, N, T, W, t - it.tip - it.vee * np.abs(ang)); put_('hair', *lo); put_('tip', *hi)
         else: put_(it.part, X, N, T, W)
-    for it, X, N, T in RIB: P = np.zeros((len(X), 4)); parts.setdefault(it.part, []).append((X, N, T, P, np.zeros(len(X)), swung(it, X)))   # 发缝（跟着自己那一层走，没刘海才露的那几片藏起来时一起藏）：遮蔽写 0，画的时候就是一条深色的线
+    for it, X, N, T in RIB: P = np.zeros((len(X), 4)); parts.setdefault(it.part, []).append((X, N, T, P, np.zeros(len(X)), swung(it, X) if isinstance(it, Mass) else hung(X, it.chain) if it.chain else np.eye(B_)[np.zeros(len(X), int)]))   # 发缝（跟着自己那一层走，没刘海才露的那几片藏起来时一起藏）：遮蔽写 0，画的时候就是一条深色的线
     def all_(ps): n = np.cumsum([0] + [len(p[0]) for p in ps]); return tuple(np.concatenate([p[i] + n[j] if i == 2 else p[i] for j, p in enumerate(ps)]) for i in range(6))
     out = {k: all_(parts[k]) for k in ('hair', 'tip', 'tie', 'clip', 'under', 'top') if k in parts}; holes = 0 if DRAFT or name.startswith('front') else bare({k: v for k, v in out.items() if k != 'top'}); out = {k: (grow(v[0]), *v[1:]) for k, v in out.items()}; os.makedirs(f'{OUT}/hair', exist_ok=True)
     n_ = sum(len(v[2]) for v in out.values())
@@ -230,7 +269,7 @@ def bun(c, r, turn=0., up=(0, 1, 0)):
 
 # —— 后发
 def flat_f(P):
-    comb = sum(np.exp(-((P[:, 0] - x) / .0085) ** 2) for x in (-.135, -.045, .045, .135)); return smax(supe((0, 1.808, -.014), (.222, .176, .200), (6, 8, 6))(P) + .012 * comb, 1.725 + .052 * sm((P[:, 2] - .02) / .12) - P[:, 1], .022)
+    comb = sum(np.exp(-((P[:, 0] - x) / .0085) ** 2) for x in (-.135, -.045, .045, .135)); return smax(supe((0, 1.808, -.014), (.205, .176, .190), (6, 8, 6))(P * V(1, 1, 1) / (V(1, 1, 1) + V(1, 0, .6) * (P[:, 1:2] - 1.80) * .55)) + .000 * comb, 1.725 + .052 * sm((P[:, 2] - .02) / .12) - P[:, 1], .022)
 
 def go(name):
     sys.modules.setdefault('pophair', sys.modules[__name__]); import popstyles

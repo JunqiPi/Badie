@@ -1,29 +1,29 @@
-// 潮玩人物的画法：两档明暗、边缘一圈品红的光、粗黑描边。衣服和鞋是一整块，每个点记着用调色板第几格。
+// 潮玩人物的画法：平涂，一块底色一块影子，粗黑描边。衣服和鞋是一整块，每个点记着用调色板第几格。
 // 贴图坐标 0 = 标准站姿时的位置（网页版的坐标，脸朝 +z）和描边粗细；贴图坐标 1：头 = 点在脸上的哪儿。
-// 点上画的四样：y 遮蔽，z 边缘的光打不打得到（头上 = 是不是脸），w 泛红，衣服上是调色板第几格。对应网页版的 pop.ts
+// 点上画的四样：y 遮蔽，z 只有头上用（是不是脸），w 泛红，衣服上是调色板第几格。对应网页版的 pop.ts
 Shader "Badie/Pop" {
     Properties {
         _Color ("Color", Vector) = (1,1,1,1)
         _Shade ("Shade", Vector) = (0.62,0.37,0.55,1)
         [HideInInspector] _Flip ("Flip", Float) = 1
         _Gloss ("Hair", Float) = 0
-        [HideInInspector] _Width ("Ink width", Float) = 6.08
+        _Rim ("Line inside dark hair", Vector) = (0,0,0,0)
+        _Cut ("Where the shadow starts", Float) = 0.42
+        [HideInInspector] _Width ("Ink width", Float) = 7.2
     }
     HLSLINCLUDE
     #pragma target 4.5
     #pragma multi_compile_local _PLAIN _SKIN _HEAD _WEAR _HAIR
     #include "Court.hlsl"
-    #if defined(_SKIN) || defined(_HEAD)
-    #define BLUSH 1
-    #endif
     CBUFFER_START(UnityPerMaterial)
     float4 _Color;
     float4 _Shade;
     float4 _PlateColor;
     float4 _Dye;
+    float4 _Rim;       // 黑头发里边那道品红；a = 有没有
     float4 _Colours[14];
     float4 _Eye;       // 脸那张图的中心在头上多高、一边多少米
-    float _Print, _Flip, _Width, _Gloss;
+    float _Print, _Flip, _Width, _Gloss, _Cut;
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float4 paint : COLOR; float4 r : TEXCOORD0; float2 more : TEXCOORD1; };
     ENDHLSL
@@ -37,7 +37,6 @@ Shader "Badie/Pop" {
             #include "Pattern.hlsl"
             Texture2D _Face, _Plate;
             SamplerState sampler_trilinear_clamp_aniso8;
-            float4 _RimLeft, _RimRight;
 
             struct Mid {
                 float4 at : SV_POSITION;
@@ -98,45 +97,25 @@ Shader "Badie/Pop" {
             #else
                 float3 base = _Color.rgb;
             #endif
-            #if BLUSH
-                base = lerp(base, base * float3(1, 0.66, 0.62), i.paint.w * 0.6);
-            #endif
                 float3 shade = _Shade.rgb;
-                float light = dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.28;
-                float lit = smoothstep(0.50, 0.56, light);
-            #if defined(_HEAD) || defined(_SKIN)
-                // 皮肤：明暗交界和头发一样是一条顺的线，只留一点点软
-                lit = Edge(light - 0.525, 0.014);
-            #endif
-            #if defined(_WEAR)
-                // 衣服也一样：遮蔽只占一点点，领口和腋下的影子边不起毛
-                lit = smoothstep(0.50, 0.54, dot(n, _Sun) * 0.5 + 0.5 + (i.paint.y - 0.6) * 0.10);
-            #endif
+                // 平涂：一块底色、一块影子，交界是一刀切的一条线。没有渐变，没有高光，没有边缘的光
+                float light = dot(n, _Sun) * 0.5 + 0.5;
+                float lit = Edge(light - _Cut, 0.006);
+                // 挨得很紧的缝里也算影子（领口、腋下、裤裆），同一个颜色，边一样齐
+                lit *= Edge(i.paint.y - 0.16, 0.02);
             #if defined(_HAIR) || defined(_PLAIN)
-                // 头发：明暗交界是一刀切的一条线，不跟着遮蔽走（遮蔽一粗一细，边上会起毛）
-                if (_Gloss > 0) lit = Edge(dot(n, _Sun) * 0.5 + 0.5 - 0.47, 0.008);
-                // 发缝：带子上的遮蔽写的是 0，单独一档深色
+                // 发缝：带子上的遮蔽写的是 0，就是一笔墨线
                 float seam = _Gloss > 0 && i.paint.y < 0.03 ? 1 : 0;
+                if (_Gloss > 0) lit = Edge(light - _Cut, 0.006);
             #endif
-                // 暗的那一档里再沉一层，交界处柔一点，不是一刀切
-                float deep = 1 - smoothstep(0.16, 0.34, light);
-                float3 c = lerp(base * shade, base, lit);
-                c *= lerp(1, shade * 0.5 + 0.42, deep);
-                // 亮的那一档里也有一点深浅，像喷枪扫过；挨着别的东西的地方再暗一点
-                c *= lerp(0.90, 1.03, smoothstep(0.46, 0.95, light));
-                c *= lerp(shade * 0.4 + 0.5, 1, smoothstep(0.12, 0.56, i.paint.y));
+                // 影子：同一个颜色更浓更深一档，往品红里偏一点，不发灰
+                float3 c = lerp(pow(max(base, 0), 1.3) * shade, base, lit);
             #if defined(_HAIR) || defined(_PLAIN)
-                // 每块锁上一弯亮光：一个圆减去靠上的另一个圆，剩下一道月牙；边是齐的
-                float3 h1 = _Sun * 0.55 + v * 0.8 + float3(0, 0.62, 0);
-                float s1 = dot(n, normalize(h1)), s2 = dot(n, normalize(h1 + float3(0, 0.62, 0)));
-                float shine = Edge(s1 - 0.925, 0.004) * Edge(0.935 - s2, 0.004);
-                shine *= smoothstep(0.34, 0.46, i.paint.y) * lit * _Gloss;
-                // 亮光带着头发自己的颜色：深色头发不泛灰
-                float3 glow = lerp(base / max(max(base.r, base.g), max(base.b, 0.05)), 1, 0.35);
-                c = lerp(c, saturate(base * 1.25 + glow * (0.10 + 0.22 * max(max(base.r, base.g), base.b))), shine);
-                c = lerp(c, base * shade * shade * 0.42, seam);
+                // 黑头发贴着墨线里边一道品红，也是齐边的：不然一整团黑，看不出是几块
+                float2 s = mul((float3x3)unity_MatrixV, n).xy;
+                c = lerp(c, _Rim.rgb, Edge(0.42 - dot(n, normalize(_WorldSpaceCameraPos - i.p)), 0.01) * Edge(s.y - 0.12, 0.02) * _Rim.a * (1 - seam));
+                c = lerp(c, BLACK, seam);
             #endif
-                float open = i.paint.z;
             #if defined(_HEAD)
                 // 五官自己不分明暗，在暗处也看得清
                 float4 f = _Face.Sample(sampler_trilinear_clamp_aniso8, i.face);
@@ -172,16 +151,7 @@ Shader "Badie/Pop" {
                 // 图是在屏幕亮度里预乘的：先还原再换算，不然半透明的腮红会发灰
                 f.rgb = ToLinear(saturate(ToScreen(f.rgb) / max(f.a, 0.004))) * f.a;
                 if (i.paint.z > 0.5) c = c * (1 - f.a) + f.rgb * lerp(shade * 0.5 + 0.5, 1, lit);
-                open = 0.22;
             #endif
-                // 边缘的光：左边品红、右边紫，按屏幕上的左右算
-                float2 s = mul((float3x3)unity_MatrixV, n).xy;
-                float edge = 1 - max(0, dot(n, v)), side = abs(s.x) + 0.35 * max(0, s.y);
-                float rim = smoothstep(0.46, 0.80, edge) * smoothstep(0.30, 0.80, side) * open;
-            #if defined(_HAIR) || defined(_PLAIN)
-                rim *= 1 - seam;
-            #endif
-                c = lerp(c, (s.x < 0 ? _RimLeft.rgb : _RimRight.rgb) * (0.45 + 0.75 * max(max(base.r, base.g), base.b)), rim * 0.72);
             #if defined(_HAIR)
                 // 睫毛盖在头发上面：只取图里最深的那部分
                 float4 f = _Face.Sample(sampler_trilinear_clamp_aniso8, i.face.xy);

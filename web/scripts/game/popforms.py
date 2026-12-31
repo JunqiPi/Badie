@@ -15,7 +15,8 @@ class Blade:
     """一片刃：沿一条线走，宽 wide、厚 thick（半径，厘米），中间最胖，末尾收尖。
     fat 走到几成最胖；root 根上几成宽；end 末尾留几成宽（0 是尖的）；sharp 收尖的快慢（大＝尖得晚、像铲子，小＝匕首）；
     p 截面的方圆（2 椭圆，3 是扁平带倒角）；wrap 横截面顺着头弯多少；dip 从几成开始是挑染；seam 要不要勾发缝；bend 截面往一边歪（棱偏左偏右）"""
-    def __init__(s, pts, wide, thick=None, fat=.40, root=.45, end=0., sharp=2.0, p=2.5, roll=0., wrap=None, out=None, chain=None, dip=None, seam=1., on_=None, eye=None):
+    def __init__(s, pts, wide, thick=None, fat=.40, root=.45, end=0., sharp=2.0, p=2.5, roll=0., wrap=None, out=None, chain=None, dip=None, seam=1., on_=None, eye=None, vee=.10):
+        s.vee = vee
         s.pts = [q if isinstance(q, np.ndarray) else on_(*q) for q in pts]; s.w, s.h = wide / 100, (thick if thick is not None else wide * .55) / 100; s.p, s.chain, s.dip, s.seam = p, chain, dip, seam
         s.args = (np.round(np.array(s.pts), 5).tolist(), wide, thick, fat, root, end, sharp, p, roll, wrap, None if out is None else list(map(float, out)), None if eye is None else list(map(float, eye)), seam); n = SEG + 1
         s.C = C = curve(np.array(s.pts, float), n); t = np.linspace(0, 1, n); s.wrap = (1.7 if out is None and eye is None else 0.) if wrap is None else wrap

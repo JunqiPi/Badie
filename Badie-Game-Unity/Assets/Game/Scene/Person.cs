@@ -48,8 +48,8 @@ namespace Badie.Scene
         /// <summary>潮玩人物的：鞋和衣服是一整块，按调色板上色。tip 发梢，tie 发圈，clip 发卡，under 推短的两边</summary>
         static readonly (string part, string key, string shade, float gloss, bool ink, bool cast)[] Toys =
         {
-            ("skin", "_SKIN", "#f7cdc6", 0, true, true), ("head", "_HEAD", "#f7cdc6", 0, true, true), ("wear", "_WEAR", "#cfa3c4", 0, true, true), ("wrist", "_PLAIN", "#cfa3c4", 0, true, false),
-            ("hair", "_HAIR", "#b9709c", 1, true, true), ("under", "_PLAIN", "#b9709c", 0, true, true), ("tip", "_PLAIN", "#cfa3c4", 1, true, true), ("tie", "_PLAIN", "#cfa3c4", 0, true, true), ("clip", "_PLAIN", "#cfa3c4", 0, true, true),
+            ("skin", "_SKIN", "#f5dce2", 0, true, true), ("head", "_HEAD", "#f5dce2", 0, true, true), ("wear", "_WEAR", "#ccbcd4", 0, true, true), ("wrist", "_PLAIN", "#ccbcd4", 0, true, false),
+            ("hair", "_HAIR", "#ccbcd4", 1, true, true), ("under", "_PLAIN", "#ccbcd4", 0, true, true), ("tip", "_PLAIN", "#ccbcd4", 1, true, true), ("tie", "_PLAIN", "#ccbcd4", 0, true, true), ("clip", "_PLAIN", "#ccbcd4", 0, true, true),
         };
         readonly bool pop;
         readonly Vector4[] colours;
@@ -240,10 +240,17 @@ namespace Badie.Scene
             for (var i = 0; i < names.Length; i++) colours[i] = Paint.Of(CrewRules.Colour(look, names[i]));
             var wear = made["wear"];
             wear.SetVectorArray("_Colours", colours);
-            Set("hair", look.Hair);
+            // 头发太黑就和墨线糊成一团：往紫里提一档，发缝和轮廓才看得见
+            var dye = Paint.Of(look.Hair);
+            dye = Color.Lerp(dye, Paint.Of("#6b5596"), 0.10f * Mathf.InverseLerp(0.060f, 0.022f, 0.3f * dye.r + 0.59f * dye.g + 0.11f * dye.b));
+            made["hair"].SetVector(ColorId, dye);
+            var rim = Paint.Of("#e436d8");
+            rim.a = dye.maxColorComponent < 0.2f ? 1 : 0;
+            made["hair"].SetVector("_Rim", rim);
             var streak = look.Streak;
             if (!string.IsNullOrEmpty(streak) && streak.StartsWith("tip:", StringComparison.Ordinal)) streak = streak.Substring(4);
             Set("tip", string.IsNullOrEmpty(streak) ? look.Hair : streak);
+            if (string.IsNullOrEmpty(streak)) made["tip"].SetVector(ColorId, dye);
             Set("tie", look.Trim);
             Set("clip", CrewRules.Colour(look, "patch"));
             // 推短的两边：发色往深紫里压

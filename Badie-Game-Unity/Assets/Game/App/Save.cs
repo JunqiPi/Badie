@@ -124,6 +124,7 @@ namespace Badie.App
             (Points, Target, Tips, Aimed, Taught, Muted, Still, FirstPerson, Hints, Feedback) = (p.points, p.target, p.tips, p.aimed, p.taught, p.muted, p.still, p.view == "first", !p.plain, !p.hushed);
             (Rating, Starter, Quiet) = (p.rating, p.starter ?? "", p.quiet);
             (Who, Nick, Seen, worn) = (p.who, p.nick, p.seen, Worn);
+            if (Greet()) Keep();
             foreach (var x in p.queue) Queue.Add(x);
             foreach (var x in p.told ?? new string[0]) Told.Add(x);
             if (p.daily is { quests: { } q, have: { Length: 3 }, taken: { Length: 3 }, gifts: { } } && (q.Length == 3 || p.daily.day < 0)) Daily = p.daily;
@@ -201,8 +202,17 @@ namespace Badie.App
                 };
                 // 手机上捏过脸、账号里还没有：让它存上去
                 worn = o.Text("face") != "" || string.IsNullOrEmpty(Outfit.Face) ? Worn : "";
+                if (Greet()) worn = "";
             }
             Keep();
+        }
+
+        /// <summary>打过球却从来没捏过人的（以前没有捏人这一步）：随便配一个，记下来，以后一直是这个样子</summary>
+        bool Greet()
+        {
+            if (!string.IsNullOrEmpty(Outfit.Face) || Progress.Wins + Progress.Losses == 0 && Progress.Beaten.Count == 0) return false;
+            Outfit.Face = FeaturesRules.Allowed(FeaturesRules.Pack(FeaturesRules.Shuffle(new System.Random().NextDouble)), Owned.Contains);
+            return true;
         }
 
         /// <summary>服务器说的每日任务、奖励路、抽奖券</summary>
