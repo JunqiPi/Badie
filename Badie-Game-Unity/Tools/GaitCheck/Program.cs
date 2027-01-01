@@ -610,7 +610,7 @@ static class GaitCheck
                 Frames++;
                 // GAIT_FRAMES="顶尖-1-我 16.4 17.3"：这一段每帧打一行，片段放到哪、多快
                 if (Environment.GetEnvironmentVariable("GAIT_FRAMES") is { } ask && t.Rate.Count > i && ask.StartsWith(t.Id + " ") && ask.Split(' ') is { Length: 3 } span && t.Clock[i] >= double.Parse(span[1]) && t.Clock[i] <= double.Parse(span[2]))
-                    lock (o) Console.WriteLine($"T {t.Clock[i]:F3} ×{t.Rate[i]:F2} 手高 {t.Hand[i] / t.Size:F2} {(t.Note[i] ?? "").Split('｜')[0]}");
+                    lock (o) Console.WriteLine($"T {t.Clock[i]:F3} ×{t.Rate[i]:F2} 人速 {(i > 0 ? t.Apart(i, i - 1) * Track.Hz : 0):F1} 手高 {t.Hand[i] / t.Size:F2} {t.Note[i]}");
                 if (t.Pace.Count > i && t.Rate.Count > i && i >= 7)
                 {
                     double Real(int j) => Math.Max(0.05, t.Rate[j]) * t.Pace[j];

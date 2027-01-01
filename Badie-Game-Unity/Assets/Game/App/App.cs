@@ -146,6 +146,8 @@ namespace Badie.App
         void Awake()
         {
             One = this;
+            // 只给试玩对比用：比赛照真实时间走，人和球都不剪快
+            if (Asked("-realtime")) PaceRules.Tempo = 1;
 #if UNITY_STANDALONE && !UNITY_EDITOR
             // 电脑屏幕多少赫兹的都有：跟着屏幕刷新画。144 的屏上每秒只画 120 帧，就有二十几帧要多停一次，看着一顿一顿
             QualitySettings.vSyncCount = 1;

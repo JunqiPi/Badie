@@ -8,8 +8,8 @@ namespace Badie.Rules
 {
     public static class PaceRules
     {
-        /// <summary>平常打的时候</summary>
-        public const double Tempo = 1.18;
+        /// <summary>平常打的时候。不是常数：试玩时可以用启动参数 -realtime 改成 1，对比真人速度是什么样；默认不变</summary>
+        public static double Tempo = 1.18;
 
         static double Mix(double a, double b, double k) => a + (b - a) * k;
         static double Rise(double x, double a, double b)

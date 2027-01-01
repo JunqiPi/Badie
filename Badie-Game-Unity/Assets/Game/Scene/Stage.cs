@@ -51,6 +51,9 @@ namespace Badie.Scene
             public Vector3 At => World.Of(Mover.At);
         }
         readonly Side me = new(), foe = new();
+
+        /// <summary>检查动作时看：这个人现在在放哪一段、放到哪儿了</summary>
+        public string Playing(bool mine) => (mine ? me : foe).Mover?.Playing ?? "";
         public Person Me => me.Person;
         public Person Foe => foe.Person;
         public Vector3 MeAt => me.At;

@@ -97,6 +97,9 @@ namespace Badie.Editor
             step = 0;
         }
 
+        /// <summary>录到第几秒了；没在录是负的</summary>
+        public double At => film == null ? -1 : step / 60.0;
+
         /// <summary>录成每秒几帧：30 或 60（-fps 60）。看动作顺不顺要用 60</summary>
         public static int Rate = 30;
 
