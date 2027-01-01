@@ -126,8 +126,6 @@ namespace Badie.Rules
         public const double ReachTop = 2.62;
         /// <summary>扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58</summary>
         const double Span = 1.6;
-        /// <summary>扑出去的人不刹车：照着够得着的地方再往前这么远（米）冲</summary>
-        const double Through = 0.7;
         /// <summary>击球点高过这里，要跳起来才打得到</summary>
         public static bool Airborne(double y) => y > ReachTop + 0.03;
 
@@ -191,6 +189,8 @@ namespace Badie.Rules
                 if (Abs(s.R) > 4.4 || s.D > 8.3 || (dive != 0 && p.Y > 0.95)) continue;
                 // 扑也是人扑：这点时间身子能挪多远，加上伸直的手和拍子，还差一截就是够不着
                 if (dive != 0 && Hypot(s.R - b.R, s.D - b.D) > Span + Ground(t - now - delay)) continue;
+                // 扑和跨到底都是往网前、往两边；落在身后的球没人扑，只能转身退着打
+                if (dive != 0 && s.D - b.D > 0.5 && s.D - b.D > Abs(s.R - b.R) * 0.7) continue;
                 var have = t - now - delay;
                 if (have < 0.03) continue;
                 var arm = steal ? 1 : StretchOut(have);
@@ -220,6 +220,8 @@ namespace Badie.Rules
                     var need = TimeTo(b, spot, yaw, have + 0.6);
                     double stretch = 0;
                     var spare = have - need;
+                    // 这一拍人往哪走：平常是该站的地方；扑出去、跨到底的，冲着球去
+                    var stand = spot;
                     if (need > have)
                     {
                         // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
@@ -227,13 +229,10 @@ namespace Badie.Rules
                         var wide = (pose.Reach + 0.28) * (0.1 + 0.9 * arm) + dive * Min(1, Max(0, have - 0.08) / 0.22);
                         var off = Hypot(spot.R - s.R, spot.D - s.D);
                         var limit = Min(dive != 0 ? Span : pose.Most, off + wide);
-                        // 头顶球要站到球后面；低手的球从哪边跨过去都行，骨盆离球够近就打得到
-                        var gap = Hypot(b.R - s.R, b.D - s.D);
-                        var k = gap > limit ? limit / gap : 1;
-                        // 扑出去、跨到底不用刹车：身子冲着球过去，到了够得着的地方就打
-                        var run = dive != 0 && gap > limit ? Through / gap : 0;
-                        var near = new Spot { R = s.R + (b.R - s.R) * (k - run), D = Max(0.42, s.D + (b.D - s.D) * (k - run)) };
-                        var least = high ? TimeTo(b, spot, yaw, have, Max(0.1, limit - off)) : TimeTo(b, near, yaw, have, 0.1 + (run != 0 ? Through : 0));
+                        // 头顶球要站到球后面。低手的球照样朝该站的地方跑，不用跑到：骨盆离球够近就打得到，从哪边跨过去都行。
+                        // 扑出去、跨到底的冲着球去，不刹车
+                        if (dive != 0 && !high) stand = new Spot(s.R, Max(0.42, s.D));
+                        var least = high ? TimeTo(b, spot, yaw, have, Max(0.1, limit - off)) : TimeNear(b, stand, yaw, have, s, limit);
                         if (least > have) continue;
                         stretch = Min(1, Max(0.12, (need - have) / 0.34));
                         spare = 0;
@@ -253,7 +252,7 @@ namespace Badie.Rules
                         best.P = p;
                         best.Incoming = Speed(here.V);
                         best.Grip = grip;
-                        best.Spot = spot;
+                        best.Spot = stand;
                         best.Stretch = steal ? Min(0.3, stretch) : stretch;
                         best.Spare = spare;
                         best.Cut = steal;

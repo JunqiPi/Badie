@@ -28,6 +28,8 @@ export const reactTo = (s: Pick<Skill, 'reaction' | 'defence'>, smash: boolean) 
 const SWING = 0.05;
 /** 最后一搏也得先从地上起来：该趴多久，最多省掉一半 */
 const RISE = 0.5;
+/** 启动步：还没看出球往哪去，身上的速度每秒收掉多少 */
+const HOP = 4;
 /** 发球：从动拍到碰到球 */
 const SERVE_SWING = 0.22;
 export const TARGET = 11;
@@ -180,6 +182,13 @@ export const HUMAN: Skill = humanSkill(ROSTER[0].ratings);
 /** 大跨步比平常的弓步多够到多远（米）。比这还远的才要鱼跃 */
 const STRIDE = 0.75;
 const clampN = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
+/** 身上的速度收掉一截，顺着滑一步 */
+const slide = (b: Body, k: number, dt: number) => {
+  b.vr *= k;
+  b.vd *= k;
+  b.r += b.vr * dt;
+  b.d += b.vd * dt;
+};
 
 /** 杀过来的这一拍 */
 export interface Threat {
@@ -915,12 +924,7 @@ export class Match {
     for (const f of [this.me, this.foe]) {
       this.leap(f, dt);
       if (f.stuck > 0) {
-        f.stuck -= dt;
-        const k = Math.exp(-dt * 7);
-        f.body.vr *= k;
-        f.body.vd *= k;
-        f.body.r += f.body.vr * dt;
-        f.body.d += f.body.vd * dt;
+        f.stuck = this.idle(f, f.body, f.stuck, null, t, dt);
         continue;
       }
       const receiving = f.side !== this.hitter && this.phase === 'rally' && !this.settled;
@@ -931,26 +935,46 @@ export class Match {
         if (left < this.freeze(other)) {
           // 离该站的地方还远：启动步是边走边垫的一小步，不刹死。真人打完吊球、杀球也是跟着往前压
           const home = this.stance(f);
-          const k = Math.exp(-dt * (!other.held && Math.hypot(home.r - f.body.r, home.d - f.body.d) > 1.2 ? 2.5 : 9));
-          f.body.vr *= k;
-          f.body.vd *= k;
-          f.body.r += f.body.vr * dt;
-          f.body.d += f.body.vd * dt;
+          slide(f.body, Math.exp(-dt * (!other.held && Math.hypot(home.r - f.body.r, home.d - f.body.d) > 1.2 ? 2.5 : 9)), dt);
           continue;
         }
       }
-      if (receiving && f.decoy && t < f.decoy.until) {
-        if (t > f.skill.reaction * 0.6) move(f.body, f.decoy.spot, 0, dt);
-        continue;
-      }
-      if (receiving && t >= f.react) {
+      if (receiving && t >= f.react && !(f.decoy && t < f.decoy.until)) {
         const target = f.contact?.spot ?? this.chase(f);
         const yaw = f.contact ? poseYaw(f.contact) : 0;
         move(f.body, target, yaw, dt);
+      } else if (receiving) {
+        this.idle(f, f.body, 0, f.decoy, t, dt);
       } else {
         move(f.body, this.stance(f), 0, dt);
       }
     }
+  }
+
+  /**
+   * 起动之前的一步：没收住就顺着滑；被骗了先往错的那边走；还没看出球往哪去，就垫着启动步，不往别处跑。
+   * 返回还要收多久
+   */
+  private idle(f: Fighter, b: Body, stuck: number, decoy: Fighter['decoy'], t: number, dt: number) {
+    if (stuck > 0) {
+      slide(b, Math.exp(-dt * 7), dt);
+      return stuck - dt;
+    }
+    if (decoy && t < decoy.until) {
+      if (t > f.skill.reaction * 0.6) move(b, decoy.spot, 0, dt);
+    } else slide(b, Math.exp(-dt * HOP), dt);
+    return stuck;
+  }
+
+  /**
+   * 起动那一刻人在哪、多快：照 idle 把身子往后推 wait 秒。read 用它算够不够得着——
+   * 不然算的时候人站在原地，走的时候人已经往别处去了，碰球那一刻身子根本不在球旁边
+   */
+  private poised(f: Fighter, from: Body, wait: number, stuck: number, decoy: Fighter['decoy'], t0: number): Body {
+    const b = { ...from };
+    const dt = 1 / 60;
+    for (let i = 0; i * dt < wait - 1e-9; i++) stuck = this.idle(f, b, stuck, decoy, t0 + i * dt, dt);
+    return b;
   }
 
   private leap(f: Fighter, dt: number) {
@@ -1042,6 +1066,16 @@ export class Match {
         const target = { r: aim.r + (other.body.r - aim.r) * k, d: aim.d + (other.body.d - aim.d) * k };
         ({ shot, contact } = this.resolve(f, { ...sw, target }, when));
       }
+      // 这种球的落点只有那么一段深浅，怎么收人都到不了：换一种打到他够得着的地方
+      if (!this.gettable(other, shot)) {
+        const target = { r: other.body.r, d: other.body.d };
+        for (const intent of (sw.intent === 'deep' ? ['soft'] : ['deep', 'soft']) as Intent[]) {
+          const tried = this.resolve(f, { ...sw, intent, target }, when);
+          if (!this.gettable(other, tried.shot)) continue;
+          ({ shot, contact } = tried);
+          break;
+        }
+      }
     }
     f.body.agility = f.skill.agility;
     f.burst = 1;
@@ -1071,8 +1105,17 @@ export class Match {
     // 还没落地的人只能等落了地再动
     const air = f.landing && stuck > 0;
     const wait = air ? Math.max(reactTo(f.skill, shot.intent === 'attack' && speed(shot.v) > 24), stuck) : Math.max(0.05, stuck * RISE);
-    const body = { ...f.body, agility: f.skill.agility * (air ? 1.35 : 3) };
+    const body = this.poised(f, { ...f.body, agility: f.skill.agility * (air ? 1.35 : 3) }, wait, Math.min(stuck, wait), null, 0);
     return !!plan(body, flight, 0, wait, 0.2, 0, air ? lunge : lunge + 1.4) || (!air && !!plan(body, flight, 0, wait, f.skill.eager));
+  }
+
+  /** 豁出去：看见球就动，趴着的也提早起来。说了早动，脚下就真的早动 */
+  private early(f: Fighter, wait: number) {
+    wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
+    f.stuck = Math.min(f.stuck, wait);
+    f.react = Math.min(f.react, this.since + wait);
+    f.decoy = null;
+    return wait;
   }
 
   /** 球出手：记下来，对面开始判断 */
@@ -1231,7 +1274,7 @@ export class Match {
     let wide = false;
     const go = (burst: number, dive: number, stride = false) => {
       f.body.agility = skill.agility * burst;
-      const c = plan(f.body, flight, this.since, wait, dive ? 0.2 : skill.eager, 0, dive, f.cut);
+      const c = plan(this.poised(f, f.body, wait, f.stuck, f.decoy, this.since), flight, this.since, wait, dive ? 0.2 : skill.eager, 0, dive, f.cut);
       if (!c) return false;
       f.burst = burst;
       wide = stride && !c.cut;
@@ -1281,12 +1324,12 @@ export class Match {
     }
     // 电脑够不着的慢球：看得懂的人早就看出来了，球一出手就动
     if (!got && auto && !f.fate && !quick && !f.fooled && f.body.legs > 0.12 && this.random() < 0.12 + 0.6 * skill.reads) {
-      wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
+      wait = this.early(f, wait);
       got = go(2.4, 0) || go(2.4, STRIDE, true);
     }
     if (!got && (auto ? f.fate === 'save' : !f.fooled && !f.landing && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下。条件改了，gettable 也要改
-      wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
+      wait = this.early(f, wait);
       if (!go(2.6, lunge + 1) && !go(3, lunge + 1.4)) go(3, 0); // 冲着身上来的：站着下意识挡一下
       // 有机会，但只有一瞬间
       if (!auto && f.contact) f.heavy = Math.max(f.heavy, 0.85);

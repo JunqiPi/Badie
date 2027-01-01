@@ -3,7 +3,7 @@
 // 玩家只说三件事里的一件：deep（打到后场）、attack（往下压）、soft（放到网前），加一个左右。
 // 具体是高远还是挑球、是杀还是平抽，由球当时的高度和位置决定，和真打球一样
 
-import { type Body, type Side, type Spot, ground, power, timeTo, toLocal, toWorld, weary, wobble } from './body.ts';
+import { type Body, type Side, type Spot, ground, power, timeNear, timeTo, toLocal, toWorld, weary, wobble } from './body.ts';
 import { COURT, type Flight, type Vec, at, flattest, fly, lob, netHeight, speed } from './physics.ts';
 import { type Bed, gain, steady, stray } from './strings.ts';
 
@@ -53,8 +53,6 @@ export interface Contact {
 export const REACH_TOP = 2.62;
 /** 扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58 */
 const SPAN = 1.6;
-/** 扑出去的人不刹车：照着够得着的地方再往前这么远（米）冲 */
-const THROUGH = 0.7;
 /** 击球点高过这里，要跳起来才打得到 */
 export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
@@ -100,6 +98,8 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
     if (Math.abs(s.r) > 4.4 || s.d > 8.3 || (dive && p.y > 0.95)) continue;
     // 扑也是人扑：这点时间身子能挪多远，加上伸直的手和拍子，还差一截就是够不着
     if (dive && Math.hypot(s.r - b.r, s.d - b.d) > SPAN + ground(t - now - delay)) continue;
+    // 扑和跨到底都是往网前、往两边；落在身后的球没人扑，只能转身退着打
+    if (dive && s.d - b.d > 0.5 && s.d - b.d > Math.abs(s.r - b.r) * 0.7) continue;
     const have = t - now - delay;
     if (have < 0.03) continue;
     const arm = steal ? 1 : stretchOut(have);
@@ -122,20 +122,22 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       const need = timeTo(b, spot, yaw, have + 0.6);
       let stretch = 0;
       let spare = have - need;
+      // 这一拍人往哪走：平常是该站的地方；扑出去、跨到底的，冲着球去
+      let stand = spot;
       if (need > have) {
         // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
         // 够得再远也是人的胳膊和腿：骨盆离球不超过真人的最远
         const wide = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
         const off = Math.hypot(spot.r - s.r, spot.d - s.d);
         const limit = Math.min(dive ? SPAN : pose.most, off + wide);
-        // 头顶球要站到球后面；低手的球从哪边跨过去都行，骨盆离球够近就打得到
-        const gap = Math.hypot(b.r - s.r, b.d - s.d);
-        const k = gap > limit ? limit / gap : 1;
-        // 扑出去、跨到底不用刹车：身子冲着球过去，到了够得着的地方就打
-        const run = dive && gap > limit ? THROUGH / gap : 0;
-        const near = { r: s.r + (b.r - s.r) * (k - run), d: Math.max(0.42, s.d + (b.d - s.d) * (k - run)) };
-        const least = high ? timeTo(b, spot, yaw, have, Math.max(0.1, limit - off)) : timeTo(b, near, yaw, have, 0.1 + (run ? THROUGH : 0));
-        if (least > have) continue;
+        // 头顶球要站到球后面。低手的球照样朝该站的地方跑，不用跑到：骨盆离球够近就打得到，从哪边跨过去都行。
+        // 扑出去、跨到底的冲着球去，不刹车
+        if (dive && !high) stand = { r: s.r, d: Math.max(0.42, s.d) };
+        const least = high ? timeTo(b, spot, yaw, have, Math.max(0.1, limit - off)) : timeNear(b, stand, yaw, have, s, limit);
+        if (least > have) {
+          stand = spot;
+          continue;
+        }
         stretch = Math.min(1, Math.max(0.12, (need - have) / 0.34));
         spare = 0;
       }
@@ -148,7 +150,7 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       const score = most - rushed - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
-        best = { t, p, incoming: speed(v), grip, spot, stretch: steal ? Math.min(0.3, stretch) : stretch, spare, cut: steal || undefined };
+        best = { t, p, incoming: speed(v), grip, spot: stand, stretch: steal ? Math.min(0.3, stretch) : stretch, spare, cut: steal || undefined };
       }
     }
   }

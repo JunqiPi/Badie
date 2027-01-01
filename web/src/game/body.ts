@@ -168,6 +168,17 @@ export function timeTo(b: Body, to: Spot, yaw: number, limit = 3, slack = 0.1): 
   return Infinity;
 }
 
+/** 朝 to 跑，不用跑到：离球（ball）不超过 reach 米、髋也差不多转到位，就算够着了。要多久；超过 limit 就不算了 */
+export function timeNear(b: Body, to: Spot, yaw: number, limit: number, ball: Spot, reach: number): number {
+  const g = { ...b };
+  const dt = 1 / 60;
+  for (let t = 0; t <= limit; t += dt) {
+    if (Math.hypot(ball.r - g.r, ball.d - g.d) <= reach && Math.abs(yaw - g.yaw) < 34) return t;
+    move(g, to, yaw, dt, false);
+  }
+  return Infinity;
+}
+
 /** 单打的回位点：打完什么球，站哪等下一拍（以自己的直线那边为主） */
 export function base(last: 'deep' | 'attack' | 'soft' | 'none', shuttle: number, tight = false): Spot {
   // 网前搓得贴，就留在网前等着扑；后场要是被挑过来，那是自己选的

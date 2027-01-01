@@ -198,6 +198,19 @@ namespace Badie.Rules
             return double.PositiveInfinity;
         }
 
+        /// <summary>朝 to 跑，不用跑到：离球（ball）不超过 reach 米、髋也差不多转到位，就算够着了。要多久；超过 limit 就不算了</summary>
+        public static double TimeNear(in Body b, in Spot to, double yaw, double limit, in Spot ball, double reach)
+        {
+            var g = b;
+            const double dt = 1.0 / 60;
+            for (double t = 0; t <= limit; t += dt)
+            {
+                if (Hypot(ball.R - g.R, ball.D - g.D) <= reach && Abs(yaw - g.Yaw) < 34) return t;
+                Move(ref g, to, yaw, dt, false);
+            }
+            return double.PositiveInfinity;
+        }
+
         /// <summary>单打的回位点：打完什么球，站哪等下一拍（以自己的直线那边为主）</summary>
         public static Spot Base(Intent last, double shuttle, bool tight = false)
         {

@@ -513,6 +513,8 @@ namespace Badie.Rules
         const double SwingTime = 0.05;
         /// <summary>最后一搏也得先从地上起来：该趴多久，最多省掉一半</summary>
         const double Rise = 0.5;
+        /// <summary>启动步：还没看出球往哪去，身上的速度每秒收掉多少</summary>
+        const double Hop = 4;
         /// <summary>发球：从动拍到碰到球</summary>
         const double ServeSwing = 0.22;
         /// <summary>大跨步比平常的弓步多够到多远（米）。比这还远的才要鱼跃</summary>
@@ -1301,8 +1303,7 @@ namespace Badie.Rules
                 LeapUp(f, dt);
                 if (f.Stuck > 0)
                 {
-                    f.Stuck -= dt;
-                    Slide(ref f.Body, Exp(-dt * 7), dt);
+                    f.Stuck = Idle(f, ref f.Body, f.Stuck, null, t, dt);
                     continue;
                 }
                 var receiving = f.Side != Hitter && Phase == Phase.Rally && !settled;
@@ -1319,18 +1320,44 @@ namespace Badie.Rules
                         continue;
                     }
                 }
-                if (receiving && f.Decoy is Decoy decoy && t < decoy.Until)
-                {
-                    if (t > f.Skill.Reaction * 0.6) Move(ref f.Body, decoy.Spot, 0, dt);
-                    continue;
-                }
-                if (receiving && t >= f.React)
+                if (receiving && t >= f.React && !(f.Decoy is Decoy decoy && t < decoy.Until))
                 {
                     if (f.Contact is Contact c) Move(ref f.Body, c.Spot, PoseYaw(c), dt);
                     else Move(ref f.Body, Chase(f), 0, dt);
                 }
+                else if (receiving) Idle(f, ref f.Body, 0, f.Decoy, t, dt);
                 else Move(ref f.Body, Stance(f), 0, dt);
             }
+        }
+
+        /// <summary>
+        /// 起动之前的一步：没收住就顺着滑；被骗了先往错的那边走；还没看出球往哪去，就垫着启动步，不往别处跑。
+        /// 返回还要收多久
+        /// </summary>
+        static double Idle(Fighter f, ref Body b, double stuck, Decoy? decoy, double t, double dt)
+        {
+            if (stuck > 0)
+            {
+                Slide(ref b, Exp(-dt * 7), dt);
+                return stuck - dt;
+            }
+            if (decoy is Decoy d && t < d.Until)
+            {
+                if (t > f.Skill.Reaction * 0.6) Move(ref b, d.Spot, 0, dt);
+            }
+            else Slide(ref b, Exp(-dt * Hop), dt);
+            return stuck;
+        }
+
+        /// <summary>
+        /// 起动那一刻人在哪、多快：照 Idle 把身子往后推 wait 秒。Read 用它算够不够得着——
+        /// 不然算的时候人站在原地，走的时候人已经往别处去了，碰球那一刻身子根本不在球旁边
+        /// </summary>
+        static Body Poised(Fighter f, Body b, double wait, double stuck, Decoy? decoy, double t0)
+        {
+            const double dt = 1.0 / 60;
+            for (var i = 0; i * dt < wait - 1e-9; i++) stuck = Idle(f, ref b, stuck, decoy, t0 + i * dt, dt);
+            return b;
         }
 
         static void Slide(ref Body b, double k, double dt)
@@ -1458,6 +1485,26 @@ namespace Badie.Rules
                     again.Target = new Spot(aim.R + (other.Body.R - aim.R) * k, aim.D + (other.Body.D - aim.D) * k);
                     shot = Resolve(f, again, when, out contact, shot.Flight);
                 }
+                // 这种球的落点只有那么一段深浅，怎么收人都到不了：换一种打到他够得着的地方
+                if (!Gettable(other, shot))
+                {
+                    var again = sw;
+                    again.Target = new Spot(other.Body.R, other.Body.D);
+                    Flight into = null;
+                    for (var i = sw.Intent == Intent.Deep ? 1 : 0; i < 2; i++)
+                    {
+                        again.Intent = i == 0 ? Intent.Deep : Intent.Soft;
+                        var tried = Resolve(f, again, when, out var struck, into);
+                        if (!Gettable(other, tried))
+                        {
+                            into = tried.Flight;
+                            continue;
+                        }
+                        shot = tried;
+                        contact = struck;
+                        break;
+                    }
+                }
             }
             f.Body.Agility = f.Skill.Agility;
             f.Burst = 1;
@@ -1492,7 +1539,18 @@ namespace Badie.Rules
             var wait = air ? Max(ReactTo(f.Skill, shot.Intent == Intent.Attack && Speed(shot.V) > 24), stuck) : Max(0.05, stuck * Rise);
             var body = f.Body;
             body.Agility = f.Skill.Agility * (air ? 1.35 : 3);
+            body = Poised(f, body, wait, Min(stuck, wait), null, 0);
             return Plan(body, flight, 0, wait, 0.2, 0, air ? lunge : lunge + 1.4) != null || (!air && Plan(body, flight, 0, wait, f.Skill.Eager) != null);
+        }
+
+        /// <summary>豁出去：看见球就动，趴着的也提早起来。说了早动，脚下就真的早动</summary>
+        double Early(Fighter f, double wait)
+        {
+            wait = Max(Min(wait, 0.05), f.Stuck * Rise);
+            f.Stuck = Min(f.Stuck, wait);
+            f.React = Min(f.React, Since + wait);
+            f.Decoy = null;
+            return wait;
         }
 
         /// <summary>球出手：记下来，对面开始判断</summary>
@@ -1809,13 +1867,13 @@ namespace Badie.Rules
             // 电脑够不着的慢球：看得懂的人早就看出来了，球一出手就动
             if (!got && auto && f.Fate == Fate.None && !quick && !f.Fooled && f.Body.Legs > 0.12 && random() < 0.12 + 0.6 * skill.Reads)
             {
-                wait = Max(Min(wait, 0.05), f.Stuck * Rise);
+                wait = Early(f, wait);
                 got = Go(f, flight, wait, new Try { Burst = 2.4 }, ref wide) || Go(f, flight, wait, new Try { Burst = 2.4, Dive = Stride, Stride = true }, ref wide);
             }
             if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && !f.Landing && tried > 2))
             {
                 // 最后一搏：看见球就扑，圈只闪一下。条件改了，Gettable 也要改
-                wait = Max(Min(wait, 0.05), f.Stuck * Rise);
+                wait = Early(f, wait);
                 if (!Go(f, flight, wait, new Try { Burst = 2.6, Dive = lunge + 1 }, ref wide) && !Go(f, flight, wait, new Try { Burst = 3, Dive = lunge + 1.4 }, ref wide)) Go(f, flight, wait, new Try { Burst = 3 }, ref wide); // 冲着身上来的：站着下意识挡一下
                 // 有机会，但只有一瞬间
                 if (!auto && f.Contact != null) f.Heavy = Max(f.Heavy, 0.85);
@@ -1859,7 +1917,7 @@ namespace Badie.Rules
         bool Go(Fighter f, Flight flight, double wait, in Try way, ref bool wide)
         {
             f.Body.Agility = f.Skill.Agility * way.Burst;
-            if (!(Plan(f.Body, flight, Since, wait, way.Dive != 0 ? 0.2 : f.Skill.Eager, 0, way.Dive, f.Cut) is Contact c)) return false;
+            if (!(Plan(Poised(f, f.Body, wait, f.Stuck, f.Decoy, Since), flight, Since, wait, way.Dive != 0 ? 0.2 : f.Skill.Eager, 0, way.Dive, f.Cut) is Contact c)) return false;
             f.Burst = way.Burst;
             wide = way.Stride && !c.Cut;
             // 接发和第三拍用跨步过渡，低球不直接切到整段鱼跃。
