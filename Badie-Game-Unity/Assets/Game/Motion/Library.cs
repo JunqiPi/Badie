@@ -282,6 +282,7 @@ namespace Badie.Motion
         static int WhoIs(string id)
         {
             if (id[0] == 'U') return 3;
+            if (id[0] == 'W') return 4;
             if (id[id.Length - 1] == 'S') return 0;
             var n = 0;
             foreach (var c in id)

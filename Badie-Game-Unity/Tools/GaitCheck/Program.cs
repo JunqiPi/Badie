@@ -751,12 +751,14 @@ static class GaitCheck
     static (List<Take>, Dictionary<string, Bad>) Play(string level, uint seed, double rate, double noise, double miss, double place, double trick, int foe, Limits limit)
     {
         var m = Open(level, seed, rate, foe, out var mine, out var style);
+        // GAIT_STYLE：两边都按这个风格挑动作，新加一位球员的动作时拿来量
+        var forced = int.TryParse(Environment.GetEnvironmentVariable("GAIT_STYLE"), out var fs) ? fs : (int?)null;
         var tag = $"{level}-{seed}";
         var dice = new Seeded(seed * 31 + 5).Next;
         var people = new[]
         {
-            new Mover(new Figure(bones, Dress(mine)), moves, new Seeded(seed + 100).Next) { Style = style },
-            new Mover(new Figure(bones, Dress(m.Rival.Look)), moves, new Seeded(seed + 200).Next) { Style = m.Rival.Style },
+            new Mover(new Figure(bones, Dress(mine)), moves, new Seeded(seed + 100).Next) { Style = forced ?? style },
+            new Mover(new Figure(bones, Dress(m.Rival.Look)), moves, new Seeded(seed + 200).Next) { Style = forced ?? m.Rival.Style },
         };
         var tracks = new[] { new Track { Id = tag + "-我" }, new Track { Id = tag + "-对手" } };
         var takes = new List<Take>();

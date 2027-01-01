@@ -368,11 +368,11 @@ namespace Badie.Motion
             moodUntil = clock + 2.4;
         }
 
-        /// <summary>这段动作不是自己的，要多花多少：先用自己的，不够再借。3 号（玩家那个人）的动作不借给别人</summary>
+        /// <summary>这段动作不是自己的，要多花多少：先用自己的，不够再借。3 号（玩家那个人）和 4 号（女选手）的动作不借给别人</summary>
         double Strange(int clip, double cost)
         {
             var by = lib.Clips[clip].Who;
-            if (by == 3) return Style == 3 ? 0 : 99;
+            if (by == 3 || by == 4) return Style == by ? 0 : 99;
             return Style == null || by == Style ? 0 : cost;
         }
 

@@ -102,7 +102,7 @@ export interface Rival {
   taste: Taste;
   look: Look;
   /** 动作更像哪一类真实球员：0 控制型，1 进攻型；不写 = 都有 */
-  style?: 0 | 1 | 2 | 3;
+  style?: 0 | 1 | 2 | 3 | 4;
   /** 朋友自己选的球拍；电脑对手的跟着球衣配 */
   racket?: string;
   /** 朋友穿的线和磅数 */

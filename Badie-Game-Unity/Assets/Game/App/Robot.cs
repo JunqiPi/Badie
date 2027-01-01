@@ -319,6 +319,14 @@ namespace Badie.App
             for (var i = 1; i <= n[1]; i++) save.Progress = ProgressRules.Won(save.Progress, i, 11, 7);
             (save.Progress.Smash, save.Progress.Rally) = (214, 9);
             if (n.Length > 2) save.Target = n[2];
+            // -as vivi：换一位现成的球员上场（看她的动作用）
+            var who = Array.IndexOf(Environment.GetCommandLineArgs(), "-as");
+            if (who >= 0 && who + 1 < Environment.GetCommandLineArgs().Length)
+            {
+                save.Outfit.Player = Environment.GetCommandLineArgs()[who + 1];
+                save.Owned.Add(save.Outfit.Player);
+                save.Owned.Add("player:" + save.Outfit.Player);
+            }
             // 商店图里的人：脸和穿的，练到能跳杀
             if (face != "")
             {
