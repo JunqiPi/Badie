@@ -520,6 +520,8 @@ export class Marker {
         }
       }
     });
+    // 贴在地上斜着看，不多取几次样就糊
+    map.anisotropy = 8;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, polygonOffset: true, polygonOffsetFactor: -3 }));
     this.mesh.rotation.x = -Math.PI / 2;
     this.mesh.position.y = 0.006;

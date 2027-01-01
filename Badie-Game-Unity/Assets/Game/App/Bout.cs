@@ -571,7 +571,7 @@ namespace Badie.App
             if (aiming)
             {
                 var spot = serve ? StrokesRules.ServeSpot(m.Me.Home.R < 0 ? -1 : 1, dir.Y >= 0, dir.X, dir.Y) : new Spot(-dir.X * (Badie.Rules.Court.HalfSingles - StrokesRules.Edge), dir.Y > 0 ? 6 : dir.Y < 0 ? 1.5 : 4);
-                stage.Target.Set(World.Of(BodyRules.ToWorld(-1, spot)), tint, Mathf.Max(0.26f, (float)loose + 0.03f) / 0.633f);
+                stage.Target.Set(World.Of(BodyRules.ToWorld(-1, spot)), Badie.Scene.Paint.Of(BodyRules.Vigour(m.Me.Body.Legs)), Mathf.Max(0.26f, (float)loose + 0.03f) / 0.633f);
                 if (m.Choices != null && m.Phase == Phase.Rally) m.Show(Intent.Attack, dir.X);
             }
             else stage.Target.Set(null);

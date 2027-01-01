@@ -11,8 +11,8 @@ namespace Badie.Scene
     public sealed partial class Fx : IDisposable
     {
         // 小图在第几张
-        public const int Spot = 0, Pool = 1, Pops = 2, Rings = 8, Cross = 13, Stand = 14;
-        const float Flat = 16, Arc = 17, Bar = 18, Hoop = 19;
+        public const int Spot = 0, Pool = 1, Pops = 2, Rings = 8;
+        const float Flat = 16, Arc = 17, Bar = 18, Hoop = 19, Cross = 20, Stand = 21;
 
         struct Corner { public Vector3 P; public Vector4 C, U; }
 
@@ -88,8 +88,6 @@ namespace Badie.Scene
             Add(Pool, Sprites.Beam(true));
             for (var i = 0; i < 6; i++) Add(Pops + i, Sprites.Burst((Pop)i, true));
             for (var i = 0; i < 5; i++) Add(Rings + i, Sprites.Ring((RingKind)i, true));
-            Add(Cross, Sprites.Marker(true, true));
-            Add(Stand, Sprites.Marker(false, true));
             sheet.Apply(true, true);
             under = new Layer("fx under", 1100, 3100, CompareFunction.LessEqual, sheet);
             over = new Layer("fx over", 64, 3200, CompareFunction.Always, sheet);
@@ -321,8 +319,7 @@ namespace Badie.Scene
 
         public sealed class Marker
         {
-            readonly float size;
-            readonly int kind;
+            readonly float size, kind;
             Vector3 want, at;
             bool on;
             float scale = 1, shown = 1, seen;
