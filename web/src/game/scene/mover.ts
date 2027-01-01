@@ -73,6 +73,19 @@ export interface MoveLibrary {
 /** 出场每个人至少几秒 */
 const PARADE = 1.5;
 const HZ = 240;
+/**
+ * 真人最快：从对手出手起，骨盆最多挪了多远（米），每 0.2 秒一个数。动作库里顶尖男单最快的几拍：
+ * 往网前一条、往后退一条，横着走在两者中间；表以外照最后的速度接着走
+ */
+const REAL_FRONT = [0, 0.61, 1.2, 1.98, 2.73, 3.35];
+const REAL_BACK = [0, 0.44, 0.97, 1.44, 1.99, 2.58, 3, 3.39];
+const real = (line: number[], t: number, more: number) => {
+  const i = t / 0.2;
+  const n = line.length - 1;
+  if (i >= n) return line[n] + (t - n * 0.2) * more;
+  const k = Math.floor(i);
+  return line[k] + (line[k + 1] - line[k]) * (i - k);
+};
 const N = MOVING.length;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
@@ -1221,8 +1234,8 @@ export class Mover {
     play.d1.set(goal.x - m.at[0] - this.pose.hips.x, 0, goal.z - m.at[2] - this.pose.hips.z);
     // 够不到的球：尽力追，但不滑过去。这么点时间里真人最多能挪多远，就挪多远
     const go = vb.copy(this.pose.hips).add(play.d1).sub(here).setY(0);
-    const far = this.ground(have) * (c ? 1 : 0.8);
     const long = go.length();
+    const far = this.ground(match.since + have, long > 0.01 ? go.z / long : 0) * (c ? 1 : 0.8);
     if (long > far) play.d1.addScaledVector(go, far / long - 1);
     this.face(play);
     play.d2.copy(play.d1);
@@ -1260,11 +1273,11 @@ export class Mover {
     }
     return t;
   }
-  /** 从站着起动，t 秒里最多能跑多远：先蹬起来，再匀速跑 */
-  private ground(t: number) {
-    const v = this.fast * 0.95;
-    const a = this.spring * 0.75;
-    return t < v / a ? (a * t * t) / 2 : v * (t - v / a / 2);
+  /** 对手出手后 t 秒碰球，这一路身子最多挪多远：真人最快挪多远，就是多远。way = 1 往网前，−1 往后退 */
+  private ground(t: number, way: number) {
+    const front = real(REAL_FRONT, t, 3.6);
+    const back = real(REAL_BACK, t, 2.4);
+    return (back + (front - back) * (0.5 + 0.5 * way)) / this.size;
   }
 
   /** 等待结束后紧接着的那一拍 */

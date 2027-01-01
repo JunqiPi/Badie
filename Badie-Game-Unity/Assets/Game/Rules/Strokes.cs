@@ -20,17 +20,22 @@ namespace Badie.Rules
     /// <summary>用哪一面、什么姿势够到球</summary>
     public enum Grip { Over, Round, BackOver, Fore, Back, ForeNet, BackNet, Under }
 
-    /// <summary>每种姿势：髋要转到多少度；人站在球的哪儿（右手球员，Lr = 人在球左边多少，Ld = 人在球后面多少）</summary>
+    /// <summary>
+    /// 每种姿势：髋要转到多少度；人站在球的哪儿（右手球员，Lr = 人在球左边多少，Ld = 人在球后面多少）。
+    /// Most：伸手、跨步到头，骨盆离球最远多远（米）。照动作库里的真人量的：头顶球最远 1.11，
+    /// 中场两侧 1.58，网前跨到底 1.47。再远就是人够不着，不许靠“手变长”
+    /// </summary>
     public struct Pose
     {
-        public double Yaw, Lr, Ld, Reach;
+        public double Yaw, Lr, Ld, Reach, Most;
 
-        public Pose(double yaw, double lr, double ld, double reach)
+        public Pose(double yaw, double lr, double ld, double reach, double most)
         {
             Yaw = yaw;
             Lr = lr;
             Ld = ld;
             Reach = reach;
+            Most = most;
         }
     }
 
@@ -107,20 +112,22 @@ namespace Badie.Rules
 
         static readonly Pose[] Poses =
         {
-            new Pose(72, 0.36, 0.32, 0.4),
-            new Pose(84, -0.24, 0.3, 0.34),
-            new Pose(-118, -0.6, -0.12, 0.4),
-            new Pose(34, 0.74, 0.6, 0.62),
-            new Pose(-42, -0.62, 0.66, 0.62),
-            new Pose(30, 0.62, 1.12, 0.55),
-            new Pose(-40, -0.52, 1.14, 0.55),
-            new Pose(0, 0.12, 0.6, 0.4),
+            new Pose(72, 0.36, 0.32, 0.4, 1.1),
+            new Pose(84, -0.24, 0.3, 0.34, 1),
+            new Pose(-118, -0.6, -0.12, 0.4, 1.05),
+            new Pose(34, 0.74, 0.6, 0.62, 1.55),
+            new Pose(-42, -0.62, 0.66, 0.62, 1.55),
+            new Pose(30, 0.62, 1.12, 0.55, 1.47),
+            new Pose(-40, -0.52, 1.14, 0.55, 1.47),
+            new Pose(0, 0.12, 0.6, 0.4, 1.1),
         };
         public static ref readonly Pose PoseOf(Grip grip) => ref Poses[(int)grip];
 
         public const double ReachTop = 2.62;
-        /// <summary>扑出去，从骨盆到拍面最多多远（米）</summary>
-        const double Span = 1.9;
+        /// <summary>扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58</summary>
+        const double Span = 1.6;
+        /// <summary>扑出去的人不刹车：照着够得着的地方再往前这么远（米）冲</summary>
+        const double Through = 0.7;
         /// <summary>击球点高过这里，要跳起来才打得到</summary>
         public static bool Airborne(double y) => y > ReachTop + 0.03;
 
@@ -216,8 +223,17 @@ namespace Badie.Rules
                     if (need > have)
                     {
                         // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
-                        var slack = (pose.Reach + 0.28) * (0.1 + 0.9 * arm) + dive * Min(1, Max(0, have - 0.08) / 0.22);
-                        var least = TimeTo(b, spot, yaw, have, slack);
+                        // 够得再远也是人的胳膊和腿：骨盆离球不超过真人的最远
+                        var wide = (pose.Reach + 0.28) * (0.1 + 0.9 * arm) + dive * Min(1, Max(0, have - 0.08) / 0.22);
+                        var off = Hypot(spot.R - s.R, spot.D - s.D);
+                        var limit = Min(dive != 0 ? Span : pose.Most, off + wide);
+                        // 头顶球要站到球后面；低手的球从哪边跨过去都行，骨盆离球够近就打得到
+                        var gap = Hypot(b.R - s.R, b.D - s.D);
+                        var k = gap > limit ? limit / gap : 1;
+                        // 扑出去、跨到底不用刹车：身子冲着球过去，到了够得着的地方就打
+                        var run = dive != 0 && gap > limit ? Through / gap : 0;
+                        var near = new Spot { R = s.R + (b.R - s.R) * (k - run), D = Max(0.42, s.D + (b.D - s.D) * (k - run)) };
+                        var least = high ? TimeTo(b, spot, yaw, have, Max(0.1, limit - off)) : TimeTo(b, near, yaw, have, 0.1 + (run != 0 ? Through : 0));
                         if (least > have) continue;
                         stretch = Min(1, Max(0.12, (need - have) / 0.34));
                         spare = 0;

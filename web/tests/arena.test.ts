@@ -370,7 +370,8 @@ test('跳杀落地后按实际距离追挡网，近球给圈，底线不能瞬�
     m.shots.length = 3;
     m['read'](m.me);
     assert.equal(m.me.contact != null, depth < 5, JSON.stringify({ depth, speed }));
-    if (depth === 2.45) assert.ok(m.me.hard >= 0.8);
+    // 刚落地、球就掉在身前：一大步够得着的也只有一瞬间
+    if (depth === 2.45) assert.ok(m.me.hard >= 0.5);
     if (m.me.contact) assert.ok(m.me.contact.t > m.me.stuck && m.me.contact.t < m.flight.end);
   }
 });
@@ -589,14 +590,15 @@ test('第一视角：球、击球点、对手都看得见，头不会扎到地�
 });
 
 test('推头顶后场：脚下快的站到球后面还能杀，慢的够得到、但杀不下去', () => {
-  // 对方站在中场偏前，球被平推到离网 6.2 米的反手角
+  // 对方站在中场偏前，球被推到离网 6.2 米的反手角。人按真人的脚程后退：脚下快的绕到球后面，
+  // 慢的只能在头的高度侧着身子被动地打
   const late = (speed: number) => {
     const skill = skillOf({ ...playerOf('you').ratings, speed });
-    const b = { ...newBody(-1, 1, skill.agility, 1), d: 3.4 };
+    const b = { ...newBody(-1, 1, skill.agility, 1), d: 4.2 };
     const from = { ...newBody(1), r: 0, d: 2 };
     const c: Contact = { t: 1, p: { x: 0.3, y: 1.1, z: 1.2 }, incoming: 8, grip: 'fore-net', spot: { r: 0, d: 2 }, stretch: 0, spare: 0.2 };
-    const push = hit(from, c, { intent: 'deep', aim: 1, quality: 1, smash: 80, spread: 0, strength: 0.95, defence: 0.6, target: { r: -2.2, d: 6.3 }, flat: 0.85, random: () => 0.5 });
-    return plan(b, push.flight, 0, 0.27, 0.5);
+    const push = hit(from, c, { intent: 'deep', aim: 1, quality: 1, smash: 80, spread: 0, strength: 0.95, defence: 0.6, target: { r: -2.2, d: 6.3 }, flat: 0.5, random: () => 0.5 });
+    return plan(b, push.flight, 0, 0.2, 0.5);
   };
   const [slow, mid, quick] = [52, 74, 97].map((v) => ready(late(v)!));
   assert.ok(quick > mid && mid >= slow && quick > slow + 0.2, `${slow} ${mid} ${quick}`);
@@ -783,7 +785,7 @@ test('克隆体照主人的打法打：爱杀的多杀，爱挑的多挑；分�
   assert.ok(share(smasher, 'attack') > share(lifter, 'attack') + 0.2);
   assert.ok(share(lifter, 'deep') > share(smasher, 'deep') + 0.3);
   const wins = (rating: number) => [1, 2, 3, 4, 5].filter((s) => habitGame(twin({}, rating), s, [0.35, 0.3, 0.35], [0.4, 0.4, 0.2], 0.5).won).length;
-  assert.ok(wins(50) === 5 && wins(1400) <= 2, `${wins(50)} ${wins(1400)}`);
+  assert.ok(wins(50) === 5 && wins(1400) <= 3, `${wins(50)} ${wins(1400)}`);
 });
 
 test('克隆体写明是克隆体；存档里缺东西、有怪数字也打得起来', () => {

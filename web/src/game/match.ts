@@ -929,7 +929,9 @@ export class Match {
         const other = this.who(-f.side as Side);
         const left = other.contact ? (other.swing?.t ?? other.contact.t) - t : 9;
         if (left < this.freeze(other)) {
-          const k = Math.exp(-dt * 9);
+          // 离该站的地方还远：启动步是边走边垫的一小步，不刹死。真人打完吊球、杀球也是跟着往前压
+          const home = this.stance(f);
+          const k = Math.exp(-dt * (!other.held && Math.hypot(home.r - f.body.r, home.d - f.body.d) > 1.2 ? 2.5 : 9));
           f.body.vr *= k;
           f.body.vd *= k;
           f.body.r += f.body.vr * dt;
@@ -1249,14 +1251,18 @@ export class Match {
       if (f.fooled) steps = [[1, 0], [1.15, 0]];
       else if (f.landing) steps = [[1, 0], [1.15, 0], [1.3, STRIDE, true], [1.35, lunge]];
       else if (quick) steps = [[1, 0], [1.3, 0], [1.15, STRIDE, true], [1, lunge], [1.35, lunge], [1.7, lunge + 0.35], [2.2, lunge + 0.6]];
-      else steps = [[1, 0], [1.15, 0], [1.4, 0], [1.3, STRIDE, true], [1.1, lunge], [1.4, lunge + 0.15], [1.8, lunge + 0.35], [2.3, lunge + 0.6]];
+      else steps = [[1, 0], [1.15, 0], [1.4, 0], [1.8, 0], [1.3, STRIDE, true], [1.8, STRIDE, true], [1.4, lunge + 0.15], [1.8, lunge + 0.35], [2.3, lunge + 0.6]];
     } else if (f.fate === 'save') steps = [[1, 0], [1.25, 0], [1.15, STRIDE, true], [1.1, lunge], [1.5, lunge + 0.2], [2, lunge + 0.5]];
     else if (f.fate === 'lost') steps = this.random() < 0.3 ? [[1, 0]] : [];
     else if (f.body.legs > 0.12) {
       // 杀完被挡到网前：脚下好的人一大步跨上去捞起来，慢的人只能看着
-      const far = toLocal(f.side, flight.land).d < 3 ? clampN((skill.agility - 0.7) / 0.35, 0, 1.2) : 0;
+      const grit = clampN((skill.agility - 0.7) / 0.35, 0, 1.2);
+      const far = toLocal(f.side, flight.land).d < 3 ? grit : 0;
+      // 够不着就咬牙多蹬两步：起动更猛，顶速还是人的顶速。脚下差的人拼不出多少
+      const push = 0.45 + 0.55 * Math.min(1, grit);
+      if (!quick) steps.push([1 + 0.3 * push, 0], [1 + 0.7 * push, 0], [1 + 1.2 * push, 0]);
       if (quick) steps.push([1, STRIDE, true]);
-      else if (far > 0) steps.push([1 + 0.1 * far, STRIDE * far, true]);
+      else if (far > 0) steps.push([1 + 0.1 * far, STRIDE * far, true], [1 + far, STRIDE * far, true]);
       if (quick || this.random() < 0.12) steps.push([1, lunge]);
     }
     let got = steps.some(([burst, dive, stride]) => go(burst, dive, stride));
@@ -1272,6 +1278,11 @@ export class Match {
         wide = got = true;
         f.hard = 1;
       }
+    }
+    // 电脑够不着的慢球：看得懂的人早就看出来了，球一出手就动
+    if (!got && auto && !f.fate && !quick && !f.fooled && f.body.legs > 0.12 && this.random() < 0.12 + 0.6 * skill.reads) {
+      wait = Math.max(Math.min(wait, 0.05), f.stuck * RISE);
+      got = go(2.4, 0) || go(2.4, STRIDE, true);
     }
     if (!got && (auto ? f.fate === 'save' : !f.fooled && !f.landing && steps.length > 2)) {
       // 最后一搏：看见球就扑，圈只闪一下。条件改了，gettable 也要改

@@ -1313,7 +1313,9 @@ namespace Badie.Rules
                     var left = other.Contact is Contact c ? (other.Swing is Swing sw ? sw.T : c.T) - t : 9;
                     if (left < Freeze(other))
                     {
-                        Slide(ref f.Body, Exp(-dt * 9), dt);
+                        // 离该站的地方还远：启动步是边走边垫的一小步，不刹死。真人打完吊球、杀球也是跟着往前压
+                        var home = Stance(f);
+                        Slide(ref f.Body, Exp(-dt * (!other.Held && Hypot(home.R - f.Body.R, home.D - f.Body.D) > 1.2 ? 2.5 : 9)), dt);
                         continue;
                     }
                 }
@@ -1677,7 +1679,7 @@ namespace Badie.Rules
             public bool Stride;
         }
 
-        readonly Try[] tries = new Try[8];
+        readonly Try[] tries = new Try[12];
         int tried;
 
         void Add(double burst, double dive, bool stride = false)
@@ -1740,8 +1742,9 @@ namespace Badie.Rules
                     Add(1, 0);
                     Add(1.15, 0);
                     Add(1.4, 0);
+                    Add(1.8, 0);
                     Add(1.3, Stride, true);
-                    Add(1.1, lunge);
+                    Add(1.8, Stride, true);
                     Add(1.4, lunge + 0.15);
                     Add(1.8, lunge + 0.35);
                     Add(2.3, lunge + 0.6);
@@ -1766,9 +1769,22 @@ namespace Badie.Rules
                 if (f.Body.Legs > 0.12)
                 {
                     // 杀完被挡到网前：脚下好的人一大步跨上去捞起来，慢的人只能看着
-                    var far = ToLocal(f.Side, flight.Land).D < 3 ? Clamp((skill.Agility - 0.7) / 0.35, 0, 1.2) : 0;
+                    var grit = Clamp((skill.Agility - 0.7) / 0.35, 0, 1.2);
+                    var far = ToLocal(f.Side, flight.Land).D < 3 ? grit : 0;
+                    // 够不着就咬牙多蹬两步：起动更猛，顶速还是人的顶速。脚下差的人拼不出多少
+                    var push = 0.45 + 0.55 * Min(1, grit);
+                    if (!quick)
+                    {
+                        Add(1 + 0.3 * push, 0);
+                        Add(1 + 0.7 * push, 0);
+                        Add(1 + 1.2 * push, 0);
+                    }
                     if (quick) Add(1, Stride, true);
-                    else if (far > 0) Add(1 + 0.1 * far, Stride * far, true);
+                    else if (far > 0)
+                    {
+                        Add(1 + 0.1 * far, Stride * far, true);
+                        Add(1 + far, Stride * far, true);
+                    }
                     if (quick || random() < 0.12) Add(1, lunge);
                 }
             }
@@ -1789,6 +1805,12 @@ namespace Badie.Rules
                     wide = got = true;
                     f.Hard = 1;
                 }
+            }
+            // 电脑够不着的慢球：看得懂的人早就看出来了，球一出手就动
+            if (!got && auto && f.Fate == Fate.None && !quick && !f.Fooled && f.Body.Legs > 0.12 && random() < 0.12 + 0.6 * skill.Reads)
+            {
+                wait = Max(Min(wait, 0.05), f.Stuck * Rise);
+                got = Go(f, flight, wait, new Try { Burst = 2.4 }, ref wide) || Go(f, flight, wait, new Try { Burst = 2.4, Dive = Stride, Stride = true }, ref wide);
             }
             if (!got && (auto ? f.Fate == Fate.Save : !f.Fooled && !f.Landing && tried > 2))
             {

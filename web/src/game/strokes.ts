@@ -16,15 +16,19 @@ export type Stroke =
 export type Grip = 'over' | 'round' | 'back-over' | 'fore' | 'back' | 'fore-net' | 'back-net' | 'under';
 
 /** 每种姿势：髋要转到多少度；人站在球的哪儿（右手球员，lr = 人在球左边多少，ld = 人在球后面多少） */
-export const POSE: Record<Grip, { yaw: number; lr: number; ld: number; reach: number }> = {
-  over: { yaw: 72, lr: 0.36, ld: 0.32, reach: 0.4 },
-  round: { yaw: 84, lr: -0.24, ld: 0.3, reach: 0.34 },
-  'back-over': { yaw: -118, lr: -0.6, ld: -0.12, reach: 0.4 },
-  fore: { yaw: 34, lr: 0.74, ld: 0.6, reach: 0.62 },
-  back: { yaw: -42, lr: -0.62, ld: 0.66, reach: 0.62 },
-  'fore-net': { yaw: 30, lr: 0.62, ld: 1.12, reach: 0.55 },
-  'back-net': { yaw: -40, lr: -0.52, ld: 1.14, reach: 0.55 },
-  under: { yaw: 0, lr: 0.12, ld: 0.6, reach: 0.4 },
+/**
+ * most：伸手、跨步到头，骨盆离球最远多远（米）。照动作库里的真人量的：头顶球最远 1.11，
+ * 中场两侧 1.58，网前跨到底 1.47。再远就是人够不着，不许靠“手变长”
+ */
+export const POSE: Record<Grip, { yaw: number; lr: number; ld: number; reach: number; most: number }> = {
+  over: { yaw: 72, lr: 0.36, ld: 0.32, reach: 0.4, most: 1.1 },
+  round: { yaw: 84, lr: -0.24, ld: 0.3, reach: 0.34, most: 1 },
+  'back-over': { yaw: -118, lr: -0.6, ld: -0.12, reach: 0.4, most: 1.05 },
+  fore: { yaw: 34, lr: 0.74, ld: 0.6, reach: 0.62, most: 1.55 },
+  back: { yaw: -42, lr: -0.62, ld: 0.66, reach: 0.62, most: 1.55 },
+  'fore-net': { yaw: 30, lr: 0.62, ld: 1.12, reach: 0.55, most: 1.47 },
+  'back-net': { yaw: -40, lr: -0.52, ld: 1.14, reach: 0.55, most: 1.47 },
+  under: { yaw: 0, lr: 0.12, ld: 0.6, reach: 0.4, most: 1.1 },
 };
 
 export interface Contact {
@@ -47,8 +51,10 @@ export interface Contact {
 }
 
 export const REACH_TOP = 2.62;
-/** 扑出去，从骨盆到拍面最多多远（米） */
-const SPAN = 1.9;
+/** 扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58 */
+const SPAN = 1.6;
+/** 扑出去的人不刹车：照着够得着的地方再往前这么远（米）冲 */
+const THROUGH = 0.7;
 /** 击球点高过这里，要跳起来才打得到 */
 export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
@@ -118,8 +124,17 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       let spare = have - need;
       if (need > have) {
         // 伸手、跨步能多够到的那一段；扑救还能再多一截，但扑出去也要时间
-        const slack = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
-        const least = timeTo(b, spot, yaw, have, slack);
+        // 够得再远也是人的胳膊和腿：骨盆离球不超过真人的最远
+        const wide = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
+        const off = Math.hypot(spot.r - s.r, spot.d - s.d);
+        const limit = Math.min(dive ? SPAN : pose.most, off + wide);
+        // 头顶球要站到球后面；低手的球从哪边跨过去都行，骨盆离球够近就打得到
+        const gap = Math.hypot(b.r - s.r, b.d - s.d);
+        const k = gap > limit ? limit / gap : 1;
+        // 扑出去、跨到底不用刹车：身子冲着球过去，到了够得着的地方就打
+        const run = dive && gap > limit ? THROUGH / gap : 0;
+        const near = { r: s.r + (b.r - s.r) * (k - run), d: Math.max(0.42, s.d + (b.d - s.d) * (k - run)) };
+        const least = high ? timeTo(b, spot, yaw, have, Math.max(0.1, limit - off)) : timeTo(b, near, yaw, have, 0.1 + (run ? THROUGH : 0));
         if (least > have) continue;
         stretch = Math.min(1, Math.max(0.12, (need - have) / 0.34));
         spare = 0;

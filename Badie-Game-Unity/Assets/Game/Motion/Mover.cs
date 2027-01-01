@@ -810,7 +810,7 @@ namespace Badie.Motion
             q.D1 = new V3(goal.X - m.At.X - pose.Hips.X, 0, goal.Z - m.At.Z - pose.Hips.Z);
             // 够不到的球：尽力追，但不滑过去。这么点时间里真人最多能挪多远，就挪多远
             var go = (pose.Hips + q.D1 - here).Flat();
-            var far = Ground(have) * (able ? 1 : 0.8);
+            var far = Ground(match.Since + have, go.Length > 0.01 ? go.Z / go.Length : 0) * (able ? 1 : 0.8);
             if (go.Length > far) q.D1 += go * (far / go.Length - 1);
             Face(q);
             q.D2 = q.D1;
@@ -883,11 +883,27 @@ namespace Badie.Motion
             return new V3(x + dx * k, 0, z + dz * k);
         }
 
-        /// <summary>从站着起动，t 秒里最多能跑多远：先蹬起来，再匀速跑</summary>
-        double Ground(double t)
+        /// <summary>对手出手后 t 秒碰球，这一路身子最多挪多远：真人最快挪多远，就是多远。way = 1 往网前，−1 往后退</summary>
+        double Ground(double t, double way)
         {
-            double v = Fast * 0.95, a = Spring * 0.75;
-            return t < v / a ? a * t * t / 2 : v * (t - v / a / 2);
+            double front = Real(RealFront, t, 3.6), back = Real(RealBack, t, 2.4);
+            return (back + (front - back) * (0.5 + 0.5 * way)) / size;
+        }
+
+        /// <summary>
+        /// 真人最快：从对手出手起，骨盆最多挪了多远（米），每 0.2 秒一个数。动作库里顶尖男单最快的几拍：
+        /// 往网前一条、往后退一条，横着走在两者中间；表以外照最后的速度接着走
+        /// </summary>
+        static readonly double[] RealFront = { 0, 0.61, 1.2, 1.98, 2.73, 3.35 };
+        static readonly double[] RealBack = { 0, 0.44, 0.97, 1.44, 1.99, 2.58, 3, 3.39 };
+
+        static double Real(double[] line, double t, double more)
+        {
+            var i = t / 0.2;
+            var n = line.Length - 1;
+            if (i >= n) return line[n] + (t - n * 0.2) * more;
+            var k = (int)Floor(i);
+            return line[k] + (line[k + 1] - line[k]) * (i - k);
         }
 
         /// <summary>发球前：站好，等着，要发了就接到发球（或者接发的起跳）</summary>

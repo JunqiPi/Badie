@@ -73,9 +73,17 @@ const SHARE = 0.08;
 
 const MAX_V = 4.5;
 const MAX_A = 10;
-/** 再怎么拼也是人：跑不过每秒 5.2 米，蹬不过每秒 24 米/秒。动作库里的真人比赛最快 5.5 */
-const HUMAN_V = 5.2;
+/**
+ * 再怎么拼也是人，脚程以动作库里顶尖男单最快的几拍为限。从对手出手那一刻算起，他们最远挪了：
+ *   往网前 0.5 秒 1.57 米、0.8 秒 2.73 米、1.0 秒 3.35 米；往后退 0.6 秒 1.44 米、1.0 秒 2.58 米、1.4 秒 3.39 米。
+ * 顶速照这条线的斜率定，拼到头也落在线以内：
+ *   正对着网跑每秒 3.8 米，背对着网退每秒 2.6 米，横着走在两者中间；蹬地不过每秒 24 米/秒。
+ * 脚下要好到 FULL 这个数，顶速才是真人最快；差一点的人按比例慢
+ */
+const HUMAN_V = 3.8;
+const HUMAN_BACK = 2.6;
 const HUMAN_A = 24;
+const FULL = 5.2;
 /** 从站着起动，t 秒里人最多能跑多远（米） */
 export const ground = (t: number) => (t < HUMAN_V / HUMAN_A ? (HUMAN_A * t * t) / 2 : HUMAN_V * (t - HUMAN_V / HUMAN_A / 2));
 /** 新鲜时每秒能转多少度 */
@@ -105,10 +113,11 @@ export function move(b: Body, to: Spot, yaw: number, dt: number, drain = true) {
   const dr = to.r - b.r;
   const dd = to.d - b.d;
   const far = Math.hypot(dr, dd);
-  // 往后退比往前跑慢一点
-  const back = far > 0.01 ? Math.max(0, dd / far) : 0;
+  // 往后退比往前跑慢得多：way = 1 正对着网跑，0 横着走，−1 背对着网退
+  const way = far > 0.01 ? -dd / far : 0;
+  const cap = HUMAN_BACK + (HUMAN_V - HUMAN_BACK) * (0.5 + 0.5 * way);
   const a = Math.min(HUMAN_A, MAX_A * pace(b)) * ready * (1 - 0.25 * b.hips);
-  const top = Math.min(HUMAN_V, MAX_V * pace(b)) * (1 - 0.1 * back);
+  const top = cap * Math.min(1, (MAX_V * pace(b)) / FULL);
   const want = Math.min(top, Math.sqrt(2 * a * 0.8 * far));
   const wr = far > 0.004 ? (dr / far) * want : 0;
   const wd = far > 0.004 ? (dd / far) * want : 0;

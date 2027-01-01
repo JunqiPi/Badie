@@ -97,8 +97,14 @@ namespace Badie.Rules
 
         const double MaxV = 4.5;
         const double MaxA = 10;
-        /// <summary>再怎么拼也是人：跑不过每秒 5.2 米，蹬不过每秒 24 米/秒。动作库里的真人比赛最快 5.5</summary>
-        const double HumanV = 5.2, HumanA = 24;
+        /// <summary>
+        /// 再怎么拼也是人，脚程以动作库里顶尖男单最快的几拍为限。从对手出手那一刻算起，他们最远挪了：
+        ///   往网前 0.5 秒 1.57 米、0.8 秒 2.73 米、1.0 秒 3.35 米；往后退 0.6 秒 1.44 米、1.0 秒 2.58 米、1.4 秒 3.39 米。
+        /// 顶速照这条线的斜率定，拼到头也落在线以内：
+        ///   正对着网跑每秒 3.8 米，背对着网退每秒 2.6 米，横着走在两者中间；蹬地不过每秒 24 米/秒。
+        /// 脚下要好到 Full 这个数，顶速才是真人最快；差一点的人按比例慢
+        /// </summary>
+        const double HumanV = 3.8, HumanBack = 2.6, HumanA = 24, Full = 5.2;
         /// <summary>从站着起动，t 秒里人最多能跑多远（米）</summary>
         public static double Ground(double t) => t < HumanV / HumanA ? HumanA * t * t / 2 : HumanV * (t - HumanV / HumanA / 2);
         /// <summary>新鲜时每秒能转多少度</summary>
@@ -130,10 +136,11 @@ namespace Badie.Rules
             var dr = to.R - b.R;
             var dd = to.D - b.D;
             var far = Hypot(dr, dd);
-            // 往后退比往前跑慢一点
-            var back = far > 0.01 ? Max(0, dd / far) : 0;
+            // 往后退比往前跑慢得多：way = 1 正对着网跑，0 横着走，−1 背对着网退
+            var way = far > 0.01 ? -dd / far : 0;
+            var cap = HumanBack + (HumanV - HumanBack) * (0.5 + 0.5 * way);
             var a = Min(HumanA, MaxA * Pace(b)) * ready * (1 - 0.25 * b.Hips);
-            var top = Min(HumanV, MaxV * Pace(b)) * (1 - 0.1 * back);
+            var top = cap * Min(1, MaxV * Pace(b) / Full);
             var want = Min(top, Sqrt(2 * a * 0.8 * far));
             var wr = far > 0.004 ? dr / far * want : 0;
             var wd = far > 0.004 ? dd / far * want : 0;
