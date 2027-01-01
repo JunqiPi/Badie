@@ -1,4 +1,4 @@
--- 小游戏的场地：点数够了能买、扣的数对、买了能换上；没买的换不上；旧客户端不发场地，换别的不会把它弄丢
+-- 小游戏的场地：点数够了能买、扣的数对、买了能换上；没买的换不上、留着原来那块；旧客户端不发场地，换别的不会把它弄丢
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(8);
@@ -21,7 +21,7 @@ select is(public.game_buy('court:school') -> 'owned', '["court:school"]'::jsonb,
 select is((public.game_open() ->> 'points')::int, 200, '扣了 500');
 select is(public.game_wear('{"court":"school"}') -> 'outfit' ->> 'court', 'school', '换上了');
 select is(public.game_wear('{"shoes":"court"}') -> 'outfit' ->> 'court', 'school', '旧客户端不发场地，还是原来那块');
-select is(public.game_wear('{"court":"club"}') -> 'outfit' ->> 'court', null, '没买的换不上');
+select is(public.game_wear('{"court":"club"}') -> 'outfit' ->> 'court', 'school', '没买的换不上，还是原来那块');
 select is(public.game_wear('{"court":"neon"}') -> 'outfit' ->> 'court', 'neon', '霓虹馆免费，随时能换回来');
 
 select pg_temp.login(2);

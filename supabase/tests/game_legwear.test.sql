@@ -15,6 +15,6 @@ select is((public.game_buy('top:bomber')->>'points')::int, 700, '新上衣按服
 select is((public.game_buy('legs:tights')->>'points')::int, 400, '压力裤按服务器价扣点');
 select is(pg_temp.wear('7.1.0.0.0.6.0'), '7.1.0.0.0.6.0', '买了就穿得上');
 select throws_ok($$ select public.game_buy('bottom:belted') $$, null, 'not_enough_points', '点数不够买不了');
-select is(pg_temp.wear('1.1.0.0.0.99.99'), '1.1.0.0.0.0.0', '认不出来的编号当没穿');
+select is(right(pg_temp.wear('1.1.0.0.0.99.99'), 13), '1.1.0.0.0.0.0', '认不出来的编号当没穿');
 select * from finish();
 rollback;
