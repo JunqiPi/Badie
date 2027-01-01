@@ -676,6 +676,29 @@ static class GaitCheck
                 shapes[key] = c + 1;
             }
             foreach (var (k, c) in shapes.OrderByDescending((x) => x.Value).Take(24)) Console.WriteLine($"    形 {c,4} {k}");
+            foreach (var g in takes.Where((t) => t.Far > 1).GroupBy((t) => System.Text.RegularExpressions.Regex.Replace(t.Seq, @":[^→]*", "")).Where((g) => g.Count() >= 20).OrderByDescending((g) => g.Count((t) => t.Turns > 1)).Take(8))
+                Console.WriteLine($"    拧 {g.Count((t) => t.Turns > 1),4}/{g.Count(),4} {g.Key}");
+            if (Environment.GetEnvironmentVariable("GAIT_TURN") != null)
+            {
+                var want = Environment.GetEnvironmentVariable("GAIT_TURN");
+                foreach (var t in takes.Where((t) => t.Far > 1 && t.Turns > 1 && System.Text.RegularExpressions.Regex.Replace(t.Seq, @":[^→]*", "").Trim() == want).Take(8))
+                {
+                    Console.WriteLine($"    拧例 {t.Who} {t.Track.Id} {t.Track.Clock[t.From]:F2} {t.Kind} 有{t.Seconds:F2}秒 退{t.Retreat:F1} 横{t.Across:F1} 拧{t.Turns}：{t.Seq}");
+                    var line = new System.Text.StringBuilder("      朝向");
+                    string was = null;
+                    var next = t.Track.Clock[t.From];
+                    for (var i = t.From; i <= t.Hit; i++)
+                    {
+                        var word = (t.Track.Note[i] ?? "").Split(' ')[0];
+                        if (word != was) { line.Append($" [{word}]"); was = word; }
+                        if (t.Track.Clock[i] < next) continue;
+                        next += 0.1;
+                        var f = V3.Front.Turn(t.Track.Rot[i][0]);
+                        line.Append($" {Math.Atan2(f.X, f.Z) * 180 / Math.PI:F0}");
+                    }
+                    Console.WriteLine(line);
+                }
+            }
             var shape = Environment.GetEnvironmentVariable("GAIT_SHAPE");
             if (shape != null)
                 foreach (var t in takes.Where((t) => t.Far > 1 && System.Text.RegularExpressions.Regex.Replace(t.Seq, @":[^→]*", "").Trim() == shape).Take(14))
