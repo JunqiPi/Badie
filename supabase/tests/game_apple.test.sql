@@ -1,7 +1,7 @@
 -- 苹果内购：到账、重复、沙盒分开记、退款和撤回、乱序的通知、次数、自己退不了、权限
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000003301', 'a1@test.local'), ('00000000-0000-0000-0000-000000003302', 'a2@test.local');
@@ -20,7 +20,6 @@ create function pg_temp.has() returns text language sql as $$ select (s ->> 'poi
 create function pg_temp.first(k text) returns text language sql as $$ select public.game_orders_mine() -> 0 ->> k $$;
 create function pg_temp.allowed(who int) returns boolean language sql security definer as $$ select public.game_points_allowed(('00000000-0000-0000-0000-00000000330' || who)::uuid) $$;
 create function pg_temp.sandboxed() returns bigint language sql security definer as $$ select count(*) from public.game_orders where sandbox $$;
-create function pg_temp.older() returns void language sql security definer as $$ update public.game_orders set paid_at = now() - interval '31 days' $$;
 create function pg_temp.ask(p_id text) returns text language sql security definer as $$ select public.game_refund_start(p_id, '00000000-0000-0000-0000-000000003301') $$;
 
 -- 权限
@@ -67,12 +66,10 @@ select ok(public.game_orders_mine() @> '[{"id": "aps_200000001", "store": "apple
 select is(pg_temp.sandboxed(), 1::bigint, '对账时也分得开');
 select ok(pg_temp.settle(1, 1, 0, true), '沙盒里退款');
 select is(pg_temp.has(), '0/500', '只收回沙盒那一笔');
-select is(pg_temp.pay(3, 7500, 1, true) || pg_temp.pay(4, 7500, 1, true) || pg_temp.pay(5, 7500, 1, true), 'newnewnew', '接着买，一共 30000');
-select is(pg_temp.pay(6, 1000, 1, true), 'full', '沙盒里不花钱，30 天最多给 30000');
-select is(pg_temp.pay(3, 7500, 1, true), 'again', '买过的那几笔还认得');
+select is(pg_temp.pay(3, 18000, 1, true) || pg_temp.pay(4, 18000, 1, true) || pg_temp.pay(5, 56500, 1, true), 'newnewnew', '接着买，一共 100000');
+select is(pg_temp.pay(6, 18000, 1, true), 'new', '没有 30 天的上限，还能买');
+select is(pg_temp.pay(3, 18000, 1, true), 'again', '买过的那几笔还认得');
 select ok(pg_temp.allowed(1), '沙盒里买多少次，都不占一天五次的数');
-select pg_temp.older();
-select is(pg_temp.pay(6, 1000, 1, true), 'new', '过了 30 天又能给');
 
 -- 真的一天五次
 select is((select string_agg(pg_temp.pay(n, 1000, 2), '') from generate_series(11, 15) n), 'newnewnewnewnew', '付过钱的一定到账，不管第几次');

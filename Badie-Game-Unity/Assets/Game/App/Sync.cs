@@ -61,7 +61,12 @@ namespace Badie.App
             }
             if (Save.Who != Cloud.User)
             {
+#if UNITY_STANDALONE && !UNITY_EDITOR
+                // 测试账号的点数和东西不带进真账号
+                if (!Save.Guest) Save.Forget(false);
+#else
                 if (!Save.Guest && !Save.Local) Save.Forget(false);
+#endif
                 // 没登录时攒的点数、打到第几级一起带过去。服务器只在第一次建存档时收点数
                 var p = Save.Progress;
                 (Save.Who, Save.Nick, Save.Seen) = (Cloud.User, "", "");

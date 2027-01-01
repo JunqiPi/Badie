@@ -185,7 +185,6 @@ namespace Badie.App
             Store.Finish(s.Id);
             Ask();
             if (!app) return;
-            if (a.Data.Text("state") == "full") app.Tell("Sandbox: 100,000 points in 30 days is the most.");
             if (a.Data.Text("state") != "paid") return;
             if (!a.Data.Flag("mine"))
             {
