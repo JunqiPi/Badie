@@ -146,8 +146,14 @@ namespace Badie.App
         void Awake()
         {
             One = this;
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            // 电脑屏幕多少赫兹的都有：跟着屏幕刷新画。144 的屏上每秒只画 120 帧，就有二十几帧要多停一次，看着一顿一顿
+            QualitySettings.vSyncCount = 1;
+            Application.targetFrameRate = -1;
+#else
             Application.targetFrameRate = 120;
             QualitySettings.vSyncCount = 0;
+#endif
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Input.multiTouchEnabled = true;
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -231,6 +237,7 @@ namespace Badie.App
         {
             if (!Asked("-measure")) return;
             Application.targetFrameRate = -1;
+            QualitySettings.vSyncCount = 0;
             var t = Time.unscaledDeltaTime;
             (since, worst, counted) = (since + t, Mathf.Max(worst, t), counted + 1);
             AudioListener.GetOutputData(heard, 0);

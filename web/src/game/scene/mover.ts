@@ -591,6 +591,8 @@ const RUSH = 4;
 const AGAIN = 1.8;
 /** 玩家还没挥：停在击球前这么久的姿势（拍子已经架满） */
 const LOADED = 0.115;
+/** 玩家按下去到拍子碰到球（秒），和规则里的一样 */
+const PRESS = 0.05;
 /** 上身探出去最快多快（米/秒） */
 const LEAN = 5 / SIZE;
 /** 最近踩过地的那只脚跑起来要补步子：跑得比这快（人身上的米/秒）才补；一步迈多久；身子过去多远就抬脚 */
@@ -1445,11 +1447,15 @@ export class Mover {
         return;
       }
       const sw = f.swing;
-      // 真人会按早按晚：人先到位、拍子先架好，再等球，按早了也不用最后一步瞬移过去
-      const early = !match.demo && f.side === 1 ? 0.06 : 0;
+      const human = !match.demo && f.side === 1;
+      // 玩家还没按：照“按得正好”排（正好的那一下比球到的点晚一点点）。这样按准了，最后这一截就是真人的原速；
+      // 以前是提前冲到球跟前定住，等按下去再用四五成的速度挥完，每一拍都一顿
+      // 球越快，晚碰的余地越小（和规则里算的一样）
+      const slip = 0.3 / Math.max(1, c.incoming);
+      const late = human ? Math.min(PRESS * 0.3, slip) : 0;
       // 停在哪儿等：头顶球停在满弓，低手球要等弓步跨到位
-      const set = (p.move.h > 1.75 ? LOADED : LOADED * 0.48) * (early ? 0.8 : 1);
-      const at = sw ? sw.t : Math.max(c.t - early, match.since + set * 0.75);
+      const set = (p.move.h > 1.75 ? LOADED : LOADED * 0.48) * (human ? 0.8 : 1);
+      const at = sw ? sw.t : Math.max(c.t + late, match.since + set * 0.75);
       const left = Math.max(dt * 0.5, at - match.since);
       const rest = tc - p.tau;
       // 动作还停在上一格：要走的时间是“剩下的”再加这一格，不然越近算得越快，最后一格会猛冲
@@ -1468,7 +1474,9 @@ export class Mover {
       let next = p.tau + p.rate * dt;
       // 还没决定挥：拍子架满，等着
       // 球越来越近，肘和身子先往前送：真按下去的时候只差最后那一截，不用一下子放完整个挥拍
-      if (!sw) next = Math.min(next, Math.max(p.tau, tc - (early ? set * (1 - BRINK * smooth(1 - (c.t - match.since) / COIL)) : set)));
+      // 玩家按晚了才会停：停的地方离碰球至少留够按下去的那一点时间，按了以后还是原速
+      // 停在“现在按下去，正好原速挥到球”的那一点
+      if (!sw) next = Math.min(next, Math.max(p.tau, tc - (human ? Math.max(Math.max(0.02, Math.min(PRESS, c.t + slip - match.since)) + dt, set * (1 - BRINK * smooth(1 - (c.t - match.since) / COIL))) : set)));
       p.tau = Math.min(tc, next);
       // 多球的教练打的是手里的下一个，不是场上飞着的那个
       // 还没挥的时候等在说好的那一点：杀过来的球百分之几秒就是一两米，看早了身子会往前冲

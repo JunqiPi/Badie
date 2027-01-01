@@ -56,6 +56,8 @@ namespace Badie.Motion
         const double WaveCost = 10;
         /// <summary>玩家还没挥：停在击球前这么久的姿势（拍子已经架满）</summary>
         const double Loaded = 0.115;
+        /// <summary>玩家按下去到拍子碰到球（秒），和规则里的一样</summary>
+        const double Press = 0.05;
         /// <summary>身子最快多快（米/秒）、起动刹车最猛多猛（米/秒²）：动作库里的真人最快 5.5、最猛 40，再留一点余地</summary>
         double Fast => 5.2 / size;
         double Spring => 34 / size;
@@ -1242,11 +1244,14 @@ namespace Badie.Motion
             }
             var human = match.Demo == null && f.Side == 1;
             var swinging = f.Swing != null;
-            // 真人会按早按晚：人先到位、拍子先架好，再等球，按早了也不用最后一步瞬移过去
-            var early = human ? 0.06 : 0;
+            // 玩家还没按：照“按得正好”排（正好的那一下比球到的点晚一点点）。这样按准了，最后这一截就是真人的原速；
+            // 以前是提前冲到球跟前定住，等按下去再用四五成的速度挥完，每一拍都一顿
+            // 球越快，晚碰的余地越小（和规则里算的一样）
+            var slip = 0.3 / Max(1, c.Incoming);
+            var late = human ? Min(Press * 0.3, slip) : 0;
             // 停在哪儿等：头顶球停在满弓，低手球要等弓步跨到位
             var set = (p.Move.H > 1.75 ? Loaded : Loaded * 0.48) * (human ? 0.8 : 1);
-            var at = swinging ? f.Swing.Value.T : Max(c.T - early, match.Since + set * 0.75);
+            var at = swinging ? f.Swing.Value.T : Max(c.T + late, match.Since + set * 0.75);
             var left = Max(dt * 0.5, at - match.Since);
             var rest = tc - p.Tau;
             // 动作还停在上一格：要走的时间是“剩下的”再加这一格，不然越近算得越快，最后一格会猛冲
@@ -1267,7 +1272,9 @@ namespace Badie.Motion
             var to = p.Tau + p.Rate * dt;
             // 还没决定挥：拍子架满，等着
             // 球越来越近，肘和身子先往前送：真按下去的时候只差最后那一截，不用一下子放完整个挥拍
-            if (!swinging) to = Min(to, Max(p.Tau, tc - (human ? set * (1 - Brink * Smooth(1 - (c.T - match.Since) / Coil)) : set)));
+            // 玩家按晚了才会停：停的地方离碰球至少留够按下去的那一点时间，按了以后还是原速
+            // 停在“现在按下去，正好原速挥到球”的那一点
+            if (!swinging) to = Min(to, Max(p.Tau, tc - (human ? Max(Max(0.02, Min(Press, c.T + slip - match.Since)) + dt, set * (1 - Brink * Smooth(1 - (c.T - match.Since) / Coil))) : set)));
             p.Tau = Min(tc, to);
             // 玩家打早打晚，球不在原来说好的地方：身子和手跟过去
             // 多球的教练打的是手里的下一个，不是场上飞着的那个
