@@ -94,8 +94,6 @@ namespace Badie.Editor
             App.App.Step = 1 / 60f;
             Reel.Rate = Arg("-fps", "30") == "60" ? 60 : 30;
             trace = Arg("-trace", "0") == "1";
-            // -realtime：比赛照真实时间走（只用来对比）
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-realtime") >= 0) Badie.Rules.PaceRules.Tempo = 1;
             Indic.On();
             // -keep：接着上一次的存档，看关掉重开东西还在不在
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-keep") >= 0) App.App.Slot = "drive";
@@ -192,7 +190,7 @@ namespace Badie.Editor
                 if (frame < 3 || Fit.Busy) return;
                 reel?.Step();
                 // -trace 1：录像的每一格记下玩家那个人在放哪一段，对着录像查动作用
-                if (trace && reel is { At: >= 0 }) UnityEngine.Debug.Log($"BADIE 迹 {reel.At:F3} {App.App.One.Stage.Playing(true)}");
+                if (trace && reel is { At: >= 0 }) UnityEngine.Debug.Log($"BADIE 迹 {reel.At:F3} {App.App.One.Stage.Clocking} 我 {App.App.One.Stage.Playing(true)} ｜敌 {App.App.One.Stage.Playing(false)}");
                 finger?.Step(App.App.Step);
                 if (lesson is { } to)
                 {

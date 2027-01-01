@@ -29,6 +29,8 @@ sealed class Track
     public readonly List<double> Clock = new();
     /// <summary>片段放多快</summary>
     public readonly List<double> Rate = new();
+    /// <summary>片段放到离碰球还差多少秒</summary>
+    public readonly List<double> Ahead = new();
     /// <summary>比赛的时间放多快（规则里剪快、收慢的那个数）</summary>
     public readonly List<double> Pace = new();
     /// <summary>规则里的那个人在哪</summary>
@@ -410,6 +412,13 @@ static class GaitCheck
                 foreach (var (who, b) in frames) if (who.EndsWith(side)) for (var i = 0; i < 5; i++) hit[i] += b.Strike[i];
                 var sum = Math.Max(1, hit.Sum());
                 Console.WriteLine($"碰球前 0.05 秒片段放多快·{side}：<0.6 {hit[0] * 100 / sum}%  0.6–0.85 {hit[1] * 100 / sum}%  0.85–1.2 {hit[2] * 100 / sum}%  1.2–1.6 {hit[3] * 100 / sum}%  >1.6 {hit[4] * 100 / sum}%");
+                var swing = new long[5];
+                foreach (var (who, b) in frames) if (who.EndsWith(side)) for (var i = 0; i < 5; i++) swing[i] += b.Swing[i];
+                var swings = Math.Max(1, swing.Sum());
+                Console.WriteLine($"挥拍最后一截放开后是真人的几成速度·{side}：<0.6 {swing[0] * 100 / swings}%  0.6–0.85 {swing[1] * 100 / swings}%  0.85–1.15 {swing[2] * 100 / swings}%  1.15–1.5 {swing[3] * 100 / swings}%  >1.5 {swing[4] * 100 / swings}%（{swings} 拍）");
+                var kinds = new Dictionary<string, (long All, long Slow)>();
+                foreach (var (who, b) in frames) if (who.EndsWith(side)) foreach (var (k, n) in b.SwingOf) kinds[k] = kinds.TryGetValue(k, out var had) ? (had.All + n.All, had.Slow + n.Slow) : n;
+                Console.WriteLine($"  其中慢的（不到八成五）·{side}：" + string.Join("  ", kinds.OrderBy((x) => x.Key, StringComparer.Ordinal).Select((x) => $"{x.Key} {x.Value.Slow}/{x.Value.All}")));
             }
             string Row(double[] x) => string.Join("  ", new[] { "<0.7", "0.7–0.9", "0.9–1.1", "1.1–1.3", "1.3–1.5", "1.5–1.8", ">1.8" }.Select((name, i) => $"{name} {x[i] * 100 / whole.Shown:F0}%"));
             Console.WriteLine($"屏幕上的动作是真人的几倍速（按屏幕上的时间）：{Row(whole.Fast)}");
@@ -583,6 +592,10 @@ static class GaitCheck
         public double Shown, Jolts, ClipJolts, TempoJolts;
         /// <summary>碰球前那 0.05 秒片段放多快：<0.6、0.6–0.85、0.85–1.2、1.2–1.6、>1.6</summary>
         public readonly long[] Strike = new long[5];
+        /// <summary>挥拍的最后一截（片段里的时间，默认 0.3 秒）放开以后在屏幕上是真人的几成速度：举着拍等的那几格不算</summary>
+        public readonly long[] Swing = new long[5];
+        /// <summary>各类球：挥了几拍、其中放开后不到真人八成五速度的几拍</summary>
+        public readonly Dictionary<string, (long All, long Slow)> SwingOf = new();
         static int Band(double x) => x < 0.7 ? 0 : x < 0.9 ? 1 : x < 1.1 ? 2 : x < 1.3 ? 3 : x < 1.5 ? 4 : x < 1.8 ? 5 : 6;
         /// <summary>哪根骨头跳的、在什么时候；蹭脚在什么时候</summary>
         public readonly Dictionary<string, long> Where = new();
@@ -604,10 +617,43 @@ static class GaitCheck
 
         public void Count(Track t, Limits o, int from, int to)
         {
+            // GAIT_SWING=0.5 GAIT_SWING_OF=Over：改成看头顶球的最后 0.5 秒
+            var swingLong = double.TryParse(Environment.GetEnvironmentVariable("GAIT_SWING"), out var asked) ? asked : 0.3;
+            var swingOf = Environment.GetEnvironmentVariable("GAIT_SWING_OF") ?? "";
+            double swingFrom = 0, swingSum = 0;
+            var swingMoved = 0;
+            var swingGroup = "";
+            var swingRun = 0;
             for (var i = Math.Max(3, from); i < Math.Min(to, t.Count - 3); i++)
             {
                 if (t.Note[i] == null) continue;
                 Frames++;
+                {
+                    var near = System.Text.RegularExpressions.Regex.Match(t.Note[i], @"^(?!Home|Rest)\w+/.*到(-?[\d.]+)/") is { Success: true } hit && double.Parse(hit.Groups[1].Value) is < -0.001 and var rel && rel >= -swingLong && t.Note[i].StartsWith(swingOf) ? rel : 1;
+                    if (near < 0)
+                    {
+                        if (swingRun == 0) (swingFrom, swingMoved, swingSum, swingGroup) = (near, 0, 0, t.Note[i][..t.Note[i].IndexOf('/')]);
+                        swingRun++;
+                        // 举着拍等的那几格不算：只看放开以后挥得多快
+                        var went = t.Ahead.Count > i && swingRun > 1 ? (t.Ahead[i] - t.Ahead[i - 1]) * Track.Hz : 0;
+                        if (went >= 0.25)
+                        {
+                            swingMoved++;
+                            swingSum += went * (t.Pace.Count > i ? t.Pace[i] : 1);
+                        }
+                    }
+                    else if (swingRun > 0)
+                    {
+                        if (swingFrom <= -swingLong * 0.67)
+                        {
+                            var v = swingMoved > 0 ? swingSum / swingMoved : 0;
+                            Swing[v < 0.6 ? 0 : v < 0.85 ? 1 : v < 1.15 ? 2 : v < 1.5 ? 3 : 4]++;
+                            var of = swingGroup;
+                            SwingOf[of] = SwingOf.TryGetValue(of, out var had) ? (had.All + 1, had.Slow + (v < 0.85 ? 1 : 0)) : (1, v < 0.85 ? 1 : 0);
+                        }
+                        swingRun = 0;
+                    }
+                }
                 // GAIT_FRAMES="顶尖-1-我 16.4 17.3"：这一段每帧打一行，片段放到哪、多快
                 if (Environment.GetEnvironmentVariable("GAIT_FRAMES") is { } ask && t.Rate.Count > i && ask.StartsWith(t.Id + " ") && ask.Split(' ') is { Length: 3 } span && t.Clock[i] >= double.Parse(span[1]) && t.Clock[i] <= double.Parse(span[2]))
                     lock (o) Console.WriteLine($"T {t.Clock[i]:F3} ×{t.Rate[i]:F2} 人速 {(i > 0 ? t.Apart(i, i - 1) * Track.Hz : 0):F1} 手高 {t.Hand[i] / t.Size:F2} {t.Note[i]}");
@@ -685,7 +731,8 @@ static class GaitCheck
             (Frames, Speed, Push, Raw, Slide, Joint, Hard, Up, Yank, Dart, Fold) = (Frames + b.Frames, Speed + b.Speed, Push + b.Push, Raw + b.Raw, Slide + b.Slide, Joint + b.Joint, Hard + b.Hard, Up + b.Up, Yank + b.Yank, Dart + b.Dart, Fold + b.Fold);
             for (var i = 0; i < Fast.Length; i++) (Fast[i], Clip[i], Tempo[i]) = (Fast[i] + b.Fast[i], Clip[i] + b.Clip[i], Tempo[i] + b.Tempo[i]);
             (Shown, Jolts, ClipJolts, TempoJolts) = (Shown + b.Shown, Jolts + b.Jolts, ClipJolts + b.ClipJolts, TempoJolts + b.TempoJolts);
-            for (var i = 0; i < Strike.Length; i++) Strike[i] += b.Strike[i];
+            for (var i = 0; i < Strike.Length; i++) (Strike[i], Swing[i]) = (Strike[i] + b.Strike[i], Swing[i] + b.Swing[i]);
+            foreach (var (k, n) in b.SwingOf) SwingOf[k] = SwingOf.TryGetValue(k, out var had) ? (had.All + n.All, had.Slow + n.Slow) : n;
             foreach (var (k, n) in b.Where)
             {
                 Where.TryGetValue(k, out var m);
@@ -854,6 +901,7 @@ static class GaitCheck
             var size = Math.Abs(a.RootScale.Y);
             V3 Court(in V3 p) => new V3(p.X * -f.Side * f.Body.Hand * size, p.Y * size, p.Z * -f.Side * size);
             tracks[i].Rate.Add(people[i].Speed);
+            tracks[i].Ahead.Add(people[i].ToHit);
             tracks[i].Pace.Add(PaceRules.Pace(m));
             tracks[i].Size = size;
             tracks[i].Add(m.Clock, Court(a.Pos[0]), Court(a.Pos[Bone.RightToeBase]), Court(a.Pos[Bone.LeftToeBase]), people[i].Planted(0), people[i].Planted(1), a.Pos[Bone.RightHand].Y * size, a.Pos[Bone.Chest].Y * size, a.Rot, people[i].Playing ?? "", f.Body.R * f.Side, f.Body.D * f.Side);

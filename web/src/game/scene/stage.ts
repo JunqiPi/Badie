@@ -743,9 +743,6 @@ export class Stage {
     } else if (this.linger > 0) {
       this.linger -= real;
       dt *= 0.32;
-    } else if (this.speed === 1 && !match.demo && !match.online && match.me.hard > 0.8 && !/smash|kill/.test(match.shots.at(-1)?.stroke ?? '') && match.due !== null && match.due < 0.3 && match.due > 0 && !match.me.swing) {
-      // 够不着、扑出去的那一瞬间慢一点，看得清、来得及点。杀过来的球不慢放：接不接得到看反应和预判
-      dt *= 0.62;
     }
     if (this.entry && this.parade(real)) return;
     if (this.party) {
@@ -991,7 +988,8 @@ export class Stage {
           if (!match.online) {
             // 出手前已经定过格的，碰到球就放开，让球一下子出去
             const shown = e.side === 1 && Math.abs(this.cutHit - match.hitAt) < 0.06;
-            this.stop = shown ? 0.05 : e.side === 1 ? 0.075 : 0.045;
+            // 对手打出来的球不定格：定住的那一下要白等，接球的时机也跟着乱
+            this.stop = shown ? 0.05 : e.side === 1 ? 0.075 : 0;
             this.linger = e.side === 1 && !shown ? 0.16 : 0;
           }
           this.trauma = Math.min(1, this.trauma + (e.side === 1 ? 0.85 : 0.6));

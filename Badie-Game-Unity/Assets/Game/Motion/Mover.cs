@@ -52,6 +52,8 @@ namespace Badie.Motion
         const double Slow = 0.82;
         /// <summary>高球：人到位、拍子举好了，多出来的时间都用在这一刻，放这么慢</summary>
         const double Creep = 0.12;
+        /// <summary>举着拍等到只多出这么一点时间（秒）就放开：放开到原速要零点零几秒，正好用掉</summary>
+        const double Release = 0.06;
         /// <summary>打完回位，拍子放在身前：举着拍子的脚步，每秒加多少价</summary>
         const double WaveCost = 10;
         /// <summary>玩家还没挥：停在击球前这么久的姿势（拍子已经架满）</summary>
@@ -667,6 +669,8 @@ namespace Badie.Motion
 
         /// <summary>现在放映的快慢</summary>
         public double Speed => play == null ? 1 : play.Rate;
+        /// <summary>手上这一段放到离碰球还差多少秒（片段里的时间，负的是还没碰到）。检查动作时看：Speed 是名义上的快慢，架着拍等的时候片段其实停着</summary>
+        public double ToHit => play == null ? double.NaN : play.Tau - play.Move.T1;
 
         /// <summary>离这一拍的击球还有（负）/ 过了（正）多久，秒</summary>
         public double SinceHit => play == null ? 9 : play.Tau - play.Move.T1 + (play.Move.Group == Group.Home ? 1 : 0);
@@ -1293,10 +1297,13 @@ namespace Badie.Motion
                 {
                     var spare = left + dt - rest;
                     var way = p.Move.Hold - 0.06 - p.Tau;
-                    k = way > 0 ? Clamp(way / (way + spare * 0.4), Slow, 1) : 1 - (1 - Creep) * Smooth(spare / 0.16);
+                    // 举着拍等，到点了一下子照原速挥出去：真人是从架好的姿势爆发的。以前快到点时慢慢放开，挥拍的头半截只有五到九成速度，看着像慢动作
+                    k = way > 0 ? Clamp(way / (way + spare * 0.4), Slow, 1) : spare > Release ? Creep : 1;
                 }
             }
             // 最后这一下挥拍照真人的原速：早了晚了都在架满拍之前找回来，不把挥拍放慢放快
+            // 电脑把球放一放（停顿）、碰球的时间往后挪了：拍子定住等，到点照原速挥。真人的停顿是停住，不是慢慢挥
+            else if (!human) k = left + dt - rest > Release * (left > 0.25 ? 1 : 0.5) ? Creep : Max(0.85, rest > set + 0.02 && left > set + 0.02 ? Min(1.9, (rest - set) / (left + dt - set)) : k);
             else if (rest > set + 0.02 && left > set + 0.02) k = Clamp((rest - set) / (left + dt - set), 0.45, 1.9);
             if (swinging && human) k = Clamp(k, 0.3, 5);
             p.Rate += (k - p.Rate) * (swinging || open ? 1 : Min(1, dt * Max(14, 5 / left)));

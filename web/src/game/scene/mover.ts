@@ -576,6 +576,8 @@ const HOMING = 3.6;
 const SLOW = 0.82;
 /** 高球：人到位、拍子举好了，多出来的时间都用在这一刻，放这么慢 */
 const CREEP = 0.12;
+/** 举着拍等到只多出这么一点时间（秒）就放开：放开到原速要零点零几秒，正好用掉 */
+const RELEASE = 0.06;
 /** 打完回位，拍子放在身前：举着拍子的脚步，每秒加多少价 */
 const WAVE = 10;
 /** 高球：举着拍等的地方，离击球的地方最多这么远（米） */
@@ -1493,10 +1495,13 @@ export class Mover {
         if ((p.move.loose ?? 9) < 9 && k < 1) {
           const spare = left + dt - rest;
           const way = p.move.hold! - 0.06 - p.tau;
-          k = way > 0 ? clamp(way / (way + spare * 0.4), SLOW, 1) : 1 - (1 - CREEP) * smooth(spare / 0.16);
+          // 举着拍等，到点了一下子照原速挥出去：真人是从架好的姿势爆发的。以前快到点时慢慢放开，挥拍的头半截只有五到九成速度，看着像慢动作
+          k = way > 0 ? clamp(way / (way + spare * 0.4), SLOW, 1) : spare > RELEASE ? CREEP : 1;
         }
       }
       // 最后这一下挥拍照真人的原速：早了晚了都在架满拍之前找回来，不把挥拍放慢放快
+      // 电脑把球放一放（停顿）、碰球的时间往后挪了：拍子定住等，到点照原速挥。真人的停顿是停住，不是慢慢挥
+      else if (!human) k = left + dt - rest > RELEASE * (left > 0.25 ? 1 : 0.5) ? CREEP : Math.max(0.85, rest > set + 0.02 && left > set + 0.02 ? Math.min(1.9, (rest - set) / (left + dt - set)) : k);
       else if (rest > set + 0.02 && left > set + 0.02) k = clamp((rest - set) / (left + dt - set), 0.45, 1.9);
       if (sw && !match.demo && f.side === 1) k = clamp(k, 0.3, 5);
       p.rate += (k - p.rate) * (sw || this.open ? 1 : Math.min(1, dt * Math.max(14, 5 / left)));

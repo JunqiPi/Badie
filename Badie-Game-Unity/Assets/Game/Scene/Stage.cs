@@ -54,6 +54,8 @@ namespace Badie.Scene
 
         /// <summary>检查动作时看：这个人现在在放哪一段、放到哪儿了</summary>
         public string Playing(bool mine) => (mine ? me : foe).Mover?.Playing ?? "";
+        /// <summary>查问题用：这一格比赛时钟走多快、定了多久、慢放还剩多久、对手离出手还有多久</summary>
+        public string Clocking => $"钟{PaceRules.Pace(Match):F2} 停{Math.Max(0, stop):F2} 缓{Math.Max(0, linger):F2} 手{(Match.Phase == Phase.Rally ? Match.Hitter : 0)} 过{Match.Since:F2}";
         public Person Me => me.Person;
         public Person Foe => foe.Person;
         public Vector3 MeAt => me.At;
@@ -736,11 +738,6 @@ namespace Badie.Scene
                 linger -= real;
                 dt *= 0.32;
             }
-            else if (Speed == 1 && match.Demo == null && !match.Online && match.Me.Hard > 0.8 && !(match.Shots.Count > 0 && Heavy(match.Shots[^1].Stroke)) && match.Due is > 0 and < 0.3 && match.Me.Swing == null)
-            {
-                // 够不着、扑出去的那一瞬间慢一点，看得清、来得及点。杀过来的球不慢放：接不接得到看反应和预判
-                dt *= 0.62;
-            }
             if (entry != null && Parade(real)) return;
             if (party != null)
             {
@@ -1003,7 +1000,8 @@ namespace Badie.Scene
                             {
                                 // 出手前已经定过格的，碰到球就放开，让球一下子出去
                                 var shown = mine && Math.Abs(cutHit - match.HitAt) < 0.06;
-                                stop = shown ? 0.05f : mine ? 0.075f : 0.045f;
+                                // 对手打出来的球不定格：定住的那一下要白等，接球的时机也跟着乱
+                                stop = shown ? 0.05f : mine ? 0.075f : 0;
                                 linger = mine && !shown ? 0.16f : 0;
                             }
                             trauma = Mathf.Min(1, trauma + (mine ? 0.85f : 0.6f));
