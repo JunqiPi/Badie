@@ -263,13 +263,11 @@ Deno.test('断网、数据库忙：不说到了，手机过会儿再送', async 
   assert.deepEqual(await buy(), [200, { state: 'paid', points: 3000, mine: true, save: null }], '点数到了，只是存档没读到');
 });
 
-Deno.test('问价：卖哪几样；停卖时是空的；今天买满五次了会说', async () => {
+Deno.test('问价：卖哪几样；停卖时是空的；买几次都不拦', async () => {
   const get = async (signed = true) => (await handle(new Request('http://fn.test', { headers: signed ? { Authorization: 'Bearer x' } : {} }))).json();
   fresh();
   assert.deepEqual(await get(), { products: PRODUCTS, limit: false });
   assert.deepEqual(await get(false), { products: PRODUCTS, limit: false }, '没登录也能看价钱');
-  fresh({ answers: { game_points_allowed: [200, false] } });
-  assert.equal((await get()).limit, true);
   fresh({}, { APPLE_PAUSED: 'on' });
   assert.deepEqual(await get(), { products: [], limit: false });
   assert.equal((await buy())[0], 200, '停卖以后，付过的照样到账');

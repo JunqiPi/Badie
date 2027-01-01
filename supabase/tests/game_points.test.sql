@@ -94,7 +94,7 @@ select throws_ok($$ select pg_temp.ask(5) $$, '22023', 'not_refundable', '过了
 reset role;
 select ok(public.game_points_allowed('00000000-0000-0000-0000-000000003201'), '今天买了 3 次，还能买');
 select pg_temp.pay(n) from generate_series(6, 7) n;
-select ok(not public.game_points_allowed('00000000-0000-0000-0000-000000003201'), '今天 5 次了，明天再买');
+select ok(public.game_points_allowed('00000000-0000-0000-0000-000000003201'), '今天 5 次了，还能买：没有次数上限');
 
 -- 注销
 delete from auth.users where id = '00000000-0000-0000-0000-000000003201';

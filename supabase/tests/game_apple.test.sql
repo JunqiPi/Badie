@@ -69,11 +69,11 @@ select is(pg_temp.has(), '0/500', '只收回沙盒那一笔');
 select is(pg_temp.pay(3, 18000, 1, true) || pg_temp.pay(4, 18000, 1, true) || pg_temp.pay(5, 56500, 1, true), 'newnewnew', '接着买，一共 100000');
 select is(pg_temp.pay(6, 18000, 1, true), 'new', '没有 30 天的上限，还能买');
 select is(pg_temp.pay(3, 18000, 1, true), 'again', '买过的那几笔还认得');
-select ok(pg_temp.allowed(1), '沙盒里买多少次，都不占一天五次的数');
+select ok(pg_temp.allowed(1), '沙盒里买多少次都行');
 
--- 真的一天五次
+-- 真的买五次以上
 select is((select string_agg(pg_temp.pay(n, 1000, 2), '') from generate_series(11, 15) n), 'newnewnewnewnew', '付过钱的一定到账，不管第几次');
-select ok(not pg_temp.allowed(2), '五次以后，App 里先不让再买');
+select ok(pg_temp.allowed(2), '五次以后照样能买：没有次数上限');
 
 select * from finish();
 rollback;

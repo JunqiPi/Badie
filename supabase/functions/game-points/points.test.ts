@@ -117,8 +117,6 @@ Deno.test('开不了付款页：没登录、点数不对、价钱变了、今天
   for (const buy of [MIN - 1, MAX + 1, 1000.5, '1000', null, -1000]) assert.equal((await post({ buy, amount: 199 }))[1].message, 'invalid_points', String(buy));
   assert.deepEqual(await post({ buy: 3000, amount: 1 }), [409, { message: 'price_changed' }]);
   assert.ok(!names().includes('checkout/sessions'));
-  fresh({ answers: { game_points_allowed: [200, false] } });
-  assert.deepEqual(await post({ buy: 3000, amount: 199 }), [429, { message: 'too_many_purchases' }]);
   fresh({ answers: { '/checkout/sessions': [500, {}] } });
   assert.deepEqual(await post({ buy: 3000, amount: 199 }), [502, { message: 'checkout_failed' }]);
   fresh({ answers: { '/checkout/sessions': [0, {}] } });

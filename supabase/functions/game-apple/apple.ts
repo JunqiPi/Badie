@@ -5,7 +5,7 @@
 // 点数加给谁只看交易里的 appAccountToken（买的时候写进去的用户编号），不看是谁送来的：换了账号也不会加错人。
 //
 // 沙盒（TestFlight、苹果审核员）买的不花钱，但点数照样到：审核员买了看不到点数会被拒。
-// 订单编号是 aps_ 开头，和真的（ap_）分开；每个账号 30 天最多 100,000 点
+// 订单编号是 aps_ 开头，和真的（ap_）分开；买多少都行，没有上限
 //
 // Secrets（都可以不填）：
 //   APPLE_GAME_BUNDLE  包名，不填就是下面的 BUNDLE
@@ -116,8 +116,8 @@ export async function handle(request: Request) {
   try {
     if (request.method === 'GET') {
       if (env('APPLE_PAUSED')) return json({ products: [], limit: false });
-      const user = (await asCaller(request, 'auth/v1/user'))?.id;
-      return json({ products: PRODUCTS, limit: Boolean(user) && !(await rpc('game_points_allowed', { p_user: user })) });
+      // 买几次都行。limit 留给老版本的 App 认，永远是 false
+      return json({ products: PRODUCTS, limit: false });
     }
     if (request.method !== 'POST') return no('method_not_allowed', 405);
     const want = (await request.json().catch(() => null)) ?? {};

@@ -157,7 +157,6 @@ async function buy(user: string, points: unknown, amount: unknown, locale: unkno
   if (!Number.isInteger(points) || (points as number) < MIN || (points as number) > MAX) return no('invalid_points', 400);
   const n = points as number;
   if (amount !== priceOf(n)) return no('price_changed', 409);
-  if (!(await rpc('game_points_allowed', { p_user: user }))) return no('too_many_purchases', 429);
   const { status, data } = await stripe('checkout/sessions', {
     mode: 'payment',
     'line_items[0][quantity]': '1',
