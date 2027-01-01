@@ -81,7 +81,7 @@ Deno.test('没配齐密钥：不卖，什么也不调', async () => {
     fresh();
     Deno.env.delete(missing);
     assert.deepEqual((await (await get()).json()).packs, []);
-    assert.equal((await post({ buy: 1000, amount: 199 }))[0], 503);
+    assert.equal((await post({ buy: 3000, amount: 199 }))[0], 503);
     assert.equal(calls.length, 0);
   }
 });
@@ -90,10 +90,10 @@ Deno.test('密钥是测试的：只有管理员看得到，别人拿测试卡买
   fresh();
   env({ STRIPE_SECRET_KEY: 'rk_test_x' });
   assert.deepEqual((await (await get()).json()).packs, []);
-  assert.equal((await post({ buy: 1000, amount: 199 }))[0], 503);
+  assert.equal((await post({ buy: 3000, amount: 199 }))[0], 503);
   world.admin = true;
   assert.deepEqual(await (await get()).json(), { currency: 'usd', packs: PACKS, min: MIN, max: MAX });
-  assert.equal((await post({ buy: 1000, amount: 199 }))[0], 200);
+  assert.equal((await post({ buy: 3000, amount: 199 }))[0], 200);
 });
 
 Deno.test('开付款页：价钱、买的人、点数都由服务器填，含税', async () => {
@@ -112,17 +112,17 @@ Deno.test('开付款页：价钱、买的人、点数都由服务器填，含税
 
 Deno.test('开不了付款页：没登录、点数不对、价钱变了、今天买太多次、Stripe 不通', async () => {
   fresh({ user: null });
-  assert.deepEqual(await post({ buy: 1000, amount: 199 }), [401, { message: 'not_signed_in' }]);
+  assert.deepEqual(await post({ buy: 3000, amount: 199 }), [401, { message: 'not_signed_in' }]);
   fresh();
   for (const buy of [MIN - 1, MAX + 1, 1000.5, '1000', null, -1000]) assert.equal((await post({ buy, amount: 199 }))[1].message, 'invalid_points', String(buy));
-  assert.deepEqual(await post({ buy: 1000, amount: 1 }), [409, { message: 'price_changed' }]);
+  assert.deepEqual(await post({ buy: 3000, amount: 1 }), [409, { message: 'price_changed' }]);
   assert.ok(!names().includes('checkout/sessions'));
   fresh({ answers: { game_points_allowed: [200, false] } });
-  assert.deepEqual(await post({ buy: 1000, amount: 199 }), [429, { message: 'too_many_purchases' }]);
+  assert.deepEqual(await post({ buy: 3000, amount: 199 }), [429, { message: 'too_many_purchases' }]);
   fresh({ answers: { '/checkout/sessions': [500, {}] } });
-  assert.deepEqual(await post({ buy: 1000, amount: 199 }), [502, { message: 'checkout_failed' }]);
+  assert.deepEqual(await post({ buy: 3000, amount: 199 }), [502, { message: 'checkout_failed' }]);
   fresh({ answers: { '/checkout/sessions': [0, {}] } });
-  assert.deepEqual(await post({ buy: 1000, amount: 199 }), [502, { message: 'failed' }]);
+  assert.deepEqual(await post({ buy: 3000, amount: 199 }), [502, { message: 'failed' }]);
   fresh();
   for (const junk of [{}, null, [], { check: 'x' }, { check: '../refunds' }, { refund: 1 }]) assert.equal((await post(junk))[0], 404, JSON.stringify(junk));
 });
@@ -245,7 +245,7 @@ Deno.test('停卖：不给价钱、不开付款页；已经付的照样到账，
   Deno.env.set('STRIPE_PAUSED', 'on');
   try {
     assert.deepEqual((await (await get()).json()).packs, []);
-    assert.equal((await post({ buy: 1000, amount: 199 }))[0], 503);
+    assert.equal((await post({ buy: 3000, amount: 199 }))[0], 503);
     assert.equal((await post({ check: ID }))[1].state, 'paid');
     assert.equal((await post({ refund: ID }))[0], 200);
     assert.equal((await notify('checkout.session.completed', { id: ID, metadata: { kind: 'game_points' } })).status, 200);

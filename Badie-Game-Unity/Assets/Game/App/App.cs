@@ -158,7 +158,11 @@ namespace Badie.App
 #if UNITY_STANDALONE && !UNITY_EDITOR && !BADIE_CN
             // 电脑版只用来试：没登录就用本机的测试账号，能买能练，每次打开点数补到十万。不碰服务器
             if (Save.Guest) Save.Who = "pilot";
-            if (Save.Local) Save.Points = Mathf.Max(Save.Points, 100000);
+            if (Save.Local && Save.Points < 100000)
+            {
+                Save.Points = 100000;
+                Save.Keep();
+            }
 #endif
             Rival = RosterRules.Opponents[Mathf.Clamp(Save.Progress.Open, 1, ProgressRules.Last) - 1];
 

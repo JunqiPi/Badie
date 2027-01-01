@@ -601,6 +601,8 @@ const TRAIL = 0.3;
 const DRIFT = 0.22;
 /** 赶远路：最后这么久留给挥拍那一段；每秒要多拖多少米才值得先跑 */
 const LAST = 0.45;
+/** 先跑的那一段走完了，离接挥拍不到这么久（秒）：不再塞一小段脚步 */
+const SHRED = 0.45;
 const DRAGGED = 1;
 /** 还在赶路的，对手出手前这么久才收脚：和规则层一样 */
 const BRAKE = 0.13;
@@ -1088,9 +1090,14 @@ export class Mover {
     // 电脑一起跑就想好了怎么打，那不算在挥：离碰球还早，接着跑
     const free = !f.swing || f.swing.t - match.since > LAST;
     if (this.lead.ball === ball && f.contact && free && match.since < this.lead.until) {
-      // 这一段走完了，还没到时候：再走一段
-      if (this.play!.tau >= this.play!.until - 0.02 && this.lead.until - match.since > 0.14) this.walk(this.lead.to, this.lead.until - match.since, false);
-      return;
+      if (this.play!.tau < this.play!.until - 0.02) return;
+      // 这一段走完了，还没到时候：再走一段。只差一点就不塞碎步了，直接接挥拍，多出来的时间在举拍等球里用掉
+      const more = this.lead.until - match.since;
+      if (more > SHRED) {
+        this.walk(this.lead.to, more, false);
+        return;
+      }
+      this.lead.until = match.since;
     }
     const fresh = this.lead.ball !== ball;
     this.seen = ball;
@@ -1124,9 +1131,11 @@ export class Mover {
       const under = V(gx, 0, gz).sub(V(tx - hx, 0, tz - hz).clampLength(0, NEAR));
       const way = vb.copy(under).sub(here).setY(0).length();
       const tail = m.t[1] - m.hold! + READY;
-      // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步
-      if (have - tail > (fresh ? 0.3 : 0.6)) {
-        const run = clamp(way / JOG + 0.2, 0.3, have - tail);
+      // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步。还要等很久的也只接一段，不一小段一小段地换
+      const wait = have - tail;
+      const there = !fresh && way <= 0.35;
+      if (wait > (fresh ? 0.3 : there ? 0.9 : 0.6)) {
+        const run = there ? wait - 0.5 : clamp(way / JOG + 0.2, 0.3, wait);
         if (this.walk(under, run, false)) {
           this.seen = -1;
           this.lead = { ball, until: match.since + run, to: under, move: m };

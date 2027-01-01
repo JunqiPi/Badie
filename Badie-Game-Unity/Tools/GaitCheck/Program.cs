@@ -170,12 +170,59 @@ sealed class Take
     public int After;
     /// <summary>对手出手 0.3 秒以后，离击球的站位还有三十厘米以上却慢过每秒 0.9 米：一共多久（秒）；举起拍子又放下：多久（秒）</summary>
     public double Halt, Fake;
+    /// <summary>往后（正的 = 离网更远）、往持拍手那边挪了多少（米）</summary>
+    public double Retreat, Across;
+    /// <summary>跑去接球的路上换了几次片段；两次换片段最近隔了多久（秒，没换两次 = 9）</summary>
+    public int Cuts;
+    public double Flick = 9;
+    /// <summary>胯的朝向来回拧了几次（每次至少 20 度）；两脚都没踩着地、人却在平移：一共多远（米）</summary>
+    public int Turns;
+    public double Skate;
+    /// <summary>一路上放了哪几段、各多久</summary>
+    public string Seq = "";
     public double Seconds => (Hit - From) / Track.Hz;
 
     public void Measure()
     {
         var t = Track;
         Far = t.Apart(Hit, From);
+        if (Hit < t.Count)
+        {
+            (Retreat, Across) = (t.Z[From] - t.Z[Hit], t.X[Hit] - t.X[From]);
+            static string Clip(string n) => string.IsNullOrEmpty(n) ? "" : n.Split(' ')[0];
+            var last0 = -1;
+            var since = From;
+            var seq = new StringBuilder();
+            for (var i = From + 1; i <= Hit; i++)
+                if (i == Hit || Clip(t.Note[i]) != Clip(t.Note[i - 1]))
+                {
+                    var n0 = t.Note[i - 1] ?? "";
+                    seq.Append($"{(n0.Contains(" 因") ? n0.Substring(n0.LastIndexOf(" 因") + 2) : "")}:{Clip(n0)} {(i - since) / Track.Hz:F2}秒 挪{t.Apart(i - 1, since):F1} → ");
+                    since = i;
+                    if (i == Hit) break;
+                    Cuts++;
+                    if (last0 >= 0) Flick = Math.Min(Flick, (i - last0) / Track.Hz);
+                    last0 = i;
+                }
+            Seq = seq.ToString();
+            double Yaw(int i)
+            {
+                var f = V3.Front.Turn(t.Rot[i][0]);
+                return Math.Atan2(f.X, f.Z);
+            }
+            double yaw = Yaw(From), was = yaw, top = yaw, low = yaw;
+            var way = 0;
+            for (var i = From + 1; i <= Hit; i++)
+            {
+                var d = Yaw(i) - was;
+                was += d;
+                yaw += d - 2 * Math.PI * Math.Round(d / (2 * Math.PI));
+                (top, low) = (Math.Max(top, yaw), Math.Min(low, yaw));
+                if (way <= 0 && yaw - low > 0.35) { if (way < 0) Turns++; (way, top) = (1, yaw); }
+                else if (way >= 0 && top - yaw > 0.35) { if (way > 0) Turns++; (way, low) = (-1, yaw); }
+            }
+            for (var i = From + 1; i <= Hit; i++) if (!t.Firm(0, i) && !t.Firm(1, i)) Skate += t.Apart(i, i - 1);
+        }
         Late = Seconds;
         Ball = Math.Sqrt((t.X[From] - BallX) * (t.X[From] - BallX) + (t.Z[From] - BallZ) * (t.Z[From] - BallZ));
         Split = Math.Sqrt((t.X[From] - t.BodyX[From]) * (t.X[From] - t.BodyX[From]) + (t.Z[From] - t.BodyZ[From]) * (t.Z[From] - t.BodyZ[From]));
@@ -617,6 +664,27 @@ static class GaitCheck
         Console.WriteLine($"  打完以后（收了拍到对手出手）：手举过胸口 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Waved)} 秒，举过 0.15 秒以上的 {Share((t) => t.Waved >= 0 && !t.Dive, (t) => t.Waved > 0.15):F1}%；拍头竖过下巴 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Upright)} 秒，0.15 秒以上的 {Share((t) => t.Waved >= 0 && !t.Dive, (t) => t.Upright > 0.15):F1}%；多走 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.Roam)} 米；落脚 {M((t) => t.Waved >= 0 && !t.Dive, (t) => t.After)} 次");
         foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("飞了 0.9 秒以上的头顶球", (t) => t.Kind == "over" && t.Seconds > 0.9), ("飞了 0.9 秒以上的低球", (t) => !t.Dive && t.Kind != "over" && t.Seconds > 0.9) })
             Console.WriteLine($"  {what} {takes.Count(which)}：没到位却磨蹭 {M(which, (t) => t.Halt)} 秒，0.25 秒以上的 {Share(which, (t) => t.Halt > 0.25):F1}%；到位等 {M(which, (t) => t.Set)} 秒，举着拍等 {M(which, (t) => t.Raised)} 秒；举了又放下 0.1 秒以上的 {Share(which, (t) => t.Fake > 0.1):F1}%");
+        if (who == "全部")
+        {
+            var n = 0;
+            var shapes = new Dictionary<string, int>();
+            foreach (var t in takes.Where((t) => t.Far > 1))
+            {
+                var key = System.Text.RegularExpressions.Regex.Replace(t.Seq, @":[^→]*", "");
+                shapes.TryGetValue(key, out var c);
+                shapes[key] = c + 1;
+            }
+            foreach (var (k, c) in shapes.OrderByDescending((x) => x.Value).Take(24)) Console.WriteLine($"    形 {c,4} {k}");
+            foreach (var t in takes.Where((t) => t.Retreat > 1 && t.Cuts >= 2).OrderBy((t) => t.Flick))
+            {
+                if (n++ >= 12) break;
+                Console.WriteLine($"    例 {t.Who} {t.Track.Id} {t.Track.Clock[t.From]:F2} {t.Kind} 有{t.Seconds:F2}秒 退{t.Retreat:F1} 横{t.Across:F1} 拧{t.Turns}：{t.Seq}");
+            }
+        }
+        var dives = takes.Where((t) => t.Dive && t.Hit < t.Track.Count).ToList();
+        if (dives.Count > 0) Console.WriteLine($"  鱼跃 {dives.Count}（占 {100.0 * dives.Count / Math.Max(1, takes.Count):F1}%）：离网 4.4 米以外的 {dives.Count((t) => -t.Track.Z[t.Hit] > 4.4)}，3.4–4.4 米的 {dives.Count((t) => -t.Track.Z[t.Hit] > 3.4 && -t.Track.Z[t.Hit] <= 4.4)}，更靠前的 {dives.Count((t) => -t.Track.Z[t.Hit] <= 3.4)}");
+        foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("退到右后", (t) => t.Retreat > 1 && t.Across > 0.4), ("退到左后", (t) => t.Retreat > 1 && t.Across < -0.4), ("直着退", (t) => t.Retreat > 1 && Math.Abs(t.Across) <= 0.4), ("往网前", (t) => t.Retreat < -1) })
+            Console.WriteLine($"  {what} {takes.Count(which)}：换片段 {takes.Where(which).Select((t) => (double)t.Cuts).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Cuts > 1):F1}%，0.3 秒里连换 {Share(which, (t) => t.Flick < 0.3):F1}%；胯来回拧 {takes.Where(which).Select((t) => (double)t.Turns).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Turns > 1):F1}%；一步最多挪 {M(which, (t) => t.Stride)}；没踩着地平移 {M(which, (t) => t.Skate)}；最快 {M(which, (t) => t.Top)}；均速 {M(which, (t) => t.Far / Math.Max(0.1, t.Seconds))}");
         Console.WriteLine($"  跑一米以上的（中位/九成/最差一成里的一成）：起动 {M((t) => t.Far > 1, (t) => t.Late)} 秒，最快 {M((t) => t.Far > 1, (t) => t.Top)}，最后 0.3 秒 {M((t) => t.Far > 1, (t) => t.Rush)}，之前 {M((t) => t.Far > 1 && t.Before >= 0, (t) => t.Before)}，到位等 {M((t) => t.Far > 1, (t) => t.Set)} 秒，和规则里的人差 {M((t) => t.Far > 1, (t) => t.Split)} 米，步数 {M((t) => t.Far > 1, (t) => t.Steps)}，启动步腾空 {M((t) => true, (t) => t.Hop)} 秒，走反 {M((t) => true, (t) => t.Astray)} 米，拍面离球 {M((t) => true, (t) => t.Miss * 100)} 厘米");
     }
 

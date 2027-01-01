@@ -75,6 +75,8 @@ namespace Badie.Motion
         const double Drift = 0.22;
         /// <summary>赶远路：最后这么久留给挥拍那一段；每秒要多拖多少米才值得先跑</summary>
         const double Last = 0.45, Dragged = 1;
+        /// <summary>先跑的那一段走完了，离接挥拍不到这么久（秒）：不再塞一小段脚步</summary>
+        const double Shred = 0.45;
         /// <summary>还在赶路的，对手出手前这么久才收脚：和规则层一样</summary>
         const double Brake = 0.13;
         /// <summary>手最多离开原来的动作多远去够球：贴身的球把手臂收回来打，远的球伸直</summary>
@@ -181,6 +183,8 @@ namespace Badie.Motion
         readonly Posture pose = new Posture(), prior = new Posture();
         readonly Seam[] seams = new Seam[Figure.Count];
         double seamAt = 9;
+        /// <summary>这一段是为什么接上的：检查动作时看</summary>
+        string why = "";
         /// <summary>这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地</summary>
         double mix;
         /// <summary>上两帧真正显示的姿势（反解之前），接缝要用</summary>
@@ -603,7 +607,7 @@ namespace Badie.Motion
         }
 
         /// <summary>正在演哪一段、放多快：检查动作时看</summary>
-        public string Playing => play == null ? "" : $"{play.Move.Group}/{play.Move.Kind}-{play.Clip.Id} ×{play.Rate:F1} 换了{seamAt:F2} 到{play.Tau - play.Move.T1:F2}/{play.Until - play.Move.T1:F2}";
+        public string Playing => play == null ? "" : $"{play.Move.Group}/{play.Move.Kind}-{play.Clip.Id} ×{play.Rate:F1} 换了{seamAt:F2} 到{play.Tau - play.Move.T1:F2}/{play.Until - play.Move.T1:F2} 因{why}";
 
         /// <summary>这一段比真人多拖了多快（米/秒）：跑去、回位。没在打球是 false。检查动作时看</summary>
         public bool Drag(out int clip, out double go, out double back)
@@ -646,9 +650,16 @@ namespace Badie.Motion
             var free = f.Swing == null || f.Swing.Value.T - match.Since > Last;
             if (leadBall == ball && f.Contact != null && free && match.Since < leadUntil)
             {
-                // 这一段走完了，还没到时候：再走一段
-                if (play.Tau >= play.Until - 0.02 && leadUntil - match.Since > 0.14) Walk(leadTo, leadUntil - match.Since, false);
-                return;
+                if (play.Tau < play.Until - 0.02) return;
+                // 这一段走完了，还没到时候：再走一段。只差一点就不塞碎步了，直接接挥拍，多出来的时间在举拍等球里用掉
+                var more = leadUntil - match.Since;
+                if (more > Shred)
+                {
+                    why = "续走";
+                    Walk(leadTo, more, false);
+                    return;
+                }
+                leadUntil = match.Since;
             }
             var first = leadBall != ball;
             seen = ball;
@@ -684,10 +695,13 @@ namespace Badie.Motion
                 var under = new V3(goal.X - m.At.X, 0, goal.Z - m.At.Z) - new V3(tx - hx, 0, tz - hz).ClampLength(0, Play.Step0);
                 var way = (under - here).Flat().Length;
                 var tail = m.T1 - m.Hold + Ready0;
-                // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步
-                if (have - tail > (first ? 0.3 : 0.6))
+                // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步。还要等很久的也只接一段，不一小段一小段地换
+                var wait = have - tail;
+                var there = !first && way <= 0.35;
+                if (wait > (first ? 0.3 : there ? 0.9 : 0.6))
                 {
-                    var run = Clamp(way / Jog + 0.2, 0.3, have - tail);
+                    var run = there ? wait - 0.5 : Clamp(way / Jog + 0.2, 0.3, wait);
+                    why = first ? "高球先跑" : "高球再等";
                     if (Walk(under, run, false))
                     {
                         leadMove = m;
@@ -709,6 +723,7 @@ namespace Badie.Motion
                     clip.Walk(from, out var ax, out var az);
                     clip.Walk(m.T1, out var bx, out var bz);
                     var to = Toward(here, goal.X - m.At.X, goal.Z - m.At.Z, Hypot(bx - ax, bz - az));
+                    why = "远先走";
                     if (Walk(to, have - Last, false))
                     {
                         recent.Drop();
@@ -728,11 +743,13 @@ namespace Badie.Motion
                 leadBall = ball;
                 leadUntil = match.Since + spare;
                 leadTo = Toward(here, goal.X - m.At.X, goal.Z - m.At.Z, Hypot(m.GoX, m.GoZ));
+                why = "有空先走";
                 Walk(leadTo, spare, false);
                 return;
             }
             // 时间不够就从中间接，时间多就晚点起动
             var skip = Max(0, need - have * 1.32);
+            why = (first ? "挥拍" : "接挥拍") + (f.Leap != 0 ? "跳" : "") + (able ? "" : "够不着") + (lunge ? "扑" : "");
             var q = Start(m, set0 + skip);
             q.Clip.Sample(q.Tau, pose);
             q.D0 = (here - pose.Hips).Flat();
@@ -884,6 +901,7 @@ namespace Badie.Motion
             if (!run && time < 0.12) return;
             routed = play.Id;
             wish = f.Wish;
+            why = run ? "回位跑" : "回位";
             Walk(to, run ? left - Brake : time, true, run);
         }
         static bool Same(in Spot? a, in Spot? b) => a.HasValue == b.HasValue && (!a.HasValue || (a.Value.R == b.Value.R && a.Value.D == b.Value.D));
