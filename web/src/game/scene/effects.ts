@@ -564,16 +564,16 @@ export class Gauge {
       new THREE.PlaneGeometry(1.34, 1.34),
       new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
-        uniforms: { v: { value: 1 }, g: { value: 1 }, tone: { value: new THREE.Color('#d4f33f') }, o: { value: 0 } },
+        uniforms: { v: { value: 1 }, g: { value: 1 }, m: { value: 1 }, tone: { value: new THREE.Color('#d4f33f') }, o: { value: 0 } },
         vertexShader: 'varying vec2 p; void main() { p = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-        fragmentShader: `uniform float v; uniform float g; uniform vec3 tone; uniform float o; varying vec2 p;
+        fragmentShader: `uniform float v; uniform float g; uniform float m; uniform vec3 tone; uniform float o; varying vec2 p;
           void main() {
             const float H = 1.95;
             float r = length(p), a = atan(p.x, -p.y), e = fwidth(r) * 1.2 + .001;
             float ink = smoothstep(.70 - e, .70 + e, r) * (1. - smoothstep(.985 - e, .985 + e, r)) * (1. - smoothstep(H - .01, H + .02, abs(a)));
             float bar = smoothstep(.765 - e, .765 + e, r) * (1. - smoothstep(.92 - e, .92 + e, r)) * (1. - smoothstep(H - .10, H - .07, abs(a)));
             float t = (a + H - .08) / (2. * H - .16);
-            vec3 c = t < v ? tone : t < g ? vec3(1.) : vec3(.16, .14, .12);
+            vec3 c = t < v ? tone : t < g ? vec3(1.) : t < m ? vec3(.2, .18, .155) : vec3(.009, .007, .005);
             gl_FragColor = vec4(mix(vec3(.009, .007, .005), c, bar), ink * o);
             #include <colorspace_fragment>
           }`,
@@ -585,8 +585,10 @@ export class Gauge {
     this.mesh.visible = false;
   }
 
-  update(at: { x: number; z: number }, legs: number, on: boolean, dt: number, clock: number) {
+  /** legs：回合体力，亮的那截；tank：总体力，灰底有多长 */
+  update(at: { x: number; z: number }, legs: number, tank: number, on: boolean, dt: number, clock: number) {
     const u = this.mesh.material.uniforms;
+    u.m.value = tank;
     if (legs < this.now - 0.004) this.hold = 0.35;
     this.now = legs;
     this.hold = Math.max(0, this.hold - dt);

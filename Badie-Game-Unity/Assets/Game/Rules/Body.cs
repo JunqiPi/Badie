@@ -38,8 +38,10 @@ namespace Badie.Rules
         public double Turned;
         /// <summary>短时间来回转髋攒下的迟滞，0–1</summary>
         public double Hips;
-        /// <summary>体力还剩多少，0–1。打一拍掉一点，一分结束回一点</summary>
+        /// <summary>回合体力，0–1：跑动、挥拍当场就掉，两分之间回一部分，最多回到总体力那么高。速度、力气、准头都看它</summary>
         public double Legs;
+        /// <summary>总体力，0–1：整场慢慢往下走，不会自己涨回来（中场歇一分钟能缓一点）</summary>
+        public double Tank;
         /// <summary>脚下能力：加速度和最高速度的倍数（按等级）</summary>
         public double Agility;
         /// <summary>耐力：消耗除以它</summary>
@@ -51,7 +53,7 @@ namespace Badie.Rules
     public static class BodyRules
     {
         public static Body NewBody(int side, int hand = 1, double agility = 1, double stamina = 1) =>
-            new Body { Side = side, Hand = hand, R = 0, D = 3.4, Legs = 1, Agility = agility, Stamina = stamina };
+            new Body { Side = side, Hand = hand, R = 0, D = 3.4, Legs = 1, Tank = 1, Agility = agility, Stamina = stamina };
 
         public static Vec ToWorld(int side, in Spot s, double y = 0) => new Vec(s.R * side, y, s.D * side);
         public static Spot ToLocal(int side, in Vec p) => new Spot(p.X * side, p.Z * side);
@@ -60,8 +62,8 @@ namespace Badie.Rules
         public static double Pace(in Body b) => b.Agility * (0.74 + 0.26 * b.Legs);
         public static double Power(in Body b) => 0.88 + 0.12 * b.Legs;
         public static double Wobble(in Body b) => 1 + 0.6 * (1 - b.Legs);
-        /// <summary>累到什么程度，0–1：前面一小半几乎不影响手，见底的时候才明显</summary>
-        public static double Weary(in Body b) => Pow(1 - b.Legs, 1.8);
+        /// <summary>累到什么程度，0–1：刚开始掉的时候不太影响手，过了一半就明显</summary>
+        public static double Weary(in Body b) => Pow(1 - b.Legs, 1.5);
 
         /// <summary>体力剩多少是什么颜色：够用、该省着点了、快没了</summary>
         public static string Vigour(double legs) => legs > 0.55 ? "#d4f33f" : legs > 0.28 ? "#ffd34d" : "#ff5a4a";
@@ -88,8 +90,10 @@ namespace Badie.Rules
             }
         }
         public const double CostDive = 0.034, CostLunge = 0.005;
-        /// <summary>跑一米费多少：照场上真跑的米数算，跑得越快一米越费</summary>
-        public const double Metre = 0.0055;
+        /// <summary>跑一米费多少：照场上真跑的米数算，跑得越快一米越费。一条大对角来回，跟杀一拍差不多</summary>
+        public const double Metre = 0.016;
+        /// <summary>回合里掉的体力，有这么多是从总体力里扣掉的</summary>
+        const double Share = 0.08;
 
         const double MaxV = 4.5;
         const double MaxA = 10;
@@ -157,13 +161,19 @@ namespace Badie.Rules
             }
         }
 
-        /// <summary>掉体力</summary>
-        public static void Tire(ref Body b, double amount) => b.Legs = Max(0, b.Legs - amount / b.Stamina);
+        /// <summary>掉体力：回合体力掉得快，总体力跟着少一点</summary>
+        public static void Tire(ref Body b, double amount)
+        {
+            var n = amount / b.Stamina;
+            b.Legs = Max(0, b.Legs - n);
+            b.Tank -= b.Tank * Min(1, n * Share);
+        }
 
-        /// <summary>两分之间喘口气：回一点。耐力好的回得多，越累也回得越快，不会一路趴到底</summary>
+        /// <summary>两分之间喘口气：刚才掉的回一半多，耐力好的回得多，但回不过总体力。part 大于 1 是歇得久，总体力也缓上来一点</summary>
         public static void Rest(ref Body b, double part = 1)
         {
-            b.Legs = Min(1, b.Legs + part * (0.03 + 0.065 * b.Stamina + 0.22 * (1 - b.Legs)));
+            if (part > 1) b.Tank += (1 - b.Tank) * Min(1, (part - 1) * 0.125);
+            b.Legs += Max(0, b.Tank - b.Legs) * (1 - Pow(1 - Min(0.8, 0.5 + 0.1 * b.Stamina), part));
             b.Hips = 0;
             b.Turned = 0;
         }

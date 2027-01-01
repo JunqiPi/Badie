@@ -99,7 +99,7 @@ function print(h: number, m: Match) {
   for (const x of [m.due, m.hot, m.matchPoint ?? 0, flag(m.canPause), flag(m.canJump), flag(m.tumbling)]) h = stir(h, x);
   for (const f of [m.me, m.foe] as Fighter[]) {
     const b = f.body;
-    for (const x of [b.r, b.d, b.vr, b.vd, b.yaw, b.turned, b.hips, b.legs, b.agility, b.run, f.stuck, f.react, f.shuttle, f.air, f.up, f.hard, f.leap, f.heavy, f.burst, f.wary, f.bet, f.cut]) h = stir(h, x);
+    for (const x of [b.r, b.d, b.vr, b.vd, b.yaw, b.turned, b.hips, b.legs, b.tank, b.agility, b.run, f.stuck, f.react, f.shuttle, f.air, f.up, f.hard, f.leap, f.heavy, f.burst, f.wary, f.bet, f.cut]) h = stir(h, x);
     for (const x of [flag(f.dive), flag(f.hold), flag(f.tight), flag(f.landing), flag(f.held), flag(f.fooled)]) h = stir(h, x);
     const c = f.contact;
     if (c) for (const x of [c.t, c.p.x, c.p.y, c.p.z, c.incoming, c.spot.r, c.spot.d, c.stretch, c.spare, flag(c.cut), flag(c.leap)]) h = stir(h, x);

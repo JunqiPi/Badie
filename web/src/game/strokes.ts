@@ -237,6 +237,9 @@ export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
 export const scatter = (b: Body, spread: number, short = false) =>
   (short ? 0.04 + 0.06 * spread : 0.045 + 0.1 * spread) + weary(b) * (short ? 0.3 : 0.62) * (0.4 + 0.6 * spread);
 
+/** 落点圈的半径（米）：球就落在这个圈里的某一处。场上和小球场画的都是它，画多大就真的会散多大 */
+export const circle = (b: Body, spread: number, short = false) => 2 * scatter(b, spread, short);
+
 /** 杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去 */
 export const ready = (c: Pick<Contact, 'stretch' | 'p'>) => (1 - Math.min(1, Math.max(0, c.stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Math.min(1, Math.max(0, c.p.y - 2.05) / 0.35));
 
@@ -380,9 +383,11 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
   // 误差：落点左右、深浅、过网高度
   const s = bad * spread;
   const short = stroke === 'net' || stroke === 'drop' || stroke === 'block';
-  const loose = scatter(b, spread, short);
-  r += gauss(q.random) * (loose + (short ? 0.28 : 0.42) * s);
-  d += gauss(q.random) * (loose + (short ? 0.32 : 0.44) * s);
+  // 点得准、站得好，球落在圈里随便哪一处；点早点晚、伸着够的，还会再偏出去
+  const round = 2 * Math.PI * q.random();
+  const astray = circle(b, spread, short) * Math.sqrt(q.random());
+  r += astray * Math.cos(round) + gauss(q.random) * (short ? 0.28 : 0.42) * s;
+  d += astray * Math.sin(round) + gauss(q.random) * (short ? 0.32 : 0.44) * s;
   // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
   net += Math.min(0.34, bad * (short ? 0.26 : stroke === 'smash' || stroke === 'jump-smash' ? 0.05 : 0.14));
   let over = gauss(q.random) * (0.012 + 0.014 * spread + (stroke === 'net' ? 0.09 : 0.13) * s + 0.07 * weary(b));

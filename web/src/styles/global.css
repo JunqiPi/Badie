@@ -570,10 +570,11 @@ html[data-playing] {
 .game-recap > * { display: grid; align-items: center; transform: skewX(9deg); }
 .game-recap[data-mine] { background: #d4f33f; }
 .game-recap b { padding: 0.5rem 1.25rem; font-size: var(--text-headline); }
-/* 体力条：白的那层慢半拍，看得出刚才那一下花了多少 */
-.game-legs { position: relative; flex: 1; height: 0.625rem; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.18); }
+/* 体力条：亮的是回合体力，灰底有多长就还有多少总体力。白的那层慢半拍，看得出刚才那一下花了多少 */
+.game-legs { position: relative; flex: 1; height: 0.625rem; overflow: hidden; border-radius: 999px; background: rgb(255 255 255 / 0.07); }
 .game-legs i { position: absolute; inset: 0; border-radius: 999px; transform-origin: left; transform: scaleX(var(--legs, 1)); }
-.game-legs i:first-child { background: #ffffff; transition: transform 420ms 320ms ease-out; }
+.game-legs i:first-child { background: rgb(255 255 255 / 0.3); transform: scaleX(var(--tank, 1)); }
+.game-legs i:nth-child(2) { background: #ffffff; transition: transform 420ms 320ms ease-out; }
 .game-legs i:last-child { background: var(--tone, #d4f33f); }
 .game-legs[data-low] i:last-child { animation: game-legs 700ms ease-in-out infinite alternate; }
 /* 出场：整块都能点，点一下就跳过 */
@@ -604,7 +605,7 @@ html[data-playing] {
 .game-aim[data-zone] u { display: block; }
 .game-aim i { position: absolute; left: calc(var(--x, 0.5) * 100%); top: calc(var(--y, 0.5) * 100%); translate: -50% -50%; border: 2.5px solid #17140f; border-radius: 999px; pointer-events: none; }
 .game-aim i[data-dot='foe'] { left: calc(var(--fx, 0.5) * 100%); top: calc(var(--fy, 0.5) * 100%); width: 0.875rem; height: 0.875rem; background: #ffffff; }
-.game-aim i[data-dot='aim'] { width: 1.875rem; height: 1.875rem; background: var(--color-lime); opacity: 0; scale: 1.6; transition: top 90ms, opacity 90ms, scale 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.game-aim i[data-dot='aim'] { width: max(0.875rem, 0.125rem + var(--loose, 0) * 6.5rem); height: max(0.875rem, 0.125rem + var(--loose, 0) * 6.5rem); background: radial-gradient(circle, #17140f 0 3px, transparent 4px), color-mix(in srgb, var(--blot, var(--color-lime)) 88%, transparent); opacity: 0; scale: 1.6; transition: top 90ms, width 160ms, height 160ms, opacity 90ms, scale 160ms cubic-bezier(0.2, 1.4, 0.4, 1); }
 .game-aim[data-on] i[data-dot='aim'] { opacity: 1; scale: 1; }
 .game-aim b { position: absolute; left: 0; bottom: calc(100% + 0.5rem); width: max-content; max-width: 11rem; border: 2px solid #17140f; border-radius: 12px; padding: 0.25rem 0.625rem; background: var(--color-lime); color: #17140f; font-size: 0.9375rem; line-height: 1.25; font-weight: 800; pointer-events: none; }
 /* 竖着拿：提示让到小球场上面 */

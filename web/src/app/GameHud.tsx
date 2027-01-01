@@ -173,7 +173,7 @@ export function Board({ rows }: { rows: { name: string; score: number; serving: 
             <span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-subhead font-bold">{r.name}</span>{r.bars !== undefined && <Bars n={r.bars} />}</span>
             <span className="flex items-center gap-1">
               <Icon name="bolt" className="size-3 shrink-0 opacity-80" />
-              <span ref={r.legs} role="meter" aria-label={t('Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="game-legs"><i /><i /></span>
+              <span ref={r.legs} role="meter" aria-label={t('Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100} className="game-legs"><i /><i /><i /></span>
             </span>
           </span>
           <b key={r.score} className="game-score"><i>{r.score}</i></b>

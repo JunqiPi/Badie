@@ -356,12 +356,12 @@ namespace Badie.Scene
         }
         public void Mark(Marker m, float dt) => m.Draw(this, dt);
 
-        // ———— 脚下的体力弧：朝镜头的大半圈，剩多少亮多少；刚花掉的那一截先变白，再慢慢缩回去
+        // ———— 脚下的体力弧：朝镜头的大半圈，剩多少亮多少；刚花掉的那一截先变白，再慢慢缩回去。灰底有多长，总体力就还有多少
 
         public sealed class Gauge
         {
             float late = 1, hold, now = 1, v = 1, seen;
-            internal void Draw(Fx fx, Vector3 at, float legs, Color tone, bool on, float dt, float clock)
+            internal void Draw(Fx fx, Vector3 at, float legs, float tank, Color tone, bool on, float dt, float clock)
             {
                 if (legs < now - 0.004f) hold = 0.35f;
                 now = legs;
@@ -372,10 +372,10 @@ namespace Badie.Scene
                 // 快没力的时候一闪一闪
                 var full = legs < 0.28f ? 0.72f + 0.28f * Mathf.Sin(clock * 9) : 1;
                 seen += ((on ? full : 0) - seen) * (1 - Mathf.Exp(-dt * 14));
-                if (seen > 0.02f) fx.Ground(fx.under, at.x, 0.008f, at.z, 1.34f, Tone(tone, seen), Bar, Mathf.Floor(Mathf.Clamp01(v) * 1000) + Mathf.Clamp(Mathf.Max(late, v), 0, 0.999f));
+                if (seen > 0.02f) fx.Ground(fx.under, at.x, 0.008f, at.z, 1.34f, Tone(tone, seen), Bar, Mathf.Round(Mathf.Clamp01(v) * 250) + 251 * Mathf.Round(Mathf.Clamp01(tank) * 50) + Mathf.Clamp(Mathf.Max(late, v), 0.004f, 0.996f));
             }
         }
-        public void Legs(Gauge g, Vector3 at, float legs, Color tone, bool on, float dt, float clock) => g.Draw(this, at, legs, tone, on, dt, clock);
+        public void Legs(Gauge g, Vector3 at, float legs, float tank, Color tone, bool on, float dt, float clock) => g.Draw(this, at, legs, tank, tone, on, dt, clock);
 
         // ———— 追光：从屋顶斜着打下来的一束，落在地上一圈亮
 

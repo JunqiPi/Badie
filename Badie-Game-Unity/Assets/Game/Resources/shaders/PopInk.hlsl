@@ -1,6 +1,6 @@
 // 潮玩人物的黑线：背面往外推几个像素，再沿着视线往后退 BACK 米。Pop.shader 里两层各用一次。
 // 粗细按屏幕算，近了略粗、远了略细；远了也不细下去，比赛里人只有一百多像素高，黑边要看得见
-struct Mid { float4 at : SV_POSITION; float z : TEXCOORD0; };
+struct Mid { float4 at : SV_POSITION; float z : TEXCOORD0; float deep : TEXCOORD1; };
 Mid vert(In i) {
     Mid o;
     float3 p = Outside(mul(unity_ObjectToWorld, float4(i.p, 1)).xyz, i.paint.x), n = normalize(mul((float3x3)unity_ObjectToWorld, i.n)), way = normalize(p - _WorldSpaceCameraPos);
@@ -22,6 +22,7 @@ Mid vert(In i) {
     if (way.y < -0.01) far = clamp((p.y - 0.012) / -way.y, 0, far);
     float4 back = mul(unity_MatrixVP, float4(p + way * far, 1));
     o.at.z = back.z / back.w * o.at.w;
+    o.deep = p.z;
     return o;
 }
-float4 frag(Mid i) : SV_Target { return float4(Fog(BLACK, i.z), 1); }
+float4 frag(Mid i) : SV_Target { Ghost(i.at.xy, i.deep); return float4(Fog(BLACK, i.z), 1); }

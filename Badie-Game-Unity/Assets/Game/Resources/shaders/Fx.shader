@@ -32,12 +32,12 @@ Shader "Badie/Fx" {
                 if (i.k.x < 17.5) { float a = smoothstep(0.86, 0.9, i.u.y) * 0.9 + i.u.y * i.u.y * 0.34; return float4(c.rgb, 1) * a * c.a; }
                 if (i.k.x < 18.5) {
                     const float H = 1.95;
-                    float full = floor(i.k.y) / 1000, ghost = frac(i.k.y);
+                    float whole = floor(i.k.y), tank = floor(whole / 251 + 0.001), full = (whole - tank * 251) / 250, ghost = frac(i.k.y);
                     float a = atan2(p.x, -p.y);
                     float ink = smoothstep(0.70 - e, 0.70 + e, r) * (1 - smoothstep(0.985 - e, 0.985 + e, r)) * (1 - smoothstep(H - 0.01, H + 0.02, abs(a)));
                     float bar = smoothstep(0.765 - e, 0.765 + e, r) * (1 - smoothstep(0.92 - e, 0.92 + e, r)) * (1 - smoothstep(H - 0.10, H - 0.07, abs(a)));
                     float at = (a + H - 0.08) / (2 * H - 0.16);
-                    float3 tone = at < full ? c.rgb : at < ghost ? 1 : float3(0.16, 0.14, 0.12);
+                    float3 tone = at < full ? c.rgb : at < ghost ? 1 : at < tank / 50 ? float3(0.2, 0.18, 0.155) : float3(0.009, 0.007, 0.005);
                     return float4(lerp(float3(0.009, 0.007, 0.005), tone, bar), 1) * ink * c.a;
                 }
                 return float4(Neutral(c.rgb), 1) * smoothstep(0.8 - e, 0.8 + e, r) * (1 - smoothstep(1 - 2 * e, 1, r)) * c.a;

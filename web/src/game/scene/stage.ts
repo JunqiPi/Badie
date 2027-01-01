@@ -824,7 +824,7 @@ export class Stage {
     this.target.update(real);
     this.stand.update(real);
     const bars = !match.demo && this.view === 'behind' && match.phase !== 'over';
-    [this.me, this.foe].forEach((a, i) => this.gauge[i].update(a.at, (i ? match.foe : match.me).body.legs, bars, real, this.clock));
+    [this.me, this.foe].forEach((a, i) => this.gauge[i].update(a.at, (i ? match.foe : match.me).body.legs, (i ? match.foe : match.me).body.tank, bars, real, this.clock));
     this.follow(real);
     if (this.smash) this.flare(this.smash, real, dt);
     const own = this.view !== 'watch' && this.view !== 'locker' && !match.me.swing;

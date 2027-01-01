@@ -32,8 +32,10 @@ export interface Body {
   turned: number;
   /** 短时间来回转髋攒下的迟滞，0–1 */
   hips: number;
-  /** 体力还剩多少，0–1。打一拍掉一点，一分结束回一点 */
+  /** 回合体力，0–1：跑动、挥拍当场就掉，两分之间回一部分，最多回到总体力那么高。速度、力气、准头都看它 */
   legs: number;
+  /** 总体力，0–1：整场慢慢往下走，不会自己涨回来（中场歇一分钟能缓一点） */
+  tank: number;
   /** 脚下能力：加速度和最高速度的倍数（按等级） */
   agility: number;
   /** 耐力：消耗除以它 */
@@ -43,7 +45,7 @@ export interface Body {
 }
 
 export const newBody = (side: Side, hand: 1 | -1 = 1, agility = 1, stamina = 1): Body => ({
-  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, agility, stamina, run: 0,
+  side, hand, r: 0, d: 3.4, vr: 0, vd: 0, yaw: 0, turned: 0, hips: 0, legs: 1, tank: 1, agility, stamina, run: 0,
 });
 
 export const toWorld = (side: Side, s: Spot, y = 0): Vec => vec(s.r * side, y, s.d * side);
@@ -53,8 +55,8 @@ export const toLocal = (side: Side, p: Vec): Spot => ({ r: p.x * side, d: p.z * 
 export const pace = (b: Body) => b.agility * (0.74 + 0.26 * b.legs);
 export const power = (b: Body) => 0.88 + 0.12 * b.legs;
 export const wobble = (b: Body) => 1 + 0.6 * (1 - b.legs);
-/** 累到什么程度，0–1：前面一小半几乎不影响手，见底的时候才明显 */
-export const weary = (b: Body) => (1 - b.legs) ** 1.8;
+/** 累到什么程度，0–1：刚开始掉的时候不太影响手，过了一半就明显 */
+export const weary = (b: Body) => (1 - b.legs) ** 1.5;
 
 /** 体力剩多少是什么颜色：够用、该省着点了、快没了 */
 export const vigour = (legs: number) => (legs > 0.55 ? '#d4f33f' : legs > 0.28 ? '#ffd34d' : '#ff5a4a');
@@ -64,8 +66,10 @@ export const vigour = (legs: number) => (legs > 0.55 ? '#d4f33f' : legs > 0.28 ?
  * 防守的人累，是跑出来的
  */
 export const COST = { 'jump-smash': 0.115, smash: 0.078, clear: 0.024, kill: 0.014, drive: 0.012, drop: 0.007, push: 0.007, lift: 0.006, net: 0.003, block: 0.003, dive: 0.034, lunge: 0.005 } as const;
-/** 跑一米费多少：照场上真跑的米数算，跑得越快一米越费 */
-export const METRE = 0.0055;
+/** 跑一米费多少：照场上真跑的米数算，跑得越快一米越费。一条大对角来回，跟杀一拍差不多 */
+export const METRE = 0.016;
+/** 回合里掉的体力，有这么多是从总体力里扣掉的 */
+const SHARE = 0.08;
 
 const MAX_V = 4.5;
 const MAX_A = 10;
@@ -129,14 +133,17 @@ export function move(b: Body, to: Spot, yaw: number, dt: number, drain = true) {
   }
 }
 
-/** 掉体力 */
+/** 掉体力：回合体力掉得快，总体力跟着少一点 */
 export function tire(b: Body, amount: number) {
-  b.legs = Math.max(0, b.legs - amount / b.stamina);
+  const n = amount / b.stamina;
+  b.legs = Math.max(0, b.legs - n);
+  b.tank -= b.tank * Math.min(1, n * SHARE);
 }
 
-/** 两分之间喘口气：回一点。耐力好的回得多，越累也回得越快，不会一路趴到底 */
+/** 两分之间喘口气：刚才掉的回一半多，耐力好的回得多，但回不过总体力。part 大于 1 是歇得久，总体力也缓上来一点 */
 export function rest(b: Body, part = 1) {
-  b.legs = Math.min(1, b.legs + part * (0.03 + 0.065 * b.stamina + 0.22 * (1 - b.legs)));
+  if (part > 1) b.tank += (1 - b.tank) * Math.min(1, (part - 1) * 0.125);
+  b.legs += Math.max(0, b.tank - b.legs) * (1 - (1 - Math.min(0.8, 0.5 + 0.1 * b.stamina)) ** part);
   b.hips = 0;
   b.turned = 0;
 }

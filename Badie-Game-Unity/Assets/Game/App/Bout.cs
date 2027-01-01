@@ -559,17 +559,19 @@ namespace Badie.App
         public void Guide(float real, bool entering, Func<Vector3, Vector2> toPanel)
         {
             var m = Match;
-            hud.Legs(m.Me.Body.Legs, m.Foe.Body.Legs, real);
+            hud.Legs(m.Me.Body, m.Foe.Body, real);
             var live = !Paused && !stage.Replaying && !entering && Practice is not { Done: true };
             var serve = m.Phase == Phase.Ready && m.Server == 1;
             var chosen = dir.X != 0 || dir.Y != 0;
             var aiming = live && chosen && (serve || m.Phase == Phase.Rally);
-            // 圈有多大，球就可能散到多远：控球好、有力气的时候很小，累了就大到线外面去
-            var loose = StrokesRules.Scatter(m.Me.Body, m.Me.Skill.Spread, dir.Y < 0);
+            // 圈有多大，球就真的会散多大：控球好、有力气的时候很小，累了就大到线外面去
+            var loose = StrokesRules.Circle(m.Me.Body, m.Me.Skill.Spread, dir.Y < 0);
+            // 颜色和体力条一样：条黄了圈也黄，条红了圈也红
+            var tint = Tone.Of(BodyRules.Vigour(m.Me.Body.Legs));
             if (aiming)
             {
                 var spot = serve ? StrokesRules.ServeSpot(m.Me.Home.R < 0 ? -1 : 1, dir.Y >= 0, dir.X, dir.Y) : new Spot(-dir.X * (Badie.Rules.Court.HalfSingles - StrokesRules.Edge), dir.Y > 0 ? 6 : dir.Y < 0 ? 1.5 : 4);
-                stage.Target.Set(World.Of(BodyRules.ToWorld(-1, spot)), loose < 0.24 ? Tone.Lime : loose < 0.4 ? Tone.Of("#ffd34d") : Tone.Of("#ff5a4a"), Mathf.Min(1.9f, 0.26f + 2.3f * (float)loose));
+                stage.Target.Set(World.Of(BodyRules.ToWorld(-1, spot)), tint, Mathf.Max(0.26f, (float)loose + 0.03f) / 0.633f);
                 if (m.Choices != null && m.Phase == Phase.Rally) m.Show(Intent.Attack, dir.X);
             }
             else stage.Target.Set(null);
@@ -584,7 +586,7 @@ namespace Badie.App
             var lane = Practice?.Lit();
             if (Practice != null) stage.Lane = lane;
             hud.CanLeap(live && skilled && (Course == null || Course.Step == Step.Jump) && m.CanJump);
-            hud.Court(live && skilled && m.Phase != Phase.Over && Steering != Rules.Steer.Slide && (Course == null || Course.Step == Step.Spot), save.Aimed < 3 && Course == null, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)), lane);
+            hud.Court(live && skilled && m.Phase != Phase.Over && Steering != Rules.Steer.Slide && (Course == null || Course.Step == Step.Spot), save.Aimed < 3 && Course == null, dir, new Vector2((float)(0.5 - m.Foe.Body.R / Badie.Rules.Court.HalfSingles * 0.42), (float)(0.94 - m.Foe.Body.D / Badie.Rules.Court.HalfLength * 0.87)), lane, (float)loose, tint);
 
             if (stage.Replaying != rerun)
             {

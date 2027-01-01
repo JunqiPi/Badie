@@ -27,6 +27,12 @@ Shader "Badie/Pop" {
     float4 _LegAt[12];  // 裙子里的两条大腿、两条小腿、两道横着的胯：上头、下头各在哪、多粗
     CBUFFER_END
     struct In { float3 p : POSITION; float3 n : NORMAL; float4 paint : COLOR; float4 r : TEXCOORD0; float2 more : TEXCOORD1; };
+    // 球在自己身后的时候，近处那个人淡掉多少。隔几个像素挖掉一个，不用排前后
+    float _Ghost;
+    void Ghost(float2 px, float z) {
+        static const float4x4 B = float4x4(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5) / 16;
+        if (_Ghost > 0 && z < 0) clip(B[(uint)px.x % 4][(uint)px.y % 4] - _Ghost + 0.01);
+    }
     // 裙子上的每个点最后都查一次：在腿里就推到腿外面。骨头带着走的布，褶子凹进去的地方免不了插进腿里
     float3 Outside(float3 p, float cloth) {
     #if defined(_WEAR)
@@ -101,6 +107,7 @@ Shader "Badie/Pop" {
             float Edge(float x, float soft) { return smoothstep(-0.5, 0.5, x / max(fwidth(x) * 1.4, soft)); }
 
             float4 frag(Mid i) : SV_Target {
+                Ghost(i.at.xy, i.p.z);
                 float3 n = normalize(i.n), v = normalize(_WorldSpaceCameraPos - i.p);
             #if defined(_WEAR)
                 float3 base = i.base;

@@ -13,10 +13,10 @@ namespace Badie.App
         sealed class Line
         {
             public Slab Row, Plate;
-            public VisualElement Dot, Slow, Quick;
+            public VisualElement Dot, Tank, Slow, Quick;
             public Label Name, Score;
             public int Shown = -1;
-            public float Legs = 1, Late = 1;
+            public float Legs = 1, Late = 1, Full = 1;
         }
         readonly Line mine, theirs;
         readonly VisualElement board = Ui.Column(), calls = new(), note = new(), cutText = new(), plate = new(), wipe = new();
@@ -34,6 +34,9 @@ namespace Badie.App
         public readonly VisualElement Leap = new();
         public readonly Slab Menu;
         readonly VisualElement aim = new(), foe = new();
+        /// <summary>小球场上的落点圈：半径多少、什么颜色</summary>
+        float wide = 7;
+        Color blot;
         readonly Slab teachPad;
         /// <summary>除了大字，别的都在安全区里面</summary>
         readonly VisualElement inside = new();
@@ -81,9 +84,9 @@ namespace Badie.App
             Pad.pickingMode = Leap.pickingMode = PickingMode.Ignore;
             Pad.generateVisualContent += PaintPad;
             foe.Size(15, 15);
-            aim.Size(32, 32);
+            aim.Size(100, 100);
             foe.generateVisualContent += c => Dot(c.painter2D, 7.5f, Tone.White);
-            aim.generateVisualContent += c => Dot(c.painter2D, 16, Tone.Lime);
+            aim.generateVisualContent += c => Blot(c.painter2D);
             lane.style.backgroundColor = Tone.Lime;
             lane.style.borderTopWidth = lane.style.borderBottomWidth = lane.style.borderLeftWidth = lane.style.borderRightWidth = 2;
             lane.style.borderTopColor = lane.style.borderBottomColor = lane.style.borderLeftColor = lane.style.borderRightColor = Tone.Ink;
@@ -235,10 +238,11 @@ namespace Badie.App
             var bar = new VisualElement().Size(null, 8).Gap(top: 4);
             Round(bar, 4);
             bar.style.overflow = Overflow.Hidden;
-            bar.style.backgroundColor = new Color(1, 1, 1, 0.18f);
+            bar.style.backgroundColor = new Color(1, 1, 1, 0.07f);
+            l.Tank = Fill(new Color(1, 1, 1, 0.3f));
             l.Slow = Fill(Color.white);
-            l.Quick = Fill(Tone.Lime);
-            bar.With(l.Slow, l.Quick);
+            l.Quick = Fill(Tone.Of(BodyRules.Vigour(1)));
+            bar.With(l.Tank, l.Slow, l.Quick);
             var legs = Ui.Row(new Icon("bolt", 12, new Color(1, 1, 1, 0.8f)).Gap(right: 4), bar.Grow());
             l.Row.With(l.Dot, Ui.Column(l.Name, legs).Grow(), l.Plate);
             l.Name.style.overflow = Overflow.Hidden;
@@ -274,11 +278,16 @@ namespace Badie.App
             }
         }
 
-        /// <summary>体力：白的那层慢半拍，看得出刚才那一下花了多少</summary>
-        public void Legs(double me, double foe, float real)
+        /// <summary>体力：亮的是回合体力，灰底有多长就还有多少总体力。白的那层慢半拍，看得出刚才那一下花了多少</summary>
+        public void Legs(in Body me, in Body foe, float real)
         {
-            foreach (var (l, n) in new[] { (mine, (float)me), (theirs, (float)foe) })
+            foreach (var (l, n, tank) in new[] { (mine, (float)me.Legs, (float)me.Tank), (theirs, (float)foe.Legs, (float)foe.Tank) })
             {
+                if (Mathf.Abs(l.Full - tank) > 0.002f || tank == 1)
+                {
+                    l.Full = tank;
+                    l.Tank.style.width = Length.Percent(tank * 100);
+                }
                 if (Mathf.Abs(l.Legs - n) > 0.002f)
                 {
                     l.Legs = n;
@@ -463,7 +472,7 @@ namespace Badie.App
         bool chosen;
         /// <summary>小球场现在画的是什么底色</summary>
         Color painted;
-        public void Court(bool shown, bool teach, Dir dir, Vector2 foe, Zone? zone = null)
+        public void Court(bool shown, bool teach, Dir dir, Vector2 foe, Zone? zone = null, float loose = 0, Color tint = default)
         {
             Pad.Show(shown);
             if (!shown) return;
@@ -502,7 +511,13 @@ namespace Badie.App
             if (!on && !aim.Shown()) return;
             aim.Show(on);
             // 点画在线里面，和场上亮的那个圈是同一个地方
-            aim.style.translate = new Translate((0.5f + (float)dir.X * 0.35f) * w - 16, (dir.Y > 0 ? 0.2f : dir.Y < 0 ? 0.77f : 0.46f) * h - 16);
+            aim.style.translate = new Translate((0.5f + (float)dir.X * 0.35f) * w - 50, (dir.Y > 0 ? 0.2f : dir.Y < 0 ? 0.77f : 0.46f) * h - 50);
+            // 圈和场上那个一个比例：球会落在圈里随便哪一处
+            var size = Mathf.Clamp(1 + loose * 0.42f * w / (float)Badie.Rules.Court.HalfSingles, 7, 48);
+            var next = Mathf.Lerp(wide, size, 0.25f);
+            if (Mathf.Abs(next - wide) < 0.05f && blot == tint) return;
+            (wide, blot) = (next, tint);
+            aim.MarkDirtyRepaint();
         }
         public void CanLeap(bool on)
         {
@@ -521,6 +536,22 @@ namespace Badie.App
             p.strokeColor = Tone.Ink;
             p.lineWidth = line;
             p.Stroke();
+        }
+        void Blot(Painter2D p)
+        {
+            var at = new Vector2(50, 50);
+            void Ring(float r, Color fill, float line)
+            {
+                p.BeginPath();
+                p.Arc(at, r, 0, 360);
+                p.fillColor = fill;
+                p.Fill();
+                p.strokeColor = Tone.Ink;
+                p.lineWidth = line;
+                p.Stroke();
+            }
+            Ring(wide, new Color(blot.r, blot.g, blot.b, 0.88f), 2.5f);
+            Ring(3, Tone.Ink, 0);
         }
         static void Box(Painter2D p, Rect r, float round)
         {
@@ -659,7 +690,7 @@ namespace Badie.App
         {
             mine.Shown = theirs.Shown = -1;
             Seat();
-            mine.Legs = theirs.Legs = mine.Late = theirs.Late = 1;
+            mine.Legs = theirs.Legs = mine.Late = theirs.Late = mine.Full = theirs.Full = 1;
             Nothing();
             Quiet();
             cutText.Still();

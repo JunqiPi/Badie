@@ -309,6 +309,9 @@ namespace Badie.Rules
         public static double Scatter(in Body b, double spread, bool small = false) =>
             (small ? 0.04 + 0.06 * spread : 0.045 + 0.1 * spread) + Weary(b) * (small ? 0.3 : 0.62) * (0.4 + 0.6 * spread);
 
+        /// <summary>落点圈的半径（米）：球就落在这个圈里的某一处。场上和小球场画的都是它，画多大就真的会散多大</summary>
+        public static double Circle(in Body b, double spread, bool small = false) => 2 * Scatter(b, spread, small);
+
         /// <summary>杀球能使上几成：人到没到球后面、球是不是已经掉低了。1 = 站好了在最高点打，0 = 完全没到位，杀不下去</summary>
         public static double Ready(in Contact c) => (1 - Min(1, Max(0, c.Stretch - 0.08) / 0.45)) * (0.35 + 0.65 * Min(1, Max(0, c.P.Y - 2.05) / 0.35));
 
@@ -493,9 +496,11 @@ namespace Badie.Rules
             // 误差：落点左右、深浅、过网高度
             var s = bad * spread;
             var small = stroke == Stroke.Net || stroke == Stroke.Drop || stroke == Stroke.Block;
-            var loose = Scatter(b, spread, small);
-            r += Gauss(q.Random) * (loose + (small ? 0.28 : 0.42) * s);
-            d += Gauss(q.Random) * (loose + (small ? 0.32 : 0.44) * s);
+            // 点得准、站得好，球落在圈里随便哪一处；点早点晚、伸着够的，还会再偏出去
+            var round = 2 * Math.PI * q.Random();
+            var astray = Circle(b, spread, small) * Sqrt(q.Random());
+            r += astray * Cos(round) + Gauss(q.Random) * (small ? 0.28 : 0.42) * s;
+            d += astray * Sin(round) + Gauss(q.Random) * (small ? 0.32 : 0.44) * s;
             // 过网高度：勉强的时候本能地打高一点，但也更飘。低了下网，高了给对方机会
             net += Min(0.34, bad * (small ? 0.26 : smash ? 0.05 : 0.14));
             var over = Gauss(q.Random) * (0.012 + 0.014 * spread + (stroke == Stroke.Net ? 0.09 : 0.13) * s + 0.07 * Weary(b));

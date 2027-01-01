@@ -18,7 +18,7 @@ import { won } from '../src/game/progress.ts';
 import { canLeap, JUMP_FROM, level, overall, RATINGS, skillOf, TRAIN_MAX, trainCost } from '../src/game/ratings.ts';
 import { type Rival, RIVALS, type Skill } from '../src/game/rivals.ts';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, ROSTER, skillFor, trainedRatings } from '../src/game/roster.ts';
-import { type Contact, DEPTH, hit, type Intent, plan, ready, serveSpot, spotOf, springOf } from '../src/game/strokes.ts';
+import { circle, type Contact, DEPTH, hit, type Intent, plan, ready, serveSpot, spotOf, springOf } from '../src/game/strokes.ts';
 import { CURRENCY, MAX, MIN, PACKS, priceOf as serverPrice } from '../../supabase/functions/game-points/prices.ts';
 
 learn(OPPONENTS);
@@ -395,7 +395,7 @@ test('停顿：球晚一点才碰，一拍只能停一次；停的时候换方�
       m.step(1 / 120);
       m.take();
       if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 0);
-      if (!m.canPause || m.me.contact!.t - m.since > 0.15) continue;
+      if (!m.lingers || m.me.contact!.t - m.since > 0.15) continue;
       const t = m.me.contact!.t;
       assert.ok(m.pause(-0.9));
       assert.ok(m.me.contact!.t > t + 0.03 && !m.canPause && !m.pause());
@@ -450,10 +450,10 @@ test('体力和控球：有劲时控球好的人指哪打哪；越累越散、�
   }
 });
 
-test('体力：进攻最费，跳杀第一、杀球第二；防守挑球、放网几乎不费，累是跑出来的；一分结束回一点，耐力好的回得多、掉得少', () => {
+test('体力：杀球最费，挑球、放网几乎不费；跑多远掉多少，对角跑一趟看得见；两分之间只回一部分，总体力一路往下走', () => {
   assert.ok(COST['jump-smash'] > COST.smash * 1.4 && COST.smash > COST.dive && COST.dive > COST.clear && COST.clear > COST.drop && COST.drop > COST.net);
-  // 挑一拍再跑三米，也比杀一拍省
-  assert.ok(COST.lift + METRE * 3 * 1.5 < COST.smash * 0.5);
+  // 一趟大对角（5.5 米）比杀一拍费，比跳杀省
+  assert.ok(METRE * 5.5 > COST.smash && METRE * 5.5 < COST['jump-smash']);
   // 按场地上真跑的米数扣：跑得远的多扣，跑同样远、跑得快的多扣
   const run = (to: number, agility: number) => {
     const b = newBody(1, 1, agility, 1.3);
@@ -463,15 +463,55 @@ test('体力：进攻最费，跳杀第一、杀球第二；防守挑球、放�
   };
   const [near, far, fast] = [run(0.8, 0.8), run(2.4, 0.8), run(2.4, 1.1)];
   assert.ok(Math.abs(far.run - 2.4) < 0.25 && far.spent > near.spent * 2.2 && fast.spent > far.spent, JSON.stringify([near, far, fast]));
+  // 右后场拉到左前场：一般人一趟掉一成上下
+  const b = newBody(1, 1, 1, 1.1);
+  Object.assign(b, { r: 2, d: 5.9 });
+  for (let i = 0; i < 360; i++) move(b, { r: -2, d: 1.3 }, 0, 1 / 120);
+  assert.ok(1 - b.legs > 0.08 && 1 - b.legs < 0.18, `一趟对角掉 ${1 - b.legs}`);
   const [star, plain] = ['kirito', 'you'].map((id) => {
     const s = humanSkill(playerOf(id).ratings, { player: id });
     const b = newBody(1, 1, s.agility, s.stamina);
     for (let i = 0; i < 8; i++) tire(b, COST['jump-smash']);
     const spent = 1 - b.legs;
     rest(b);
-    return { spent, back: b.legs - (1 - spent) };
+    return { spent, back: b.legs - (1 - spent), tank: b.tank, legs: b.legs };
   });
-  assert.ok(star.spent < plain.spent * 0.75 && plain.back > 0.08 && plain.back < 0.35, JSON.stringify([star, plain]));
+  assert.ok(star.spent < plain.spent * 0.75 && star.tank > plain.tank, JSON.stringify([star, plain]));
+  for (const x of [star, plain]) assert.ok(x.back > x.spent * 0.4 && x.back < x.spent * 0.75 && x.legs < x.tank && x.tank < 1, JSON.stringify(x));
+  // 中场歇一分钟，总体力才缓上来一点；教练喂球前歇够了，差不多是满的
+  const half = { ...newBody(1), legs: 0.2, tank: 0.6 };
+  rest(half, 2.5);
+  assert.ok(half.tank > 0.63 && half.tank < 0.75 && half.legs > 0.5 && half.legs <= half.tank);
+  rest(half, 9);
+  assert.ok(half.legs > 0.95);
+});
+
+test('体力：打满一局 11 分，每分开始时的体力越来越低，累了落点圈至少大一倍，而且球真的落在圈里', () => {
+  const [first, late]: number[][] = [[], []];
+  for (let g = 1; g < 5; g++) {
+    const m = new Match(OPPONENTS[6], { random: seeded(g * 131), target: 11, human: humanSkill(playerOf('min-jun').ratings) });
+    const random = seeded(g);
+    let [n, on, seen, off] = [0, false, -1, 0];
+    for (let i = 0; i < 60 * 900 && m.phase !== 'over'; i++) {
+      m.step(1 / 60);
+      const c = m.me.contact;
+      if (m.phase === 'ready' && m.server === 1 && !m.serving && m.wait <= 0) m.press('deep', 1);
+      if (on !== (m.phase === 'rally') && (on = !on) && ++n) (n < 4 ? first : n > 12 ? late : []).push(m.me.body.legs, m.foe.body.legs);
+      if (m.phase === 'rally' && m.hitter === -1 && seen !== m.hitAt) [seen, off] = [m.hitAt, (random() - 0.5) * 0.1];
+      if (c && !m.me.swing && m.phase === 'rally' && m.hitter === -1 && m.since >= c.t - 0.02 + off) m.press(random() < 0.5 ? 'deep' : 'soft', random() < 0.5 ? -1 : 1);
+      m.take();
+    }
+  }
+  const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  assert.ok(mean(first) > 0.75 && mean(late) < mean(first) - 0.15, `${mean(first)} ${mean(late)}`);
+  const s = humanSkill(playerOf('min-jun').ratings);
+  const [fresh, tired] = [1, 0.25].map((legs) => ({ ...newBody(1, 1, s.agility, s.stamina), legs, d: 5.2 }));
+  assert.ok(circle(tired, s.spread) > circle(fresh, s.spread) * 2.5);
+  const random = seeded(3);
+  const want = { r: 0, d: 5 };
+  const c: Contact = { t: 0, p: vec(0, 2.6, 5.2), grip: 'over', spot: { r: 0, d: 5.2 }, incoming: 6, stretch: 0, spare: 0.3 };
+  const miss = Array.from({ length: 200 }, () => hit({ ...tired }, c, { intent: 'deep', aim: 0, quality: 1, smash: s.smash, spread: s.spread, strength: 1, defence: 1, random, target: want, flat: 0.3 }).flight.land).map((p) => Math.hypot(p.x, Math.abs(p.z) - 5.2));
+  assert.ok(Math.max(...miss) < circle(tired, s.spread) + 0.3 && mean(miss) > circle(tired, s.spread) * 0.5, `${Math.max(...miss)} ${mean(miss)} ${circle(tired, s.spread)}`);
 });
 
 test('反应：反应快的人接同一记杀球，时机宽得多；对手强，圈就窄', () => {
@@ -727,7 +767,7 @@ test('克隆体照主人的打法打：爱杀的多杀，爱挑的多挑；分�
   const learned = (high: number[], low: number[]) => {
     for (let s = 1; s < 6; s++) {
       const { habit } = habitGame(OPPONENTS[4], s, high, low, 0.5);
-      if (habit) return habit;
+      if (habit?.lift !== undefined && habit.clear !== undefined) return habit;
     }
     throw new Error('没记下打法');
   };

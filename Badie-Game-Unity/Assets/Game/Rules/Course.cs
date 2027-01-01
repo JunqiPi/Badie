@@ -267,11 +267,12 @@ namespace Badie.Rules
             return r;
         }
 
-        /// <summary>学的人：打自己的球，手稳一点；跳杀先借给他试一次</summary>
+        /// <summary>学的人：打自己的球，手稳一点，不容易累；跳杀先借给他试一次</summary>
         public static Skill Pupil(Skill skill)
         {
             var s = skill.Copy();
             (s.Spread, s.Agility, s.Strength) = (Math.Min(s.Spread, 0.7), Math.Max(s.Agility, 0.9), Math.Max(s.Strength, 0.95));
+            s.Stamina = Math.Max(s.Stamina, 4);
             s.Jump = Math.Max(s.Jump, (RatingsRules.JumpFrom - 45) / 54 * 0.55 + 0.05);
             return s;
         }

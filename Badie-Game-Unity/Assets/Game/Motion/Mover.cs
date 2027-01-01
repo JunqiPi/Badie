@@ -663,6 +663,7 @@ namespace Badie.Motion
             // 够不着的杀球也会扑一下
             var left = goal.X > here.X;
             var lunge = able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
+            // 发球和接发不鱼跃
             if (match.Shots.Count <= 2) lunge = false;
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大

@@ -55,6 +55,9 @@ namespace Badie.Scene
         readonly bool pop;
         readonly Vector4[] colours;
 
+        /// <summary>这根骨头现在在场上哪里</summary>
+        public Vector3 BoneAt(int bone) => bones[bone].position;
+
         public Person(Skin skin, Look look, Gear gear, ITextPainter text)
         {
             this.skin = skin;

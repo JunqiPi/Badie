@@ -115,7 +115,9 @@ namespace Badie.App
             switch (what)
             {
                 case "wait": (left, auto) = (Seconds(), false); break;
-                case "auto": (left, auto) = (Seconds(), true); break;
+                case "auto": (left, auto, robot.Corners) = (Seconds(), true, false); break;
+                // 一直调动对面：右后场、左前场来回
+                case "corners": (left, auto, robot.Corners) = (Seconds(), true, true); break;
                 case "watch":
                     (left, auto, watching) = (Seconds(), false, true);
                     until = () => Done("watch");

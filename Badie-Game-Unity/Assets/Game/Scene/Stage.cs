@@ -829,7 +829,7 @@ namespace Badie.Scene
             var place = match.Me.Wish;
             stand.Set(place != null && match.Demo == null && match.Phase == Phase.Rally && match.Hitter == 1 ? World.Of(BodyRules.ToWorld(1, place.Value)) : null);
             var bars = match.Demo == null && View == View.Behind && match.Phase != Phase.Over;
-            foreach (var (s, f) in new[] { (me, match.Me), (foe, match.Foe) }) fx.Legs(s.Gauge, s.At, (float)f.Body.Legs, Paint.Of(BodyRules.Vigour(f.Body.Legs)), bars, real, clock);
+            foreach (var (s, f) in new[] { (me, match.Me), (foe, match.Foe) }) fx.Legs(s.Gauge, s.At, (float)f.Body.Legs, (float)f.Body.Tank, Paint.Of(BodyRules.Vigour(f.Body.Legs)), bars, real, clock);
             fx.Mark(stand, real);
             fx.Mark(Target, real);
             fx.Shocks(real);
@@ -1284,10 +1284,46 @@ namespace Badie.Scene
             if (holder?.Held != null) at += dir * (0.064f * size * (float)holder.Pinch);
             shuttle.transform.SetPositionAndRotation(at, way * Quaternion.AngleAxis(-spin * Mathf.Rad2Deg, Vector3.up));
             shuttle.transform.localScale = Vector3.one * size;
+            Peek(at, dt);
             if (!shuttle.activeSelf) return;
             fx.Shadow(p);
             var flying = match.Phase == Phase.Rally && dt > 0;
             fx.Tail(trail, at, clock, flying, (slim ? 0.028f : blast ? 0.11f : 0.035f) * Mathf.Clamp(Vector3.Distance(Camera.transform.position, at) / 3.4f, 0.3f, 1));
+        }
+
+        // ———— 球飞到自己身后：人淡掉，看得见球
+
+        static readonly int GhostId = Shader.PropertyToID("_Ghost");
+        static readonly (int a, int b, float r)[] Limbs =
+        {
+            (Bone.Hips, Bone.Neck1, 0.17f), (Bone.Neck2, Bone.Head, 0.27f), (Bone.RightArm, Bone.RightHand, 0.06f), (Bone.LeftArm, Bone.LeftHand, 0.06f),
+            (Bone.RightLeg, Bone.RightShin, 0.1f), (Bone.LeftLeg, Bone.LeftShin, 0.1f), (Bone.RightShin, Bone.RightFoot, 0.08f), (Bone.LeftShin, Bone.LeftFoot, 0.08f),
+        };
+        float ghost, veil;
+        int faded;
+        /// <summary>画面上球被自己的身体盖住了没有</summary>
+        public bool Covered(Vector3 ball)
+        {
+            var cam = Camera;
+            var q = cam.WorldToViewportPoint(ball);
+            float aspect = cam.aspect, tall = 2 * Mathf.Tan(cam.fieldOfView * Mathf.Deg2Rad / 2);
+            foreach (var (a, b, r) in Limbs)
+            {
+                Vector3 u = cam.WorldToViewportPoint(me.Person.BoneAt(a)), v = cam.WorldToViewportPoint(me.Person.BoneAt(b) + (b == Bone.Head ? Vector3.up * 0.12f : Vector3.zero));
+                if (q.z < Mathf.Min(u.z, v.z)) continue;
+                Vector2 p = new(q.x * aspect, q.y), s = new(u.x * aspect, u.y), e = new(v.x * aspect, v.y), l = e - s;
+                var k = Mathf.Clamp01(Vector2.Dot(p - s, l) / Mathf.Max(1e-6f, l.sqrMagnitude));
+                if ((p - s - l * k).magnitude < r / (tall * u.z)) return true;
+            }
+            return false;
+        }
+        void Peek(Vector3 ball, float dt)
+        {
+            var on = (View is View.Behind or View.Watch) && shuttle.activeSelf && Match.Phase == Phase.Rally && !(Match.Hitter == 1 && Match.Shots.Count <= 1);
+            // 自己发球那一下不淡。往前多看一点点：球快钻到身后了就开始淡，不会先丢一下。淡了就留一会儿，不一闪一闪
+            veil = on && (Covered(ball) || Covered(ball + World.Of(Match.ShuttleV) * 0.1f)) ? 0.3f : veil - dt;
+            ghost = Mathf.MoveTowards(ghost, veil > 0 ? 0.6f : 0, dt * (veil > 0 ? 8 : 4));
+            faded = Time.frameCount;
         }
 
         // ———— 相机
@@ -1507,6 +1543,9 @@ namespace Badie.Scene
                 p.m12 -= 2 * Shift.y;
                 Camera.projectionMatrix = p;
             }
+            // 回放、大厅里没有球在打，人都是实的
+            if (faded != Time.frameCount) ghost = veil = 0;
+            Shader.SetGlobalFloat(GhostId, ghost);
             fx.Send();
             cut.Draw(Camera);
             Hall.Draw();

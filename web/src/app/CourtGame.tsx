@@ -19,7 +19,7 @@ import { canLeap, level, overall } from '../game/ratings';
 import { type Look, RIVALS, type Rival } from '../game/rivals';
 import { apart, humanSkill, lookOf, OPPONENTS, playerOf, ratingsOf, skillFor, type Trained, trainedRatings } from '../game/roster';
 import type { Stage, StageOptions, View } from '../game/scene/stage';
-import { EDGE, type Intent, scatter, serveSpot, spotOf, type Stroke } from '../game/strokes';
+import { circle, EDGE, type Intent, serveSpot, spotOf, type Stroke } from '../game/strokes';
 import { because, cupName, faultLine, jumpTips, roundName, slideTip, strokeName, tips } from '../game/words';
 import { CourseBar, CourseCard, EndCard, PickCard, type Drill } from './Course';
 import { AimPad, Board, type Call, Callout, CutLine, type CutText, HudButton, Keys, levelText, PauseMenu, personName, Serve, Shirt, Teach } from './GameHud';
@@ -1066,10 +1066,12 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     // 按着 W A S D：对面场上亮出要打的那一块
     const serve = m.phase === 'ready' && m.server === 1;
     const aiming = live && (d.x || d.y) && (serve || m.phase === 'rally');
-    // 圈有多大，球就可能散到多远：控球好、有力气的时候很小，累了就大到线外面去
-    const loose = scatter(m.me.body, m.me.skill.spread, d.y < 0);
+    // 圈有多大，球就真的会散多大：控球好、有力气的时候很小，累了就大到线外面去
+    const loose = circle(m.me.body, m.me.skill.spread, d.y < 0);
+    // 颜色和体力条一样：条黄了圈也黄，条红了圈也红
+    const tint = vigour(m.me.body.legs);
     const spot = serve ? serveSpot(Math.sign(m.me.home.r) || 1, d.y >= 0, d.x, d.y) : { r: -d.x * (COURT.halfSingles - EDGE), d: d.y > 0 ? 6 : d.y < 0 ? 1.5 : 4 };
-    s.target.set(aiming ? toWorld(-1, spot, 0) : null, loose < 0.24 ? '#d4f33f' : loose < 0.4 ? '#ffd34d' : '#ff5a4a', Math.min(1.9, 0.26 + 2.3 * loose));
+    s.target.set(aiming ? toWorld(-1, spot, 0) : null, tint, Math.max(0.26, loose + 0.03) / 0.633);
     if (aiming && strokes && m.phase === 'rally') m.show('attack', d.x);
     // 时机圈旁边：这一拍难在哪
     const c = m.me.contact;
@@ -1117,6 +1119,9 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
       const chosen = d.x !== 0 || d.y !== 0;
       board.toggleAttribute('data-on', chosen);
       // 点画在线里面，和场上亮的那个圈是同一个地方
+      // 圈跟场上那个一个比例，占小球场宽度的几成
+      board.style.setProperty('--loose', ((loose * 0.84) / COURT.halfSingles).toFixed(2));
+      board.style.setProperty('--blot', tint);
       board.style.setProperty('--x', (0.5 + d.x * 0.35).toFixed(3));
       board.style.setProperty('--y', d.y > 0 ? '0.2' : d.y < 0 ? '0.77' : '0.46');
       const z = workout.current?.zone;
@@ -1134,8 +1139,10 @@ export function CourtGame({ children, open = false }: { children: ReactNode; ope
     if (stand && remind && stand.textContent !== t('Right button: jump')) stand.textContent = t('Right button: jump');
     const foot = waiting ? s.project(toWorld(1, wish, 0)) : remind ? s.project(toWorld(1, m.me.body, 0)) : null;
     put('stand', foot && { x: foot.x, y: foot.y + (remind ? 54 : 26) });
-    for (const [el, legs] of [[myLegs.current, m.me.body.legs], [theirLegs.current, m.foe.body.legs]] as const) {
+    for (const [el, { legs, tank }] of [[myLegs.current, m.me.body], [theirLegs.current, m.foe.body]] as const) {
       if (!el) continue;
+      const full = tank.toFixed(2);
+      if (el.style.getPropertyValue('--tank') !== full) el.style.setProperty('--tank', full);
       const now = String(Math.round(legs * 100));
       if (el.getAttribute('aria-valuenow') === now) continue;
       el.setAttribute('aria-valuenow', now);

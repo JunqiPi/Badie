@@ -242,6 +242,8 @@ namespace Badie.App
             Swipe(mid, p.Id is DrillId.Smash or DrillId.Leap ? mid + new Vector2(0, 70) : soft ? mid : mid - new Vector2(0, 70));
         }
 
+        /// <summary>只打右后场和左前场，来回调动</summary>
+        public bool Corners;
         /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳。每帧叫一次</summary>
         public void Play(float dt)
         {
@@ -271,11 +273,34 @@ namespace Badie.App
                 var leap = app.Hud.Leap.worldBound.center;
                 Swipe(leap, leap);
             }
+            if (Corners)
+            {
+                // 跟真人一样：球过来的时候一直按住要打的那个角，打完才松手
+                var area = app.Hud.Pad.worldBound;
+                var wait = m.Phase == Phase.Rally && m.Hitter == -1 && m.Me.Contact != null && m.Me.Swing == null && area.width > 0;
+                var goal = area.position + area.size * (hits % 2 == 0 ? new Vector2(0.9f, 0.1f) : new Vector2(0.1f, 0.9f));
+                if (wait && down == null && since > 0.25f)
+                {
+                    down = finger++;
+                    app.Touches.Fake.Enqueue(new Touches.Finger { Id = down.Value, Phase = TouchPhase.Began, At = area.center });
+                    app.Touches.Fake.Enqueue(new Touches.Finger { Id = down.Value, Phase = TouchPhase.Moved, At = goal });
+                }
+                else if (!wait && down is { } id && since > 0.1f)
+                {
+                    app.Touches.Fake.Enqueue(new Touches.Finger { Id = id, Phase = TouchPhase.Ended, At = goal });
+                    down = null;
+                }
+            }
             if (m.Phase != Phase.Rally || m.Hitter != -1 || m.Due is not { } due || m.Me.Contact is not { } c || since < 0.3f) return;
             if (due > (Bold ? 0.025 : 0.03 + Luck() * 0.05)) return;
             since = 0;
             hits++;
             var pad = app.Hud.Pad.worldBound;
+            if (Corners)
+            {
+                Swipe(mid, hits % 2 == 1 ? mid + new Vector2(0, -70) : mid);
+                return;
+            }
             if (hits % 2 == 0 && app.Hud.Pad.Shown() && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(Luck() < 0.5f ? 0.15f : 0.85f, Luck()), pad.center);
             var high = c.P.Y > 2 && (Bold || Luck() < 0.8f);
             Swipe(mid, high ? mid + new Vector2(Luck() * 30 - 15, 70) : Luck() < 0.3f ? mid : mid + new Vector2(Luck() * 40 - 20, -70));

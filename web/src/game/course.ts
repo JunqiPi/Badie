@@ -228,7 +228,7 @@ export const teacher = (rival: Rival): Rival => ({
   skill: { ...rival.skill, agility: 1.5, reaction: 0.14, stamina: 4, spread: 0.3, touch: 1, defence: 1, eager: 0.9, sense: 0, reads: 0, hold: 0, jump: 0, strength: 1.05, smash: 72 },
 });
 
-/** 学的人：打自己的球，手稳一点；跳杀先借给他试一次 */
+/** 学的人：打自己的球，手稳一点，不容易累；跳杀先借给他试一次 */
 export const pupil = (s: Skill): Skill => ({
-  ...s, spread: Math.min(s.spread, 0.7), agility: Math.max(s.agility, 0.9), strength: Math.max(s.strength ?? 0, 0.95), jump: Math.max(s.jump, ((JUMP_FROM - 45) / 54) * 0.55 + 0.05),
+  ...s, stamina: Math.max(s.stamina, 4), spread: Math.min(s.spread, 0.7), agility: Math.max(s.agility, 0.9), strength: Math.max(s.strength ?? 0, 0.95), jump: Math.max(s.jump, ((JUMP_FROM - 45) / 54) * 0.55 + 0.05),
 });
