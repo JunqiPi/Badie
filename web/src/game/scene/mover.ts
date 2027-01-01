@@ -605,6 +605,10 @@ const LAST = 0.45;
 const SHRED = 0.45;
 /** 擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住 */
 const KEEP = 0.45;
+/** 身子和这一拍开头差这么多（弧度）以上，才从半路接 */
+const ASKEW = 0.4;
+/** 去接球的脚步，起点的朝向和身子差一弧度算多贵（回位的脚步是 0.6） */
+const FACING = 1.6;
 /** 离网这么远（米）以后不放鱼跃：后场真人几乎不扑，跨一大步去救 */
 const DEEP = 4.4;
 const DRAGGED = 1;
@@ -1129,7 +1133,7 @@ export class Mover {
     this.lead.move = undefined;
     const [gx, gz] = [goal.x - m.at[0], goal.z - m.at[2]];
     // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
-    const set = ready ? m.hold! - READY : same ? same.tau : Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0];
+    const set = ready ? m.hold! - READY : same ? same.tau : this.turned(m, Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0]);
     const need = m.t[1] - set;
     const spare = have - need / 0.9;
     if (this.leading && free) {
@@ -1190,6 +1194,25 @@ export class Mover {
     play.d2.copy(play.d1);
     // 刚从地上爬起来：接得慢一点
     this.cut(play, here.y < 0.55 ? 0.34 : have < 0.45 ? 0.17 : BLEND);
+  }
+
+  /** 人已经侧过身了（比如接发球的站姿）：这一拍开头那段“从正面转成侧身”不放，从朝向对得上的那一刻接。不然会先转回正面、再转一次 */
+  private turned(m: Move, set: number) {
+    const end = m.hold! - READY;
+    if ((m.loose ?? 9) >= 9 || end < set + 0.1) return set;
+    const s = this.lib.streams[m.s];
+    const yaw = yawOf(this.shown[0].q[0]);
+    sample(s, set, this.pose);
+    const y0 = yawOf(this.pose.q[0]);
+    const off = Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0));
+    if (Math.abs(off) < ASKEW) return set;
+    for (let t = set + 0.05; t < end; t += 0.05) {
+      sample(s, t, this.pose);
+      const y = yawOf(this.pose.q[0]);
+      const d = Math.atan2(Math.sin(yaw - y), Math.cos(yaw - y));
+      if (d * off <= 0 || Math.abs(d) < 0.15) return t;
+    }
+    return set;
   }
 
   /** 这一拍录像里的人从什么时候开始真的动了 */
@@ -1288,7 +1311,8 @@ export class Mover {
       if (cost >= low) continue;
       const { f: q } = c;
       const turn = Math.abs(Math.atan2(Math.sin(q[1] - yaw), Math.cos(q[1] - yaw)));
-      cost += Math.abs(q[0] - hy) * 1.4 + turn * 0.6 + Math.hypot(q[2] - vx, q[3] - vz) * 0.24;
+      // 去接球的路上身子朝哪就接朝哪的脚步：不然已经侧过身了，又被掰回正面再转一次
+      cost += Math.abs(q[0] - hy) * 1.4 + turn * (home ? 0.6 : FACING) + Math.hypot(q[2] - vx, q[3] - vz) * 0.24;
       for (let k = 0; k < 3; k++) cost += Math.hypot(q[4 + k * 3] - limbs[k].x, (q[5 + k * 3] - limbs[k].y) * 1.3, q[6 + k * 3] - limbs[k].z) * (k < 2 ? 0.9 : 0.35);
       // 离得远挑脚下一直在动的；已经到了就站稳等着，不加小碎步
       if (home) cost += distance > HOME ? c.still * STILL : (1 - c.still) * CALM;

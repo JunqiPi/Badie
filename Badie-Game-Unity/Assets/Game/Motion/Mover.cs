@@ -79,6 +79,10 @@ namespace Badie.Motion
         const double Shred = 0.45;
         /// <summary>擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住</summary>
         const double Keep = 0.45;
+        /// <summary>身子和这一拍开头差这么多（弧度）以上，才从半路接</summary>
+        const double Askew = 0.4;
+        /// <summary>去接球的脚步，起点的朝向和身子差一弧度算多贵（回位的脚步是 0.6）</summary>
+        const double Facing = 1.6;
         /// <summary>离网这么远（米）以后不放鱼跃：后场真人几乎不扑，跨一大步去救</summary>
         const double Deep = 4.4;
         /// <summary>还在赶路的，对手出手前这么久才收脚：和规则层一样</summary>
@@ -693,7 +697,7 @@ namespace Badie.Motion
             var m = same ? old.Move : first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free) : leadMove;
             var high = m.Loose < 9 && able;
             // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
-            var set0 = !first && leadMove != null ? m.Hold - Ready0 : same ? old.Tau : Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0;
+            var set0 = !first && leadMove != null ? m.Hold - Ready0 : same ? old.Tau : Turned(m, Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0);
             leadMove = null;
             var need = m.T1 - set0;
             var spare = have - need / 0.9;
@@ -798,6 +802,27 @@ namespace Badie.Motion
         }
 
         /// <summary>这一拍录像里的人从什么时候开始真的动了</summary>
+        /// <summary>人已经侧过身了（比如接发球的站姿）：这一拍开头那段“从正面转成侧身”不放，从朝向对得上的那一刻接。不然会先转回正面、再转一次</summary>
+        double Turned(Move m, double set)
+        {
+            var end = m.Hold - Ready0;
+            if (m.Loose >= 9 || end < set + 0.1) return set;
+            var clip = lib.Clips[m.S];
+            var yaw = MoveLibrary.YawOf(now.Q[0]);
+            clip.Sample(set, pose);
+            var y0 = MoveLibrary.YawOf(pose.Q[0]);
+            var off = Atan2(Sin(yaw - y0), Cos(yaw - y0));
+            if (Abs(off) < Askew) return set;
+            for (var t = set + 0.05; t < end; t += 0.05)
+            {
+                clip.Sample(t, pose);
+                var y = MoveLibrary.YawOf(pose.Q[0]);
+                var d = Atan2(Sin(yaw - y), Cos(yaw - y));
+                if (d * off <= 0 || Abs(d) < 0.15) return t;
+            }
+            return set;
+        }
+
         double Stir(Move m)
         {
             var clip = lib.Clips[m.S];
@@ -991,7 +1016,8 @@ namespace Badie.Motion
                 // 站着回位的人不接中途扑下去的那种脚步：不然刚发完球会先塌下去再站起来
                 if (a.Skeleton.Pop) cost += Max(0, here.Y - q.Dip - 0.14) * 9;
                 var gap = q.Yaw - yaw;
-                cost += Abs(q.Hip - here.Y) * 1.4 + Abs(Atan2(Sin(gap), Cos(gap))) * 0.6 + Hypot(q.Vx - vx, q.Vz - vz) * 0.24;
+                // 去接球的路上身子朝哪就接朝哪的脚步：不然已经侧过身了，又被掰回正面再转一次
+                cost += Abs(q.Hip - here.Y) * 1.4 + Abs(Atan2(Sin(gap), Cos(gap))) * (home ? 0.6 : Facing) + Hypot(q.Vx - vx, q.Vz - vz) * 0.24;
                 // 往下只加不减：已经比不过的不用算完
                 if (cost >= low) continue;
                 cost += Hypot(q.RightX - right.X, (q.RightY - right.Y) * 1.3, q.RightZ - right.Z) * 0.9;
