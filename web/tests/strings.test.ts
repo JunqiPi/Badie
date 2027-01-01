@@ -106,7 +106,7 @@ function share(power: number, jitter: number, foe: number, kit: { string?: strin
 }
 
 test('没有稳赢的一副：点不准的人穿高磅吃亏，穿低磅的粗线占便宜；点得准的人反过来，差得不离谱', () => {
-  const sloppy = { tight: share(70, 0.14, 4, { tension: 30 }, 40), easy: share(70, 0.14, 4, { string: 'rope', tension: 21 }, 40) };
+  const sloppy = { tight: share(70, 0.14, 4, { tension: 30 }, 90), easy: share(70, 0.14, 4, { string: 'rope', tension: 21 }, 90) };
   assert.ok(sloppy.easy > sloppy.tight + 0.02, JSON.stringify(sloppy));
   const sharp = { tight: share(92, 0.03, 13, { tension: 30 }, 24), easy: share(92, 0.03, 13, { string: 'rope', tension: 21 }, 14) };
   assert.ok(Math.abs(sharp.tight - sharp.easy) < 0.14, JSON.stringify(sharp));

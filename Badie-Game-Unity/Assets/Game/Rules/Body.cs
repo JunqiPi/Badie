@@ -105,6 +105,8 @@ namespace Badie.Rules
         /// 脚下要好到 Full 这个数，顶速才是真人最快；差一点的人按比例慢
         /// </summary>
         const double HumanV = 3.8, HumanBack = 2.6, HumanA = 24, Full = 5.2;
+        /// <summary>脚下最慢的人，后退也有高手的几成</summary>
+        const double BackFloor = 0.45;
         /// <summary>从站着起动，t 秒里人最多能跑多远（米）</summary>
         public static double Ground(double t) => t < HumanV / HumanA ? HumanA * t * t / 2 : HumanV * (t - HumanV / HumanA / 2);
         /// <summary>新鲜时每秒能转多少度</summary>
@@ -138,9 +140,11 @@ namespace Badie.Rules
             var far = Hypot(dr, dd);
             // 往后退比往前跑慢得多：way = 1 正对着网跑，0 横着走，−1 背对着网退
             var way = far > 0.01 ? -dd / far : 0;
-            var cap = HumanBack + (HumanV - HumanBack) * (0.5 + 0.5 * way);
             var a = Min(HumanA, MaxA * Pace(b)) * ready * (1 - 0.25 * b.Hips);
-            var top = cap * Min(1, MaxV * Pace(b) / Full);
+            // 脚下慢的人，往前冲慢得多，往后退慢得少：谁退都快不了，差距没那么大
+            var slow = Min(1, MaxV * Pace(b) / Full);
+            var back = HumanBack * (BackFloor + (1 - BackFloor) * slow);
+            var top = back + (HumanV * slow - back) * (0.5 + 0.5 * way);
             var want = Min(top, Sqrt(2 * a * 0.8 * far));
             var wr = far > 0.004 ? dr / far * want : 0;
             var wd = far > 0.004 ? dd / far * want : 0;
@@ -198,14 +202,14 @@ namespace Badie.Rules
             return double.PositiveInfinity;
         }
 
-        /// <summary>朝 to 跑，不用跑到：离球（ball）不超过 reach 米、髋也差不多转到位，就算够着了。要多久；超过 limit 就不算了</summary>
-        public static double TimeNear(in Body b, in Spot to, double yaw, double limit, in Spot ball, double reach)
+        /// <summary>朝 to 跑，不用跑到：离球（ball）不超过 reach 米、球在身后不超过 behind 米、髋也差不多转到位，就算够着了。要多久；超过 limit 就不算了</summary>
+        public static double TimeNear(in Body b, in Spot to, double yaw, double limit, in Spot ball, double reach, double behind)
         {
             var g = b;
             const double dt = 1.0 / 60;
             for (double t = 0; t <= limit; t += dt)
             {
-                if (Hypot(ball.R - g.R, ball.D - g.D) <= reach && Abs(yaw - g.Yaw) < 34) return t;
+                if (Hypot(ball.R - g.R, ball.D - g.D) <= reach && ball.D - g.D <= behind && Abs(yaw - g.Yaw) < 34) return t;
                 Move(ref g, to, yaw, dt, false);
             }
             return double.PositiveInfinity;

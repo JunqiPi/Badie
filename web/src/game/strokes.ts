@@ -53,6 +53,8 @@ export interface Contact {
 export const REACH_TOP = 2.62;
 /** 扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58 */
 const SPAN = 1.6;
+/** 球最多在身后多远还打得到：真人录像里低手球最靠后的一拍，球在骨盆后面六十几厘米。再靠后就得先退到位，手往身后够不着 */
+const BEHIND = 0.65;
 /** 击球点高过这里，要跳起来才打得到 */
 export const airborne = (y: number) => y > REACH_TOP + 0.03;
 
@@ -129,11 +131,12 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
         // 够得再远也是人的胳膊和腿：骨盆离球不超过真人的最远
         const wide = (pose.reach + 0.28) * (0.1 + 0.9 * arm) + dive * Math.min(1, Math.max(0, have - 0.08) / 0.22);
         const off = Math.hypot(spot.r - s.r, spot.d - s.d);
-        const limit = Math.min(dive ? SPAN : pose.most, off + wide);
+        // 往网前扑，没有真人扑得比最大的上网步还远
+        const limit = Math.min(dive && grip !== 'fore-net' && grip !== 'back-net' ? SPAN : pose.most, off + wide);
         // 头顶球要站到球后面。低手的球照样朝该站的地方跑，不用跑到：骨盆离球够近就打得到，从哪边跨过去都行。
         // 扑出去、跨到底的冲着球去，不刹车
         if (dive && !high) stand = { r: s.r, d: Math.max(0.42, s.d) };
-        const least = high ? timeTo(b, spot, yaw, have, Math.max(0.1, limit - off)) : timeNear(b, stand, yaw, have, s, limit);
+        const least = high ? timeTo(b, spot, yaw, have, Math.max(0.1, limit - off)) : timeNear(b, stand, yaw, have, s, limit, BEHIND);
         if (least > have) {
           stand = spot;
           continue;

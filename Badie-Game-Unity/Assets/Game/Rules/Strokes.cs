@@ -126,6 +126,8 @@ namespace Badie.Rules
         public const double ReachTop = 2.62;
         /// <summary>扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58</summary>
         const double Span = 1.6;
+        /// <summary>球最多在身后多远还打得到：真人录像里低手球最靠后的一拍，球在骨盆后面六十几厘米。再靠后就得先退到位，手往身后够不着</summary>
+        const double Behind = 0.65;
         /// <summary>击球点高过这里，要跳起来才打得到</summary>
         public static bool Airborne(double y) => y > ReachTop + 0.03;
 
@@ -228,11 +230,12 @@ namespace Badie.Rules
                         // 够得再远也是人的胳膊和腿：骨盆离球不超过真人的最远
                         var wide = (pose.Reach + 0.28) * (0.1 + 0.9 * arm) + dive * Min(1, Max(0, have - 0.08) / 0.22);
                         var off = Hypot(spot.R - s.R, spot.D - s.D);
-                        var limit = Min(dive != 0 ? Span : pose.Most, off + wide);
+                        // 往网前扑，没有真人扑得比最大的上网步还远
+                        var limit = Min(dive != 0 && grip != Grip.ForeNet && grip != Grip.BackNet ? Span : pose.Most, off + wide);
                         // 头顶球要站到球后面。低手的球照样朝该站的地方跑，不用跑到：骨盆离球够近就打得到，从哪边跨过去都行。
                         // 扑出去、跨到底的冲着球去，不刹车
                         if (dive != 0 && !high) stand = new Spot(s.R, Max(0.42, s.D));
-                        var least = high ? TimeTo(b, spot, yaw, have, Max(0.1, limit - off)) : TimeNear(b, stand, yaw, have, s, limit);
+                        var least = high ? TimeTo(b, spot, yaw, have, Max(0.1, limit - off)) : TimeNear(b, stand, yaw, have, s, limit, Behind);
                         if (least > have) continue;
                         stretch = Min(1, Max(0.12, (need - have) / 0.34));
                         spare = 0;

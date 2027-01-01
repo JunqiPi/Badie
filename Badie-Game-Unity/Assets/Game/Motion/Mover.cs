@@ -37,6 +37,8 @@ namespace Badie.Motion
         const double ParadeLeast = 1.5;
         /// <summary>扑出去人在空中，比跑着能多过去一截</summary>
         const double Fly = 1.4;
+        /// <summary>挑片段：骨盆要挪到的地方，比真人从对手出手起挪得到的远一米，算多贵</summary>
+        const double Beyond = 4;
         /// <summary>换片段用多久消掉差异</summary>
         const double Blend = 0.26;
         const double Hop = MoveLibrary.HopTime;
@@ -124,7 +126,7 @@ namespace Badie.Motion
 
         /// <summary>每种打法能用哪几类片段、多不情愿。NaN = 不能用</summary>
         static readonly double[][] wants = Wants();
-        static readonly double[] diveFore = Want((Group.DiveFore, 0), (Group.Fore, 3.4)), diveBack = Want((Group.DiveBack, 0), (Group.Back, 3.4));
+        static readonly double[] diveFore = Want((Group.DiveFore, 0), (Group.Fore, 3.4), (Group.ForeNet, 3.4)), diveBack = Want((Group.DiveBack, 0), (Group.Back, 3.4), (Group.BackNet, 3.4));
 
         static double[] Want(params (Group Group, double Cost)[] list)
         {
@@ -294,6 +296,9 @@ namespace Badie.Motion
         double leadBall = -1, leadUntil;
         V3 leadTo;
         Move leadMove;
+        /// <summary>对手出手那一刻人在哪（是哪一拍的）：这一拍总共能挪多远，从这里量</summary>
+        double fromBall = -1;
+        V3 fromSpot;
         /// <summary>刚挑的这一拍要不要先跑一段</summary>
         bool leading;
         /// <summary>跑到位以后，从“举好拍”之前这么久接上（秒）</summary>
@@ -486,7 +491,7 @@ namespace Badie.Motion
 
         // ———— 挑片段
 
-        Move Choose(in V3 goal, double[] want, double have, in V3 here, double after, bool hard, double most, bool leap, bool glide)
+        Move Choose(in V3 goal, double[] want, double have, in V3 here, double after, bool hard, double most, bool leap, bool glide, in V3 from = default, double whole = 0)
         {
             leading = false;
             Move best = null;
@@ -531,6 +536,12 @@ namespace Badie.Motion
                     }
                 }
                 cost += chase;
+                if (whole > 0)
+                {
+                    // 从对手出手那一刻算，真人这点时间挪不了这么远：这一拍够得不够长，宁可换够得长的
+                    double ax = goal.X - m.At.X - from.X, az = goal.Z - m.At.Z - from.Z, all = Hypot(ax, az);
+                    cost += Max(0, all - Ground(whole, all > 0.01 ? az / all : 0)) * Beyond;
+                }
                 cost += Abs(m.PosZ + m.GoZ + m.At.Z - goal.Z) * 0.08;
                 if (after > 0) cost += (m.T2 > 0 ? Abs(Log((m.T2 - m.T1) / after)) : 1.6) * 0.25;
                 // 挑启动步看得清的
@@ -731,10 +742,28 @@ namespace Badie.Motion
             var old = play;
             var same = match.Tumbling && able && old != null && !old.Hit && !old.Move.Dive && old.Move.Group != Group.Rest && old.Move.Group != Group.Home && old.Move.Group != Group.Serve && old.Move.T1 - old.Tau > have * Keep && (first || leadMove == null);
             if (same) leading = false;
-            var m = same ? old.Move : first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free) : leadMove;
+            if (fromBall != match.HitAt)
+            {
+                fromBall = match.HitAt;
+                fromSpot = here.Flat();
+            }
+            var whole = match.Since + have;
+            var m = same ? old.Move : first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free, fromSpot, able ? whole : 0) : leadMove;
             var high = m.Loose < 9 && able;
+            // 骨盆要到哪：球减去这一拍的击球点。从对手出手那一刻算，真人挪不了那么远的，就停在真人到得了的地方，手去够
+            double dx = goal.X - m.At.X, dz = goal.Z - m.At.Z;
+            if (able)
+            {
+                double ax = dx - fromSpot.X, az = dz - fromSpot.Z, all = Hypot(ax, az);
+                var reach = Ground(whole, all > 0.01 ? az / all : 0);
+                if (all > reach)
+                {
+                    dx = fromSpot.X + ax * (reach / all);
+                    dz = fromSpot.Z + az * (reach / all);
+                }
+            }
             // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
-            var set0 = !first && leadMove != null ? m.Hold - Ready0 : same ? old.Tau : Turned(m, Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0);
+            var set0 = !first && leadMove != null ? m.Hold - Ready0 : same ? old.Tau : Turned(m, Hypot(dx - here.X, dz - here.Z) > 0.7 ? Stir(m) : m.T0);
             leadMove = null;
             var need = m.T1 - set0;
             var spare = have - need / 0.9;
@@ -744,7 +773,7 @@ namespace Badie.Motion
                 // 高球：一口气跑到球底下，剩下的时间举着拍等
                 lib.Clips[m.S].Walk(m.Hold, out var hx, out var hz);
                 lib.Clips[m.S].Walk(m.T1, out var tx, out var tz);
-                var under = new V3(goal.X - m.At.X, 0, goal.Z - m.At.Z) - new V3(tx - hx, 0, tz - hz).ClampLength(0, Play.Step0);
+                var under = new V3(dx, 0, dz) - new V3(tx - hx, 0, tz - hz).ClampLength(0, Play.Step0);
                 var way = (under - here).Flat().Length;
                 var tail = m.T1 - m.Hold + Ready0;
                 // 已经跑到了：时间不多就直接架拍等，不再垂着拍子倒脚步。还要等很久的也只接一段，不一小段一小段地换
@@ -767,14 +796,14 @@ namespace Badie.Motion
             }
             if (first && !same && able && free && !m.Dive && have > Last + 0.3)
             {
-                double gx = goal.X - m.At.X - here.X, gz = goal.Z - m.At.Z - here.Z;
+                double gx = dx - here.X, gz = dz - here.Z;
                 if (Hypot(gx - m.GoX, gz - m.GoZ) > Dragged * have)
                 {
                     var from = Max(set0, m.T1 - Last);
                     var clip = lib.Clips[m.S];
                     clip.Walk(from, out var ax, out var az);
                     clip.Walk(m.T1, out var bx, out var bz);
-                    var to = Toward(here, goal.X - m.At.X, goal.Z - m.At.Z, Hypot(bx - ax, bz - az));
+                    var to = Toward(here, dx, dz, Hypot(bx - ax, bz - az));
                     why = "远先走";
                     if (Walk(to, have - Last, false))
                     {
@@ -794,7 +823,7 @@ namespace Badie.Motion
                 seen = -1;
                 leadBall = ball;
                 leadUntil = match.Since + spare;
-                leadTo = Toward(here, goal.X - m.At.X, goal.Z - m.At.Z, Hypot(m.GoX, m.GoZ));
+                leadTo = Toward(here, dx, dz, Hypot(m.GoX, m.GoZ));
                 why = "有空先走";
                 Walk(leadTo, spare, false);
                 return;
@@ -807,7 +836,7 @@ namespace Badie.Motion
             q.D0 = (here - pose.Hips).Flat();
             q.Clip.Sample(m.T1, pose);
             q.Target = goal;
-            q.D1 = new V3(goal.X - m.At.X - pose.Hips.X, 0, goal.Z - m.At.Z - pose.Hips.Z);
+            q.D1 = new V3(dx - pose.Hips.X, 0, dz - pose.Hips.Z);
             // 够不到的球：尽力追，但不滑过去。这么点时间里真人最多能挪多远，就挪多远
             var go = (pose.Hips + q.D1 - here).Flat();
             var far = Ground(match.Since + have, go.Length > 0.01 ? go.Z / go.Length : 0) * (able ? 1 : 0.8);

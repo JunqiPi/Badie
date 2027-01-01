@@ -557,9 +557,11 @@ const HIGH: Record<string, string> = { over: 'fore', 'back-over': 'back' };
 /** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮，3 玩家本人，4 女选手 */
 const who = (id: string) => (id[0] === 'U' ? 3 : id[0] === 'W' ? 4 : id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
-const DIVE = { fore: { 'dive-fore': 0, fore: 3.4 }, back: { 'dive-back': 0, back: 3.4 } };
+const DIVE = { fore: { 'dive-fore': 0, fore: 3.4, 'fore-net': 3.4 }, back: { 'dive-back': 0, back: 3.4, 'back-net': 3.4 } };
 /** 扑出去人在空中，比跑着能多过去一截 */
 const FLY = 1.4;
+/** 挑片段：骨盆要挪到的地方，比真人从对手出手起挪得到的远一米，算多贵 */
+const BEYOND = 4;
 
 /** 拍子上的点：离握拍点多远、偏左右多少 */
 const PROBES: [number, number][] = [[0.14, 0], [0.24, 0], [0.34, 0], [0.42, 0.075], [0.42, -0.075], [0.5, 0.09], [0.5, -0.09], [0.6, 0]];
@@ -911,7 +913,7 @@ export class Mover {
 
   // ———— 挑片段
 
-  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number, leap: boolean, glide: boolean) {
+  private choose(goal: THREE.Vector3, want: Record<string, number>, have: number, here: THREE.Vector3, after: number, hard: boolean, most: number, leap: boolean, glide: boolean, from?: THREE.Vector3, whole = 0) {
     this.leading = false;
     let best: Move | null = null;
     let low = Infinity;
@@ -947,6 +949,13 @@ export class Mover {
         }
       }
       cost += chase;
+      if (from && whole > 0) {
+        // 从对手出手那一刻算，真人这点时间挪不了这么远：这一拍够得不够长，宁可换够得长的
+        const ax = goal.x - m.at[0] - from.x;
+        const az = goal.z - m.at[2] - from.z;
+        const all = Math.hypot(ax, az);
+        cost += Math.max(0, all - this.ground(whole, all > 0.01 ? az / all : 0)) * BEYOND;
+      }
       cost += Math.abs(m.pos[1] + m.go[1] + m.at[2] - goal.z) * 0.08;
       if (after > 0) cost += (m.t[2] > 0 ? Math.abs(Math.log((m.t[2] - m.t[1]) / after)) : 1.6) * 0.25;
       // 挑启动步看得清的
@@ -1175,10 +1184,27 @@ export class Mover {
     const old = this.play;
     const same = match.tumbling && c && old && !old.hit && old.move.k !== 'dive' && old.move.g !== 'rest' && old.move.g !== 'home' && old.move.g !== 'serve' && old.move.t[1] - old.tau > have * KEEP ? old : undefined;
     if (same) this.leading = false;
-    const m = ready ?? same?.move ?? this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0, fresh && !!c && free);
+    if (this.fromBall !== match.hitAt) {
+      this.fromBall = match.hitAt;
+      this.fromSpot.copy(here).setY(0);
+    }
+    const from = this.fromSpot;
+    const whole = match.since + have;
+    const m = ready ?? same?.move ?? this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0, fresh && !!c && free, from, c ? whole : 0);
     const high = m.loose! < 9 && !!c;
     this.lead.move = undefined;
-    const [gx, gz] = [goal.x - m.at[0], goal.z - m.at[2]];
+    // 骨盆要到哪：球减去这一拍的击球点。从对手出手那一刻算，真人挪不了那么远的，就停在真人到得了的地方，手去够
+    let [gx, gz] = [goal.x - m.at[0], goal.z - m.at[2]];
+    if (c) {
+      const ax = gx - from.x;
+      const az = gz - from.z;
+      const all = Math.hypot(ax, az);
+      const reach = this.ground(whole, all > 0.01 ? az / all : 0);
+      if (all > reach) {
+        gx = from.x + ax * (reach / all);
+        gz = from.z + az * (reach / all);
+      }
+    }
     // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
     const set = ready ? m.hold! - READY : same ? same.tau : this.turned(m, Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0]);
     const need = m.t[1] - set;
@@ -1231,7 +1257,7 @@ export class Mover {
     play.d0.subVectors(here, this.pose.hips).setY(0);
     sample(play.stream, m.t[1], this.pose);
     play.target.copy(goal);
-    play.d1.set(goal.x - m.at[0] - this.pose.hips.x, 0, goal.z - m.at[2] - this.pose.hips.z);
+    play.d1.set(gx - this.pose.hips.x, 0, gz - this.pose.hips.z);
     // 够不到的球：尽力追，但不滑过去。这么点时间里真人最多能挪多远，就挪多远
     const go = vb.copy(this.pose.hips).add(play.d1).sub(here).setY(0);
     const long = go.length();
@@ -1285,6 +1311,9 @@ export class Mover {
     return this.lib.moves.find((m) => m.s === r.s && m.k !== 'dive' && Math.abs((m.g === 'serve' ? m.t[1] : m.t[0]) - r.t[1] - 0.34) < 0.03 && (m.g === 'serve') === (r.k === 'serve'));
   }
   private next: Move | null = null;
+  /** 对手出手那一刻人在哪（是哪一拍的）：这一拍总共能挪多远，从这里量 */
+  private fromBall = -1;
+  private fromSpot = new THREE.Vector3();
   /** 握拍的手到拍面中心多远（人身上的尺寸）：拍子一直是真的大小，不跟着人缩 */
   private get long() {
     return this.lib.reach / SIZE;

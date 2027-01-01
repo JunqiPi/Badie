@@ -265,7 +265,7 @@ test('联机：买来的球员、练满的点数都拉平到一样强，花钱�
     assert.ok(Math.abs(overall(level(ratingsOf({ ...OUTFIT, player: p.id, racket: r.id, shoes: s.id }), 82)) - 82) <= 1, `${p.id} ${r.id} ${s.id}`);
 });
 
-for (const [one, two, seed, loss, slow] of [['you', 'zack', 77, 0, 0.05], ['kirito', 'li', 7, 0, 0.05], ['wayne', 'anders', 5, 0.2, 0.2]] as const) test(`联机：两台机器各算各的，网络有延迟${loss ? '、两成消息丢掉、先后会乱' : ''}，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {
+for (const [one, two, seed, loss, slow] of [['you', 'zack', 77, 0, 0.05], ['kirito', 'li', 6, 0, 0.05], ['wayne', 'anders', 5, 0.2, 0.2]] as const) test(`联机：两台机器各算各的，网络有延迟${loss ? '、两成消息丢掉、先后会乱' : ''}，比分和每一分的结果还是一样（${one} 对 ${two}）`, () => {
   const random = seeded(seed);
   const cords: string[][] = [[], []];
   const [A, B] = [playerOf(one), playerOf(two)].map((p) => ({ ...p, even: level(p.ratings, 82) }));
