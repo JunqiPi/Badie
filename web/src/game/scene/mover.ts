@@ -605,6 +605,8 @@ const LAST = 0.45;
 const SHRED = 0.45;
 /** 擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住 */
 const KEEP = 0.45;
+/** 离网这么远（米）以后不放鱼跃：后场真人几乎不扑，跨一大步去救 */
+const DEEP = 4.4;
 const DRAGGED = 1;
 /** 还在赶路的，对手出手前这么久才收脚：和规则层一样 */
 const BRAKE = 0.13;
@@ -1113,7 +1115,7 @@ export class Mover {
     // 够不着的杀球也会扑一下
     const left = goal.x > here.x;
     // 发球和接发不鱼跃
-    const lunge = match.shots.length <= 2 ? false : c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
+    const lunge = match.shots.length <= 2 || Math.abs(p.z) > DEEP ? false : c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
     const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
     const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1) / SIZE;

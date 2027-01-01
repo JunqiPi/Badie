@@ -710,6 +710,8 @@ static class GaitCheck
             }
         }
         var dives = takes.Where((t) => t.Dive && t.Hit < t.Track.Count).ToList();
+        var flown = takes.Where((t) => t.Seq.Contains(":Dive") && t.Hit < t.Track.Count).ToList();
+        if (flown.Count > 0) Console.WriteLine($"  放了鱼跃动作的 {flown.Count}（占 {100.0 * flown.Count / Math.Max(1, takes.Count):F1}%）：离网 4.4 米以外的 {flown.Count((t) => -t.Track.Z[t.Hit] > 4.4)}，3.4–4.4 米的 {flown.Count((t) => -t.Track.Z[t.Hit] > 3.4 && -t.Track.Z[t.Hit] <= 4.4)}，更靠前的 {flown.Count((t) => -t.Track.Z[t.Hit] <= 3.4)}");
         if (dives.Count > 0) Console.WriteLine($"  鱼跃 {dives.Count}（占 {100.0 * dives.Count / Math.Max(1, takes.Count):F1}%）：离网 4.4 米以外的 {dives.Count((t) => -t.Track.Z[t.Hit] > 4.4)}，3.4–4.4 米的 {dives.Count((t) => -t.Track.Z[t.Hit] > 3.4 && -t.Track.Z[t.Hit] <= 4.4)}，更靠前的 {dives.Count((t) => -t.Track.Z[t.Hit] <= 3.4)}");
         foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("退到左后", (t) => t.Retreat > 1 && t.Across > 0.4), ("退到右后", (t) => t.Retreat > 1 && t.Across < -0.4), ("直着退", (t) => t.Retreat > 1 && Math.Abs(t.Across) <= 0.4), ("往网前", (t) => t.Retreat < -1) })
             Console.WriteLine($"  {what} {takes.Count(which)}：换片段 {takes.Where(which).Select((t) => (double)t.Cuts).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Cuts > 1):F1}%，0.3 秒里连换 {Share(which, (t) => t.Flick < 0.3):F1}%；胯来回拧 {takes.Where(which).Select((t) => (double)t.Turns).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Turns > 1):F1}%；一步最多挪 {M(which, (t) => t.Stride)}；没踩着地平移 {M(which, (t) => t.Skate)}；最快 {M(which, (t) => t.Top)}；均速 {M(which, (t) => t.Far / Math.Max(0.1, t.Seconds))}");

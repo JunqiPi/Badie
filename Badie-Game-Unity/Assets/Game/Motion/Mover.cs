@@ -79,6 +79,8 @@ namespace Badie.Motion
         const double Shred = 0.45;
         /// <summary>擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住</summary>
         const double Keep = 0.45;
+        /// <summary>离网这么远（米）以后不放鱼跃：后场真人几乎不扑，跨一大步去救</summary>
+        const double Deep = 4.4;
         /// <summary>还在赶路的，对手出手前这么久才收脚：和规则层一样</summary>
         const double Brake = 0.13;
         /// <summary>手最多离开原来的动作多远去够球：贴身的球把手臂收回来打，远的球伸直</summary>
@@ -678,7 +680,7 @@ namespace Badie.Motion
             var have = Max(0.2, t - match.Since - (match.Demo == null && f.Side == 1 ? 0.06 : 0));
             // 够不着的杀球也会扑一下
             var left = goal.X > here.X;
-            var lunge = able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
+            var lunge = Abs(p.Z) > Deep ? false : able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
             // 发球和接发不鱼跃
             if (match.Shots.Count <= 2) lunge = false;
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
