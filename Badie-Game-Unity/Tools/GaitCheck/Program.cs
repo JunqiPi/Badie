@@ -620,9 +620,11 @@ static class GaitCheck
                     Clip[Band(Math.Max(0.05, t.Rate[i]))] += w;
                     Tempo[Band(t.Pace[i])] += w;
                     if (System.Text.RegularExpressions.Regex.Match(t.Note[i], @"^(?!Home|Rest)\w+/.*到(-0\.0[0-5])/") is { Success: true }) Strike[t.Rate[i] < 0.6 ? 0 : t.Rate[i] < 0.85 ? 1 : t.Rate[i] < 1.2 ? 2 : t.Rate[i] < 1.6 ? 3 : 4]++;
-                    bool Jolt(int j) => Math.Abs(Real(j) / Real(j - 6) - 1) > 0.25;
+                    // 换片段的那一下有衔接把速度差接住，不算：只比同一段里相隔 0.1 秒的两格
+                    bool Same(int j) => !(System.Text.RegularExpressions.Regex.Match(t.Note[j] ?? "", @"换了([\d.]+)") is { Success: true } age) || double.Parse(age.Groups[1].Value) >= 0.095;
+                    bool Jolt(int j) => Same(j) && Math.Abs(Real(j) / Real(j - 6) - 1) > 0.25;
                     if (Jolt(i) && !Jolt(i - 1)) Jolts++;
-                    bool Cut(int j) => Math.Abs(Math.Max(0.05, t.Rate[j]) / Math.Max(0.05, t.Rate[j - 6]) - 1) > 0.25;
+                    bool Cut(int j) => Same(j) && Math.Abs(Math.Max(0.05, t.Rate[j]) / Math.Max(0.05, t.Rate[j - 6]) - 1) > 0.25;
                     if (Cut(i) && !Cut(i - 1))
                     {
                         ClipJolts++;
