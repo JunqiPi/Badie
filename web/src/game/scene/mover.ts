@@ -636,6 +636,9 @@ const THRUST = 45;
 /** 脚跟最多抬多少（弧度）；离伸直还有几成就开始抬；抬得多快 */
 const TIPTOE = 0.9;
 const RISE = 0.06;
+/** 腾空的脚离大腿根最近到腿长的几成：再近真人的腿折不过去，膝盖朝哪边也定不住；从多远开始让 */
+const TUCK = 0.42;
+const GIVE = 0.1;
 const HEEL = 70;
 /** 玩家等球：提前多久开始往前送、送掉几成 */
 const COIL = 0.2;
@@ -1980,6 +1983,14 @@ export class Mover {
       const line = vb.copy(at).sub(a.pos[leg]);
       const d = line.length();
       if (d > from) at.copy(line.multiplyScalar((all - soft * Math.exp((from - d) / soft)) / d)).add(a.pos[leg]);
+      else if (!held && d < all * (TUCK + GIVE)) {
+        // 换片段的那一下，腾空的脚会贴到大腿根：往下让，跟着胯走
+        const want = all * (TUCK + GIVE * Math.exp((d / all - TUCK - GIVE) / GIVE));
+        const floor = Math.min(at.y, a.rest[foot].y);
+        line.y -= (want - d) * 2;
+        at.copy(line.multiplyScalar(want / line.length())).add(a.pos[leg]);
+        if (at.y < floor) at.y = floor;
+      }
     }
     // 骨盆朝前、腿往哪边迈，膝盖就跟着朝那边
     const hips = a.rot[B.Hips];

@@ -72,6 +72,17 @@ sealed class Track
     public double Rise(int i) => i < 3 || i + 3 >= Count || Y[i] / Size > 0.7 ? 0 : (Y[i + 3] - Y[i - 3]) * Hz / 6 / Size;
     /// <summary>身子上下多快（米/秒）、上下变得多猛（米/秒²）</summary>
     public double Lift(int i) => (Y[i + 1] - Y[i - 1]) * Hz / 2 / Size;
+    /// <summary>脚踝离胯最近有多近（按这个人自己的一米）：腿折得比真人还狠，膝盖就会翻</summary>
+    public double Tuck(int i)
+    {
+        var near = double.MaxValue;
+        for (var k = 0; k < 2; k++)
+        {
+            double dx = FootX[k][i] - X[i], dy = FootY[k][i] - Y[i], dz = FootZ[k][i] - Z[i];
+            near = Math.Min(near, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+        }
+        return near / Size;
+    }
     public double Heft(int i) => (Y[i + 2] - 2 * Y[i] + Y[i - 2]) * Hz * Hz / 4 / Size;
     public double Push(int i)
     {
@@ -384,12 +395,12 @@ static class GaitCheck
         Report("全部", all, limit);
         Console.WriteLine();
         Console.WriteLine("每一万帧里有几帧不像人：");
-        Console.WriteLine($"  {"",-14}{"帧数",8}{"太快",8}{"太猛",8}{"跳一下",8}{"蹭脚",8}{"关节跳",8}{"跳得狠",8}{"弹起来",8}{"拽下去",8}{"窜上去",8}");
+        Console.WriteLine($"  {"",-14}{"帧数",8}{"太快",8}{"太猛",8}{"跳一下",8}{"蹭脚",8}{"关节跳",8}{"跳得狠",8}{"弹起来",8}{"拽下去",8}{"窜上去",8}{"折腿",8}");
         foreach (var (who, b) in frames.OrderBy((x) => x.Key, StringComparer.Ordinal)) b.Say(who);
         real.Frames.Say("真人");
         var whole = new Bad();
         foreach (var b in frames.Values) whole.Add(b);
-        foreach (var kind in new[] { "蹭脚", "关节", "很猛", "骨头", "起身" , "滑片" })
+        foreach (var kind in new[] { "蹭脚", "关节", "很猛", "骨头", "起身" , "滑片", "折腿", "折片" })
             Console.WriteLine($"{kind}都在哪：" + string.Join("，", whole.Where.Where((x) => x.Key.StartsWith(kind)).OrderByDescending((x) => x.Value).ThenBy((x) => x.Key, StringComparer.Ordinal).Take(10).Select((x) => $"{x.Key.Substring(3)} {x.Value * 1e4 / whole.Frames:F1}")));
         // 环境变量 GAIT_SHOW="顶尖-7-我 174.82"：把那一拍前后每三帧打出来
         if (dump != null && show != null)
@@ -487,7 +498,7 @@ static class GaitCheck
     /// <summary>真人最多到哪。每一条都是从动作库量的</summary>
     sealed class Limits
     {
-        public readonly double Speed, Push, Raw, Slide, Late, Astray, Rush, Stride, Leave, Stall, Ask, Rise, Down, Drop, Up, Kick;
+        public readonly double Speed, Push, Raw, Slide, Late, Astray, Rush, Stride, Leave, Stall, Ask, Rise, Down, Drop, Up, Kick, Tuck;
         public readonly double[] Jerk = new double[Figure.Count];
 
         public Limits(Human h)
@@ -499,6 +510,7 @@ static class GaitCheck
             var rise = new List<double>();
             var lift = new List<double>();
             var heft = new List<double>();
+            var tuck = new List<double>();
             var jerk = Enumerable.Range(0, Figure.Count).Select((_) => new List<double>()).ToArray();
             foreach (var t in h.Tracks)
                 for (var i = 3; i < t.Count - 3; i++)
@@ -510,10 +522,12 @@ static class GaitCheck
                     raw.Add(t.Raw(i));
                     lift.Add(t.Lift(i));
                     heft.Add(t.Heft(i));
+                    tuck.Add(t.Tuck(i));
                     for (var k = 0; k < 2; k++) if (t.Slide(k, i) > 0) slide.Add(t.Slide(k, i));
                     for (var b = 0; b < Figure.Count; b++) jerk[b].Add(t.Jerk(b, i));
                 }
-            foreach (var l in new[] { speed, push, raw, slide, rise, lift, heft }) l.Sort();
+            foreach (var l in new[] { speed, push, raw, slide, rise, lift, heft, tuck }) l.Sort();
+            Tuck = At(tuck, 0.0001);
             // 一万帧里最多只有一帧超过的
             Speed = At(speed, 0.9999);
             Push = At(push, 0.9999);
@@ -540,13 +554,13 @@ static class GaitCheck
             foreach (var t in h.Tracks) h.Frames.Count(t, this, 0, t.Count);
         }
 
-        public void Say() => Console.WriteLine($"真人的上限：最快 {Speed:F2} 米/秒，最猛 {Push:F1} 米/秒²，一帧 {Raw:F2} 米/秒，踩着的脚 {Slide:F3} 米/秒，蹲着起身 {Rise:F2} 米/秒，往下 {Down:F2} 米/秒、{Drop:F0} 米/秒²，往上 {Up:F2} 米/秒、{Kick:F0} 米/秒²；起动最晚 {Late:F2} 秒，走反最多 {Astray:F2} 米，最后 0.3 秒比前面快 {Rush:F2} 米/秒，一步最多 {Stride:F2} 米，半路站住最多 {Stall:F2} 秒，越拖越赶最多 {Ask:F2} 米/秒，打完最晚 {Leave:F2} 秒离开");
+        public void Say() => Console.WriteLine($"腿最多折到脚踝离胯 {Tuck:F2} 米；真人的上限：最快 {Speed:F2} 米/秒，最猛 {Push:F1} 米/秒²，一帧 {Raw:F2} 米/秒，踩着的脚 {Slide:F3} 米/秒，蹲着起身 {Rise:F2} 米/秒，往下 {Down:F2} 米/秒、{Drop:F0} 米/秒²，往上 {Up:F2} 米/秒、{Kick:F0} 米/秒²；起动最晚 {Late:F2} 秒，走反最多 {Astray:F2} 米，最后 0.3 秒比前面快 {Rush:F2} 米/秒，一步最多 {Stride:F2} 米，半路站住最多 {Stall:F2} 秒，越拖越赶最多 {Ask:F2} 米/秒，打完最晚 {Leave:F2} 秒离开");
     }
 
     /// <summary>不像人的帧</summary>
     sealed class Bad
     {
-        public long Frames, Speed, Push, Raw, Slide, Joint, Hard, Up, Yank, Dart;
+        public long Frames, Speed, Push, Raw, Slide, Joint, Hard, Up, Yank, Dart, Fold;
         /// <summary>哪根骨头跳的、在什么时候；蹭脚在什么时候</summary>
         public readonly Dictionary<string, long> Where = new();
         void Mark(string key)
@@ -576,6 +590,14 @@ static class GaitCheck
                 if (t.Raw(i) > o.Raw) Raw++;
                 if (t.Lift(i) < o.Down || t.Heft(i) < o.Drop) Yank++;
                 if (t.Lift(i) > o.Up || t.Heft(i) > o.Kick) Dart++;
+                // 开场那一秒人还没站好，不算
+                if (t.Clock[i] > 1 && t.Tuck(i) < o.Tuck)
+                {
+                    Fold++;
+                    Mark("折腿 " + When(t, i));
+                    Mark("折片 " + (t.Note[i] ?? "").Split(' ')[0]);
+                    if (Environment.GetEnvironmentVariable("GAIT_FOLD") != null && t.Rate.Count > i) lock (o) Console.WriteLine($"F {t.Id} {t.Clock[i]:F2} {t.Tuck(i):F2}/{o.Tuck:F2} 胯高 {t.Y[i] / t.Size:F2} 右脚 {(t.FootX[0][i] - t.X[i]) / t.Size:F2} {t.FootY[0][i] / t.Size:F2} {(t.FootZ[0][i] - t.Z[i]) / t.Size:F2} {(t.Down[0][i] ? '踩' : '空')} 左脚 {(t.FootX[1][i] - t.X[i]) / t.Size:F2} {t.FootY[1][i] / t.Size:F2} {(t.FootZ[1][i] - t.Z[i]) / t.Size:F2} {(t.Down[1][i] ? '踩' : '空')} {When(t, i)} {t.Note[i]}");
+                }
                 if (t.Rise(i) > o.Rise)
                 {
                     Up++;
@@ -610,7 +632,7 @@ static class GaitCheck
         }
         public void Add(Bad b)
         {
-            (Frames, Speed, Push, Raw, Slide, Joint, Hard, Up, Yank, Dart) = (Frames + b.Frames, Speed + b.Speed, Push + b.Push, Raw + b.Raw, Slide + b.Slide, Joint + b.Joint, Hard + b.Hard, Up + b.Up, Yank + b.Yank, Dart + b.Dart);
+            (Frames, Speed, Push, Raw, Slide, Joint, Hard, Up, Yank, Dart, Fold) = (Frames + b.Frames, Speed + b.Speed, Push + b.Push, Raw + b.Raw, Slide + b.Slide, Joint + b.Joint, Hard + b.Hard, Up + b.Up, Yank + b.Yank, Dart + b.Dart, Fold + b.Fold);
             foreach (var (k, n) in b.Where)
             {
                 Where.TryGetValue(k, out var m);
@@ -620,7 +642,7 @@ static class GaitCheck
         public void Say(string who)
         {
             string P(long n) => (n * 1e4 / Math.Max(1, Frames)).ToString("F1").PadLeft(8);
-            Console.WriteLine($"  {who,-14}{Frames,8}{P(Speed)}{P(Push)}{P(Raw)}{P(Slide)}{P(Joint)}{P(Hard)}{P(Up)}{P(Yank)}{P(Dart)}");
+            Console.WriteLine($"  {who,-14}{Frames,8}{P(Speed)}{P(Push)}{P(Raw)}{P(Slide)}{P(Joint)}{P(Hard)}{P(Up)}{P(Yank)}{P(Dart)}{P(Fold)}");
         }
     }
 

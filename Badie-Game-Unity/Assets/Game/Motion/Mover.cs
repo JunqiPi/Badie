@@ -103,6 +103,8 @@ namespace Badie.Motion
         const double Plunge = 2.75, Weight = 30, Cushion = 38, Leap = 3.4, Thrust = 45;
         /// <summary>脚跟最多抬多少（弧度）</summary>
         const double Tiptoe = 0.9, Rise = 0.06, Heel = 70;
+        /// <summary>腾空的脚离大腿根最近到腿长的几成：再近真人的腿折不过去，膝盖朝哪边也定不住；从多远开始让</summary>
+        const double Tuck = 0.42, Give = 0.1;
         /// <summary>玩家等球：提前多久开始往前送、送掉几成</summary>
         const double Coil = 0.2, Brink = 0.5;
         /// <summary>离地、落地前后多久（秒）开始对准踩点</summary>
@@ -1889,6 +1891,15 @@ namespace Badie.Motion
                 var line = at - a.Pos[leg];
                 var d = Math.Sqrt(line.LengthSq);
                 if (d > from) at = a.Pos[leg] + line * ((all - soft * Exp((from - d) / soft)) / d);
+                else if (!held && d < all * (Tuck + Give))
+                {
+                    // 换片段的那一下，腾空的脚会贴到大腿根：往下让，跟着胯走
+                    var want = all * (Tuck + Give * Exp((d / all - Tuck - Give) / Give));
+                    var floor = Min(at.Y, a.Rest[foot].Y);
+                    line = new V3(line.X, line.Y - (want - d) * 2, line.Z);
+                    at = a.Pos[leg] + line * (want / Math.Sqrt(line.LengthSq));
+                    if (at.Y < floor) at = new V3(at.X, floor, at.Z);
+                }
             }
             // 骨盆朝前、腿往哪边迈，膝盖就跟着朝那边
             var hips = a.Rot[Bone.Hips];
