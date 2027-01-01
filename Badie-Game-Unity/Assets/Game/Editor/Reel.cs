@@ -91,11 +91,14 @@ namespace Badie.Editor
         {
             Stop();
             var (w, h) = (App.App.Paper.width, App.App.Paper.height);
-            film = Process.Start(new ProcessStartInfo(ffmpeg, $"-y -loglevel error -f rawvideo -pix_fmt rgba -s {w}x{h} -r 30 -i - -vf vflip -c:v libx264 -crf 12 -preset veryfast -pix_fmt yuv420p \"{path}.mp4\"")
+            film = Process.Start(new ProcessStartInfo(ffmpeg, $"-y -loglevel error -f rawvideo -pix_fmt rgba -s {w}x{h} -r {Rate} -i - -vf vflip -c:v libx264 -crf 12 -preset veryfast -pix_fmt yuv420p \"{path}.mp4\"")
                 { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true });
             tape = File.Create(path + ".f32");
             step = 0;
         }
+
+        /// <summary>录成每秒几帧：30 或 60（-fps 60）。看动作顺不顺要用 60</summary>
+        public static int Rate = 30;
 
         /// <summary>每一步叫一次，录不录都要叫：声音得一直往前走</summary>
         public void Step()
@@ -104,7 +107,7 @@ namespace Badie.Editor
             sound.Desk.Mixer.Render(ears, 2);
             if (film == null) return;
             tape.Write(MemoryMarshal.AsBytes(ears.AsSpan()));
-            if (step++ % 2 != 0) return;
+            if (step++ % (60 / Rate) != 0) return;
             var (p, q) = (Read(App.App.Paper, ref under), Read(App.App.Film, ref over));
             // 界面那张是乘过透明度的；两张在线性空间里叠，和手机上一样
             var w = App.App.Paper.width;

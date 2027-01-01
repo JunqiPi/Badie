@@ -90,6 +90,7 @@ namespace Badie.Editor
             App.App.Seed = uint.Parse(Arg("-seed", "7"));
             App.App.Tongue = Arg("-lang", "zh-Hans");
             App.App.Step = 1 / 60f;
+            Reel.Rate = Arg("-fps", "30") == "60" ? 60 : 30;
             Indic.On();
             // -keep：接着上一次的存档，看关掉重开东西还在不在
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-keep") >= 0) App.App.Slot = "drive";
