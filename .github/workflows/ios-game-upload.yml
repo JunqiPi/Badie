@@ -6,6 +6,7 @@ name: iPhone game upload
 # 把单独的 iPhone 游戏（Badminton Together，Badie-Game-Unity）签名、上传到 App Store Connect。
 # 会动用户的苹果账号（建证书和描述文件、上传构建），跑之前要用户点头。
 # 工程要先在本机导出真机版，放进草稿 release（做法见 ios-game.yml 开头）：xcode-device.tar.gz
+# 最近一次导出：2027-01-01。
 # 密钥和 App 共用：ASC_KEY_ID、ASC_ISSUER_ID、ASC_PRIVATE_KEY，见 Badie-iOS/docs/APP_STORE.md 第 3 节
 on:
   push:
