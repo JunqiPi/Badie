@@ -77,6 +77,8 @@ namespace Badie.Motion
         const double Last = 0.45, Dragged = 1;
         /// <summary>先跑的那一段走完了，离接挥拍不到这么久（秒）：不再塞一小段脚步</summary>
         const double Shred = 0.45;
+        /// <summary>擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住</summary>
+        const double Keep = 0.45;
         /// <summary>还在赶路的，对手出手前这么久才收脚：和规则层一样</summary>
         const double Brake = 0.13;
         /// <summary>手最多离开原来的动作多远去够球：贴身的球把手臂收回来打，远的球伸直</summary>
@@ -185,6 +187,7 @@ namespace Badie.Motion
         double seamAt = 9;
         /// <summary>这一段是为什么接上的：检查动作时看</summary>
         string why = "";
+        int wasAble;
         /// <summary>这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地</summary>
         double mix;
         /// <summary>上两帧真正显示的姿势（反解之前），接缝要用</summary>
@@ -662,6 +665,8 @@ namespace Badie.Motion
                 leadUntil = match.Since;
             }
             var first = leadBall != ball;
+            var turned = Abs(ball - seen) < 0.001 ? "变" : wasAble == 0 ? "" : (f.Contact != null) == (wasAble > 0) ? "重" : "改";
+            wasAble = f.Contact != null ? 1 : -1;
             seen = ball;
             // 对手出手了：挑一拍
             var able = f.Contact != null;
@@ -679,10 +684,14 @@ namespace Badie.Motion
             var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
             var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1) / Rules.Style.Size;
-            var m = first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free) : leadMove;
+            // 擦网：球换了路线，可人已经在挥了。接着用手上这一拍去够，不从头换一个动作
+            var old = play;
+            var same = match.Tumbling && able && old != null && !old.Hit && !old.Move.Dive && old.Move.Group != Group.Rest && old.Move.Group != Group.Home && old.Move.Group != Group.Serve && old.Move.T1 - old.Tau > have * Keep && (first || leadMove == null);
+            if (same) leading = false;
+            var m = same ? old.Move : first || leadMove == null ? Choose(goal, want, have, here, 1, able && c.Incoming > 30, most, f.Leap > 0, first && able && free) : leadMove;
             var high = m.Loose < 9 && able;
             // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
-            var set0 = !first && leadMove != null ? m.Hold - Ready0 : Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0;
+            var set0 = !first && leadMove != null ? m.Hold - Ready0 : same ? old.Tau : Hypot(goal.X - m.At.X - here.X, goal.Z - m.At.Z - here.Z) > 0.7 ? Stir(m) : m.T0;
             leadMove = null;
             var need = m.T1 - set0;
             var spare = have - need / 0.9;
@@ -713,7 +722,7 @@ namespace Badie.Motion
                     }
                 }
             }
-            if (first && able && free && !m.Dive && have > Last + 0.3)
+            if (first && !same && able && free && !m.Dive && have > Last + 0.3)
             {
                 double gx = goal.X - m.At.X - here.X, gz = goal.Z - m.At.Z - here.Z;
                 if (Hypot(gx - m.GoX, gz - m.GoZ) > Dragged * have)
@@ -735,7 +744,7 @@ namespace Badie.Motion
                     }
                 }
             }
-            if (first && able && free && !m.Dive && !high && spare > 0.26)
+            if (first && !same && able && free && !m.Dive && !high && spare > 0.26)
             {
                 // 球飞得高：不慢放，先走过去一部分，剩下的留给挥拍那一拍自己走
                 recent.Drop();
@@ -749,7 +758,7 @@ namespace Badie.Motion
             }
             // 时间不够就从中间接，时间多就晚点起动
             var skip = Max(0, need - have * 1.32);
-            why = (first ? "挥拍" : "接挥拍") + (f.Leap != 0 ? "跳" : "") + (able ? "" : "够不着") + (lunge ? "扑" : "");
+            why = (same ? "擦网接着挥" : first ? "挥拍" : "接挥拍") + turned + (f.Leap != 0 ? "跳" : "") + (able ? "" : "够不着") + (lunge ? "扑" : "");
             var q = Start(m, set0 + skip);
             q.Clip.Sample(q.Tau, pose);
             q.D0 = (here - pose.Hips).Flat();

@@ -603,6 +603,8 @@ const DRIFT = 0.22;
 const LAST = 0.45;
 /** 先跑的那一段走完了，离接挥拍不到这么久（秒）：不再塞一小段脚步 */
 const SHRED = 0.45;
+/** 擦网以后接着用手上这一拍：剩下的动作至少有等球时间的这么多，不然要慢放得像定住 */
+const KEEP = 0.45;
 const DRAGGED = 1;
 /** 还在赶路的，对手出手前这么久才收脚：和规则层一样 */
 const BRAKE = 0.13;
@@ -1116,12 +1118,16 @@ export class Mover {
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
     const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1) / SIZE;
     const ready = fresh ? undefined : this.lead.move;
-    const m = ready ?? this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0, fresh && !!c && free);
+    // 擦网：球换了路线，可人已经在挥了。接着用手上这一拍去够，不从头换一个动作
+    const old = this.play;
+    const same = match.tumbling && c && old && !old.hit && old.move.k !== 'dive' && old.move.g !== 'rest' && old.move.g !== 'home' && old.move.g !== 'serve' && old.move.t[1] - old.tau > have * KEEP ? old : undefined;
+    if (same) this.leading = false;
+    const m = ready ?? same?.move ?? this.choose(goal, want, have, here, 1, !!c && c.incoming > 30, most, f.leap > 0, fresh && !!c && free);
     const high = m.loose! < 9 && !!c;
     this.lead.move = undefined;
     const [gx, gz] = [goal.x - m.at[0], goal.z - m.at[2]];
     // 要跑一段的球，不放录像里站着没动的那个开头。先跑过一段的，直接接举拍等球
-    const set = ready ? m.hold! - READY : Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0];
+    const set = ready ? m.hold! - READY : same ? same.tau : Math.hypot(gx - here.x, gz - here.z) > 0.7 ? this.stir(m) : m.t[0];
     const need = m.t[1] - set;
     const spare = have - need / 0.9;
     if (this.leading && free) {
@@ -1144,7 +1150,7 @@ export class Mover {
       }
     }
     // 离得远：这一段自己走得太少，全靠拖就成了一步滑过去。先借真人跑动的步子赶一段，最后这点时间再接挥拍
-    if (fresh && c && free && m.k !== 'dive' && have > LAST + 0.3 && Math.hypot(gx - here.x - m.go[0], gz - here.z - m.go[1]) > DRAGGED * have) {
+    if (fresh && !same && c && free && m.k !== 'dive' && have > LAST + 0.3 && Math.hypot(gx - here.x - m.go[0], gz - here.z - m.go[1]) > DRAGGED * have) {
       const s = this.lib.streams[m.s];
       const a = hipAt(s, Math.max(set, m.t[1] - LAST));
       const b = hipAt(s, m.t[1]);
@@ -1156,7 +1162,7 @@ export class Mover {
         return;
       }
     }
-    if (fresh && c && free && m.k !== 'dive' && !high && spare > 0.26) {
+    if (fresh && !same && c && free && m.k !== 'dive' && !high && spare > 0.26) {
       // 球飞得高：不慢放，先走过去一部分，剩下的留给挥拍那一拍自己走
       this.recent.shift();
       this.seen = -1;

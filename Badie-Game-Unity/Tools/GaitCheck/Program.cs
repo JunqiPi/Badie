@@ -389,7 +389,7 @@ static class GaitCheck
         real.Frames.Say("真人");
         var whole = new Bad();
         foreach (var b in frames.Values) whole.Add(b);
-        foreach (var kind in new[] { "蹭脚", "关节", "很猛", "骨头", "起身" })
+        foreach (var kind in new[] { "蹭脚", "关节", "很猛", "骨头", "起身" , "滑片" })
             Console.WriteLine($"{kind}都在哪：" + string.Join("，", whole.Where.Where((x) => x.Key.StartsWith(kind)).OrderByDescending((x) => x.Value).ThenBy((x) => x.Key, StringComparer.Ordinal).Take(10).Select((x) => $"{x.Key.Substring(3)} {x.Value * 1e4 / whole.Frames:F1}")));
         // 环境变量 GAIT_SHOW="顶尖-7-我 174.82"：把那一拍前后每三帧打出来
         if (dump != null && show != null)
@@ -586,6 +586,7 @@ static class GaitCheck
                 {
                     Slide++;
                     Mark("蹭脚 " + When(t, i));
+                    Mark("滑片 " + (t.Note[i] ?? "").Split(' ')[0]);
                 }
                 // 比真人最猛的还猛一倍：肉眼看得出来的那种
                 for (var b = 0; b < Figure.Count; b++)
@@ -675,6 +676,10 @@ static class GaitCheck
                 shapes[key] = c + 1;
             }
             foreach (var (k, c) in shapes.OrderByDescending((x) => x.Value).Take(24)) Console.WriteLine($"    形 {c,4} {k}");
+            var shape = Environment.GetEnvironmentVariable("GAIT_SHAPE");
+            if (shape != null)
+                foreach (var t in takes.Where((t) => t.Far > 1 && System.Text.RegularExpressions.Regex.Replace(t.Seq, @":[^→]*", "").Trim() == shape).Take(14))
+                    Console.WriteLine($"    样 {t.Who} {t.Track.Id} {t.Track.Clock[t.From]:F2} {t.Kind} 有{t.Seconds:F2}秒 退{t.Retreat:F1} 横{t.Across:F1}：{t.Seq}");
             foreach (var t in takes.Where((t) => t.Retreat > 1 && t.Cuts >= 2).OrderBy((t) => t.Flick))
             {
                 if (n++ >= 12) break;
@@ -683,7 +688,7 @@ static class GaitCheck
         }
         var dives = takes.Where((t) => t.Dive && t.Hit < t.Track.Count).ToList();
         if (dives.Count > 0) Console.WriteLine($"  鱼跃 {dives.Count}（占 {100.0 * dives.Count / Math.Max(1, takes.Count):F1}%）：离网 4.4 米以外的 {dives.Count((t) => -t.Track.Z[t.Hit] > 4.4)}，3.4–4.4 米的 {dives.Count((t) => -t.Track.Z[t.Hit] > 3.4 && -t.Track.Z[t.Hit] <= 4.4)}，更靠前的 {dives.Count((t) => -t.Track.Z[t.Hit] <= 3.4)}");
-        foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("退到右后", (t) => t.Retreat > 1 && t.Across > 0.4), ("退到左后", (t) => t.Retreat > 1 && t.Across < -0.4), ("直着退", (t) => t.Retreat > 1 && Math.Abs(t.Across) <= 0.4), ("往网前", (t) => t.Retreat < -1) })
+        foreach (var (what, which) in new (string, Func<Take, bool>)[] { ("退到左后", (t) => t.Retreat > 1 && t.Across > 0.4), ("退到右后", (t) => t.Retreat > 1 && t.Across < -0.4), ("直着退", (t) => t.Retreat > 1 && Math.Abs(t.Across) <= 0.4), ("往网前", (t) => t.Retreat < -1) })
             Console.WriteLine($"  {what} {takes.Count(which)}：换片段 {takes.Where(which).Select((t) => (double)t.Cuts).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Cuts > 1):F1}%，0.3 秒里连换 {Share(which, (t) => t.Flick < 0.3):F1}%；胯来回拧 {takes.Where(which).Select((t) => (double)t.Turns).DefaultIfEmpty().Average():F2} 次，两次以上 {Share(which, (t) => t.Turns > 1):F1}%；一步最多挪 {M(which, (t) => t.Stride)}；没踩着地平移 {M(which, (t) => t.Skate)}；最快 {M(which, (t) => t.Top)}；均速 {M(which, (t) => t.Far / Math.Max(0.1, t.Seconds))}");
         Console.WriteLine($"  跑一米以上的（中位/九成/最差一成里的一成）：起动 {M((t) => t.Far > 1, (t) => t.Late)} 秒，最快 {M((t) => t.Far > 1, (t) => t.Top)}，最后 0.3 秒 {M((t) => t.Far > 1, (t) => t.Rush)}，之前 {M((t) => t.Far > 1 && t.Before >= 0, (t) => t.Before)}，到位等 {M((t) => t.Far > 1, (t) => t.Set)} 秒，和规则里的人差 {M((t) => t.Far > 1, (t) => t.Split)} 米，步数 {M((t) => t.Far > 1, (t) => t.Steps)}，启动步腾空 {M((t) => true, (t) => t.Hop)} 秒，走反 {M((t) => true, (t) => t.Astray)} 米，拍面离球 {M((t) => true, (t) => t.Miss * 100)} 厘米");
     }
