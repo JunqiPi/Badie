@@ -195,6 +195,10 @@ namespace Badie.Motion
         readonly Posture pose = new Posture(), prior = new Posture();
         readonly Seam[] seams = new Seam[Figure.Count];
         double seamAt = 9;
+        /// <summary>这一格刚换了片段，姿势还没摆：新片段放多快这时候才定，定了再算接缝</summary>
+        bool open;
+        double openFrom, openBlend, openRate = 1;
+        bool openFirst = true;
         /// <summary>这一段是为什么接上的：检查动作时看</summary>
         string why = "";
         int wasAble;
@@ -556,6 +560,26 @@ namespace Badie.Motion
             if (Rules.Style.Size != 1) p.Sweet += new V3(0, Far - lib.Reach, 0).Turn(pose.Q[Bone.RightHand] * lib.Racket);
         }
 
+        /// <summary>换片段的这一格才知道新片段要放多快（赶时间就快、到位等就慢）：速度差按定下来的快慢重算。
+        /// 以前新片段先照原速接上，再在零点零几秒里变到该有的快慢，每回换片段都一顿</summary>
+        void Rejoin(Play p)
+        {
+            var from = openFrom;
+            var blend = openBlend;
+            p.Clip.Sample(from - lastDt * p.Rate, prior);
+            p.Clip.Sample(from, pose);
+            for (var i = 0; i < Figure.Count; i++)
+            {
+                var back = pose.Q[i].Inverse();
+                seams[i].Set(now.Q[i] * back, before.Q[i] * prior.Q[i].Inverse(), lastDt, blend, i >= Bone.LeftLeg || (i >= Bone.RightLeg && i <= Bone.RightToeBase) ? blend : Max(blend, 0.45));
+            }
+            var d = p.Shift(from);
+            double x = pose.Hips.X + d.X, z = pose.Hips.Z + d.Z;
+            p.Clip.Sample(from + 0.03, pose);
+            var e = p.Shift(from + 0.03);
+            surge = new V3((now.Hips.X - before.Hips.X) / lastDt - ((pose.Hips.X + e.X - x) / 0.03) * p.Rate, 0, (now.Hips.Z - before.Hips.Z) / lastDt - ((pose.Hips.Z + e.Z - z) / 0.03) * p.Rate).ClampLength(0, 3);
+        }
+
         /// <summary>换到另一拍：现在的姿势和新姿势的差记下来，慢慢消掉</summary>
         void Cut(Play p, double blend = Blend)
         {
@@ -566,6 +590,11 @@ namespace Badie.Motion
             p.Clip.Sample(p.Tau - lastDt * p.Rate, prior);
             p.Clip.Sample(p.Tau, pose);
             seamAt = 0;
+            open = true;
+            openFrom = p.Tau;
+            openBlend = blend;
+            openRate = p.Rate;
+            openFirst = first;
             for (var i = 0; i < Figure.Count; i++)
             {
                 if (first) seams[i].Clear();
@@ -1148,7 +1177,7 @@ namespace Badie.Motion
             }
             if (p.Move.Group == Group.Home && match.Phase == Phase.Rally && match.Hitter != f.Side)
             {
-                p.Rate += (1 - p.Rate) * Min(1, dt * 12);
+                p.Rate += (1 - p.Rate) * (open ? 1 : Min(1, dt * 12));
                 p.Tau = Min(p.Until, p.Tau + p.Rate * dt);
                 return;
             }
@@ -1200,7 +1229,7 @@ namespace Badie.Motion
                 // 这一段只是路上的一截，后面还要接着走：别放慢
                 k = home && !hop && k < 0.72 ? 1 : Clamp(k, 0.72, p.Move.Dive ? 1.9 : 1.35);
             }
-            p.Rate += (k - p.Rate) * Min(1, dt * 10);
+            p.Rate += (k - p.Rate) * (open ? 1 : Min(1, dt * 10));
             if (p.Tau < wait)
             {
                 p.Tau = Min(wait, p.Tau + p.Rate * dt * Clamp((wait - p.Tau) / 0.1, 0.3, 1));
@@ -1267,8 +1296,10 @@ namespace Badie.Motion
                     k = way > 0 ? Clamp(way / (way + spare * 0.4), Slow, 1) : 1 - (1 - Creep) * Smooth(spare / 0.16);
                 }
             }
+            // 最后这一下挥拍照真人的原速：早了晚了都在架满拍之前找回来，不把挥拍放慢放快
+            else if (rest > set + 0.02 && left > set + 0.02) k = Clamp((rest - set) / (left + dt - set), 0.45, 1.9);
             if (swinging && human) k = Clamp(k, 0.3, 5);
-            p.Rate += (k - p.Rate) * (swinging ? 1 : Min(1, dt * Max(14, 5 / left)));
+            p.Rate += (k - p.Rate) * (swinging || open ? 1 : Min(1, dt * Max(14, 5 / left)));
             var to = p.Tau + p.Rate * dt;
             // 还没决定挥：拍子架满，等着
             // 球越来越近，肘和身子先往前送：真按下去的时候只差最后那一截，不用一下子放完整个挥拍
@@ -1290,7 +1321,11 @@ namespace Badie.Motion
             var gap = play.Move.T1 - play.Tau;
             play.Tau = Max(play.Tau, play.Move.T1);
             // 打早了，动作还没挥到：跳过去的那一截要顺着接上，不能一帧就换了地方
-            if (gap > 0.035) Cut(play, 0.12);
+            if (gap > 0.035)
+            {
+                Cut(play, 0.12);
+                open = false;
+            }
             play.Hit = true;
             // 挥得多快就带着多快收，慢慢回到原速：碰球那一下手臂不会突然刹住
             play.Rate = Clamp(play.Rate, 0.6, 1.9);
@@ -1337,6 +1372,11 @@ namespace Badie.Motion
                 settle = false;
                 settled = true;
                 Homeward(match, f);
+            }
+            if (open)
+            {
+                open = false;
+                if (!openFirst && play == p && p.Rate != openRate) Rejoin(p);
             }
             p.Clip.Sample(p.Tau, pose);
             Prints();

@@ -705,6 +705,12 @@ export class Mover {
   private pose = new Pose();
   private seams = MOVING.map(() => new Seam());
   private seamAt = 9;
+  /** 这一格刚换了片段，姿势还没摆：新片段放多快这时候才定，定了再算接缝 */
+  private open = false;
+  private openFrom = 0;
+  private openBlend = 0;
+  private openRate = 1;
+  private openFirst = true;
   /** 这次换片段混合多久：等待、走路的混合长，脚要等混完才算落地 */
   private mix = 0;
   /** 上两帧真正显示的姿势（反解之前），接缝要用 */
@@ -960,6 +966,22 @@ export class Mover {
     if (SIZE !== 1) play.sweet.add(V(0, this.long - this.lib.reach, 0).applyQuaternion(qa.copy(q[B.RightHand]).multiply(this.lib.racket)));
   }
 
+  /** 换片段的这一格才知道新片段要放多快（赶时间就快、到位等就慢）：速度差按定下来的快慢重算。
+   *  以前新片段先照原速接上，再在零点零几秒里变到该有的快慢，每回换片段都一顿 */
+  private rejoin(p: Play) {
+    const [now, before] = this.shown;
+    const from = this.openFrom;
+    const blend = this.openBlend;
+    sample(p.stream, from - this.lastDt * p.rate, this.prior);
+    sample(p.stream, from, this.pose);
+    for (let i = 0; i < N; i++) this.seams[i].set(qa.copy(this.pose.q[i]).invert().premultiply(now.q[i]), qb.copy(this.prior.q[i]).invert().premultiply(before.q[i]), this.lastDt, blend, LOWER.has(i) ? blend : Math.max(blend, 0.45));
+    const d = p.shift(from, va);
+    const [x, z] = [this.pose.hips.x + d.x, this.pose.hips.z + d.z];
+    sample(p.stream, from + 0.03, this.pose);
+    const e = p.shift(from + 0.03, va);
+    this.surge.set((now.hips.x - before.hips.x) / this.lastDt - ((this.pose.hips.x + e.x - x) / 0.03) * p.rate, 0, (now.hips.z - before.hips.z) / this.lastDt - ((this.pose.hips.z + e.z - z) / 0.03) * p.rate).clampLength(0, 3);
+  }
+
   /** 换到另一拍：现在的姿势和新姿势的差记下来，慢慢消掉 */
   private cut(play: Play, blend = BLEND) {
     const first = this.fresh || !this.play;
@@ -970,6 +992,11 @@ export class Mover {
     sample(play.stream, play.tau, this.pose);
     const [now, before] = this.shown;
     this.seamAt = 0;
+    this.open = true;
+    this.openFrom = play.tau;
+    this.openBlend = blend;
+    this.openRate = play.rate;
+    this.openFirst = first;
     for (let i = 0; i < N; i++) {
       if (first) this.seams[i].clear();
       else this.seams[i].set(qa.copy(this.pose.q[i]).invert().premultiply(now.q[i]), qb.copy(this.prior.q[i]).invert().premultiply(before.q[i]), this.lastDt, blend, LOWER.has(i) ? blend : Math.max(blend, 0.45));
@@ -1469,8 +1496,10 @@ export class Mover {
           k = way > 0 ? clamp(way / (way + spare * 0.4), SLOW, 1) : 1 - (1 - CREEP) * smooth(spare / 0.16);
         }
       }
+      // 最后这一下挥拍照真人的原速：早了晚了都在架满拍之前找回来，不把挥拍放慢放快
+      else if (rest > set + 0.02 && left > set + 0.02) k = clamp((rest - set) / (left + dt - set), 0.45, 1.9);
       if (sw && !match.demo && f.side === 1) k = clamp(k, 0.3, 5);
-      p.rate += (k - p.rate) * (sw ? 1 : Math.min(1, dt * Math.max(14, 5 / left)));
+      p.rate += (k - p.rate) * (sw || this.open ? 1 : Math.min(1, dt * Math.max(14, 5 / left)));
       let next = p.tau + p.rate * dt;
       // 还没决定挥：拍子架满，等着
       // 球越来越近，肘和身子先往前送：真按下去的时候只差最后那一截，不用一下子放完整个挥拍
@@ -1484,7 +1513,7 @@ export class Mover {
       return;
     }
     if (p.move.g === 'home' && match.phase === 'rally' && match.hitter !== f.side) {
-      p.rate += (1 - p.rate) * Math.min(1, dt * 12);
+      p.rate += (1 - p.rate) * (this.open ? 1 : Math.min(1, dt * 12));
       p.tau = Math.min(p.until, p.tau + p.rate * dt);
       return;
     }
@@ -1526,7 +1555,7 @@ export class Mover {
       // 这一段只是路上的一截，后面还要接着走：别放慢
       k = p.move.g === 'home' && !(p.move.t[2] > 0) && k < 0.72 ? 1 : clamp(k, 0.72, p.move.k === 'dive' ? 1.9 : 1.35);
     }
-    p.rate += (k - p.rate) * Math.min(1, dt * 10);
+    p.rate += (k - p.rate) * (this.open ? 1 : Math.min(1, dt * 10));
     if (p.tau < wait) {
       p.tau = Math.min(wait, p.tau + p.rate * dt * clamp((wait - p.tau) / 0.1, 0.3, 1));
       this.swayed = 0;
@@ -1554,7 +1583,10 @@ export class Mover {
     const behind = play.move.t[1] - play.tau;
     play.tau = Math.max(play.tau, play.move.t[1]);
     // 打早了，动作还没挥到：跳过去的那一截要顺着接上，不能一帧就换了地方
-    if (behind > 0.035) this.cut(play, 0.12);
+    if (behind > 0.035) {
+      this.cut(play, 0.12);
+      this.open = false;
+    }
     play.hit = true;
     // 挥得多快就带着多快收，慢慢回到原速：碰球那一下手臂不会突然刹住
     play.rate = clamp(play.rate, 0.6, 1.9);
@@ -1610,6 +1642,10 @@ export class Mover {
       this.settle = false;
       this.settled = true;
       this.homeward(match, f);
+    }
+    if (this.open) {
+      this.open = false;
+      if (!this.openFirst && this.play === p && p.rate !== this.openRate) this.rejoin(p);
     }
     sample(p.stream, p.tau, pose);
     this.prints();
