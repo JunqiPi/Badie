@@ -120,9 +120,19 @@ namespace Badie.Editor
                     for (var i = 0; i < f.Rot.Length && i < pose.Q.Length; i++) f.Rot[i] = turn * pose.Q[i];
                     f.Pos[0] = new V3(0, pose.Hips.Y, 0);
                     f.Fit();
+                    // hip=：胯抬高多少米；rfat= lfat=：脚放到哪（膝盖朝前），脚先记下原位，抬完胯再放回去
+                    if (o.ContainsKey("hip") || o.ContainsKey("rfat") || o.ContainsKey("lfat"))
+                    {
+                        V3 rf = f.Pos[Bone.RightFoot], lf = f.Pos[Bone.LeftFoot];
+                        f.Pos[0] = new V3(0, pose.Hips.Y + Of("hip", 0), 0);
+                        f.Fit();
+                        Pull(Bone.RightLeg, Bone.RightShin, Bone.RightFoot, (o.TryGetValue("rfat", out var rfat) ? Three(rfat) : rf) - f.Pos[Bone.RightFoot], "0,0,1");
+                        Pull(Bone.LeftLeg, Bone.LeftShin, Bone.LeftFoot, (o.TryGetValue("lfat", out var lfat) ? Three(lfat) : lf) - f.Pos[Bone.LeftFoot], "0,0,1");
+                        f.Fit();
+                    }
                     // rh= lh=：把右手、左手挪这么多米（自己的左、上、前），照着真人那一帧对；手肘的弯向照原来的
                     V3 Three(string s) { var n = Array.ConvertAll(s.Split(','), x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)); return new V3(n[0], n[1], n[2]); }
-                    void Pull(int i0, int i1, int i2, V3 by)
+                    void Pull(int i0, int i1, int i2, V3 by, string pole = null)
                     {
                         V3 p0 = f.Pos[i0], p1 = f.Pos[i1], p2 = f.Pos[i2];
                         double l1 = V3.Distance(p0, p1), l2 = V3.Distance(p1, p2);
@@ -133,6 +143,8 @@ namespace Badie.Editor
                         var bend = p1 - p0;
                         bend += was * -V3.Dot(bend, was);
                         bend = bend.Turn(Quat.Between(was, line)).Normalized;
+                        // 手肘朝哪边：给了就照给的
+                        if (pole != null) { bend = Three(pole); bend = (bend + line * -V3.Dot(bend, line)).Normalized; }
                         var x = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
                         var mid = p0 + line * x + bend * Math.Sqrt(Math.Max(0, l1 * l1 - x * x));
                         f.Rot[i0] = Quat.Between((p1 - p0).Normalized, (mid - p0).Normalized) * f.Rot[i0];
@@ -140,16 +152,28 @@ namespace Badie.Editor
                     }
                     if (o.TryGetValue("rh", out var rh)) Pull(Bone.RightArm, Bone.RightForeArm, Bone.RightHand, Three(rh));
                     if (o.TryGetValue("lh", out var lh)) Pull(Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand, Three(lh));
+                    // rhat= lhat=：手直接放到这个位置；relb= lelb=：手肘朝哪边
+                    o.TryGetValue("relb", out var relb); o.TryGetValue("lelb", out var lelb);
+                    if (o.TryGetValue("rhat", out var rhat)) Pull(Bone.RightArm, Bone.RightForeArm, Bone.RightHand, Three(rhat) - f.Pos[Bone.RightHand], relb);
+                    if (o.TryGetValue("lhat", out var lhat)) Pull(Bone.LeftArm, Bone.LeftForeArm, Bone.LeftHand, Three(lhat) - f.Pos[Bone.LeftHand], lelb);
                     // rdir=：拍杆朝哪（自己的左、上、前），手跟着一起转，握法不变
                     if (o.TryGetValue("rdir", out var rdir)) f.Rot[Bone.RightHand] = Quat.Between(V3.Up.Turn(f.Rot[Bone.RightHand] * from.Racket), Three(rdir).Normalized) * f.Rot[Bone.RightHand];
+                    // rnorm=：拍面朝哪（自己的左、上、前），绕拍杆转到最接近
+                    if (o.TryGetValue("rnorm", out var rnorm))
+                    {
+                        var rot = f.Rot[Bone.RightHand] * from.Racket;
+                        V3 shaft = V3.Up.Turn(rot), now = V3.Front.Turn(rot), want = Three(rnorm);
+                        want = (want + shaft * -V3.Dot(want, shaft)).Normalized;
+                        f.Rot[Bone.RightHand] = Quat.Between(now, want) * f.Rot[Bone.RightHand];
+                    }
                     // rroll=：拍面绕拍杆转多少度
                     if (o.ContainsKey("rroll")) f.Rot[Bone.RightHand] = Quat.Around(V3.Up.Turn(f.Rot[Bone.RightHand] * from.Racket), Of("rroll", 0) * Math.PI / 180) * f.Rot[Bone.RightHand];
-                    if (o.ContainsKey("rh") || o.ContainsKey("lh") || o.ContainsKey("rdir") || o.ContainsKey("rroll")) f.Fit();
+                    if (o.ContainsKey("rh") || o.ContainsKey("lh") || o.ContainsKey("rhat") || o.ContainsKey("lhat") || o.ContainsKey("rdir") || o.ContainsKey("rroll") || o.ContainsKey("rnorm")) f.Fit();
                     // 拍子跟着这一刻的手转：不然还留着站着时的朝向，看着像反握
                     f.RacketRot = f.Rot[Bone.RightHand] * from.Racket;
                     f.Apply();
                     string At(V3 v) => $"{v.X:0.00},{v.Y:0.00},{v.Z:0.00}";
-                    Debug.Log($"BADIE 手 {(o.TryGetValue("name", out var called) ? called : "")} 右 {At(f.Pos[Bone.RightHand])} 左 {At(f.Pos[Bone.LeftHand])} 拍心 {At(f.Sweet())} 胯 {At(f.Pos[0])} 头 {At(f.HeadAt)}");
+                    Debug.Log($"BADIE 手 {(o.TryGetValue("name", out var called) ? called : "")} 右 {At(f.Pos[Bone.RightHand])} 左 {At(f.Pos[Bone.LeftHand])} 拍心 {At(f.Sweet())} 肩 {At(f.Pos[Bone.RightArm])} {At(f.Pos[Bone.LeftArm])} 脚 {At(f.Pos[Bone.RightFoot])} {At(f.Pos[Bone.LeftFoot])} 胯 {At(f.Pos[0])} 头 {At(f.HeadAt)}");
                 }
                 f.Draw(o.TryGetValue("mood", out var m) ? (Mood)Enum.Parse(typeof(Mood), m, true) : Mood.Calm, Of("open", 1), Of("gaze", 0));
                 who.Pose();
