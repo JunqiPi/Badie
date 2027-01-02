@@ -988,17 +988,19 @@ export class Stage {
           if (!match.online) {
             // 出手前已经定过格的，碰到球就放开，让球一下子出去
             const shown = e.side === 1 && Math.abs(this.cutHit - match.hitAt) < 0.06;
+            // 定格和慢放只给打死的那一拍：回合还在打就一格不停，一个回合不比真比赛长
             // 对手打出来的球不定格：定住的那一下要白等，接球的时机也跟着乱
-            this.stop = shown ? 0.05 : e.side === 1 ? 0.075 : 0;
-            this.linger = e.side === 1 && !shown ? 0.16 : 0;
+            const kill = e.side === 1 && match.foe.fate === 'lost';
+            this.stop = !kill ? 0 : shown ? 0.05 : 0.075;
+            this.linger = kill && !shown ? 0.16 : 0;
           }
           this.trauma = Math.min(1, this.trauma + (e.side === 1 ? 0.85 : 0.6));
           this.kick = 1.5;
         } else if (hard) {
           this.trauma = Math.min(1, this.trauma + 0.4);
           this.kick = 0.5;
-          // 普通重杀也顿两帧，手上才有分量
-          if (this.struck >= 0 && e.side === 1 && !match.online && !match.coach?.stand) this.stop = 0.034;
+          // 打死的重杀顿两帧，手上才有分量
+          if (this.struck >= 0 && e.side === 1 && !match.online && !match.coach?.stand && match.foe.fate === 'lost') this.stop = 0.034;
         } else if (e.side === 1 && e.clean === 'clean') this.trauma = Math.min(1, this.trauma + 0.16);
       }
       // 尾巴的颜色就是打法：往下压是黄的、打得正是红的，放短是柠檬绿，高远是蓝的
@@ -1065,11 +1067,7 @@ export class Stage {
     if (!kind) return;
     this.cutAt = now;
     this.cutUsed = true;
-    // 联机时两边的时间要一样，不顿
-    if (!match.online) {
-      this.stop = kind === 'smash' ? 0.1 : 0.05;
-      this.o.sound?.dip(this.stop - 0.04);
-    }
+    // 特写出来的时候比赛照常走，不顿：这一拍还没打，回合不能为它变长
     this.show(kind, 1, stroke, 0);
     // 碰到球的时候 hitAt 就是这一刻：那时不用再定一次格
     this.cutHit = match.hitAt + s.t;

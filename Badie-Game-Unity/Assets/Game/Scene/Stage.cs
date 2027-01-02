@@ -1000,9 +1000,11 @@ namespace Badie.Scene
                             {
                                 // 出手前已经定过格的，碰到球就放开，让球一下子出去
                                 var shown = mine && Math.Abs(cutHit - match.HitAt) < 0.06;
+                                // 定格和慢放只给打死的那一拍：回合还在打就一格不停，一个回合不比真比赛长
                                 // 对手打出来的球不定格：定住的那一下要白等，接球的时机也跟着乱
-                                stop = shown ? 0.05f : mine ? 0.075f : 0;
-                                linger = mine && !shown ? 0.16f : 0;
+                                var kill = mine && match.Foe.Fate == Fate.Lost;
+                                stop = !kill ? 0 : shown ? 0.05f : 0.075f;
+                                linger = kill && !shown ? 0.16f : 0;
                             }
                             trauma = Mathf.Min(1, trauma + (mine ? 0.85f : 0.6f));
                             kick = 1.5f;
@@ -1011,8 +1013,8 @@ namespace Badie.Scene
                         {
                             trauma = Mathf.Min(1, trauma + 0.4f);
                             kick = 0.5f;
-                            // 普通重杀也顿两帧，手上才有分量
-                            if (struck >= 0 && mine && !match.Online && !Drilling) stop = 0.034f;
+                            // 打死的重杀顿两帧，手上才有分量
+                            if (struck >= 0 && mine && !match.Online && !Drilling && match.Foe.Fate == Fate.Lost) stop = 0.034f;
                         }
                         else if (mine && e.Clean == Clean.Clean) trauma = Mathf.Min(1, trauma + 0.16f);
                     }
@@ -1092,12 +1094,7 @@ namespace Badie.Scene
             if (kind == CutKind.None) return;
             cutAt = Now;
             cutUsed = true;
-            // 联机时两边的时间要一样，不顿
-            if (!match.Online)
-            {
-                stop = kind == CutKind.Smash ? 0.1f : 0.05f;
-                Sound?.Dip(stop - 0.04f);
-            }
+            // 特写出来的时候比赛照常走，不顿：这一拍还没打，回合不能为它变长
             CutTo(kind, 1, stroke, 0);
             // 碰到球的时候 HitAt 就是这一刻：那时不用再定一次格
             cutHit = match.HitAt + s.T;
