@@ -33,6 +33,8 @@ export interface Skill {
   reads: number;
   /** 停顿、晃一下再出手的概率 */
   hold: number;
+  /** 女选手：打法上的数字照女子比赛量的来（起跳少一半） */
+  woman?: boolean;
   /** 反手高点能打出正手几成力。多数人五六成，招牌反手杀的人八成多 */
   backhand?: number;
   /** 球拍上穿的线；空着就是 24 磅的普通线，电脑对手都是 */
@@ -122,6 +124,7 @@ export const RIVALS: Rival[] = [
   {
     level: 1, name: 'Aino', city: 'Helsinki', at: [60.17, 24.94], country: 'FI', path: '/courts/fi/helsinki-uusimaa/', hand: 1,
     line: 'First month on court',
+    style: 4,
     skill: skill(0.56, 0.8, 0.36, 1.5, 0.64, [64, 0.64, 0], 0.05, 0.1, 0.0, 0, 0),
     taste: { clear: 1.6, lift: 1.6, smash: 0.15, drop: 0.4, net: 0.5, cross: 0.3, body: 2.2 },
     look: { who: 'aino', skin: '#f3cdb0', hair: '#d9b36c', cut: 'tail', front: 'airy', back: 'braids', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7,
@@ -138,6 +141,7 @@ export const RIVALS: Rival[] = [
   {
     level: 3, name: 'Nok', city: 'Bangkok', at: [13.75, 100.52], country: 'TH', path: '/courts/th/', hand: 1,
     line: 'Loves the drop shot',
+    style: 4,
     skill: skill(0.70, 0.95, 0.28, 0.9, 0.79, [71, 0.76, 0.08], 0.3, 0.45, 0.38, 0.1, 0.05),
     taste: { drop: 2.6, net: 1.6, block: 1.6, clear: 1.0, smash: 0.35, cross: 1.2 },
     look: { who: 'nok', skin: '#c98f63', hair: '#1c1512', cut: 'bun', front: 'airy', back: 'buns', streak: 'tip:#ff9ac4', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65,
@@ -155,6 +159,7 @@ export const RIVALS: Rival[] = [
   {
     level: 5, name: 'Priya', city: 'Bangalore', at: [12.97, 77.59], country: 'IN', path: '/courts/in/bangalore-karnataka/', hand: -1,
     line: 'Left-handed',
+    style: 4,
     skill: skill(0.84, 1.05, 0.24, 0.86, 0.845, [84, 0.86, 0.2], 0.5, 0.65, 0.6, 0.3, 0.1),
     taste: { smash: 1.2, drop: 1.3, cross: 1.5 },
     look: { who: 'priya', skin: '#a86a43', hair: '#17110e', cut: 'tail', front: 'side', back: 'braid', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72,
@@ -171,7 +176,7 @@ export const RIVALS: Rival[] = [
   {
     level: 7, name: 'Freja', city: 'Copenhagen', at: [55.68, 12.57], country: 'DK', path: '/courts/dk/', hand: 1,
     line: 'Punishes short lifts',
-    style: 1,
+    style: 4,
     skill: skill(0.95, 1.1, 0.21, 0.77, 0.86, [100, 0.94, 0.34], 0.58, 0.75, 0.66, 0.45, 0.12),
     taste: { smash: 1.9, 'jump-smash': 1.9, clear: 0.9, drop: 1.0, net: 1.2 },
     look: { who: 'freja', skin: '#f0c6a6', hair: '#e2c27a', cut: 'band', front: 'tendrils', back: 'pony', shirt: '#ff7d6b', trim: '#ffffff', shorts: '#17140f', shoes: '#ffffff', height: 1.84,
@@ -188,7 +193,7 @@ export const RIVALS: Rival[] = [
   {
     level: 9, name: 'Haruka', city: 'Tokyo', at: [35.68, 139.7], country: 'JP', path: '/courts/jp/', hand: 1,
     line: 'Gets everything back',
-    style: 0,
+    style: 4,
     skill: skill(1.03, 1.25, 0.19, 0.65, 0.89, [97, 0.94, 0.28], 0.8, 0.85, 0.76, 0.65, 0.2),
     taste: {},
     look: { who: 'haruka', skin: '#f0cba9', hair: '#1b1614', cut: 'bun', front: 'blunt', back: 'bob', shirt: '#ffffff', trim: '#d22f35', shorts: '#d22f35', shoes: '#ffffff', height: 1.68,

@@ -24,6 +24,8 @@ namespace Badie.Rules
         public double Strength;
         /// <summary>起跳能多够多高，米</summary>
         public double Jump;
+        /// <summary>女选手：打法上的数字照女子比赛量的来（起跳少一半）</summary>
+        public bool Woman;
         /// <summary>接杀，0–1</summary>
         public double Defence;
         /// <summary>抢点：0 等球掉下来打，1 见高就打</summary>
@@ -197,6 +199,7 @@ namespace Badie.Rules
             {
                 Level = 1, Name = "Aino", City = "Helsinki", Lat = 60.17, Lon = 24.94, Country = "FI", Path = "/courts/fi/helsinki-uusimaa/", Hand = 1,
                 Line = "First month on court",
+                Style = 4,
                 Skill = S(0.56, 0.8, 0.36, 1.5, 0.64, 64, 0.64, 0, 0.05, 0.1, 0, 0, 0),
                 Taste = new Taste { Clear = 1.6, Lift = 1.6, Smash = 0.15, Drop = 0.4, Net = 0.5, Cross = 0.3, Body = 2.2 },
                 Look = new Look { Who = "aino", Skin = "#f3cdb0", Hair = "#d9b36c", Cut = "tail", Front = "airy", Back = "braids", Shirt = "#9fe8c3", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.7,
@@ -215,6 +218,7 @@ namespace Badie.Rules
             {
                 Level = 3, Name = "Nok", City = "Bangkok", Lat = 13.75, Lon = 100.52, Country = "TH", Path = "/courts/th/", Hand = 1,
                 Line = "Loves the drop shot",
+                Style = 4,
                 Skill = S(0.7, 0.95, 0.28, 0.9, 0.79, 71, 0.76, 0.08, 0.3, 0.45, 0.38, 0.1, 0.05),
                 Taste = new Taste { Drop = 2.6, Net = 1.6, Block = 1.6, Clear = 1, Smash = 0.35, Cross = 1.2 },
                 Look = new Look { Who = "nok", Skin = "#c98f63", Hair = "#1c1512", Cut = "bun", Front = "airy", Back = "buns", Streak = "tip:#ff9ac4", Shirt = "#ffb3cf", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.65,
@@ -234,6 +238,7 @@ namespace Badie.Rules
             {
                 Level = 5, Name = "Priya", City = "Bangalore", Lat = 12.97, Lon = 77.59, Country = "IN", Path = "/courts/in/bangalore-karnataka/", Hand = -1,
                 Line = "Left-handed",
+                Style = 4,
                 Skill = S(0.84, 1.05, 0.24, 0.86, 0.845, 84, 0.86, 0.2, 0.5, 0.65, 0.6, 0.3, 0.1),
                 Taste = new Taste { Smash = 1.2, Drop = 1.3, Cross = 1.5 },
                 Look = new Look { Who = "priya", Skin = "#a86a43", Hair = "#17110e", Cut = "tail", Front = "side", Back = "braid", Shirt = "#c8beff", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffb3cf", Height = 1.72,
@@ -252,7 +257,7 @@ namespace Badie.Rules
             {
                 Level = 7, Name = "Freja", City = "Copenhagen", Lat = 55.68, Lon = 12.57, Country = "DK", Path = "/courts/dk/", Hand = 1,
                 Line = "Punishes short lifts",
-                Style = 1,
+                Style = 4,
                 Skill = S(0.95, 1.1, 0.21, 0.77, 0.86, 100, 0.94, 0.34, 0.58, 0.75, 0.66, 0.45, 0.12),
                 Taste = new Taste { Smash = 1.9, JumpSmash = 1.9, Clear = 0.9, Drop = 1, Net = 1.2 },
                 Look = new Look { Who = "freja", Skin = "#f0c6a6", Hair = "#e2c27a", Cut = "band", Front = "tendrils", Back = "pony", Shirt = "#ff7d6b", Trim = "#ffffff", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.84,
@@ -271,7 +276,7 @@ namespace Badie.Rules
             {
                 Level = 9, Name = "Haruka", City = "Tokyo", Lat = 35.68, Lon = 139.7, Country = "JP", Path = "/courts/jp/", Hand = 1,
                 Line = "Gets everything back",
-                Style = 0,
+                Style = 4,
                 Skill = S(1.03, 1.25, 0.19, 0.65, 0.89, 97, 0.94, 0.28, 0.8, 0.85, 0.76, 0.65, 0.2),
                 Taste = new Taste(),
                 Look = new Look { Who = "haruka", Skin = "#f0cba9", Hair = "#1b1614", Cut = "bun", Front = "blunt", Back = "bob", Shirt = "#ffffff", Trim = "#d22f35", Shorts = "#d22f35", Shoes = "#ffffff", Height = 1.68,

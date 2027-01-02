@@ -47,7 +47,7 @@ namespace Badie.Rules
             },
             new Player
             {
-                Id = "nok", Name = "Nok", Tier = Tier.Club, Hand = 1, Style = 0, Price = 400, Line = "Soft hands, light smash", Ratings = R(56, 67, 66, 78, 63, 68, 54),
+                Id = "nok", Name = "Nok", Tier = Tier.Club, Hand = 1, Style = 4, Price = 400, Line = "Soft hands, light smash", Ratings = R(56, 67, 66, 78, 63, 68, 54),
                 Look = new Look { Who = "nok", Skin = "#c98f63", Hair = "#1c1512", Cut = "bun", Front = "airy", Back = "buns", Streak = "tip:#ff9ac4", Shirt = "#ffb3cf", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffe36e", Height = 1.65, Number = "3",
                     Shape = new Shape { Weight = -0.45, Muscle = -0.4, Shoulders = -0.6, Waist = -0.3, Hips = 0.1, Arms = -0.4, Forearms = -0.35, Neck = -0.6, Head = 0.15, Jaw = -0.6, Chin = -0.3 } },
             },
@@ -59,7 +59,7 @@ namespace Badie.Rules
             },
             new Player
             {
-                Id = "priya", Name = "Priya", Tier = Tier.Club, Hand = -1, Style = 0, Price = 800, Line = "Left-handed", Ratings = R(70, 74, 70, 72, 69, 70, 67),
+                Id = "priya", Name = "Priya", Tier = Tier.Club, Hand = -1, Style = 4, Price = 800, Line = "Left-handed", Ratings = R(70, 74, 70, 72, 69, 70, 67),
                 Look = new Look { Who = "priya", Skin = "#a86a43", Hair = "#17110e", Cut = "tail", Front = "side", Back = "braid", Shirt = "#c8beff", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffb3cf", Height = 1.72, Number = "5",
                     Shape = new Shape { Weight = -0.2, Shoulders = -0.35, Waist = -0.4, Hips = 0.25, Arms = -0.3, Forearms = -0.3, Legs = 0.4, Reach = 0.3, Neck = -0.6, Face = -0.3, Jaw = -0.4 } },
             },
@@ -71,7 +71,7 @@ namespace Badie.Rules
             },
             new Player
             {
-                Id = "miao", Name = "Miao Sun", Tier = Tier.National, Hand = 1, Style = 0, Price = 2400, Line = "Waits for you to move", Ratings = R(70, 82, 82, 90, 80, 90, 66),
+                Id = "miao", Name = "Miao Sun", Tier = Tier.National, Hand = 1, Style = 4, Price = 2400, Line = "Waits for you to move", Ratings = R(70, 82, 82, 90, 80, 90, 66),
                 Look = new Look { Who = "miao", Skin = "#f0c9a8", Hair = "#17110e", Cut = "tail", Front = "wings", Back = "low", Shirt = "#9fe8c3", Trim = "#17140f", Shorts = "#17140f", Shoes = "#ffffff", Height = 1.7, Number = "12",
                     Shape = new Shape { Weight = -0.15, Shoulders = -0.4, Waist = -0.5, Hips = 0.3, Arms = -0.3, Forearms = -0.3, Thighs = 0.25, Legs = 0.15, Neck = -0.55, Face = -0.15, Jaw = -0.5, Chin = -0.2 } },
             },
@@ -218,6 +218,8 @@ namespace Badie.Rules
             var all = new Rival[a.Length + b.Length];
             a.CopyTo(all, 0);
             b.CopyTo(all, a.Length);
+            // 用女选手动作的几位，打法也照女子比赛
+            foreach (var r in all) if (r.Style == 4) r.Skill.Woman = true;
             return all;
         }
     }

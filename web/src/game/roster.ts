@@ -38,7 +38,7 @@ export const ROSTER: Player[] = [
       shape: { weight: -0.3, waist: -0.35, hips: 0.2, legs: 0.35, neck: -0.4, face: 0.25, jaw: -0.45 } },
   },
   {
-    id: 'nok', name: 'Nok', tier: 'club', hand: 1, style: 0, price: 400, line: 'Soft hands, light smash', ratings: r(56, 67, 66, 78, 63, 68, 54),
+    id: 'nok', name: 'Nok', tier: 'club', hand: 1, style: 4, price: 400, line: 'Soft hands, light smash', ratings: r(56, 67, 66, 78, 63, 68, 54),
     look: { who: 'nok', skin: '#c98f63', hair: '#1c1512', cut: 'bun', front: 'airy', back: 'buns', streak: 'tip:#ff9ac4', shirt: '#ffb3cf', trim: '#17140f', shorts: '#17140f', shoes: '#ffe36e', height: 1.65, number: '3',
       shape: { weight: -0.45, muscle: -0.4, shoulders: -0.6, waist: -0.3, hips: 0.1, arms: -0.4, forearms: -0.35, neck: -0.6, head: 0.15, jaw: -0.6, chin: -0.3 } },
   },
@@ -48,7 +48,7 @@ export const ROSTER: Player[] = [
       shape: { weight: 0.15, muscle: 0.35, shoulders: 0.25, thighs: 0.35, legs: -0.4, neck: 0.3, face: 0.35, jaw: 0.4, chin: -0.3 } },
   },
   {
-    id: 'priya', name: 'Priya', tier: 'club', hand: -1, style: 0, price: 800, line: 'Left-handed', ratings: r(70, 74, 70, 72, 69, 70, 67),
+    id: 'priya', name: 'Priya', tier: 'club', hand: -1, style: 4, price: 800, line: 'Left-handed', ratings: r(70, 74, 70, 72, 69, 70, 67),
     look: { who: 'priya', skin: '#a86a43', hair: '#17110e', cut: 'tail', front: 'side', back: 'braid', shirt: '#c8beff', trim: '#17140f', shorts: '#17140f', shoes: '#ffb3cf', height: 1.72, number: '5',
       shape: { weight: -0.2, shoulders: -0.35, waist: -0.4, hips: 0.25, arms: -0.3, forearms: -0.3, legs: 0.4, reach: 0.3, neck: -0.6, face: -0.3, jaw: -0.4 } },
   },
@@ -58,7 +58,7 @@ export const ROSTER: Player[] = [
       shape: { weight: -0.6, muscle: 0.05, waist: -0.2, arms: -0.2, calves: 0.35, legs: 0.35, neck: -0.25, face: -0.4, chin: 0.2 } },
   },
   {
-    id: 'miao', name: 'Miao Sun', tier: 'national', hand: 1, style: 0, price: 2400, line: 'Waits for you to move', ratings: r(70, 82, 82, 90, 80, 90, 66),
+    id: 'miao', name: 'Miao Sun', tier: 'national', hand: 1, style: 4, price: 2400, line: 'Waits for you to move', ratings: r(70, 82, 82, 90, 80, 90, 66),
     look: { who: 'miao', skin: '#f0c9a8', hair: '#17110e', cut: 'tail', front: 'wings', back: 'low', shirt: '#9fe8c3', trim: '#17140f', shorts: '#17140f', shoes: '#ffffff', height: 1.7, number: '12',
       shape: { weight: -0.15, shoulders: -0.4, waist: -0.5, hips: 0.3, arms: -0.3, forearms: -0.3, thighs: 0.25, legs: 0.15, neck: -0.55, face: -0.15, jaw: -0.5, chin: -0.2 } },
   },
@@ -148,3 +148,5 @@ export const TOUR: Rival[] = [
   tour('li', 15, { smash: 1.4, 'jump-smash': 1.4, net: 1.4, cross: 1.5 }),
 ];
 export const OPPONENTS: Rival[] = [...RIVALS, ...TOUR];
+// 用女选手动作的几位，打法也照女子比赛
+for (const r of OPPONENTS) if (r.style === 4) r.skill.woman = true;
