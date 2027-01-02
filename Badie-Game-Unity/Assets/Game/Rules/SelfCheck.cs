@@ -15,8 +15,8 @@ namespace Badie.Rules
         public enum Result { Same, Close, Different }
 
         /// <summary>每场两个数：全部状态的、只看每一拍的</summary>
-        public static readonly uint[] States = { 1718659200u, 3364222283u, 1373183498u };
-        public static readonly uint[] Beats = { 2496786639u, 2864652168u, 278529231u };
+        public static readonly uint[] States = { 3110996468u, 815061523u, 1457858822u };
+        public static readonly uint[] Beats = { 603372306u, 2926576257u, 490377792u };
 
         public static Result Run()
         {

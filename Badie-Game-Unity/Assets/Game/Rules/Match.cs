@@ -1962,6 +1962,7 @@ namespace Badie.Rules
         {
             listed = weighed = 0;
             var here = ToLocal(f.Side, c.P);
+            var side = SideArm(c.P.Y, here.D);
             for (var intent = Intent.Deep; intent <= Intent.Soft; intent++)
             {
                 // 低球往下压不现实，电脑不这么打
@@ -1970,9 +1971,7 @@ namespace Badie.Rules
                 {
                     var aim = i == 0 ? -0.95 : i == 1 ? 0 : 0.95;
                     var y = c.P.Y;
-                    var name = intent == Intent.Deep ? (y >= 1.9 ? Stroke.Clear : Stroke.Lift)
-                        : intent == Intent.Soft ? (y >= 1.9 && here.D > 2.3 ? Stroke.Drop : here.D < 2.9 ? Stroke.Net : Stroke.Block)
-                        : here.D < 2.3 ? (y > 1.72 ? Stroke.Kill : Stroke.Push) : y >= 2.05 ? Stroke.Smash : Stroke.Drive;
+                    var name = intent == Intent.Attack && here.D >= 2.3 && y < 2.05 ? Stroke.Drive : StrokeFor(intent, y, here.D);
                     var w = f.Taste.Of(name) ?? 1;
                     // 都跳起来了，多半是要杀
                     if (name == Stroke.Smash)
@@ -1982,6 +1981,8 @@ namespace Badie.Rules
                     }
                     if (aim == 0) w *= 0.5 * (f.Taste.Body ?? 1);
                     else if (Sign(aim) != Sign(here.R)) w *= f.Taste.Cross ?? 1;
+                    // 后场来不及、在身侧打：量过职业比赛，大多抽平，其次是又平又快的后场球，很少吊
+                    if (y < 1.95 && c.Grip != Grip.Over && c.Grip != Grip.Round) w *= 1 + side * (intent == Intent.Attack ? 1.5 : intent == Intent.Soft ? -0.93 : 0);
                     list[listed++] = new Option { Intent = intent, Aim = aim, Taste = Max(0.02, w) };
                 }
             }

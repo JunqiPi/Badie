@@ -124,6 +124,8 @@ namespace Badie.Rules
         public static ref readonly Pose PoseOf(Grip grip) => ref Poses[(int)grip];
 
         public const double ReachTop = 2.62;
+        /// <summary>离网多远算后场。被压到这里来不及到球后面时，职业选手在身侧打（正手蹬跨、反手转身背对网），打法和中场不一样</summary>
+        public const double Rear = 4.4;
         /// <summary>扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58</summary>
         const double Span = 1.6;
         /// <summary>球最多在身后多远还打得到：真人录像里低手球最靠后的一拍，球在骨盆后面六十几厘米。再靠后就得先退到位，手往身后够不着</summary>
@@ -136,13 +138,25 @@ namespace Badie.Rules
         {
             var s = ToLocal(side, p);
             ref readonly var o = ref PoseOf(grip);
-            return new Spot(s.R - hand * o.Lr * (0.3 + 0.7 * arm), Max(0.42, s.D + o.Ld * (0.5 + 0.5 * arm)));
+            // 后场在身侧打的球：量过真人，人和球差不多一样深，不退到球后面
+            var ld = (grip == Grip.Fore || grip == Grip.Back) && s.D > Rear ? o.Ld + (0.1 - o.Ld) * Min(1, (s.D - Rear) / 0.8) : o.Ld;
+            return new Spot(s.R - hand * o.Lr * (0.3 + 0.7 * arm), Max(0.42, s.D + ld * (0.5 + 0.5 * arm)));
         }
 
         /// <summary>手和拍子从身前伸到最远：先认出来往哪边，再伸开，一共 0.27 秒</summary>
         static double StretchOut(double have) => Pow(Min(1, Max(0, (have - 0.07) / 0.2)), 1.2);
 
         /// <summary>能用哪种姿势打；有两种的时候，第二种放在 second，没有就和第一种一样</summary>
+        /// <summary>后场左边、胸口以上的球：该用背对网的高位反手</summary>
+        static bool RearBackhand(in Body b, in Vec p)
+        {
+            var s = ToLocal(b.Side, p);
+            return s.D > Rear && p.Y >= 1.5 && p.Y <= 1.95 && s.R * b.Hand < -0.5 && (s.R - b.R) * b.Hand <= 0.24;
+        }
+
+        /// <summary>后场、腰以上、在身侧打：0 不是，1 完全是（离网 4.4–5 米、高 0.8–1.2 米之间渐变）</summary>
+        public static double SideArm(double y, double d) => Min(1, Max(0, (d - Rear) / 0.6)) * Min(1, Max(0, (y - 0.8) / 0.4));
+
         static Grip Grips(in Body b, in Vec p, out Grip second)
         {
             var s = ToLocal(b.Side, p);
@@ -158,6 +172,12 @@ namespace Badie.Rules
                 first = Grip.Over;
             }
             else if (s.D < 2.35) first = lateral >= -0.1 ? Grip.ForeNet : Grip.BackNet;
+            // 后场左边来不及：真人都是转身背对网、反手举过肩打
+            else if (RearBackhand(b, p))
+            {
+                second = Grip.Back;
+                return Grip.BackOver;
+            }
             // 胸前这一块反手好打（真打球接追身也是反手为主）
             else first = lateral > 0.24 ? Grip.Fore : Grip.Back;
             second = first;
@@ -246,7 +266,9 @@ namespace Badie.Rules
                     if (p.Y > ReachTop && ((!steal && spare < 0.09) || grip == Grip.BackOver)) continue;
                     // 扑救：宁可等球再低一点，也不要人闪过去。真人扑出去每秒四米多
                     var rushed = dive != 0 ? Max(0, Hypot(spot.R - b.R, spot.D - b.D) / have - 4.2) * 0.4 : 0;
-                    var score = most - rushed - stretch * 1.15 - (grip != Grip.BackOver ? 0 : !(b.Backhand > 0) ? 0.55 : s.R * b.Hand < -1.25 ? -0.12 : 0.25) - (grip == Grip.Round ? 0.05 : 0);
+                    // 头顶高度的球，反手不如绕头顶；肩膀高度来不及的球只有反手，身前那种反手在后场是最后的办法
+                    var shy = grip == Grip.BackOver ? (p.Y <= 1.95 ? 0 : !(b.Backhand > 0) ? 0.55 : s.R * b.Hand < -1.25 ? -0.12 : 0.25) : grip == Grip.Back && RearBackhand(b, p) ? 0.2 : 0;
+                    var score = most - rushed - stretch * 1.15 - shy - (grip == Grip.Round ? 0.05 : 0);
                     if (score > top)
                     {
                         top = score;
@@ -315,7 +337,8 @@ namespace Badie.Rules
                 return y > 1.0 ? Stroke.Drive : Stroke.Push;
             }
             if (intent == Intent.Deep) return y >= 1.9 ? Stroke.Clear : Stroke.Lift;
-            if (y >= 1.9 && d > 2.3) return Stroke.Drop;
+            // 后场在身侧打的球，轻打是吊过去，不是借力挡
+            if (d > 2.3 && (y >= 1.9 || (d > Rear && y >= 1))) return Stroke.Drop;
             return d < 2.9 ? Stroke.Net : Stroke.Block;
         }
 
@@ -483,7 +506,8 @@ namespace Badie.Rules
                     d = Court.HalfLength - 0.3 - Min(2.2, bad * 1.7);
                     break;
                 case Stroke.Lift:
-                    up = (me.D < 2.6 ? 42 + 14 * c.Stretch : 35 + 16 * c.Stretch) + (q.Flat is double f2 ? 8 - 10 * f2 : 0);
+                    // 后场来不及、在身侧打：挑不出又高又远的球，真人是抽平了快冲出去（量过：出手约十八度、每秒五十米上下）
+                    up = (me.D < 2.6 ? 42 + 14 * c.Stretch : 35 + 16 * c.Stretch - SideArm(from.Y, me.D) * (17 + 8 * c.Stretch)) + (q.Flat is double f2 ? 8 - 10 * f2 : 0);
                     // 又快又重的球只能借力挑，挑不远
                     cap = 74 * (0.35 + 0.65 * might) * (1 - Min(0.5, Max(0, c.Incoming - 22) * (0.032 - 0.022 * defence)));
                     d = Court.HalfLength - 0.35 - Min(2.2, bad * 1.7);

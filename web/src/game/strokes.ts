@@ -51,6 +51,8 @@ export interface Contact {
 }
 
 export const REACH_TOP = 2.62;
+/** 离网多远算后场。被压到这里来不及到球后面时，职业选手在身侧打（正手蹬跨、反手转身背对网），打法和中场不一样 */
+export const REAR = 4.4;
 /** 扑出去，从骨盆到拍面最多多远（米）。动作库里真人鱼跃碰球那一下是 1.46–1.58 */
 const SPAN = 1.6;
 /** 球最多在身后多远还打得到：真人录像里低手球最靠后的一拍，球在骨盆后面六十几厘米。再靠后就得先退到位，手往身后够不着 */
@@ -62,17 +64,27 @@ export const airborne = (y: number) => y > REACH_TOP + 0.03;
 export const spotFor = (hand: 1 | -1, side: Side, p: Vec, grip: Grip, arm = 1): Spot => {
   const s = toLocal(side, p);
   const o = POSE[grip];
-  return { r: s.r - hand * o.lr * (0.3 + 0.7 * arm), d: Math.max(0.42, s.d + o.ld * (0.5 + 0.5 * arm)) };
+  // 后场在身侧打的球：量过真人，人和球差不多一样深，不退到球后面
+  const ld = (grip === 'fore' || grip === 'back') && s.d > REAR ? o.ld + (0.1 - o.ld) * Math.min(1, (s.d - REAR) / 0.8) : o.ld;
+  return { r: s.r - hand * o.lr * (0.3 + 0.7 * arm), d: Math.max(0.42, s.d + ld * (0.5 + 0.5 * arm)) };
 };
 
 /** 手和拍子从身前伸到最远：先认出来往哪边，再伸开，一共 0.27 秒 */
 const stretchOut = (have: number) => Math.min(1, Math.max(0, (have - 0.07) / 0.2)) ** 1.2;
+
+/** 后场左边、胸口以上的球：该用背对网的高位反手 */
+const rearBackhand = (b: Body, p: Vec) => {
+  const s = toLocal(b.side, p);
+  return s.d > REAR && p.y >= 1.5 && p.y <= 1.95 && s.r * b.hand < -0.5 && (s.r - b.r) * b.hand <= 0.24;
+};
 
 function grips(b: Body, p: Vec): Grip[] {
   const s = toLocal(b.side, p);
   const lateral = (s.r - b.r) * b.hand;
   if (p.y > 1.95) return s.r * b.hand < -0.5 ? ['round', 'back-over'] : ['over'];
   if (s.d < 2.35) return lateral >= -0.1 ? ['fore-net'] : ['back-net'];
+  // 后场左边来不及：真人都是转身背对网、反手举过肩打
+  if (rearBackhand(b, p)) return ['back-over', 'back'];
   // 胸前这一块反手好打（真打球接追身也是反手为主）
   return lateral > 0.24 ? ['fore'] : ['back'];
 }
@@ -150,7 +162,9 @@ export function plan(b: Body, flight: Flight, now: number, delay: number, eager 
       if (p.y > REACH_TOP && ((!steal && spare < 0.09) || grip === 'back-over')) continue;
       // 扑救：宁可等球再低一点，也不要人闪过去。真人扑出去每秒四米多
       const rushed = dive ? Math.max(0, Math.hypot(spot.r - b.r, spot.d - b.d) / have - 4.2) * 0.4 : 0;
-      const score = most - rushed - stretch * 1.15 - (grip !== 'back-over' ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) - (grip === 'round' ? 0.05 : 0);
+      // 头顶高度的球，反手不如绕头顶；肩膀高度来不及的球只有反手，身前那种反手在后场是最后的办法
+      const shy = grip === 'back-over' ? (p.y <= 1.95 ? 0 : !b.backhand ? 0.55 : s.r * b.hand < -1.25 ? -0.12 : 0.25) : grip === 'back' && rearBackhand(b, p) ? 0.2 : 0;
+      const score = most - rushed - stretch * 1.15 - shy - (grip === 'round' ? 0.05 : 0);
       if (score > top) {
         top = score;
         best = { t, p, incoming: speed(v), grip, spot: stand, stretch: steal ? Math.min(0.3, stretch) : stretch, spare, cut: steal || undefined };
@@ -245,9 +259,13 @@ export function strokeFor(intent: Intent, y: number, d: number, leap = false): S
     return y > 1.0 ? 'drive' : 'push';
   }
   if (intent === 'deep') return y >= 1.9 ? 'clear' : 'lift';
-  if (y >= 1.9 && d > 2.3) return 'drop';
+  // 后场在身侧打的球，轻打是吊过去，不是借力挡
+  if (d > 2.3 && (y >= 1.9 || (d > REAR && y >= 1))) return 'drop';
   return d < 2.9 ? 'net' : 'block';
 }
+
+/** 后场、腰以上、在身侧打：0 不是，1 完全是（离网 4.4–5 米、高 0.8–1.2 米之间渐变） */
+export const sideArm = (y: number, d: number) => Math.min(1, Math.max(0, (d - REAR) / 0.6)) * Math.min(1, Math.max(0, (y - 0.8) / 0.4));
 
 /** 打得有多勉强：没打准时间、伸得太长、球太快，都算；累的时候更明显 */
 export const trouble = (b: Body, c: Contact, quality: number, defence = 0.5) =>
@@ -370,7 +388,8 @@ export function hit(b: Body, c: Contact, q: Request): Shot {
       d = COURT.halfLength - 0.3 - Math.min(2.2, bad * 1.7);
       break;
     case 'lift':
-      up = (me.d < 2.6 ? 42 + 14 * c.stretch : 35 + 16 * c.stretch) + (q.flat === undefined ? 0 : 8 - 10 * q.flat);
+      // 后场来不及、在身侧打：挑不出又高又远的球，真人是抽平了快冲出去（量过：出手约十八度、每秒五十米上下）
+      up = (me.d < 2.6 ? 42 + 14 * c.stretch : 35 + 16 * c.stretch - sideArm(from.y, me.d) * (17 + 8 * c.stretch)) + (q.flat === undefined ? 0 : 8 - 10 * q.flat);
       // 又快又重的球只能借力挑，挑不远
       cap = 74 * (0.35 + 0.65 * might) * (1 - Math.min(0.5, Math.max(0, c.incoming - 22) * (0.032 - 0.022 * (q.defence ?? 0.5))));
       d = COURT.halfLength - 0.35 - Math.min(2.2, bad * 1.7);

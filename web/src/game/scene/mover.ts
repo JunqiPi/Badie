@@ -552,6 +552,9 @@ const WANT: Record<Grip, Record<string, number>> = {
   'back-net': { 'back-net': 0, back: 0.5 },
   under: { back: 0.1, 'back-net': 0.1, fore: 0.3, 'fore-net': 0.3 },
 };
+/** 后场来不及、在身侧打：真人是蹬跨出去、手臂在肩到头的高度抡过去（库里归在头顶那一组，击球点在身侧）；左边是转身背对网的高位反手 */
+const REAR_FORE: Record<string, number> = { side: 0, fore: 0.3, 'fore-net': 0.8 };
+const REAR_BACK: Record<string, number> = { 'back-over': 0, back: 0.2, 'back-net': 0.6 };
 /** 胸口到头顶之间的球：自己的头顶拍、反手高点拍也算得上（只给 3 号用） */
 const HIGH: Record<string, string> = { over: 'fore', 'back-over': 'back' };
 /** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮，3 玩家本人，4 女选手 */
@@ -921,7 +924,8 @@ export class Mover {
       const own = this.style === 3 && who(this.lib.streams[m.s].id) === 3;
       // 自己有一拍是往右前方跑、反手挑起来的：右边网前的低球也给它
       const right = m.g === 'back-net' && m.go[0] + m.at[0] < -0.3 && goal.y < 1 ? want['fore-net'] : undefined;
-      const kind = want[m.g] ?? (!own ? undefined : goal.y > 1.7 && m.h - goal.y < 0.45 ? want[HIGH[m.g]] : right);
+      const aside = want.side !== undefined && m.g === 'over' && m.h <= 2.3 && m.at[0] < -0.55 ? want.side : undefined;
+      const kind = want[m.g] ?? aside ?? (!own ? undefined : goal.y > 1.7 && m.h - goal.y < 0.45 ? want[HIGH[m.g]] : right);
       if (kind === undefined) continue;
       const need = m.t[1] - m.t[0];
       const gx = goal.x - m.at[0] - here.x;
@@ -1176,7 +1180,8 @@ export class Mover {
     const left = goal.x > here.x;
     // 发球和接发不鱼跃
     const lunge = match.shots.length <= 2 || Math.abs(p.z) > DEEP ? false : c ? f.dive && p.y < 1.05 : Math.hypot(match.shuttle.v.x, match.shuttle.v.z) > 24 && Math.abs(goal.x - here.x) > 0.7;
-    const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
+    const rear = !!c && Math.abs(p.z) > DEEP && p.y < 1.95;
+    const want: Record<string, number> = lunge ? DIVE[left ? 'back' : 'fore'] : rear && c!.grip === 'fore' && p.y >= 1.2 ? REAR_FORE : rear && c!.grip === 'back' && p.y >= 1.5 ? REAR_BACK : c ? WANT[c.grip] : p.y > 1.9 ? WANT.over : left ? WANT.back : WANT.fore;
     // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
     const most = (c ? (f.dive ? 3.6 : 2.4 + 1.2 * clamp(f.burst - 1)) : 0.5) * Math.min(1.6, have) * clamp(have / 0.35, 0.5, 1) / SIZE;
     const ready = fresh ? undefined : this.lead.move;

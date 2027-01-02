@@ -126,6 +126,8 @@ namespace Badie.Motion
 
         /// <summary>每种打法能用哪几类片段、多不情愿。NaN = 不能用</summary>
         static readonly double[][] wants = Wants();
+        /// <summary>后场来不及、在身侧打：真人是蹬跨出去、手臂在肩到头的高度抡过去（库里归在头顶那一组，击球点在身侧）；左边是转身背对网的高位反手</summary>
+        static readonly double[] rearFore = Want((Group.Fore, 0.3), (Group.ForeNet, 0.8)), rearBack = Want((Group.BackOver, 0), (Group.Back, 0.2), (Group.BackNet, 0.6));
         static readonly double[] diveFore = Want((Group.DiveFore, 0), (Group.Fore, 3.4), (Group.ForeNet, 3.4)), diveBack = Want((Group.DiveBack, 0), (Group.Back, 3.4), (Group.BackNet, 3.4));
 
         static double[] Want(params (Group Group, double Cost)[] list)
@@ -500,6 +502,7 @@ namespace Badie.Motion
             {
                 var own = Own(m.S);
                 var kind = want[(int)m.Group];
+                if (double.IsNaN(kind) && ReferenceEquals(want, rearFore) && m.Group == Group.Over && m.H <= 2.3 && m.At.X < -0.55) kind = 0;
                 if (double.IsNaN(kind) && own)
                 {
                     if (goal.Y > 1.7 && m.H - goal.Y < 0.45) kind = want[(int)High(m.Group)];
@@ -735,7 +738,8 @@ namespace Badie.Motion
             var lunge = Abs(p.Z) > Deep ? false : able ? f.Dive && p.Y < 1.05 : Hypot(match.ShuttleV.X, match.ShuttleV.Z) > 24 && Abs(goal.X - here.X) > 0.7;
             // 发球和接发不鱼跃
             if (match.Shots.Count <= 2) lunge = false;
-            var want = lunge ? (left ? diveBack : diveFore) : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
+            var rear = able && Abs(p.Z) > Deep && p.Y < 1.95;
+            var want = lunge ? (left ? diveBack : diveFore) : rear && c.Grip == Grip.Fore && p.Y >= 1.2 ? rearFore : rear && c.Grip == Grip.Back && p.Y >= 1.5 ? rearBack : wants[(int)(able ? c.Grip : p.Y > 1.9 ? Grip.Over : left ? Grip.Back : Grip.Fore)];
             // 片段本来就在跑，这是在它上面再多挪多少：扑出去、咬牙追的时候步子更大
             var most = (able ? (f.Dive ? 3.6 : 2.4 + 1.2 * Clamp01(f.Burst - 1)) : 0.5) * Min(1.6, have) * Clamp(have / 0.35, 0.5, 1) / Rules.Style.Size;
             // 擦网：球换了路线，可人已经在挥了。接着用手上这一拍去够，不从头换一个动作

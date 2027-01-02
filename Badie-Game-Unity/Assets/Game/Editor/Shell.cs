@@ -272,8 +272,9 @@ namespace Badie.Editor
                         App.App.One.Hud.parent.Add(finger);
                         Robot.Swiped = finger.Show;
                         break;
-                    case "auto": (left, auto, robot.Corners) = (F(rest), true, false); break;
-                    case "corners": (left, auto, robot.Corners) = (F(rest), true, true); break;
+                    case "auto": (left, auto, robot.Corners, robot.Deep) = (F(rest), true, false, false); break;
+                    case "deep": (left, auto, robot.Corners, robot.Deep) = (F(rest), true, true, true); break;
+                    case "corners": (left, auto, robot.Corners, robot.Deep) = (F(rest), true, true, false); break;
                     // 打到下一次得分，停半秒
                     case "point": (left, auto, scored) = (60, true, true); break;
                     // 和 until page 一样，画面照画：录像用

@@ -244,6 +244,8 @@ namespace Badie.App
 
         /// <summary>只打右后场和左前场，来回调动</summary>
         public bool Corners;
+        /// <summary>只打两个后场角，左右来回（看对面后场来不及时怎么打）</summary>
+        public bool Deep;
         /// <summary>替玩家打：到点了滑一下，偶尔用小球场选落点、起跳。每帧叫一次</summary>
         public void Play(float dt)
         {
@@ -278,7 +280,7 @@ namespace Badie.App
                 // 跟真人一样：球过来的时候一直按住要打的那个角，打完才松手
                 var area = app.Hud.Pad.worldBound;
                 var wait = m.Phase == Phase.Rally && m.Hitter == -1 && m.Me.Contact != null && m.Me.Swing == null && area.width > 0;
-                var goal = area.position + area.size * (hits % 2 == 0 ? new Vector2(0.9f, 0.1f) : new Vector2(0.1f, 0.9f));
+                var goal = area.position + area.size * (Deep ? new Vector2(hits % 2 == 0 ? 0.9f : 0.1f, 0.1f) : hits % 2 == 0 ? new Vector2(0.9f, 0.1f) : new Vector2(0.1f, 0.9f));
                 if (wait && down == null && since > 0.25f)
                 {
                     down = finger++;
@@ -298,7 +300,7 @@ namespace Badie.App
             var pad = app.Hud.Pad.worldBound;
             if (Corners)
             {
-                Swipe(mid, hits % 2 == 1 ? mid + new Vector2(0, -70) : mid);
+                Swipe(mid, Deep || hits % 2 == 1 ? mid + new Vector2(0, -70) : mid);
                 return;
             }
             if (hits % 2 == 0 && app.Hud.Pad.Shown() && pad.width > 0) Swipe(pad.position + pad.size * new Vector2(Luck() < 0.5f ? 0.15f : 0.85f, Luck()), pad.center);

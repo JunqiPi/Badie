@@ -8,7 +8,7 @@ import { COURT, type Flight, type Vec, at, fly, inside, kmh, speed, vec } from '
 import type { Rival, Skill } from './rivals.ts';
 import type { Bed } from './strings.ts';
 import { ROSTER, humanSkill } from './roster.ts';
-import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, springOf, strokeFor, toss, trouble } from './strokes.ts';
+import { type Contact, type Grip, type Intent, POSE, REACH_TOP, type Shot, type Stroke, airborne, hit, linger, plan, ready, serve, settled, sideArm, springOf, strokeFor, toss, trouble } from './strokes.ts';
 
 /** 挥拍时机：比最佳时刻早 / 晚多少秒 */
 export const WINDOW = { clean: 0.065, good: 0.142, early: 0.5, late: 0.295 };
@@ -1647,19 +1647,19 @@ function options(f: Fighter): Option[] {
   const taste = tasteOf.get(f.skill) ?? {};
   const d = toLocal(f.side, c.p).d;
   const from = toLocal(f.side, c.p).r;
+  const side = sideArm(c.p.y, d);
   for (const intent of ['deep', 'attack', 'soft'] as Intent[]) {
     // 低球往下压不现实，电脑不这么打
     if (intent === 'attack' && c.p.y < 1.15) continue;
     for (const aim of [-0.95, 0, 0.95]) {
       const y = c.p.y;
-      const name: Stroke =
-        intent === 'deep' ? (y >= 1.9 ? 'clear' : 'lift')
-        : intent === 'soft' ? (y >= 1.9 && d > 2.3 ? 'drop' : d < 2.9 ? 'net' : 'block')
-        : d < 2.3 ? (y > 1.72 ? 'kill' : 'push') : y >= 2.05 ? 'smash' : 'drive';
+      const name: Stroke = intent === 'attack' && d >= 2.3 && y < 2.05 ? 'drive' : strokeFor(intent, y, d);
       // 都跳起来了，多半是要杀
       let w = (taste[name] ?? 1) * (name === 'smash' ? (f.leap ? 3.4 : 2.2) * ready(c) ** 2 : 1);
       if (aim === 0) w *= 0.5 * (taste.body ?? 1);
       else if (Math.sign(aim) !== Math.sign(from)) w *= taste.cross ?? 1;
+      // 后场来不及、在身侧打：量过职业比赛，大多抽平，其次是又平又快的后场球，很少吊
+      if (y < 1.95 && c.grip !== 'over' && c.grip !== 'round') w *= 1 + side * (intent === 'attack' ? 1.5 : intent === 'soft' ? -0.93 : 0);
       list.push({ intent, aim, taste: Math.max(0.02, w), value: 0 });
     }
   }
