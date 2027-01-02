@@ -91,6 +91,8 @@ namespace Badie.Editor
                 var look = o.TryGetValue("crew", out var one) ? CrewRules.Crew[one].Copy() : o.ContainsKey("who") ? Sheet.LookOf(o) : CrewRules.Girl.Copy();
                 if (o.ContainsKey("still")) (look.Name, look.Number) = ("", "");
                 who.Dress(look);
+                // racket=1：手里拿着拍子
+                who.Racket.Root.SetActive(o.ContainsKey("racket"));
                 Badie.Scene.Light.Ink = (float)Of("ink", 1);
                 var f = who.Figure;
                 Array.Fill(f.Rot, Quat.Identity);
