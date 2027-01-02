@@ -390,6 +390,7 @@ namespace Badie.Motion
         {
             var by = lib.Clips[clip].Who;
             if (by == 3 || by == 4) return Style == by ? 0 : 99;
+            if (by == 5) return Style == 3 || Style == 4 ? cost : 0;
             return Style == null || by == Style ? 0 : cost;
         }
 

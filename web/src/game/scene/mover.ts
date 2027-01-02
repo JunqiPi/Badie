@@ -557,8 +557,8 @@ const REAR_FORE: Record<string, number> = { side: 0, fore: 0.3, 'fore-net': 0.8 
 const REAR_BACK: Record<string, number> = { 'back-over': 0, back: 0.2, 'back-net': 0.6 };
 /** 胸口到头顶之间的球：自己的头顶拍、反手高点拍也算得上（只给 3 号用） */
 const HIGH: Record<string, string> = { over: 'fore', 'back-over': 'back' };
-/** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮，3 玩家本人，4 女选手 */
-const who = (id: string) => (id[0] === 'U' ? 3 : id[0] === 'W' ? 4 : id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
+/** 片段是哪位真实球员的：0 控制型，1 高个子重炮，2 弹跳型重炮，3 玩家本人，4 女选手，5 后来补的男子单打（三位男选手都当自己的用） */
+const who = (id: string) => (id[0] === 'U' ? 3 : id[0] === 'W' ? 4 : id[0] === 'M' ? 5 : id.endsWith('S') ? 0 : parseInt(id) < 30 ? 1 : 2);
 /** 鱼跃：扑出去、倒地、再爬起来，都是真人的 */
 const DIVE = { fore: { 'dive-fore': 0, fore: 3.4, 'fore-net': 3.4 }, back: { 'dive-back': 0, back: 3.4, 'back-net': 3.4 } };
 /** 扑出去人在空中，比跑着能多过去一截 */
@@ -718,6 +718,7 @@ export class Mover {
   private strange(stream: number, cost: number) {
     const by = who(this.lib.streams[stream].id);
     if (by === 3 || by === 4) return this.style === by ? 0 : 99;
+    if (by === 5) return this.style === 3 || this.style === 4 ? cost : 0;
     return this.style === null || by === this.style ? 0 : cost;
   }
   private lib: MoveLibrary;

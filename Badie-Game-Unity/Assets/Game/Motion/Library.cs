@@ -283,6 +283,8 @@ namespace Badie.Motion
         {
             if (id[0] == 'U') return 3;
             if (id[0] == 'W') return 4;
+            // 后来补的男子单打：三位男选手都当自己的用
+            if (id[0] == 'M') return 5;
             if (id[id.Length - 1] == 'S') return 0;
             var n = 0;
             foreach (var c in id)
