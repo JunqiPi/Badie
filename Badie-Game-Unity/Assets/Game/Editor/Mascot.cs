@@ -120,6 +120,8 @@ namespace Badie.Editor
                     for (var i = 0; i < f.Rot.Length && i < pose.Q.Length; i++) f.Rot[i] = turn * pose.Q[i];
                     f.Pos[0] = new V3(0, pose.Hips.Y, 0);
                     f.Fit();
+                    // 拍子跟着这一刻的手转：不然还留着站着时的朝向，看着像反握
+                    f.RacketRot = f.Rot[Bone.RightHand] * from.Racket;
                     f.Apply();
                 }
                 f.Draw(o.TryGetValue("mood", out var m) ? (Mood)Enum.Parse(typeof(Mood), m, true) : Mood.Calm, Of("open", 1), Of("gaze", 0));
