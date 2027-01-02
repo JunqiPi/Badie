@@ -127,7 +127,10 @@ namespace Badie.Editor
                 // 头在哪，镜头跟到哪
                 var head = f.HeadAt;
                 double t = Of("t", 0.3), far = Of("d", 4.4), y = head.Y + Of("y", -0.12);
-                camera.transform.position = World.Of(head.X + Math.Sin(t) * far, y + 0.1, head.Z + Math.Cos(t) * far);
+                // fov=视角：大了近大远小更狠
+                camera.fieldOfView = (float)Of("fov", 20);
+                // lift=镜头比看的那一点高多少：负数就是从下往上拍
+                camera.transform.position = World.Of(head.X + Math.Sin(t) * far, y + Of("lift", 0.1), head.Z + Math.Cos(t) * far);
                 camera.transform.LookAt(World.Of(head.X, y, head.Z));
                 camera.transform.Rotate(0, 0, (float)Of("roll", 0), Space.Self);
                 camera.Render();
