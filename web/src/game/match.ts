@@ -1338,12 +1338,12 @@ export class Match {
       f.body.agility = skill.agility;
       f.dive = false;
     }
-    // 电脑要不要跳：跳得好的人常跳，五级以下基本不跳，腿软了也不跳
+    // 电脑要不要跳：跳得好的人常跳，五级以下基本不跳，腿软了也不跳。量过一整场男单：后场的高球和平推约三分之一是跳起来打的，顶尖的人照这个来
     if (auto && !this.coach && f.contact && !f.dive && !f.cut) {
       const high = f.contact as Contact;
       const spring = springOf(skill.jump);
       const like = tasteOf.get(skill)?.['jump-smash'] ?? 1;
-      if (canLeap(skill) && high.p.y > 2.05 && f.body.legs > 0.4 && this.random() < (0.1 + 0.58 * spring) * f.body.legs * Math.min(1.25, 0.6 + 0.4 * like)) {
+      if (canLeap(skill) && high.p.y > 2.05 && f.body.legs > 0.4 && this.random() < 1.8 * (0.1 + 0.58 * spring) * f.body.legs * Math.min(1.25, 0.6 + 0.4 * like)) {
         const c = this.aloft(f);
         if (c) {
           f.contact = c;

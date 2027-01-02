@@ -1888,7 +1888,7 @@ namespace Badie.Rules
             {
                 var spring = SpringOf(skill.Jump);
                 var like = f.Taste.JumpSmash ?? 1;
-                if (RatingsRules.CanLeap(skill) && high.P.Y > 2.05 && f.Body.Legs > 0.4 && random() < (0.1 + 0.58 * spring) * f.Body.Legs * Min(1.25, 0.6 + 0.4 * like) && Aloft(f) is Contact up)
+                if (RatingsRules.CanLeap(skill) && high.P.Y > 2.05 && f.Body.Legs > 0.4 && random() < 1.8 * (0.1 + 0.58 * spring) * f.Body.Legs * Min(1.25, 0.6 + 0.4 * like) && Aloft(f) is Contact up)
                 {
                     f.Contact = up;
                     f.Leap = skill.Jump;
